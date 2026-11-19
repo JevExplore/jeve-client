@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+/*
+ * 디자인 토큰 (Figma "JevE Design System" 기준 시작값)
+ * Figma 변수를 옮길 때 여기에 추가 → bg-sk-red, text-navy 처럼 클래스로 사용
+ */
+@theme {
+  --font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
+
+  --color-sk-red: #ea002c;
+  --color-sk-orange: #f47725;
+  --color-navy: #0e306d;
+}
+
+@layer base {
+  body {
+    @apply bg-white text-navy antialiased;
+  }
+}

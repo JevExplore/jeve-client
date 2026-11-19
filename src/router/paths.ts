@@ -1,0 +1,16 @@
+export const PATHS = {
+  LOGIN: '/login',
+
+  // User1 · 인재 검색
+  USER_HOME: '/search',
+  SEARCH_RESULT: '/search/:questionId',
+
+  // User2 · 정규화 관리
+  ADMIN_HOME: '/admin',
+  ADMIN_REVIEW: '/admin/review',
+  ADMIN_ALIAS_DICTIONARY: '/admin/alias-dictionary',
+  ADMIN_MASTER: '/admin/master',
+  ADMIN_CHANGE_LOG: '/admin/change-log',
+} as const
+
+export const searchResultPath = (questionId: string) => `/search/${questionId}`
