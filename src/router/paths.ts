@@ -11,6 +11,9 @@ export const PATHS = {
   ADMIN_ALIAS_DICTIONARY: '/admin/alias-dictionary',
   ADMIN_MASTER: '/admin/master',
   ADMIN_CHANGE_LOG: '/admin/change-log',
+
+  // 개발용
+  DESIGN_SYSTEM: '/design-system',
 } as const
 
 export const searchResultPath = (questionId: string) => `/search/${questionId}`

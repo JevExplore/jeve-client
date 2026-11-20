@@ -15,7 +15,7 @@ const NAV_ITEMS = [
 export default function AdminLayout() {
   return (
     <div className="flex min-h-screen">
-      <aside className="w-60 shrink-0 border-r border-gray-200 p-4">
+      <aside className="w-60 shrink-0 border-r border-subtle bg-surface p-4">
         <nav className="flex flex-col gap-1">
           {NAV_ITEMS.map(({ to, label, end }) => (
             <NavLink
@@ -23,7 +23,10 @@ export default function AdminLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                cn('rounded-lg px-3 py-2 text-sm', isActive && 'bg-sk-red/10 font-semibold')
+                cn(
+                  'rounded-md px-3 py-2 text-label-nav text-secondary',
+                  isActive && 'bg-brand-subtle text-brand',
+                )
               }
             >
               {label}

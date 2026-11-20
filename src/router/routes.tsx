@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 
 import AdminLayout from '@/layouts/AdminLayout'
 import UserLayout from '@/layouts/UserLayout'
@@ -7,11 +7,17 @@ import AliasDictionaryPage from '@/pages/admin/AliasDictionaryPage'
 import ChangeLogPage from '@/pages/admin/ChangeLogPage'
 import MasterPage from '@/pages/admin/MasterPage'
 import ReviewPage from '@/pages/admin/ReviewPage'
+import DesignSystemPage from '@/pages/DesignSystemPage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import SearchResultPage from '@/pages/user/SearchResultPage'
 import UserHomePage from '@/pages/user/UserHomePage'
 import { PATHS } from '@/router/paths'
+
+// 개발 중에만 열리는 화면
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [{ path: PATHS.DESIGN_SYSTEM, element: <DesignSystemPage /> }]
+  : []
 
 export const router = createBrowserRouter([
   { index: true, element: <Navigate to={PATHS.LOGIN} replace /> },
@@ -33,5 +39,6 @@ export const router = createBrowserRouter([
       { path: PATHS.ADMIN_CHANGE_LOG, element: <ChangeLogPage /> },
     ],
   },
+  ...devRoutes,
   { path: '*', element: <NotFoundPage /> },
 ])

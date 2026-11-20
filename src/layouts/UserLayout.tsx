@@ -4,7 +4,7 @@ import { Outlet } from 'react-router'
 export default function UserLayout() {
   return (
     <div className="flex min-h-screen">
-      <aside className="w-64 shrink-0 border-r border-gray-200">
+      <aside className="w-64 shrink-0 border-r border-subtle bg-surface">
         {/* features/history 의 사이드바가 들어올 자리 */}
       </aside>
       <main className="flex-1">

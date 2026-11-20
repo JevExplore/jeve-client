@@ -38,3 +38,9 @@ src/
 ├─ mocks/      목데이터
 └─ assets/     이미지, 아이콘
 ```
+
+## 디자인 시스템
+
+- 색 · 글자 · 모서리 토큰은 `src/styles/globals.css`에 있습니다 (Figma 변수와 같은 이름).
+- 공용 컴포넌트는 `src/common/components`에 있습니다.
+- `pnpm dev` 실행 후 `/design-system`에서 전체 목록을 볼 수 있습니다.

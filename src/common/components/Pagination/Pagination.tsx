@@ -1,0 +1,69 @@
+import Icon from '@/common/components/Icon/Icon'
+import { cn } from '@/common/utils/cn'
+
+interface PaginationProps {
+  /** 1부터 시작 */
+  page: number
+  totalPages: number
+  onChange: (page: number) => void
+  className?: string
+}
+
+const ITEM =
+  'flex size-8 items-center justify-center overflow-hidden rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+const DEFAULT_ITEM = 'border border-default bg-surface text-primary'
+
+/** 현재 페이지 주변 최대 5개 번호 */
+function visiblePages(page: number, totalPages: number) {
+  const start = Math.max(1, Math.min(page - 2, totalPages - 4))
+  const end = Math.min(totalPages, start + 4)
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i)
+}
+
+/** Figma Pagination Item (267:71) — 32×32, 현재 페이지는 SK Red */
+export default function Pagination({ page, totalPages, onChange, className }: PaginationProps) {
+  if (totalPages <= 1) return null
+
+  return (
+    <nav aria-label="페이지" className={cn('flex items-center gap-1.5', className)}>
+      <button
+        type="button"
+        aria-label="이전 페이지"
+        disabled={page <= 1}
+        onClick={() => onChange(page - 1)}
+        className={cn(ITEM, DEFAULT_ITEM, 'text-icon-default disabled:text-disabled')}
+      >
+        <Icon name="chevron-left" size={16} />
+      </button>
+
+      {visiblePages(page, totalPages).map((p) => {
+        const current = p === page
+        return (
+          <button
+            key={p}
+            type="button"
+            aria-current={current ? 'page' : undefined}
+            onClick={() => onChange(p)}
+            className={cn(
+              ITEM,
+              'text-small-strong',
+              current ? 'bg-action-primary text-on-brand' : DEFAULT_ITEM,
+            )}
+          >
+            {p}
+          </button>
+        )
+      })}
+
+      <button
+        type="button"
+        aria-label="다음 페이지"
+        disabled={page >= totalPages}
+        onClick={() => onChange(page + 1)}
+        className={cn(ITEM, DEFAULT_ITEM, 'text-icon-default disabled:text-disabled')}
+      >
+        <Icon name="chevron-right" size={16} />
+      </button>
+    </nav>
+  )
+}
