@@ -21,7 +21,7 @@ export default function DropdownButton({
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 overflow-hidden rounded-control border border-default bg-surface py-1.75 pr-2 pl-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+        'inline-flex shrink-0 items-center gap-1 overflow-hidden rounded-control border border-default bg-surface py-1.75 pr-2 pl-3 transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
         className,
       )}
       {...props}

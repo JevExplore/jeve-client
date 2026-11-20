@@ -45,9 +45,9 @@ export default function Segmented<T extends string>({
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex items-center gap-1.25 overflow-hidden rounded-md px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-focus',
+              'group flex items-center gap-1.25 overflow-hidden rounded-md px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-focus',
               isSmall && 'flex-1 justify-center',
-              selected && 'bg-surface shadow-raised',
+              selected ? 'bg-surface shadow-raised' : 'hover:bg-surface/60',
             )}
           >
             <span
@@ -56,10 +56,10 @@ export default function Segmented<T extends string>({
                 isSmall
                   ? selected
                     ? 'text-small-strong text-primary'
-                    : 'text-small-medium text-secondary'
+                    : 'text-small-medium text-secondary group-hover:text-primary'
                   : selected
                     ? 'text-body-strong text-primary'
-                    : 'text-body-medium text-secondary',
+                    : 'text-body-medium text-secondary group-hover:text-primary',
               )}
             >
               {option.label}

@@ -10,11 +10,11 @@ interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'typ
 /** Figma Checkbox (39:90) — 20px 상자 + Body/Large 라벨 */
 export default function Checkbox({ children, className, ...inputProps }: CheckboxProps) {
   return (
-    <label className={cn('inline-flex cursor-pointer items-center gap-2', className)}>
+    <label className={cn('group inline-flex cursor-pointer items-center gap-2', className)}>
       <input type="checkbox" className="peer sr-only" {...inputProps} />
       <span
         aria-hidden
-        className="flex size-5 shrink-0 items-center justify-center rounded-xs border-[1.5px] border-default bg-surface text-transparent peer-checked:border-0 peer-checked:bg-selected peer-checked:text-icon-on-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
+        className="flex size-5 shrink-0 items-center justify-center rounded-xs border-thick border-default bg-surface text-transparent transition-colors group-hover:border-strong peer-checked:border-0 peer-checked:bg-selected peer-checked:text-icon-on-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
       >
         <Icon name="check" size={16} />
       </span>

@@ -19,12 +19,16 @@ import {
 } from '@/common/components'
 
 const TEXT_STYLES = [
+  ['text-title-display', 'Title/Display 36'],
+  ['text-title-large', 'Title/Large 28'],
   ['text-title-page', 'Title/Page 24'],
   ['text-title-panel', 'Title/Panel 18'],
   ['text-title-card', 'Title/Card 16'],
+  ['text-label-eyebrow', 'Label/Eyebrow 14'],
   ['text-label-button', 'Label/Button 15'],
   ['text-label-strong', 'Label/Strong 14'],
   ['text-label-nav', 'Label/Nav 14'],
+  ['text-body-lead', 'Body/Lead 15'],
   ['text-body-large', 'Body/Large 14'],
   ['text-body-strong', 'Body/Strong 13'],
   ['text-body-medium', 'Body/Medium 13'],

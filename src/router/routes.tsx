@@ -1,44 +1,41 @@
+import type { ComponentType } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 
-import AdminLayout from '@/layouts/AdminLayout'
-import UserLayout from '@/layouts/UserLayout'
-import AdminHomePage from '@/pages/admin/AdminHomePage'
-import AliasDictionaryPage from '@/pages/admin/AliasDictionaryPage'
-import ChangeLogPage from '@/pages/admin/ChangeLogPage'
-import MasterPage from '@/pages/admin/MasterPage'
-import ReviewPage from '@/pages/admin/ReviewPage'
-import DesignSystemPage from '@/pages/DesignSystemPage'
-import LoginPage from '@/pages/LoginPage'
-import NotFoundPage from '@/pages/NotFoundPage'
-import SearchResultPage from '@/pages/user/SearchResultPage'
-import UserHomePage from '@/pages/user/UserHomePage'
 import { PATHS } from '@/router/paths'
+
+/** 화면 코드를 그 주소에 들어갈 때 불러옴 (화면별로 번들을 나눔) */
+const lazyPage = (load: () => Promise<{ default: ComponentType }>) => async () => ({
+  Component: (await load()).default,
+})
 
 // 개발 중에만 열리는 화면
 const devRoutes: RouteObject[] = import.meta.env.DEV
-  ? [{ path: PATHS.DESIGN_SYSTEM, element: <DesignSystemPage /> }]
+  ? [{ path: PATHS.DESIGN_SYSTEM, lazy: lazyPage(() => import('@/pages/DesignSystemPage')) }]
   : []
 
 export const router = createBrowserRouter([
   { index: true, element: <Navigate to={PATHS.LOGIN} replace /> },
-  { path: PATHS.LOGIN, element: <LoginPage /> },
+  { path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) },
   {
-    element: <UserLayout />,
+    lazy: lazyPage(() => import('@/layouts/UserLayout')),
     children: [
-      { path: PATHS.USER_HOME, element: <UserHomePage /> },
-      { path: PATHS.SEARCH_RESULT, element: <SearchResultPage /> },
+      { path: PATHS.USER_HOME, lazy: lazyPage(() => import('@/pages/user/UserHomePage')) },
+      { path: PATHS.SEARCH_RESULT, lazy: lazyPage(() => import('@/pages/user/SearchResultPage')) },
     ],
   },
   {
-    element: <AdminLayout />,
+    lazy: lazyPage(() => import('@/layouts/AdminLayout')),
     children: [
-      { path: PATHS.ADMIN_HOME, element: <AdminHomePage /> },
-      { path: PATHS.ADMIN_REVIEW, element: <ReviewPage /> },
-      { path: PATHS.ADMIN_ALIAS_DICTIONARY, element: <AliasDictionaryPage /> },
-      { path: PATHS.ADMIN_MASTER, element: <MasterPage /> },
-      { path: PATHS.ADMIN_CHANGE_LOG, element: <ChangeLogPage /> },
+      { path: PATHS.ADMIN_HOME, lazy: lazyPage(() => import('@/pages/admin/AdminHomePage')) },
+      { path: PATHS.ADMIN_REVIEW, lazy: lazyPage(() => import('@/pages/admin/ReviewPage')) },
+      {
+        path: PATHS.ADMIN_ALIAS_DICTIONARY,
+        lazy: lazyPage(() => import('@/pages/admin/AliasDictionaryPage')),
+      },
+      { path: PATHS.ADMIN_MASTER, lazy: lazyPage(() => import('@/pages/admin/MasterPage')) },
+      { path: PATHS.ADMIN_CHANGE_LOG, lazy: lazyPage(() => import('@/pages/admin/ChangeLogPage')) },
     ],
   },
   ...devRoutes,
-  { path: '*', element: <NotFoundPage /> },
+  { path: '*', lazy: lazyPage(() => import('@/pages/NotFoundPage')) },
 ])

@@ -24,8 +24,8 @@ export default function AdminLayout() {
               end={end}
               className={({ isActive }) =>
                 cn(
-                  'rounded-md px-3 py-2 text-label-nav text-secondary',
-                  isActive && 'bg-brand-subtle text-brand',
+                  'rounded-md px-3 py-2 text-label-nav text-secondary transition-colors',
+                  isActive ? 'bg-brand-subtle text-brand' : 'hover:bg-subtle hover:text-primary',
                 )
               }
             >

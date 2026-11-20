@@ -10,8 +10,9 @@ interface PaginationProps {
 }
 
 const ITEM =
-  'flex size-8 items-center justify-center overflow-hidden rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
-const DEFAULT_ITEM = 'border border-default bg-surface text-primary'
+  'flex size-8 items-center justify-center overflow-hidden rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+const DEFAULT_ITEM =
+  'border border-default bg-surface text-primary enabled:hover:border-strong enabled:hover:bg-surface-hover'
 
 /** 현재 페이지 주변 최대 5개 번호 */
 function visiblePages(page: number, totalPages: number) {
@@ -47,7 +48,9 @@ export default function Pagination({ page, totalPages, onChange, className }: Pa
             className={cn(
               ITEM,
               'text-small-strong',
-              current ? 'bg-action-primary text-on-brand' : DEFAULT_ITEM,
+              current
+                ? 'bg-action-primary text-on-brand hover:bg-action-primary-hover'
+                : DEFAULT_ITEM,
             )}
           >
             {p}

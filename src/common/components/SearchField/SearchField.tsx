@@ -13,7 +13,7 @@ export default function SearchField({ className, ...inputProps }: SearchFieldPro
   return (
     <div
       className={cn(
-        'flex h-10 w-60 items-center gap-2 overflow-hidden rounded-full border border-subtle bg-surface px-3.5 focus-within:border-focus',
+        'flex h-10 w-60 items-center gap-2 overflow-hidden rounded-full border border-subtle bg-surface px-3.5 transition-colors focus-within:border-focus not-focus-within:hover:border-strong',
         className,
       )}
     >

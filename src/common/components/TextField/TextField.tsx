@@ -12,6 +12,8 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'si
   helperText?: string
   /** 값이 있으면 Error 상태로 보여주고 helperText 대신 이 문구를 표시 */
   errorText?: string
+  /** 문구 없이 Error 테두리만 (예: 로그인 실패 시 아이디 칸) */
+  invalid?: boolean
 }
 
 /** Figma Text Field (39:76) — 라벨 + 입력창 + 도움말. State: Default / Focus / Error */
@@ -21,6 +23,7 @@ export default function TextField({
   trailing,
   helperText,
   errorText,
+  invalid = false,
   id,
   className,
   'aria-describedby': describedBy,
@@ -30,7 +33,7 @@ export default function TextField({
   const autoId = useId()
   const inputId = id ?? autoId
   const messageId = `${inputId}-message`
-  const isError = Boolean(errorText)
+  const isError = invalid || Boolean(errorText)
   const message = errorText ?? helperText
   // 밖에서 넘긴 설명 id와 도움말 id를 함께 연결
   const describedByIds = [describedBy, message && messageId].filter(Boolean).join(' ')
@@ -45,8 +48,8 @@ export default function TextField({
         className={cn(
           'group flex h-12 items-center gap-3 overflow-hidden rounded-md border bg-surface px-4',
           isError
-            ? 'border-[1.5px] border-error'
-            : 'border-default focus-within:border-[1.5px] focus-within:border-focus',
+            ? 'border-thick border-error'
+            : 'border-default transition-colors focus-within:border-thick focus-within:border-focus not-focus-within:hover:border-strong',
         )}
       >
         {leadingIcon && (
@@ -62,7 +65,7 @@ export default function TextField({
           id={inputId}
           aria-invalid={isError || ariaInvalid || undefined}
           aria-describedby={describedByIds || undefined}
-          className="min-w-0 flex-1 bg-transparent text-[0.9375rem] leading-[1.45] text-primary outline-none placeholder:text-placeholder"
+          className="min-w-0 flex-1 bg-transparent text-body-lead text-primary outline-none placeholder:text-placeholder"
         />
         {trailing}
       </div>

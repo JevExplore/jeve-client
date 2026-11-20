@@ -21,7 +21,7 @@ export default function IconButton({
     <button
       type={type}
       className={cn(
-        'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-subtle bg-surface text-icon-primary shadow-float focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-disabled',
+        'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-subtle bg-surface text-icon-primary shadow-float transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus enabled:hover:bg-surface-hover disabled:cursor-not-allowed disabled:text-disabled',
         className,
       )}
       {...props}

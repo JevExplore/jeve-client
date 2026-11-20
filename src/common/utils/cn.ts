@@ -6,10 +6,14 @@ import { extendTailwindMerge } from 'tailwind-merge'
 const TEXT_STYLES = [
   'title-page',
   'title-panel',
+  'title-display',
+  'title-large',
   'title-card',
+  'label-eyebrow',
   'label-button',
   'label-strong',
   'label-nav',
+  'body-lead',
   'body-large',
   'body-strong',
   'body-medium',
@@ -26,7 +30,8 @@ const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
       'font-size': [{ text: TEXT_STYLES }],
-      shadow: [{ shadow: ['raised', 'float'] }],
+      'border-w': [{ border: ['thick'] }],
+      shadow: [{ shadow: ['raised', 'float', 'card'] }],
     },
   },
 })
