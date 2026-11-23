@@ -16,6 +16,16 @@ pnpm install
 pnpm dev
 ```
 
+## 로그인 (로컬)
+
+로그인하려면 [jeve-server](https://github.com/JevExplore/jeve-server)가 `localhost:8080`에 떠 있어야 합니다. `pnpm dev`에서 `/api` 요청은 Vite proxy가 서버로 넘겨요 (`VITE_API_PROXY_TARGET`로 주소 변경).
+
+- 테스트 계정 (서버 local 프로필): `user` / `admin`, 비밀번호 둘 다 `jeve1234!`
+- USER는 `/search`, ADMIN은 `/admin`으로 이동
+- '로그인 상태 유지'를 체크하면 localStorage, 안 하면 sessionStorage에 토큰을 저장해요 (키 `jeve.auth`)
+- API 응답이 401이면 자동으로 로그아웃돼요. refresh token은 아직 없어서 1시간 지나면 다시 로그인해야 해요
+- 로그인 안 한 상태로 화면 주소에 들어오는 걸 막는 처리는 아직 없어요 (#13)
+
 ## 스크립트
 
 - `pnpm dev`: 개발 서버
