@@ -46,26 +46,38 @@ function getStorage(remember: boolean): Storage | null {
 /** localStorage, sessionStorage 둘 다 (로그인 상태 유지를 바꿔 재로그인하면 반대쪽에 남아 있을 수 있음) */
 const BOTH_STORAGES = [true, false] as const
 
+function removeSession(remember: boolean) {
+  // getStorage는 storage 객체 접근만 막아줌. removeItem 자체가 throw하는 경우를 여기서 막음
+  try {
+    getStorage(remember)?.removeItem(STORAGE_KEY)
+  } catch {
+    // 지우지 못해도 메모리 상태는 비워지므로 무시
+  }
+}
+
 function clearSession() {
-  for (const remember of BOTH_STORAGES) {
-    // getStorage는 storage 객체 접근만 막아줌. removeItem 자체가 throw하는 경우를 여기서 막음
-    try {
-      getStorage(remember)?.removeItem(STORAGE_KEY)
-    } catch {
-      // 지우지 못해도 메모리 상태는 비워지므로 무시
-    }
+  for (const remember of BOTH_STORAGES) removeSession(remember)
+}
+
+/** 형식이 맞고 만료되지 않은 세션만 돌려줌. 깨진 JSON, 변조, 예전 형식, 만료는 null */
+function readSession(remember: boolean): Session | null {
+  try {
+    const raw = getStorage(remember)?.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = sessionSchema.safeParse(JSON.parse(raw))
+    return parsed.success && parsed.data.expiresAt > Date.now() ? parsed.data : null
+  } catch {
+    return null
   }
 }
 
 function loadSession(): Session | null {
   for (const remember of BOTH_STORAGES) {
-    try {
-      const raw = getStorage(remember)?.getItem(STORAGE_KEY)
-      if (!raw) continue
-      const parsed = sessionSchema.safeParse(JSON.parse(raw))
-      if (parsed.success && parsed.data.expiresAt > Date.now()) return parsed.data
-    } catch {
-      // JSON이 깨졌으면 아래에서 지움
+    const session = readSession(remember)
+    if (session) {
+      // 반대쪽에 남은 낡은 값도 같이 정리
+      removeSession(!remember)
+      return session
     }
   }
   clearSession()
