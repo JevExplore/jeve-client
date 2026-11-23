@@ -28,6 +28,8 @@ interface AuthState {
   accessToken: string | null
   role: UserRole | null
   displayName: string | null
+  /** 만료 시각 (epoch ms). 라우트 가드·만료 타이머(#13)에서 씀 */
+  expiresAt: number | null
   signIn: (params: SignInParams) => void
   signOut: () => void
 }
@@ -90,6 +92,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
   accessToken: initial?.accessToken ?? null,
   role: initial?.role ?? null,
   displayName: initial?.displayName ?? null,
+  expiresAt: initial?.expiresAt ?? null,
   signIn: ({ accessToken, role, displayName, expiresIn, remember }) => {
     const session: Session = {
       accessToken,
@@ -103,10 +106,10 @@ export const useAuthStore = create<AuthState>()((set) => ({
     } catch {
       // 저장 못 하면 새로고침 때 다시 로그인해야 할 뿐, 지금 로그인은 유지
     }
-    set({ accessToken, role, displayName })
+    set({ accessToken, role, displayName, expiresAt: session.expiresAt })
   },
   signOut: () => {
     clearSession()
-    set({ accessToken: null, role: null, displayName: null })
+    set({ accessToken: null, role: null, displayName: null, expiresAt: null })
   },
 }))
