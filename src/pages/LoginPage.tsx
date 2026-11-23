@@ -1,3 +1,7 @@
+import { useNavigate } from 'react-router'
+
+import { login } from '@/api/auth'
+import { useAuthStore } from '@/common/stores/auth-store'
 import {
   BrandPanel,
   FooterMark,
@@ -5,11 +9,19 @@ import {
   LoginForm,
   type LoginFormValues,
 } from '@/features/auth'
+import { PATHS } from '@/router/paths'
 
 /** Figma Login / Desktop (확정 · F1 Peach, 57:265) */
 export default function LoginPage() {
-  // TODO: 로그인 API 연결 후 토큰 저장 · 역할(USER/ADMIN)별 첫 화면으로 이동
-  const handleLogin = async (_values: LoginFormValues) => {}
+  const navigate = useNavigate()
+  const signIn = useAuthStore((state) => state.signIn)
+
+  // 실패하면 throw → LoginForm이 401 / 그 밖의 오류 문구를 보여줌
+  const handleLogin = async ({ loginId, password, remember }: LoginFormValues) => {
+    const { accessToken, expiresIn, role, displayName } = await login({ loginId, password })
+    signIn({ accessToken, role, displayName, expiresIn, remember })
+    void navigate(role === 'ADMIN' ? PATHS.ADMIN_HOME : PATHS.USER_HOME, { replace: true })
+  }
 
   return (
     <LoginBackground>
