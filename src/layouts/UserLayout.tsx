@@ -1,15 +1,16 @@
-import { Outlet } from 'react-router'
+import { useDisplayName } from '@/common/hooks/useDisplayName'
+import { HistorySidebar } from '@/features/history'
+import { MOCK_USER } from '@/mocks/user'
 
-/** User1 · 인재 검색 레이아웃 (사이드바: 질문 기록) */
+import SidebarLayout from './components/SidebarLayout'
+
+/** User1 · 인재 검색 레이아웃 (User2와 같은 사이드바 틀 + 질문 기록) */
 export default function UserLayout() {
+  const name = useDisplayName(MOCK_USER.name)
+
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-64 shrink-0 border-r border-subtle bg-surface">
-        {/* features/history 의 사이드바가 들어올 자리 */}
-      </aside>
-      <main className="flex-1">
-        <Outlet />
-      </main>
-    </div>
+    <SidebarLayout user={{ name, role: 'User1 · 인재 검색' }}>
+      <HistorySidebar />
+    </SidebarLayout>
   )
 }

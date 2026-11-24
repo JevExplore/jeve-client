@@ -7,12 +7,14 @@ const TEXT_STYLES = [
   'title-page',
   'title-panel',
   'title-display',
+  'title-hero',
   'title-large',
   'title-card',
   'label-eyebrow',
   'label-button',
   'label-strong',
   'label-nav',
+  'body-input',
   'body-lead',
   'body-large',
   'body-strong',
@@ -31,7 +33,7 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       'font-size': [{ text: TEXT_STYLES }],
       'border-w': [{ border: ['thick'] }],
-      shadow: [{ shadow: ['raised', 'float', 'card'] }],
+      shadow: [{ shadow: ['raised', 'float', 'card', 'composer', 'popover'] }],
     },
   },
 })

@@ -7,3 +7,8 @@ export function formatDateWithWeekday(date: Date) {
   const dd = String(date.getDate()).padStart(2, '0')
   return `${yyyy}.${mm}.${dd} (${WEEKDAYS[date.getDay()]})`
 }
+
+/** 11월 14일 */
+export function formatMonthDay(date: Date) {
+  return `${date.getMonth() + 1}월 ${date.getDate()}일`
+}

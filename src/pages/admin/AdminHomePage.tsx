@@ -1,4 +1,4 @@
-import { useAdminName } from '@/common/hooks/useAdminName'
+import { useDisplayName } from '@/common/hooks/useDisplayName'
 import {
   AdminIntro,
   HomeHeader,
@@ -8,6 +8,7 @@ import {
   RepeatedUnmatchedCard,
   useShowOnce,
 } from '@/features/dashboard'
+import { MOCK_ADMIN } from '@/mocks/admin'
 import {
   MOCK_PENDING_BY_TYPE,
   MOCK_PROGRESS,
@@ -21,7 +22,7 @@ import {
  */
 export default function AdminHomePage() {
   const [showIntro, markIntroSeen] = useShowOnce('jeve.admin-intro')
-  const adminName = useAdminName()
+  const adminName = useDisplayName(MOCK_ADMIN.name)
 
   return (
     <>
