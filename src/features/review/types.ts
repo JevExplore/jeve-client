@@ -1,0 +1,49 @@
+import type { ReviewType } from '@/common/types/review'
+
+/** Jev가 제안한 마스터 후보 하나 */
+export interface ReviewCandidate {
+  /** 마스터 코드 (예: P0700, S0067). 마스터에 없는 이름이면 비어 있음 */
+  code?: string
+  label: string
+  /** 왜 이 후보인지 (프로젝트 카드에 표시) */
+  reason?: string
+  /** 0–100 */
+  score: number
+}
+
+/**
+ * 원천 표기를 나눈 조각. 프로젝트는 표기 전체가 한 조각,
+ * 역할 · 기술은 쉼표 · 세미콜론으로 나뉜 여러 조각 (사전으로 확정된 조각 + 골라야 할 조각)
+ */
+export interface ReviewPiece {
+  text: string
+  /** 사전으로 이미 확정됨 (예: WebLogic (S0112)) */
+  confirmed?: string
+  /** 골라야 할 조각의 후보 (확신도 높은 순) */
+  candidates?: ReviewCandidate[]
+}
+
+export interface ReviewItem {
+  /** 원천 행 코드 (예: V0156-009). 같은 행이 유형별로 따로 올라올 수 있음 */
+  rowCode: string
+  type: ReviewType
+  person: string
+  /** 원천 표기 */
+  source: string
+  /** 표기 아래 회색 설명 (고객사 · 기간 또는 프로젝트명) */
+  context: string
+  /** 표의 Jev 후보 칸 두 줄 */
+  summary: { meta: string; label: string }
+  /** 0–100 */
+  confidence: number
+  /** 대기 일수 */
+  waitingDays: number
+  /** 원천 행 정보 (상세 패널 회색 상자) */
+  raw: { label: string; value: string }[]
+  /** 원천 행 업무 설명 */
+  rawNote?: string
+  pieces: ReviewPiece[]
+}
+
+/** 상세 패널에서 조각마다 고른 값: 후보 코드(또는 이름), 해당 없음, 목록에 없음 */
+export type PieceChoice = string | 'none' | 'not-listed'

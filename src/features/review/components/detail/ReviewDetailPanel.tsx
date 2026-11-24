@@ -1,0 +1,167 @@
+import { useEffect, useId, useState } from 'react'
+
+import { Badge, Button, Checkbox, Icon } from '@/common/components'
+import { isFromTextInput } from '@/common/hooks/useEscapeKey'
+import { REVIEW_TYPE_LABEL } from '@/common/types/review'
+
+import type { PieceChoice, ReviewItem } from '../../types'
+import { isPieceMode } from '../../utils'
+import CandidateCards from './CandidateCards'
+import PieceResolver from './PieceResolver'
+import RawInfo from './RawInfo'
+
+interface ReviewDetailPanelProps {
+  item: ReviewItem
+  /** 닫히는 중에는 단축키를 받지 않음 */
+  active: boolean
+  onClose: () => void
+  /** 승인 · 제출 (지금은 목록에서 빼기만 함) */
+  onResolve: () => void
+  /** ↑ ↓ 다음 항목 */
+  onMove: (step: 1 | -1) => void
+}
+
+const SOURCE_WORD = { project: '표기', role: '역할', tech: '기술' } as const
+
+/** 조각마다 처음엔 가장 확신도 높은 후보를 골라 둠 */
+function initialChoices(item: ReviewItem) {
+  return Object.fromEntries(
+    item.pieces.flatMap((piece, index) => {
+      const top = piece.candidates?.[0]
+      return top ? [[index, top.code ?? top.label]] : []
+    }),
+  ) as Record<number, PieceChoice>
+}
+
+/** '서버 모니터링' · 'PL (R0003 …)' → 저장될 이름만 */
+const shortName = (label: string) => label.split(/ · | \(/)[0]
+
+/** Figma Detail Panel (232:3580 · 112:1369 · 112:1777) — 검토 패널 내용 (위치 · 열고 닫기는 ReviewDetailDrawer) */
+export default function ReviewDetailPanel({
+  item,
+  active,
+  onClose,
+  onResolve,
+  onMove,
+}: ReviewDetailPanelProps) {
+  const groupId = useId()
+  const [choices, setChoices] = useState(() => initialChoices(item))
+  const [addAlias, setAddAlias] = useState(true)
+
+  const pieceMode = isPieceMode(item)
+  // 조각이 여럿이면(여러 행으로 저장) 한 번에 제출, 하나면 승인 — Figma 역할 · 기술 패널과 같음
+  const batch = item.pieces.length > 1
+  const submitLabel = batch ? '한 번에 제출' : '승인'
+
+  // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
+  const onlyIndex = item.pieces.length === 1 ? 0 : -1
+  const chosenCandidate = item.pieces[onlyIndex]?.candidates?.find(
+    (c) => (c.code ?? c.label) === choices[onlyIndex],
+  )
+  const aliasTarget = chosenCandidate?.code
+
+  // 제출하면 저장될 이름들 (역할 · 기술)
+  const savedNames = item.pieces.flatMap((piece, index) => {
+    if (piece.confirmed) return [shortName(piece.confirmed)]
+    const chosen = piece.candidates?.find((c) => (c.code ?? c.label) === choices[index])
+    return chosen ? [shortName(chosen.label)] : []
+  })
+
+  useEffect(() => {
+    if (!active) return
+    const onKey = (event: KeyboardEvent) => {
+      // Cmd/Ctrl+A(전체 선택) 같은 조합키와 한글 조합 중 입력은 단축키로 보지 않음
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+      // 입력칸 · 라디오(화살표로 후보 이동)에서는 원래 동작을 그대로 둠
+      if (isFromTextInput(event)) return
+      const target = event.target instanceof Element ? event.target : null
+      // 버튼에서 Enter는 그 버튼을 누르는 것
+      if (event.key === 'Enter' && target?.closest('button, a')) return
+      if (event.key === 'Escape') onClose()
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        onMove(event.key === 'ArrowDown' ? 1 : -1)
+      } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        onResolve()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, batch, onClose, onMove, onResolve])
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
+        <div className="flex items-center gap-2">
+          <h2 className="max-w-44.5 truncate text-title-panel text-primary">{item.rowCode}</h2>
+          <Badge tone="danger">{REVIEW_TYPE_LABEL[item.type]}</Badge>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+        <p className="truncate text-body text-secondary">
+          {item.person} · 원천 {SOURCE_WORD[item.type]} &apos;{item.source}&apos;
+        </p>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pb-6">
+        <RawInfo raw={item.raw} rawNote={item.rawNote} />
+
+        {pieceMode ? (
+          <PieceResolver
+            name={groupId}
+            pieces={item.pieces}
+            choices={choices}
+            onChoose={(index, value) => setChoices((prev) => ({ ...prev, [index]: value }))}
+          />
+        ) : (
+          <CandidateCards
+            name={groupId}
+            candidates={item.pieces[0]?.candidates ?? []}
+            value={choices[0]}
+            onChange={(value) => setChoices({ 0: value })}
+          />
+        )}
+
+        {aliasTarget && (
+          <Checkbox checked={addAlias} onChange={(e) => setAddAlias(e.target.checked)}>
+            <span className="text-small text-primary">
+              &apos;{item.source}&apos;를 {aliasTarget} 별칭으로 사전에 추가
+            </span>
+          </Checkbox>
+        )}
+
+        {pieceMode && item.pieces.length > 1 && savedNames.length > 0 && (
+          <p className="flex gap-2.5 rounded-control bg-page px-3 py-2.5 text-small text-primary">
+            <Icon name="alert-circle" size={18} className="shrink-0 text-icon-default" />
+            <span>
+              제출하면 {savedNames.join(', ')} {savedNames.length}개 {SOURCE_WORD[item.type]}이 각각
+              한 행으로 저장돼요.
+              {item.type === 'role' && ' 여러 역할을 이은 표기는 사전에 추가하지 않아요.'}
+            </span>
+          </p>
+        )}
+      </div>
+
+      <footer className="flex flex-col items-center gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
+        <div className="flex w-full gap-2.5">
+          <Button variant="secondary" className="flex-1" onClick={onClose}>
+            취소
+          </Button>
+          <Button className="h-12 flex-1" onClick={onResolve}>
+            {submitLabel}
+          </Button>
+        </div>
+        <p className="text-caption text-placeholder">
+          {batch ? 'Enter 제출' : 'A 승인'} · Esc 취소 · ↑↓ 다음 항목
+        </p>
+      </footer>
+    </div>
+  )
+}

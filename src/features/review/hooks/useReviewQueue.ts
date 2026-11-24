@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import type { ReviewType } from '@/common/types/review'
+
+import type { ReviewItem } from '../types'
+import { matchesQuery, reviewKey } from '../utils'
+
+export type ReviewTab = 'all' | ReviewType
+
+/** 한 페이지 행 수 기본값 (Figma 1440×900 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
+export const DEFAULT_PAGE_SIZE = 9
+/** '3일 이상' 필터 기준 */
+export const LONG_WAIT_DAYS = 3
+/** 처리한 행이 접히며 사라지는 시간 — ReviewTable의 transition 시간도 이 값을 씀 */
+export const ROW_EXIT_MS = 200
+
+/** 검토 대기 목록 — 탭 · 검색 · 오래된 항목 필터 · 페이지 · 선택 · 처리 */
+export function useReviewQueue(initialItems: ReviewItem[], pageSize = DEFAULT_PAGE_SIZE) {
+  const [items, setItems] = useState(initialItems)
+  const [tab, setTab] = useState<ReviewTab>('all')
+  const [query, setQuery] = useState('')
+  const [longWaitOnly, setLongWaitOnly] = useState(false)
+  const [page, setPage] = useState(1)
+  const [selectedKey, setSelectedKey] = useState<string | null>(() =>
+    initialItems[0] ? reviewKey(initialItems[0]) : null,
+  )
+  /** 처리돼서 사라지는 중인 행 */
+  const [leavingKey, setLeavingKey] = useState<string | null>(null)
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  // 화면을 떠나면 사라지는 중이던 행의 타이머도 정리
+  useEffect(() => () => clearTimeout(exitTimerRef.current), [])
+
+  const counts = useMemo(
+    () => ({
+      all: items.length,
+      project: items.filter((i) => i.type === 'project').length,
+      role: items.filter((i) => i.type === 'role').length,
+      tech: items.filter((i) => i.type === 'tech').length,
+      longWait: items.filter((i) => i.waitingDays >= LONG_WAIT_DAYS).length,
+    }),
+    [items],
+  )
+
+  const filtered = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          (tab === 'all' || i.type === tab) &&
+          (!longWaitOnly || i.waitingDays >= LONG_WAIT_DAYS) &&
+          matchesQuery(i, query),
+      ),
+    [items, tab, longWaitOnly, query],
+  )
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pageStart = (currentPage - 1) * pageSize
+  const pageItems = filtered.slice(pageStart, pageStart + pageSize)
+
+  const averageConfidence = filtered.length
+    ? Math.round(filtered.reduce((acc, i) => acc + i.confidence, 0) / filtered.length)
+    : 0
+
+  const selected = items.find((i) => reviewKey(i) === selectedKey) ?? null
+
+  // 탭 · 필터 · 검색이 바뀌면 첫 페이지로
+  const resetPage =
+    <T>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value)
+      setPage(1)
+    }
+
+  /** 지금 보이는 페이지에서 위 · 아래 항목으로 */
+  const moveSelection = (step: 1 | -1) => {
+    if (pageItems.length === 0) return
+    const index = pageItems.findIndex((i) => reviewKey(i) === selectedKey)
+    const next = pageItems[Math.min(Math.max(index + step, 0), pageItems.length - 1)]
+    setSelectedKey(reviewKey(next))
+  }
+
+  /**
+   * 처리한 항목은 접히며 사라진 뒤 목록에서 빠지고, 그다음에 다음 항목을 연다.
+   * 다음 항목을 먼저 고르면 선택 표시가 한 칸 내려갔다가 행과 함께 다시 올라와서 흔들려 보임
+   */
+  const resolve = (key: string) => {
+    if (leavingKey) return
+    const index = filtered.findIndex((i) => reviewKey(i) === key)
+    const next = filtered[index + 1] ?? filtered[index - 1]
+    setLeavingKey(key)
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    exitTimerRef.current = setTimeout(
+      () => {
+        setItems((prev) => prev.filter((i) => reviewKey(i) !== key))
+        setSelectedKey(next ? reviewKey(next) : null)
+        setLeavingKey(null)
+      },
+      reduceMotion ? 0 : ROW_EXIT_MS,
+    )
+  }
+
+  return {
+    counts,
+    tab,
+    setTab: resetPage(setTab),
+    query,
+    setQuery: resetPage(setQuery),
+    longWaitOnly,
+    setLongWaitOnly: resetPage(setLongWaitOnly),
+    page: currentPage,
+    setPage,
+    totalPages,
+    pageItems,
+    pageStart,
+    filteredCount: filtered.length,
+    averageConfidence,
+    selected,
+    leavingKey,
+    select: setSelectedKey,
+    clearSelection: () => setSelectedKey(null),
+    moveSelection,
+    resolve,
+  }
+}

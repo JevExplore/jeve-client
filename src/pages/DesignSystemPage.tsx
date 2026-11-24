@@ -9,10 +9,13 @@ import {
   Icon,
   ICON_NAMES,
   IconButton,
+  JevELogo,
+  LegendItem,
   Pagination,
   Profile,
   Radio,
   SearchField,
+  SidebarItem,
   Segmented,
   TextField,
   type BadgeTone,
@@ -118,6 +121,15 @@ export default function DesignSystemPage() {
             취소
           </Button>
           <IconButton icon="chevron-right" aria-label="다음" />
+          <Button variant="tonal" className="w-40">
+            사전에 추가
+          </Button>
+          <Button size="small" variant="secondary" className="w-24">
+            역할 지정
+          </Button>
+          <Button size="small" variant="tonal" className="w-24">
+            사전에 추가
+          </Button>
         </div>
       </Section>
 
@@ -160,6 +172,25 @@ export default function DesignSystemPage() {
               <span className="text-body text-primary">{value.toUpperCase()}</span>
             </Radio>
           ))}
+        </div>
+      </Section>
+
+      <Section title="Logo · Sidebar Item · Legend">
+        <div className="flex items-center gap-6">
+          <JevELogo className="h-7 text-brand" />
+          <span className="rounded-md bg-brand p-2">
+            <JevELogo className="h-7 text-on-brand" />
+          </span>
+        </div>
+        <nav className="flex w-60 flex-col gap-0.5">
+          <SidebarItem to="/design-system" icon="home" label="현재 화면 (선택됨)" count={23} />
+          <SidebarItem to="/admin/review" icon="check" label="다른 메뉴" count={23} />
+        </nav>
+        <div className="flex gap-3.5">
+          <LegendItem dotClassName="bg-data-positive">높음</LegendItem>
+          <LegendItem dotClassName="bg-data-caution">중간</LegendItem>
+          <LegendItem dotClassName="bg-data-negative">낮음</LegendItem>
+          <LegendItem dotClassName="bg-data-idle">대기</LegendItem>
         </div>
       </Section>
 

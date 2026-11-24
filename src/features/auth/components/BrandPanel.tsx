@@ -1,4 +1,4 @@
-import jeveLogoWhite from '@/assets/logos/jeve-logo-white.svg'
+import { JevELogo } from '@/common/components'
 
 import brandShape from '../assets/brand-shape.svg'
 import sphereL from '../assets/sphere-l.svg'
@@ -16,7 +16,7 @@ export default function BrandPanel() {
       <img src={sphereM} alt="" className="absolute top-94 left-65.5 size-64 max-w-none" />
 
       <div className="absolute top-16 left-16 flex w-85 flex-col text-on-brand">
-        <img src={jeveLogoWhite} alt="JevE" className="self-start" />
+        <JevELogo className="h-14 self-start" />
         <p className="mt-24 text-label-eyebrow">WELCOME</p>
         <p className="mt-3 text-title-display">
           JevE에 오신 것을

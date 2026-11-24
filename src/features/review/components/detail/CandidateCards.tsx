@@ -1,0 +1,70 @@
+import { Radio } from '@/common/components'
+import { cn } from '@/common/utils/cn'
+
+import type { PieceChoice, ReviewCandidate } from '../../types'
+
+interface CandidateCardsProps {
+  name: string
+  candidates: ReviewCandidate[]
+  value: PieceChoice
+  onChange: (value: PieceChoice) => void
+}
+
+const candidateValue = (c: ReviewCandidate) => c.code ?? c.label
+
+/** 고객사 · 프로젝트 — 후보 카드 중 하나를 고름 (Figma Candidate Option) */
+export default function CandidateCards({ name, candidates, value, onChange }: CandidateCardsProps) {
+  const options = [
+    ...candidates.map((c) => ({
+      value: candidateValue(c),
+      title: [c.code, c.label].filter(Boolean).join(' '),
+      reason: c.reason,
+      score: `${c.score}%`,
+    })),
+    {
+      value: 'not-listed',
+      title: '목록에 없음 · 새 프로젝트로 제안',
+      reason: '마스터에 맞는 프로젝트가 없을 때',
+      score: '–',
+    },
+  ]
+
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h3 className="text-body-strong text-primary">Jev 후보 · 하나를 골라 주세요</h3>
+      {options.map((option) => {
+        const checked = option.value === value
+        return (
+          <Radio
+            key={option.value}
+            name={name}
+            value={option.value}
+            checked={checked}
+            onChange={() => onChange(option.value)}
+            className={cn(
+              'flex items-start gap-3 rounded-control px-3.5 py-3 transition-colors',
+              checked
+                ? 'border-thick border-brand bg-subtle'
+                : 'border border-subtle bg-surface hover:border-strong',
+            )}
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.75">
+              <span className="line-clamp-2 text-body-strong text-primary">{option.title}</span>
+              {option.reason && (
+                <span className="line-clamp-2 text-small text-secondary">{option.reason}</span>
+              )}
+            </span>
+            <span
+              className={cn(
+                'shrink-0 text-small-strong',
+                checked ? 'text-brand' : 'text-placeholder',
+              )}
+            >
+              {option.score}
+            </span>
+          </Radio>
+        )
+      })}
+    </section>
+  )
+}
