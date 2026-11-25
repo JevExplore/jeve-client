@@ -11,7 +11,8 @@ interface PersonCarouselProps {
   people: Person[]
   businessName: string
   selectedId: string | null
-  onSelect: (id: string) => void
+  /** 카드를 누름 — 고르고 상세 모달을 엶 */
+  onOpen: (id: string) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void
   /** 질의 중이면 답에 든 사람 (나머지 카드는 흐리게) */
@@ -33,7 +34,7 @@ export default function PersonCarousel({
   people,
   businessName,
   selectedId,
-  onSelect,
+  onOpen,
   onHover,
   onUnhover,
   matchedIds = null,
@@ -44,7 +45,7 @@ export default function PersonCarousel({
 
   // 고른 사람, 질의하면 답에 든 첫 사람이 보이게 옮김
   useEffect(() => {
-    listRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView(SCROLL_INTO_VIEW)
+    listRef.current?.querySelector('[aria-current]')?.scrollIntoView(SCROLL_INTO_VIEW)
   }, [selectedId])
   useEffect(() => {
     listRef.current?.querySelector('[data-matched]')?.scrollIntoView(SCROLL_INTO_VIEW)
@@ -82,7 +83,7 @@ export default function PersonCarousel({
                 businessName={businessName}
                 selected={person.id === selectedId}
                 dimmed={matchedIds !== null && !matchedIds.has(person.id)}
-                onSelect={() => onSelect(person.id)}
+                onOpen={() => onOpen(person.id)}
                 onHoverChange={(hovered) => (hovered ? onHover(person.id) : onUnhover(person.id))}
               />
             </li>

@@ -114,3 +114,45 @@ export const searchResultSchema = z.object({
   followUps: z.array(z.string()),
 })
 export type SearchResult = z.infer<typeof searchResultSchema>
+
+/** 인물 상세의 프로젝트 이력 한 줄 */
+export const projectHistorySchema = z.object({
+  /** 그래프의 project 노드 id와 같음 */
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  /** 사업 안의 단계 (예: 3차). 단계가 없는 프로젝트는 비움 */
+  phase: z.string().optional(),
+  period: z.object({ from: yearMonthSchema, to: yearMonthSchema }),
+  role: z.string(),
+  /** 그 프로젝트에서 쓴 기술 */
+  skills: z.array(z.string()),
+  /** 원천 이력에 적힌 이름 (정규화 전) */
+  sourceName: z.string(),
+})
+export type ProjectHistory = z.infer<typeof projectHistorySchema>
+
+/** 인물 상세 (Figma Person Detail Modal 96:31) */
+export const personDetailSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  employeeNo: z.string(),
+  team: z.string(),
+  /** 직무 (예: PM) */
+  job: z.string(),
+  /** 직무등급 (예: Master). 없으면 비움 */
+  grade: z.string().optional(),
+  years: z.number().int().nonnegative(),
+  joined: yearMonthSchema,
+  joinType: z.enum(['신입', '경력']),
+  clients: z.array(z.string()),
+  certificates: z.array(z.string()),
+  skills: z.array(z.string()),
+  /** 이 검색 결과에 든 까닭 (AI 추천 이유). 이 사업 프로젝트가 없으면 비움 */
+  reason: z.string().optional(),
+  /** 검색한 사업에서 한 프로젝트 (최근 순) */
+  businessProjects: z.array(projectHistorySchema),
+  /** 전체 프로젝트 이력 (최근 순) */
+  history: z.array(projectHistorySchema),
+})
+export type PersonDetail = z.infer<typeof personDetailSchema>

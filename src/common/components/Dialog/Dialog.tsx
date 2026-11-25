@@ -11,6 +11,8 @@ interface DialogProps {
   'aria-describedby'?: string
   children: ReactNode
   className?: string
+  /** 대화상자 안쪽 상자의 클래스 — 여백 · 배치 · 최대 높이 (기본 p-6) */
+  bodyClassName?: string
 }
 
 /**
@@ -25,6 +27,7 @@ export default function Dialog({
   'aria-describedby': describedBy,
   children,
   className,
+  bodyClassName,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -58,7 +61,7 @@ export default function Dialog({
         className,
       )}
     >
-      <div className="p-6">{children}</div>
+      <div className={cn('p-6', bodyClassName)}>{children}</div>
     </dialog>
   )
 }

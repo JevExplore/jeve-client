@@ -8,6 +8,7 @@ import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
+import PersonDetailModal from './detail/PersonDetailModal'
 import FilterPanel from './filter/FilterPanel'
 import FilterButton from './filter/FilterButton'
 import GraphPanel from './panel/GraphPanel'
@@ -40,6 +41,8 @@ export default function SearchResultView({
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [filterToggled, setFilterToggled] = useState(false)
   const hovered = useHoveredNode()
+  // 상세 모달을 연 사람
+  const [detailId, setDetailId] = useState<string | null>(null)
 
   const {
     filters,
@@ -51,6 +54,12 @@ export default function SearchResultView({
   } = useResultFilters(result)
   const explorer = useGraphExplorer(result, hidden)
   const { query } = explorer
+
+  /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
+  const openDetail = (id: string) => {
+    explorer.select(id)
+    setDetailId(id)
+  }
 
   const toggleFilter = (open: boolean) => {
     setFilterOpen(open)
@@ -80,6 +89,7 @@ export default function SearchResultView({
               mode={mode}
               people={people}
               businessName={result.business.name}
+              onOpenDetail={openDetail}
             />
           }
           toolbar={
@@ -130,9 +140,14 @@ export default function SearchResultView({
         businessName={result.business.name}
         selectedId={explorer.selectedId}
         matchedIds={explorer.matchedIds}
-        onSelect={explorer.select}
+        onOpen={openDetail}
         onHover={hovered.hover}
         onUnhover={hovered.unhover}
+      />
+      <PersonDetailModal
+        personId={detailId}
+        businessCode={result.business.code}
+        onClose={() => setDetailId(null)}
       />
     </div>
   )

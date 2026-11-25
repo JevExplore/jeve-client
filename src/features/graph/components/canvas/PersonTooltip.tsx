@@ -4,10 +4,12 @@ import { careerLabel } from '../../utils/person'
 interface PersonTooltipProps {
   person: Person
   businessName: string
+  /** 맨 아래 안내 (예: 고른 사람이면 다시 누르면 상세) */
+  hint?: string
 }
 
 /** Figma Graph Node / Person 말풍선 (86:42) — 남색 바탕에 간단한 인적사항 */
-export default function PersonTooltip({ person, businessName }: PersonTooltipProps) {
+export default function PersonTooltip({ person, businessName, hint }: PersonTooltipProps) {
   const career = person.grade ? `${careerLabel(person)} · ${person.grade}` : careerLabel(person)
 
   return (
@@ -19,6 +21,7 @@ export default function PersonTooltip({ person, businessName }: PersonTooltipPro
         {businessName} 역할 · {person.roles.join(', ')} ({person.phases})
       </p>
       <p className="truncate text-small text-on-brand/85">주 기술 · {person.skills.join(', ')}</p>
+      {hint && <p className="pt-1 text-caption-strong text-on-brand">{hint}</p>}
     </div>
   )
 }
