@@ -1,0 +1,116 @@
+import { z } from 'zod'
+
+/**
+ * 인재 그래프 (GraphDB의 노드 · 관계를 그대로 옮긴 모양)
+ * 사람 -참여→ 프로젝트 -단계→ 사업 -발주→ 고객사, 사람 -보유→ 기술
+ */
+export const nodeKindSchema = z.enum(['person', 'project', 'business', 'client', 'skill'])
+export type NodeKind = z.infer<typeof nodeKindSchema>
+
+export const graphNodeSchema = z.object({
+  id: z.string(),
+  kind: nodeKindSchema,
+  name: z.string(),
+  /** 사번 · 프로젝트 코드 · 사업 코드 · 고객사 코드 · 기술 코드 */
+  code: z.string().optional(),
+  /** 카드 둘째 줄 (예: 시니어 · 31년, 2022.01 – 2022.12, 제조 대내) */
+  caption: z.string().optional(),
+})
+export type GraphNode = z.infer<typeof graphNodeSchema>
+
+export const relationTypeSchema = z.enum(['PARTICIPATED', 'HAS_SKILL', 'PHASE_OF', 'ORDERED_BY'])
+export type RelationType = z.infer<typeof relationTypeSchema>
+
+export const graphEdgeSchema = z.object({
+  id: z.string(),
+  type: relationTypeSchema,
+  source: z.string(),
+  target: z.string(),
+  /** 참여 역할 (PARTICIPATED만) */
+  role: z.string().optional(),
+})
+export type GraphEdge = z.infer<typeof graphEdgeSchema>
+
+export const subgraphSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  edges: z.array(graphEdgeSchema),
+})
+export type Subgraph = z.infer<typeof subgraphSchema>
+
+/** 검색 기준 — 실제 협업 · 같은 계약 · 같은 사업 */
+export const criteriaSchema = z.enum(['collab', 'contract', 'business'])
+export type Criteria = z.infer<typeof criteriaSchema>
+
+export const roleSchema = z.enum(['PM', 'PL', '개발자', 'AA', 'BA', '컨설턴트'])
+export type Role = z.infer<typeof roleSchema>
+
+/** 연차 — 전문가는 연차와 따로 붙는 등급이라 '시니어 (전문가)'처럼 함께 보임 */
+export const levelSchema = z.enum(['주니어', '미들', '시니어', '전문가'])
+export type Level = z.infer<typeof levelSchema>
+
+/** 결과 인물 한 명 (아래 카드 · 말풍선) */
+export const personSchema = z.object({
+  /** 그래프의 person 노드 id와 같음 */
+  id: z.string(),
+  name: z.string(),
+  level: levelSchema.exclude(['전문가']),
+  expert: z.boolean(),
+  years: z.number().int().nonnegative(),
+  /** 기술 등급 (예: Master). 없으면 비움 */
+  grade: z.string().optional(),
+  /** 이 사업에서 맡은 역할 */
+  roles: z.array(roleSchema).min(1),
+  /** 역할을 맡은 단계 (예: 1·2·3차) */
+  phases: z.string(),
+  skills: z.array(z.string()),
+  projectCount: z.number().int().nonnegative(),
+  colleagueCount: z.number().int().nonnegative(),
+})
+export type Person = z.infer<typeof personSchema>
+
+/** 연월 (YYYY.MM) — 기간 필터 */
+export const yearMonthSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}\.(0[1-9]|1[0-2])$/, 'YYYY.MM 형식으로 입력해 주세요.')
+
+export const filtersSchema = z.object({
+  criteria: criteriaSchema,
+  /** 비어 있으면 전체 */
+  roles: z.array(roleSchema),
+  /** 비어 있으면 전체 */
+  levels: z.array(levelSchema),
+  clients: z.array(z.string()),
+  period: z.object({ from: yearMonthSchema, to: yearMonthSchema }),
+})
+export type Filters = z.infer<typeof filtersSchema>
+
+/** 다시 묻기 범위 — 결과 인물 안에서 좁히기(result) · 그래프 전체에서 찾기(all) */
+export const queryScopeSchema = z.enum(['result', 'all'])
+export type QueryScope = z.infer<typeof queryScopeSchema>
+
+/** 결과 그래프에서 다시 묻기 (관계 질의) 의 답 */
+export const queryResultSchema = z.object({
+  question: z.string(),
+  scope: queryScopeSchema,
+  /** 답에 든 사람과 그 까닭 (예: 이성진 — React 보유) · 처음 검색 결과에 든 사람인지 */
+  items: z.array(z.object({ id: z.string(), label: z.string(), inResult: z.boolean() })),
+  /** 답을 보여 주는 노드 · 선 (강조할 것) */
+  graph: subgraphSchema,
+})
+export type QueryResult = z.infer<typeof queryResultSchema>
+
+/** 검색 결과 — API가 나오면 응답을 이 스키마로 검사 */
+export const searchResultSchema = z.object({
+  /** 결과를 묶은 사업 (예: KEPLA · B0012) */
+  business: z.object({ name: z.string(), code: z.string() }),
+  client: z.string(),
+  /** 검색에 쓴 조건 (필터 초기값) */
+  filters: filtersSchema,
+  people: z.array(personSchema),
+  /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
+  graph: subgraphSchema,
+  /** 이 결과에서 이어서 물어볼 만한 질문 (질문 칩) */
+  followUps: z.array(z.string()),
+})
+export type SearchResult = z.infer<typeof searchResultSchema>

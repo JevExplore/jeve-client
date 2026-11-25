@@ -1,0 +1,112 @@
+import type { GraphEdge, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
+
+/** 지금 강조 중인 질의 (결과에서 다시 물은 것) */
+export interface ActiveQuery {
+  question: string
+  scope: QueryScope
+  /** 필터로 숨긴 사람도 그대로 둠 — 보여 줄 때 거름 (필터를 풀면 다시 보이게) */
+  items: QueryResult['items']
+  nodes: Set<string>
+  edges: Set<string>
+}
+
+/** 마지막 동작 — 화면 읽기 도구 안내 문구는 그릴 때 지금 필터로 만듦 */
+export type LastAction =
+  | { type: 'none' }
+  | { type: 'expanded'; id: string; added: string[] }
+  | { type: 'queried'; question: string }
+  | { type: 'cleared' }
+  | { type: 'failed'; message: string }
+  | { type: 'reset' }
+
+export interface ExplorerState {
+  /** 지금까지 받아 온 노드 · 선 (펼치거나 질의로 받은 것 포함) */
+  nodes: Map<string, GraphNode>
+  edges: Map<string, GraphEdge>
+  /** 화면에 펼쳐 둔 노드 — 필터로 숨긴 사람도 들어 있음 (그릴 때 거름) */
+  visible: Set<string>
+  selectedId: string | null
+  query: ActiveQuery | null
+  /** 질의를 하거나 지울 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
+  queryVersion: number
+  last: LastAction
+}
+
+type ExplorerAction =
+  /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로) */
+  | { type: 'select'; id: string | null }
+  /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
+  | { type: 'pick'; id: string }
+  | { type: 'expanded'; id: string; neighbors: Subgraph }
+  | { type: 'queried'; result: QueryResult }
+  | { type: 'clearQuery' }
+  | { type: 'failed'; message: string }
+  | { type: 'reset'; graph: Subgraph }
+
+export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
+  nodes: new Map(graph.nodes.map((n) => [n.id, n])),
+  edges: new Map(graph.edges.map((e) => [e.id, e])),
+  visible: new Set(graph.nodes.map((n) => n.id)),
+  selectedId: null,
+  query: null,
+  queryVersion: 0,
+  last: { type: 'none' },
+})
+
+/** 받은 그래프를 합쳐 화면에 펼침 — 새로 펼친 노드 id를 따로 돌려줌 */
+function merge(state: ExplorerState, graph: Subgraph) {
+  const visible = new Set(state.visible)
+  const added = graph.nodes.map((n) => n.id).filter((id) => !visible.has(id))
+  added.forEach((id) => visible.add(id))
+  return {
+    merged: {
+      nodes: new Map([...state.nodes, ...graph.nodes.map((n) => [n.id, n] as const)]),
+      edges: new Map([...state.edges, ...graph.edges.map((e) => [e.id, e] as const)]),
+      visible,
+    },
+    added,
+  }
+}
+
+export function explorerReducer(state: ExplorerState, action: ExplorerAction): ExplorerState {
+  switch (action.type) {
+    case 'select':
+      return { ...state, selectedId: action.id }
+    case 'pick':
+      return { ...state, selectedId: action.id, query: null }
+    case 'expanded': {
+      const { merged, added } = merge(state, action.neighbors)
+      return { ...state, ...merged, last: { type: 'expanded', id: action.id, added } }
+    }
+    case 'queried': {
+      const { result } = action
+      const { merged } = merge(state, result.graph)
+      return {
+        ...state,
+        ...merged,
+        selectedId: null,
+        query: {
+          question: result.question,
+          scope: result.scope,
+          items: result.items,
+          nodes: new Set(result.graph.nodes.map((n) => n.id)),
+          edges: new Set(result.graph.edges.map((e) => e.id)),
+        },
+        queryVersion: state.queryVersion + 1,
+        last: { type: 'queried', question: result.question },
+      }
+    }
+    case 'clearQuery':
+      return {
+        ...state,
+        query: null,
+        selectedId: null,
+        queryVersion: state.queryVersion + 1,
+        last: { type: 'cleared' },
+      }
+    case 'failed':
+      return { ...state, last: { type: 'failed', message: action.message } }
+    case 'reset':
+      return { ...initialExplorerState(action.graph), last: { type: 'reset' } }
+  }
+}

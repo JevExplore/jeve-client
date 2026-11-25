@@ -33,7 +33,20 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       'font-size': [{ text: TEXT_STYLES }],
       'border-w': [{ border: ['thick'] }],
-      shadow: [{ shadow: ['raised', 'float', 'card', 'composer', 'popover'] }],
+      shadow: [
+        {
+          shadow: [
+            'raised',
+            'float',
+            'card',
+            'composer',
+            'popover',
+            'floating',
+            'tooltip',
+            'selected',
+          ],
+        },
+      ],
     },
   },
 })

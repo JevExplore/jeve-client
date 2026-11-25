@@ -1,0 +1,131 @@
+import type { GraphLayout } from '@/common/stores/layout-store'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+
+import type { CanvasEdge, CanvasNode } from '../../utils/looks'
+import AnchoredTooltip from './AnchoredTooltip'
+import { GraphController, type ColumnHead, type Insets } from './graph-controller'
+import NodeCard from './cards/NodeCard'
+import ZoomControls from './ZoomControls'
+
+interface GraphCanvasProps {
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
+  mode: GraphLayout
+  /** 화면을 맞출 때 꼭 보이게 할 노드 */
+  focusIds: string[]
+  /** 말풍선을 띄울 노드 (그래프나 아래 카드에 마우스를 올린 사람) */
+  hoveredId: string | null
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+  onNodeTap: (id: string) => void
+  onBackgroundTap: () => void
+  insets: Insets
+  /** 바뀌면 (질의할 때마다) 화면을 다시 맞춤 */
+  fitKey: number
+  /** 말풍선 내용 (없으면 띄우지 않음) */
+  renderTooltip: (id: string) => ReactNode
+  /** 화면 읽기 도구용 그래프 요약 */
+  'aria-label': string
+}
+
+/**
+ * 관계 그래프 — Cytoscape 위에 카드를 겹친 탐색 화면 (graph-lab "Cytoscape + 카드")
+ * 노드를 누르면 이웃이 펼쳐지고, 끌어서 옮기거나 휠로 확대할 수 있음
+ * 키보드로는 아래 인물 카드 · 필터로 같은 결과를 다룸
+ */
+export default function GraphCanvas({
+  nodes,
+  edges,
+  mode,
+  focusIds,
+  hoveredId,
+  onHover,
+  onUnhover,
+  onNodeTap,
+  onBackgroundTap,
+  insets,
+  fitKey,
+  renderTooltip,
+  'aria-label': ariaLabel,
+}: GraphCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const [controller, setController] = useState<GraphController | null>(null)
+  const [columns, setColumns] = useState<ColumnHead[]>([])
+
+  // 한 번만 만듦 (그리기 전에 만들어야 첫 화면부터 카드 자리가 맞음)
+  useLayoutEffect(() => {
+    if (!containerRef.current || !viewportRef.current) return
+    const instance = new GraphController(containerRef.current, viewportRef.current)
+    setController(instance)
+    return () => instance.destroy()
+  }, [])
+
+  // 최신 콜백 · 맞춤 조건을 넘겨 둠
+  useLayoutEffect(() => {
+    controller?.configure({
+      handlers: { onHover, onUnhover, onNodeTap, onBackgroundTap, onColumns: setColumns },
+      insets,
+      focusIds,
+    })
+  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds])
+
+  // 노드 · 선이 바뀌면 맞추고 (늘거나 줄면 다시 배치) — 카드를 그린 직후, 화면에 보이기 전에
+  useLayoutEffect(() => {
+    controller?.sync(nodes, edges, mode)
+  }, [controller, nodes, edges, mode])
+
+  // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있으면 배치가 끝난 뒤에 한 번 더 맞춤)
+  useLayoutEffect(() => {
+    if (fitKey > 0) controller?.fit()
+  }, [controller, fitKey])
+
+  // 패널 크기가 바뀌면 (필터 · 사이드바 열고 닫기) 다시 맞춤
+  useEffect(() => {
+    const container = containerRef.current
+    if (!controller || !container) return
+    const observer = new ResizeObserver(() => controller.resize())
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [controller])
+
+  const tooltip = hoveredId ? renderTooltip(hoveredId) : null
+
+  return (
+    <div className="absolute inset-0">
+      {/* Cytoscape가 컨테이너를 position: relative로 바꾸므로 크기는 부모를 꽉 채워서 정함 */}
+      <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
+
+      {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴 */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div ref={viewportRef} className="absolute top-0 left-0 origin-top-left">
+          {columns.map((column) => (
+            <span
+              key={column.label}
+              style={{ transform: `translate(${column.x}px, ${column.y}px)` }}
+              className="absolute top-0 left-0 text-small-strong whitespace-nowrap text-placeholder"
+            >
+              {column.label}
+            </span>
+          ))}
+          {nodes.map((node) => (
+            <NodeCard key={node.id} node={node} />
+          ))}
+        </div>
+      </div>
+
+      {controller && hoveredId && tooltip && (
+        <AnchoredTooltip controller={controller} nodeId={hoveredId}>
+          {tooltip}
+        </AnchoredTooltip>
+      )}
+
+      <ZoomControls
+        onZoomIn={() => controller?.zoomBy(1)}
+        onZoomOut={() => controller?.zoomBy(-1)}
+        onFit={() => controller?.fit()}
+        className="absolute right-6 bottom-5"
+      />
+    </div>
+  )
+}

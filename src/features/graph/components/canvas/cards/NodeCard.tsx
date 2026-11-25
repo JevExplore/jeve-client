@@ -1,0 +1,57 @@
+import { memo } from 'react'
+
+import { cn } from '@/common/utils/cn'
+
+import { CARD_SIZE, type CardKind } from '../../../constants'
+import type { CanvasNode, NodeLook } from '../../../utils/looks'
+import { CARD_ID_ATTR } from '../graph-controller'
+import CardBody from './CardBody'
+import SkillCard from './SkillCard'
+
+const LOOK: Record<NodeLook, string> = {
+  normal: '',
+  sel: 'border-focus ring-2 ring-focus',
+  // 질의에 맞음 — 결과와 같은 빨강 (graph-lab 'hit')
+  hit: 'border-graph-person ring-2 ring-graph-person',
+  dim: 'opacity-20',
+}
+
+const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
+  result: 'rounded-full border-graph-person/45 bg-surface pr-4 pl-1.5',
+  person: 'rounded-full border-graph-participant bg-surface pr-4 pl-1.5',
+  project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
+  business: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
+  client: 'rounded-lg border-graph-client bg-graph-client-subtle pr-3.5 pl-2',
+}
+
+/**
+ * 그래프 노드 자리에 겹쳐 그리는 카드 (graph-lab "Cytoscape + 카드")
+ * 사람은 알약 + 머리글자, 프로젝트는 각진 카드, 사업은 둥근 카드, 고객사는 머리글자 상자, 기술은 육각형
+ * 누르기 · 끌기는 아래 Cytoscape 노드가 받음 (카드는 보이기만 함)
+ * 자리는 GraphController가 잡음 — 잡기 전에는 숨겨 둠
+ */
+function NodeCard({ node }: { node: CanvasNode }) {
+  const [width, height] = CARD_SIZE[node.kind]
+  const frame = {
+    [CARD_ID_ATTR]: node.id,
+    style: { width, height, visibility: 'hidden' as const },
+  }
+
+  if (node.card === 'skill') return <SkillCard node={node} frame={frame} />
+
+  return (
+    <div
+      {...frame}
+      className={cn(
+        'absolute top-0 left-0 flex items-center gap-2.5 border-thick transition-[opacity,box-shadow,border-color]',
+        SHELL[node.card],
+        LOOK[node.look],
+      )}
+    >
+      <CardBody node={node} />
+    </div>
+  )
+}
+
+/** 노드가 그대로면 (말풍선 · 마우스만 바뀔 때) 다시 그리지 않음 */
+export default memo(NodeCard)

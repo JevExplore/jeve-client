@@ -1,0 +1,56 @@
+import type { Core } from 'cytoscape'
+
+/** 그래프를 맞출 때 패널 가장자리에서 비울 자리 (머리 · 질문 칩 · 입력창 · 확대 버튼 · 질의 결과) */
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+/** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 맞출 때 이보다 작게 줄이지 않음 */
+const READABLE_ZOOM = 0.75
+/** 노드가 적어도 이보다 크게 키우지 않음 */
+const MAX_FIT_ZOOM = 1.1
+
+interface FitOptions {
+  insets: Insets
+  /** 다 안 들어올 때 꼭 보이게 할 노드 (고른 노드 · 질의 답 · 결과 인물) */
+  focusIds: string[]
+  /** 열 배치의 열 이름 자리 (그래프 위쪽) */
+  headSpace: number
+}
+
+/**
+ * 전체가 비운 자리 안 가운데에 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
+ * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 잘리지 않게 최소한만 옮김 (나머지는 끌어서 봄)
+ */
+export function fittedViewport(cy: Core, { insets, focusIds, headSpace }: FitOptions) {
+  const { top, right, bottom, left } = insets
+  const box = cy.nodes().boundingBox()
+  const width = cy.width() - left - right
+  const height = cy.height() - top - bottom
+  const zoom = Math.max(
+    READABLE_ZOOM,
+    Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM),
+  )
+  const pan = {
+    x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
+    y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,
+  }
+
+  const focus = cy.collection()
+  for (const id of focusIds) focus.merge(cy.getElementById(id))
+  if (focus.nonempty()) {
+    const f = focus.boundingBox()
+    const x1 = f.x1 * zoom + pan.x
+    const x2 = f.x2 * zoom + pan.x
+    const y1 = f.y1 * zoom + pan.y
+    const y2 = f.y2 * zoom + pan.y
+    if (x1 < left) pan.x += left - x1
+    else if (x2 > left + width) pan.x -= x2 - (left + width)
+    if (y1 < top) pan.y += top - y1
+    else if (y2 > top + height) pan.y -= y2 - (top + height)
+  }
+  return { zoom, pan }
+}

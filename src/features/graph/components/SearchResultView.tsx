@@ -1,0 +1,139 @@
+import { useState } from 'react'
+
+import { useLayoutStore } from '@/common/stores/layout-store'
+
+import { CRITERIA_SUMMARY } from '../constants'
+import { useGraphExplorer } from '../hooks/useGraphExplorer'
+import { useHoveredNode } from '../hooks/useHoveredNode'
+import { useResultFilters } from '../hooks/useResultFilters'
+import type { SearchResult } from '../types'
+import ResultGraphCanvas from './canvas/ResultGraphCanvas'
+import FilterPanel from './filter/FilterPanel'
+import FilterButton from './filter/FilterButton'
+import GraphPanel from './panel/GraphPanel'
+import GraphToolbar from './panel/GraphToolbar'
+import ResultHeader from './panel/ResultHeader'
+import PersonCarousel from './people/PersonCarousel'
+import QueryResultPanel from './query/QueryResultPanel'
+import QuerySuggestions from './query/QuerySuggestions'
+
+interface SearchResultViewProps {
+  /** 물어본 질문 (머리 제목) */
+  question: string
+  result: SearchResult
+  clientOptions: string[]
+}
+
+/**
+ * Figma User1 / Main – 필터 열림 (82:203) · 필터 닫힘 (88:432)
+ * 위: 관계 그래프(Cytoscape + 카드 탐색) + 필터, 아래: 결과 인물 카드 줄
+ * 그래프와 카드는 고른 사람을 함께 표시
+ */
+export default function SearchResultView({
+  question,
+  result,
+  clientOptions,
+}: SearchResultViewProps) {
+  const mode = useLayoutStore((state) => state.graphLayout)
+  const setMode = useLayoutStore((state) => state.setGraphLayout)
+  const [filterOpen, setFilterOpen] = useState(true)
+  // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
+  const [filterToggled, setFilterToggled] = useState(false)
+  const hovered = useHoveredNode()
+
+  const {
+    filters,
+    setFilters,
+    reset: resetFilters,
+    hidden,
+    people,
+    activeCount,
+  } = useResultFilters(result)
+  const explorer = useGraphExplorer(result, hidden)
+  const { query } = explorer
+
+  const toggleFilter = (open: boolean) => {
+    setFilterOpen(open)
+    setFilterToggled(true)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
+      <div className="flex min-h-0 flex-1 gap-4">
+        <GraphPanel
+          className="flex-1"
+          header={
+            <ResultHeader
+              title={question}
+              count={people.length}
+              criteria={CRITERIA_SUMMARY[filters.criteria]}
+              scope={`${result.client} · 사업 ${result.business.code}`}
+            />
+          }
+          filterButton={
+            !filterOpen && <FilterButton count={activeCount} onClick={() => toggleFilter(true)} />
+          }
+          canvas={
+            <ResultGraphCanvas
+              explorer={explorer}
+              hover={hovered}
+              mode={mode}
+              people={people}
+              businessName={result.business.name}
+            />
+          }
+          toolbar={
+            <GraphToolbar
+              mode={mode}
+              onModeChange={setMode}
+              canReset={explorer.canReset}
+              onReset={explorer.reset}
+              status={explorer.status}
+            />
+          }
+          queryResult={
+            query && (
+              <QueryResultPanel
+                question={query.question}
+                scope={query.scope}
+                items={query.items}
+                selectedId={explorer.selectedId}
+                onSelect={explorer.select}
+                onClear={explorer.clearQuery}
+              />
+            )
+          }
+          suggestions={
+            <QuerySuggestions
+              questions={result.followUps}
+              activeQuestion={query?.question ?? null}
+              onAsk={explorer.runQuery}
+            />
+          }
+          onAsk={explorer.runQuery}
+        />
+        {filterOpen && (
+          <FilterPanel
+            className="w-70 shrink-0"
+            filters={filters}
+            onChange={setFilters}
+            onReset={resetFilters}
+            onClose={() => toggleFilter(false)}
+            clientOptions={clientOptions}
+            focusOnOpen={filterToggled}
+          />
+        )}
+      </div>
+      <PersonCarousel
+        className="h-40 shrink-0"
+        people={people}
+        businessName={result.business.name}
+        selectedId={explorer.selectedId}
+        matchedIds={explorer.matchedIds}
+        onSelect={explorer.select}
+        onHover={hovered.hover}
+        onUnhover={hovered.unhover}
+      />
+    </div>
+  )
+}

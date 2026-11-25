@@ -1,0 +1,341 @@
+import type { GraphLayout } from '@/common/stores/layout-store'
+import cytoscape, { type Core, type Layouts } from 'cytoscape'
+
+import { CARD_SIZE } from '../../constants'
+import type { CanvasEdge, CanvasNode } from '../../utils/looks'
+import type { NodeKind } from '../../types'
+import { applyEdgeLooks, buildGraphStyle, startDashAnimation } from './graph-style'
+import {
+  COLUMN_HEAD_SPACE,
+  columnHeads,
+  elkPositions,
+  fcoseLayout,
+  presetLayout,
+  type ColumnHead,
+  type Point,
+} from './layouts'
+import { fittedViewport, type Insets } from './viewport'
+
+export type { ColumnHead, Insets }
+
+interface GraphHandlers {
+  onHover: (id: string) => void
+  /** 그 노드에서 마우스가 나감 — 그 사이 다른 곳(아래 카드)에 올렸으면 지우지 않게 id를 넘김 */
+  onUnhover: (id: string) => void
+  onNodeTap: (id: string) => void
+  onBackgroundTap: () => void
+  onColumns: (heads: ColumnHead[]) => void
+}
+
+const ZOOM_STEP = 1.25
+/** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
+const SPAWN_SPREAD = 120
+/** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
+export const CARD_ID_ATTR = 'data-node-id'
+
+const NOOP_HANDLERS: GraphHandlers = {
+  onHover: () => {},
+  onUnhover: () => {},
+  onNodeTap: () => {},
+  onBackgroundTap: () => {},
+  onColumns: () => {},
+}
+
+/**
+ * 관계 그래프 (graph-lab "Cytoscape + 카드")
+ * 배치 · 누르기 · 끌기 · 이동 · 확대는 Cytoscape가 하고, 노드 자리에 HTML 카드를 같은 좌표로 겹쳐 그림.
+ * React는 카드 내용만 그리고, 카드 위치는 여기서 한 프레임에 한 번씩 직접 맞춤 (React를 다시 그리지 않음)
+ */
+export class GraphController {
+  readonly cy: Core
+  private readonly container: HTMLElement
+  /** 카드를 담은 층 — 이동 · 확대를 그대로 따라감 */
+  private readonly viewport: HTMLElement
+
+  private handlers = NOOP_HANDLERS
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+  /** 화면을 맞출 때 꼭 보이게 할 노드 (고른 노드 · 결과 인물) */
+  private focusIds: string[] = []
+  private mode: GraphLayout | null = null
+  /** 마우스를 올려 둔 노드 */
+  private hovered: string | null = null
+  /** 사용자가 직접 끌거나 확대했는지 — 그랬으면 패널 크기가 바뀌어도 보던 화면을 그대로 둠 */
+  private userMoved = false
+
+  private layout: Layouts | null = null
+  /** 늦게 끝난 옛 배치(ELK 계산)를 버리기 위한 번호 */
+  private layoutToken = 0
+  private hasColumns = false
+  /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
+  private laidOut = false
+  private zoomedOut = false
+  private placeRaf = 0
+  private resizeRaf = 0
+  /** 질의 경로 점선 애니메이션 멈추기 */
+  private stopDashes: () => void
+
+  /** 이동 · 확대 · 노드 이동을 구독 (말풍선처럼 노드를 따라다니는 것) */
+  private readonly listeners = new Set<() => void>()
+  /** 바뀔 때마다 늘어나는 번호 (useSyncExternalStore 스냅샷) */
+  private version = 0
+
+  constructor(container: HTMLElement, viewport: HTMLElement) {
+    this.container = container
+    this.viewport = viewport
+    this.cy = cytoscape({
+      container,
+      style: buildGraphStyle(container),
+      // 카드가 읽히는 크기보다 많이 작아지지 않게 축소 한계를 둠
+      minZoom: 0.55,
+      maxZoom: 1.6,
+      boxSelectionEnabled: false,
+      autounselectify: true,
+    })
+    this.bindEvents()
+    this.stopDashes = startDashAnimation(this.cy)
+  }
+
+  /** React 쪽 최신 콜백 · 맞춤 조건 */
+  configure(options: { handlers: GraphHandlers; insets: Insets; focusIds: string[] }) {
+    this.handlers = options.handlers
+    this.insets = options.insets
+    this.focusIds = options.focusIds
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  getVersion = () => this.version
+
+  /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: GraphLayout) {
+    const cy = this.cy
+    const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
+    const removed = cy.elements().filter((el) => !want.has(el.id()))
+    // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
+    if (this.hovered && !want.has(this.hovered)) this.onLeave()
+    removed.remove()
+
+    let added = 0
+    cy.batch(() => {
+      for (const node of nodes) {
+        if (cy.getElementById(node.id).nonempty()) continue
+        cy.add({
+          group: 'nodes',
+          data: { id: node.id, kind: node.kind },
+          position: this.spawnPoint(node.id, edges),
+        })
+        added++
+      }
+      for (const edge of edges) {
+        if (cy.getElementById(edge.id).nonempty()) continue
+        cy.add({
+          group: 'edges',
+          data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
+        })
+      }
+      applyEdgeLooks(cy, edges, mode)
+    })
+    // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
+    this.placeCards()
+
+    const modeChanged = this.mode !== mode
+    this.mode = mode
+    if (modeChanged) this.runLayout(Infinity)
+    else if (added > 0 || removed.nonempty()) this.runLayout(added)
+  }
+
+  /**
+   * 전체가 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
+   * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 보이게 옮김 (나머지는 끌어서 봄)
+   */
+  fit(animate = true) {
+    const cy = this.cy
+    if (cy.nodes().empty()) return
+    const viewport = fittedViewport(cy, {
+      insets: this.insets,
+      focusIds: this.focusIds,
+      headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
+    })
+    cy.stop(true)
+    this.userMoved = false
+    if (animate) cy.animate(viewport, { duration: 300 })
+    else cy.viewport(viewport)
+  }
+
+  zoomBy(direction: 1 | -1) {
+    const cy = this.cy
+    cy.stop(true)
+    this.userMoved = true
+    cy.animate(
+      {
+        zoom: {
+          level: cy.zoom() * ZOOM_STEP ** direction,
+          renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+        },
+      },
+      { duration: 150 },
+    )
+  }
+
+  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리 */
+  anchorOf(id: string) {
+    const node = this.cy.getElementById(id)
+    if (node.empty()) return null
+    const box = node.renderedBoundingBox()
+    return { x: (box.x1 + box.x2) / 2, top: box.y1 }
+  }
+
+  /**
+   * 패널 크기가 바뀜 (사이드바 · 필터 열고 닫기, 창 크기) — 한 프레임에 한 번, 애니메이션 없이 맞춤
+   * 사용자가 직접 끌거나 확대해 둔 뒤라면 캔버스 크기만 다시 재고 보던 화면은 그대로 둠
+   */
+  resize() {
+    if (this.resizeRaf) return
+    this.resizeRaf = requestAnimationFrame(() => {
+      this.resizeRaf = 0
+      if (this.cy.destroyed()) return
+      this.cy.resize()
+      if (!this.userMoved) this.fit(false)
+    })
+  }
+
+  destroy() {
+    this.layoutToken++
+    this.layout?.stop()
+    cancelAnimationFrame(this.placeRaf)
+    cancelAnimationFrame(this.resizeRaf)
+    this.stopDashes()
+    this.container.removeEventListener('mouseleave', this.onLeave)
+    this.listeners.clear()
+    this.cy.destroy()
+  }
+
+  /** 노드 위에서 그래프 밖으로 바로 나가면 mouseout이 안 올 때가 있어 직접 닫음 */
+  private onLeave = () => {
+    this.container.style.cursor = ''
+    if (this.hovered) this.handlers.onUnhover(this.hovered)
+    this.hovered = null
+  }
+
+  private bindEvents() {
+    const cy = this.cy
+    cy.on('viewport', () => this.schedulePlace())
+    cy.on('position', 'node', () => this.schedulePlace())
+    // 1배 아래로 줄이면 선 이름 글자 크기를 다시 계산 (화면을 줄여도 이름이 작아지지 않게)
+    cy.on('zoom', () => {
+      if (cy.zoom() < 1 || this.zoomedOut) {
+        this.zoomedOut = cy.zoom() < 1
+        cy.style().update()
+      }
+    })
+    // 사용자가 직접 움직인 것 (배경 끌기 · 휠 · 두 손가락 확대 · 노드 끌기)
+    cy.on('dragpan scrollzoom pinchzoom', () => (this.userMoved = true))
+    cy.on('dragfree', 'node', () => (this.userMoved = true))
+    cy.on('mouseover', 'node', (event) => {
+      this.container.style.cursor = 'pointer'
+      this.hovered = event.target.id()
+      this.handlers.onHover(event.target.id())
+    })
+    cy.on('mouseout', 'node', this.onLeave)
+    this.container.addEventListener('mouseleave', this.onLeave)
+    cy.on('tap', 'node', (event) => this.handlers.onNodeTap(event.target.id()))
+    cy.on('tap', (event) => {
+      if (event.target === cy) this.handlers.onBackgroundTap()
+    })
+  }
+
+  /** 자유(fcose) 또는 열(ELK)로 배치 */
+  private runLayout(addedCount: number) {
+    const cy = this.cy
+    this.layout?.stop()
+    cy.stop(true)
+    const token = ++this.layoutToken
+    if (cy.nodes().empty()) return
+
+    const animate = this.laidOut
+    const run = (layout: Layouts) => {
+      this.layout = layout
+      // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
+      layout.one('layoutstop', () => {
+        if (this.layout !== layout) return
+        this.laidOut = true
+        this.fit(animate)
+      })
+      layout.run()
+    }
+
+    if (this.mode === 'elk') {
+      elkPositions(cy)
+        .then((positions) => {
+          if (token !== this.layoutToken || cy.destroyed()) return
+          this.setColumns(positions)
+          run(presetLayout(cy, positions, animate))
+        })
+        .catch((error: unknown) => {
+          // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
+          console.error('ELK 배치 실패 — 자유 배치로 대신 놓음', error)
+          if (token !== this.layoutToken || cy.destroyed()) return
+          this.setColumns(null)
+          run(fcoseLayout(cy, Infinity, animate))
+        })
+    } else {
+      this.setColumns(null)
+      run(fcoseLayout(cy, addedCount, animate))
+    }
+  }
+
+  /** 새 노드는 이미 있는 이웃 근처에서 나타나게 */
+  private spawnPoint(id: string, edges: CanvasEdge[]): Point {
+    const cy = this.cy
+    for (const edge of edges) {
+      if (edge.source !== id && edge.target !== id) continue
+      const neighbor = cy.getElementById(edge.source === id ? edge.target : edge.source)
+      if (neighbor.nonempty()) {
+        const p = neighbor.position()
+        return {
+          x: p.x + (Math.random() - 0.5) * SPAWN_SPREAD,
+          y: p.y + (Math.random() - 0.5) * SPAWN_SPREAD,
+        }
+      }
+    }
+    const extent = cy.extent()
+    return { x: (extent.x1 + extent.x2) / 2, y: (extent.y1 + extent.y2) / 2 }
+  }
+
+  /** 이동 · 확대 · 노드 이동이 한 프레임에 여러 번 와도 카드는 한 번만 옮김 */
+  private schedulePlace() {
+    if (this.placeRaf) return
+    this.placeRaf = requestAnimationFrame(() => {
+      this.placeRaf = 0
+      if (!this.cy.destroyed()) this.placeCards()
+    })
+  }
+
+  /** 카드 층을 화면 이동 · 확대에 맞추고, 카드마다 노드 자리로 옮긴 뒤 구독자에게 알림 */
+  private placeCards() {
+    const cy = this.cy
+    const pan = cy.pan()
+    this.viewport.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${cy.zoom()})`
+    for (const card of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
+      const node = cy.getElementById(card.getAttribute(CARD_ID_ATTR)!)
+      if (node.empty()) continue
+      const p = node.position()
+      const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
+      card.style.transform = `translate(${p.x - w / 2}px, ${p.y - h / 2}px)`
+      card.style.visibility = 'visible'
+    }
+    this.version++
+    this.listeners.forEach((listener) => listener())
+  }
+
+  /** 열 배치일 때 열마다 맨 위에 종류 이름 (자유 배치면 지움) */
+  private setColumns(positions: Map<string, Point> | null) {
+    this.hasColumns = positions !== null
+    this.handlers.onColumns(positions ? columnHeads(this.cy, positions) : [])
+  }
+}
