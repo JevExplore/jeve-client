@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import type { GraphLayout } from '@/common/stores/layout-store'
 
 import type { Person } from '../../types'
@@ -10,6 +12,7 @@ import type { Insets } from './viewport'
 interface ExplorerView {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
+  selectedId: string | null
   focusIds: string[]
   fitKey: number
   /** 질의 결과 칸이 떠 있는지 (왼쪽을 더 비움) */
@@ -31,6 +34,8 @@ interface ResultGraphCanvasProps {
   /** 필터에 맞는 결과 인물 (말풍선 내용) */
   people: Person[]
   businessName: string
+  /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
+  onOpenDetail: (id: string) => void
 }
 
 /** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 질문 칩 · 입력창 · 버튼, 오른쪽 확대 버튼 */
@@ -45,7 +50,16 @@ export default function ResultGraphCanvas({
   mode,
   people,
   businessName,
+  onOpenDetail,
 }: ResultGraphCanvasProps) {
+  // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
+  const [tappedId, setTappedId] = useState<string | null>(null)
+  // 다른 곳(카드 · 질의 목록 · 빈 곳 · 처음으로)에서 고른 것이 바뀌면 잊음 — 그리는 중에 맞춤 (effect 없이)
+  if (tappedId !== null && tappedId !== explorer.selectedId) setTappedId(null)
+  /** 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
+  const opensDetail = (id: string) =>
+    id === tappedId && id === explorer.selectedId && people.some((p) => p.id === id)
+
   return (
     <GraphCanvas
       nodes={explorer.nodes}
@@ -55,14 +69,30 @@ export default function ResultGraphCanvas({
       hoveredId={hover.hoveredId}
       onHover={hover.hover}
       onUnhover={hover.unhover}
-      onNodeTap={explorer.pick}
+      // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
+      onNodeTap={(id) => {
+        if (opensDetail(id)) {
+          onOpenDetail(id)
+        } else {
+          setTappedId(id)
+          explorer.pick(id)
+        }
+      }}
       onBackgroundTap={() => explorer.select(null)}
       insets={explorer.query ? INSETS_WITH_QUERY : INSETS}
       fitKey={explorer.fitKey}
-      aria-label={`결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐져요.`}
+      aria-label={`결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`}
       renderTooltip={(id) => {
         const person = people.find((p) => p.id === id)
-        return person && <PersonTooltip person={person} businessName={businessName} />
+        return (
+          person && (
+            <PersonTooltip
+              person={person}
+              businessName={businessName}
+              hint={opensDetail(id) ? '다시 누르면 상세를 볼 수 있어요' : undefined}
+            />
+          )
+        )
       }}
     />
   )

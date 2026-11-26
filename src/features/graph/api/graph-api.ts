@@ -1,7 +1,15 @@
 import { mockQueryGraph } from '@/mocks/graph-query'
+import { mockPersonDetail } from '@/mocks/person-detail'
 import { MOCK_TALENT_GRAPH } from '@/mocks/talent-graph'
 
-import { queryResultSchema, subgraphSchema, type QueryResult, type Subgraph } from '../types'
+import {
+  personDetailSchema,
+  queryResultSchema,
+  subgraphSchema,
+  type PersonDetail,
+  type QueryResult,
+  type Subgraph,
+} from '../types'
 
 /**
  * 한 노드와 바로 이어진 이웃 (GraphDB의 1단계 이웃 질의)
@@ -29,4 +37,15 @@ export async function queryGraph(
   excluded: string[],
 ): Promise<QueryResult> {
   return queryResultSchema.parse(mockQueryGraph(question, resultPeople, excluded))
+}
+
+/**
+ * 결과 인물 한 명의 상세 — 인사 정보 · AI 추천 이유 · 검색한 사업의 프로젝트 · 전체 이력
+ * @param businessCode 검색 결과를 묶은 사업 (추천 이유와 '프로젝트 상세'가 이 사업 기준)
+ * TODO: 인물 API가 나오면 서버 질의로 교체 — 응답은 personDetailSchema로 검사
+ */
+export async function getPersonDetail(id: string, businessCode: string): Promise<PersonDetail> {
+  const detail = mockPersonDetail(id, businessCode)
+  if (!detail) throw new Error(`인물을 찾을 수 없어요: ${id}`)
+  return personDetailSchema.parse(detail)
 }
