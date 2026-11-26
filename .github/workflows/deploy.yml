@@ -39,6 +39,7 @@ jobs:
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Deploy to EKS (skala-pg / p2-3)
+        id: deploy
         run: |
           aws eks update-kubeconfig --name "${{ env.EKS_CLUSTER }}" --region "${{ env.AWS_REGION }}"
           kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f k8s/service.yaml
@@ -46,8 +47,8 @@ jobs:
           sed "s|__IMAGE__|${IMAGE}|g" k8s/deployment.yaml | kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f -
           kubectl -n "${{ env.K8S_NAMESPACE }}" rollout status "deployment/${{ env.DEPLOYMENT_NAME }}" --timeout=300s
       - name: Rollout failure diagnostics
-        if: failure()
+        if: failure() && steps.deploy.outcome == 'failure'
         run: |
-          kubectl -n "${{ env.K8S_NAMESPACE }}" get pods -l "app=${{ env.DEPLOYMENT_NAME }}" -o wide
-          kubectl -n "${{ env.K8S_NAMESPACE }}" describe pods -l "app=${{ env.DEPLOYMENT_NAME }}" | tail -40
+          kubectl -n "${{ env.K8S_NAMESPACE }}" get pods -l "app=${{ env.DEPLOYMENT_NAME }}" -o wide || true
+          kubectl -n "${{ env.K8S_NAMESPACE }}" describe pods -l "app=${{ env.DEPLOYMENT_NAME }}" | tail -40 || true
           kubectl -n "${{ env.K8S_NAMESPACE }}" logs -l "app=${{ env.DEPLOYMENT_NAME }}" --tail=50 --all-containers || true
