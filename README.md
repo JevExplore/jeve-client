@@ -4,12 +4,12 @@ JevE 서비스의 프론트엔드 레포지토리입니다.
 
 ## 협업 규칙
 
-- Issue/PR 템플릿을 사용해 작성해주세요.
+- 이슈, 브랜치, PR, 커밋 규칙은 [CLAUDE.md](CLAUDE.md)에 있어요.
 - PR 리뷰 코멘트에 `@claude`를 남기면 Claude가 코드 리뷰를 달아줘요.
 
 ## 시작하기
 
-Node 22.22 이상, pnpm이 필요합니다.
+Node 22.22 이상(권장 24, `.nvmrc`), pnpm이 필요합니다. 설치는 npm 말고 pnpm으로 해주세요.
 
 ```bash
 pnpm install
