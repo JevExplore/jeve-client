@@ -4,11 +4,28 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
 
 ## 레포 정보
 
-- React 19 / Vite / TypeScript
+- React 19 / Vite / TypeScript. 백엔드는 jeve-server
 - 패키지 매니저는 pnpm만 쓴다. npm, yarn으로 설치하지 않는다 (lock 파일은 `pnpm-lock.yaml` 하나)
-- Node 24 (`.nvmrc`)
-- 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm build`
-- 백엔드는 jeve-server
+  - pnpm 버전은 `package.json`의 `packageManager`가 기준 (CI도 이걸 따름)
+  - 설치는 `pnpm install --frozen-lockfile`. lock 파일이 바뀌면 의도한 변경인지 확인
+- Node 최소 버전은 `package.json` `engines`(`>=22.22.0`), 로컬 권장은 `.nvmrc`(24)
+- 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm build` (CI와 같음. `build`에 `tsc -b`가 들어 있음)
+- `main`에 push되면 `deploy.yml`이 돌아 바로 배포된다. 머지가 곧 배포
+
+## 코드 규칙
+
+- 폴더: `pages`(라우트별 화면), `features`(기능별), `common`(공용 컴포넌트, 훅, 스토어, 유틸), `api`, `layouts`, `router`, `styles`, `mocks`, `assets`. import는 `@/` alias
+- 색, 글자, 모서리는 `src/styles/globals.css` 토큰만 쓴다. 값을 하드코딩하지 않는다
+- 공용 컴포넌트는 `src/common/components`에 있는지 먼저 본다 (`pnpm dev` 후 `/design-system`)
+- 목데이터는 `src/mocks`에 둔다. 실 API가 나오면 교체하고 목데이터는 지운다
+
+## 보안
+
+- `VITE_*` 환경변수는 빌드 번들에 그대로 들어간다. 비밀값을 넣지 않는다
+- `dangerouslySetInnerHTML`, `innerHTML`, `eval`은 쓰지 않는다. 꼭 필요하면 먼저 물어본다. 토큰이 브라우저 storage에 있어서 XSS 한 번이면 토큰이 털린다
+- API 요청은 `apiClient`(`src/api/client.ts`)로만 보낸다. 컴포넌트에서 axios 인스턴스를 새로 만들거나 Authorization 헤더를 직접 넣지 않는다 (401 처리, 토큰을 안 붙이는 경로가 여기 모여 있음)
+- 토큰 저장 방식(storage 키 `jeve.auth`), 로그인, 권한 흐름을 바꿀 때는 먼저 물어본다
+- 토큰, 비밀번호, 개인정보를 `console.log`에 찍지 않는다
 
 ## 협업 규칙 (JevE 레포 공통)
 
