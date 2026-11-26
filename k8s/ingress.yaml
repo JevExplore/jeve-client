@@ -4,7 +4,7 @@ metadata:
   name: jeve-client-web
   namespace: p2-3
   annotations:
-    nginx.ingress.kubernetes.io/whitelist-source-range: "211.45.60.1/32,211.45.60.2/32,211.45.60.3/32,211.45.60.4/32,211.45.60.5/32"
+    nginx.ingress.kubernetes.io/whitelist-source-range: '211.45.60.1/32,211.45.60.2/32,211.45.60.3/32,211.45.60.4/32,211.45.60.5/32'
 spec:
   ingressClassName: public-nginx
   tls:
