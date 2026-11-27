@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from 'react-router'
+import { matchPath, Navigate, Outlet, parsePath, useLocation } from 'react-router'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 import type { UserRole } from '@/common/types/auth'
@@ -18,19 +18,31 @@ export function RequireRole({ role }: { role: UserRole }) {
 
   if (status === 'restoring') return null
   if (!accessToken || !currentRole) {
-    return <Navigate to={PATHS.LOGIN} replace state={{ from: location.pathname }} />
+    // 쿼리, 해시까지 넘겨서 로그인 뒤 같은 상태로 돌아오게
+    const from = location.pathname + location.search + location.hash
+    return <Navigate to={PATHS.LOGIN} replace state={{ from }} />
   }
   if (currentRole !== role) return <Navigate to={homePathOf(currentRole)} replace />
   return <Outlet />
 }
 
-/** 로그인 화면. 이미 로그인돼 있으면 자기 첫 화면으로. 복구 중에는 결과를 기다림 */
+/**
+ * 로그인 화면. 로그인돼 있으면 보낼 곳을 여기 한 곳에서 정함 (로그인 직후 포함).
+ * 가드가 넘긴 원래 주소가 이 역할 화면이면 거기로, 아니면 역할 첫 화면으로. 복구 중에는 결과를 기다림
+ */
 export function GuestOnly() {
+  const location = useLocation()
   const status = useAuthStore((state) => state.status)
   const accessToken = useAuthStore((state) => state.accessToken)
   const role = useAuthStore((state) => state.role)
 
   if (status === 'restoring') return null
-  if (accessToken && role) return <Navigate to={homePathOf(role)} replace />
+  if (accessToken && role) {
+    const home = homePathOf(role)
+    const from = (location.state as { from?: unknown } | null)?.from
+    const allowed =
+      typeof from === 'string' && matchPath(`${home}/*`, parsePath(from).pathname ?? '') !== null
+    return <Navigate to={allowed ? from : home} replace />
+  }
   return <Outlet />
 }
