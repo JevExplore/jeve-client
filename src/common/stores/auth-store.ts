@@ -28,17 +28,32 @@ interface SignInParams extends SessionTokens {
   remember: boolean
 }
 
+interface SignOutOptions {
+  /**
+   * 복구 표시를 남김. 다른 탭이 다른 계정으로 로그인해서 refresh 쿠키가 바뀐 경우,
+   * 이 탭 메모리만 비우고 그 탭의 표시(localStorage)는 건드리지 않음
+   */
+  keepRestoreMark?: boolean
+}
+
 interface AuthState {
   accessToken: string | null
+  /** 토큰 sub(user_id). 재발급으로 받은 토큰이 같은 계정인지 비교하는 데 씀 */
+  accountId: string | null
   role: UserRole | null
   displayName: string | null
   /** 만료 시각 (epoch ms). 라우트 가드·만료 타이머(#13)에서 씀 */
   expiresAt: number | null
   status: AuthStatus
+  /**
+   * 로그인, 로그아웃할 때마다 +1. 그 전에 시작한 재발급이나 요청의 결과가
+   * 늦게 도착해도 지금 세션을 덮어쓰지 않게 비교하는 값
+   */
+  sessionVersion: number
   signIn: (params: SignInParams) => void
-  /** refresh로 받은 새 토큰. '로그인 상태 유지' 선택은 그대로 */
+  /** refresh로 받은 새 토큰. 세션 버전과 '로그인 상태 유지' 선택은 그대로 */
   applyTokens: (tokens: SessionTokens) => void
-  signOut: () => void
+  signOut: (options?: SignOutOptions) => void
   setStatus: (status: AuthStatus) => void
 }
 
@@ -86,26 +101,56 @@ export function hasRestoreMark() {
   return found
 }
 
+/** JWT의 sub(user_id). 서명 검증은 서버가 하고, 여기서는 같은 계정인지 비교만 함. 형식이 다르면 null */
+export function accountIdOf(accessToken: string): string | null {
+  try {
+    const payload = accessToken.split('.')[1]
+    if (!payload) return null
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+    const sub: unknown = (JSON.parse(json) as { sub?: unknown }).sub
+    return typeof sub === 'string' && sub ? sub : null
+  } catch {
+    return null
+  }
+}
+
 // 예전 버전이 남긴 토큰은 바로 지움 (복구는 refresh 쿠키로만)
 forEachStorage((storage) => storage.removeItem(LEGACY_KEY))
 
-const empty = { accessToken: null, role: null, displayName: null, expiresAt: null }
+const empty = {
+  accessToken: null,
+  accountId: null,
+  role: null,
+  displayName: null,
+  expiresAt: null,
+}
 
 function toState({ accessToken, role, displayName, expiresIn }: SessionTokens) {
-  return { accessToken, role, displayName, expiresAt: Date.now() + expiresIn * 1000 }
+  return {
+    accessToken,
+    accountId: accountIdOf(accessToken),
+    role,
+    displayName,
+    expiresAt: Date.now() + expiresIn * 1000,
+  }
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
   ...empty,
   status: hasRestoreMark() ? 'restoring' : 'ready',
+  sessionVersion: 0,
   signIn: ({ remember, ...tokens }) => {
     writeRestoreMark(remember)
-    set({ ...toState(tokens), status: 'ready' })
+    set((state) => ({
+      ...toState(tokens),
+      status: 'ready',
+      sessionVersion: state.sessionVersion + 1,
+    }))
   },
   applyTokens: (tokens) => set({ ...toState(tokens), status: 'ready' }),
-  signOut: () => {
-    clearRestoreMark()
-    set({ ...empty, status: 'ready' })
+  signOut: ({ keepRestoreMark = false } = {}) => {
+    if (!keepRestoreMark) clearRestoreMark()
+    set((state) => ({ ...empty, status: 'ready', sessionVersion: state.sessionVersion + 1 }))
   },
   setStatus: (status) => set({ status }),
 }))

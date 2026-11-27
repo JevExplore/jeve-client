@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 
 import { login } from '@/api/auth'
+import { settlePendingRefresh } from '@/api/session'
 import { useAuthStore } from '@/common/stores/auth-store'
 import {
   BrandPanel,
@@ -18,6 +19,8 @@ export default function LoginPage() {
 
   // 실패하면 throw → LoginForm이 401 / 그 밖의 오류 문구를 보여줌
   const handleLogin = async ({ loginId, password, remember }: LoginFormValues) => {
+    // 새로고침 복구가 아직 진행 중이면 끝난 뒤에 로그인 (복구 응답 쿠키가 새 로그인 쿠키를 덮지 않게)
+    await settlePendingRefresh()
     const { accessToken, expiresIn, role, displayName } = await login({ loginId, password })
     signIn({ accessToken, role, displayName, expiresIn, remember })
     void navigate(role === 'ADMIN' ? PATHS.ADMIN_HOME : PATHS.USER_HOME, { replace: true })
