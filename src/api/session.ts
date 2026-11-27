@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 import {
   accountIdOf,
   clearTabRestoreMark,
@@ -14,7 +16,38 @@ import { registerTokenRefresher } from './client'
  * 브라우저당 계정 하나. refresh 쿠키는 탭끼리 하나를 같이 써서, 탭마다 다른 계정을 유지할 수 없음.
  * 한 탭이 로그인, 로그아웃하면 다른 탭에 알리고, 계정이 다른 탭은 메모리를 비움
  */
-type AuthMessage = { type: 'signed-in'; accountId: string | null } | { type: 'signed-out' }
+type AuthMessage =
+  { type: 'signed-in'; accountId: string | null } | { type: 'signed-out'; logoutId: string | null }
+
+/**
+ * 마지막 로그아웃 ID (localStorage, 탭끼리 공유). 로그인은 제출할 때 읽은 값과 비교해서
+ * 그사이 어느 탭에서든 로그아웃이 있었는지 봄. 알림은 잠금과 따로 늦게 올 수 있어서 알림 수신 순서에 기대지 않음
+ */
+const LOGOUT_KEY = 'jeve.logout'
+
+function readLogoutId(): string | null {
+  try {
+    return window.localStorage.getItem(LOGOUT_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeLogoutId(): string | null {
+  const id =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : String(Date.now())
+  try {
+    window.localStorage.setItem(LOGOUT_KEY, id)
+    return id
+  } catch {
+    return null
+  }
+}
+
+/** 이 탭 세션이 어느 로그아웃 뒤에 만들어졌는지. 그보다 앞선 로그아웃 알림이 늦게 와도 지금 세션을 안 지우게 */
+let sessionAfterLogoutId: string | null = null
 
 /** 새로고침 복구를 시작할 때 읽은 계정. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
 let restoringAccountId: string | null = null
@@ -44,8 +77,14 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   ) {
     return
   }
-  // 다른 탭의 로그아웃도 이 탭 로그아웃으로 침. 이 탭에서 줄 서 있거나 진행 중인 로그인 결과를 버리게
-  if (message.type === 'signed-out') logoutGeneration += 1
+  // 이 탭 세션이 그 로그아웃 뒤에 만들어졌으면 늦게 온 알림이라 무시
+  if (
+    message.type === 'signed-out' &&
+    message.logoutId !== null &&
+    message.logoutId === sessionAfterLogoutId
+  ) {
+    return
+  }
   // 다른 계정으로 바뀌었거나 로그아웃됨. 공용 표시는 보낸 탭 것이라 남기고 이 탭 것만 지움
   clearTabRestoreMark()
   signOut({ keepRestoreMark: true })
@@ -89,6 +128,7 @@ let inFlight: { version: number; promise: Promise<string | null> } | null = null
 async function runRefresh(version: number): Promise<string | null> {
   const isCurrent = () => useAuthStore.getState().sessionVersion === version
   if (!isCurrent()) return null
+  const logoutIdAtStart = readLogoutId()
   // 첫 로딩 복구는 시작할 때 기억한 계정, 그 밖에는 메모리 계정. 기다리는 사이 다른 탭이 바꾼 공용 표시를 따라가지 않게
   const { accountId, status } = useAuthStore.getState()
   const expectedAccountId = status === 'restoring' ? restoringAccountId : accountId
@@ -102,9 +142,15 @@ async function runRefresh(version: number): Promise<string | null> {
     }
     useAuthStore.getState().applyTokens(tokens)
     pinTabRestoreMark(expectedAccountId)
+    if (status === 'restoring') sessionAfterLogoutId = logoutIdAtStart
     return tokens.accessToken
-  } catch {
-    if (isCurrent()) useAuthStore.getState().signOut()
+  } catch (error) {
+    if (isCurrent()) {
+      // 서버가 refresh 쿠키를 거절(401)했을 때만 공용 표시까지 지움. 시간 초과, 503 같은 일시적인 실패는
+      // 이 탭만 비우고 '로그인 상태 유지'는 남겨서 연결이 돌아오면 다시 복구되게
+      const rejected = axios.isAxiosError(error) && error.response?.status === 401
+      useAuthStore.getState().signOut({ keepRestoreMark: !rejected })
+    }
     return null
   }
 }
@@ -142,12 +188,16 @@ export async function restoreSession() {
 export function loginSession(body: LoginRequest & { remember: boolean }) {
   const { remember, ...credentials } = body
   const generation = logoutGeneration
+  const submittedAfterLogoutId = readLogoutId()
+  // 이 탭 로그아웃(세대) 또는 어느 탭이든 제출 뒤 로그아웃(ID)이 있었으면 취소
+  const wasLoggedOut = () =>
+    generation !== logoutGeneration || readLogoutId() !== submittedAfterLogoutId
   const canceled = () => new DOMException('로그아웃으로 로그인이 취소됨', 'AbortError')
   return enqueueAuth(async () => {
     // 기다리는 동안 로그아웃됐으면 요청 자체를 안 보냄 (보내면 쿠키가 새로 생김)
-    if (generation !== logoutGeneration) throw canceled()
+    if (wasLoggedOut()) throw canceled()
     const tokens = await loginRequest(credentials)
-    if (generation !== logoutGeneration) {
+    if (wasLoggedOut()) {
       // 응답을 기다리는 사이 로그아웃됨. 브라우저가 이미 받은 쿠키를 같은 잠금 안에서 폐기
       try {
         await logoutRequest()
@@ -157,6 +207,7 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
       throw canceled()
     }
     useAuthStore.getState().signIn({ ...tokens, remember })
+    sessionAfterLogoutId = submittedAfterLogoutId
     broadcast({ type: 'signed-in', accountId: accountIdOf(tokens.accessToken) })
     return tokens
   })
@@ -168,8 +219,10 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
  */
 export function logout() {
   logoutGeneration += 1
+  const logoutId = writeLogoutId()
+  sessionAfterLogoutId = null
   useAuthStore.getState().signOut()
-  broadcast({ type: 'signed-out' })
+  broadcast({ type: 'signed-out', logoutId })
   return enqueueAuth(async () => {
     try {
       await logoutRequest()
