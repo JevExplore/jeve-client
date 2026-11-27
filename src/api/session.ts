@@ -42,18 +42,28 @@ function syncLatestFromStorage() {
  */
 const LOGOUT_KEY = 'jeve.logout'
 
-/** 로그아웃 기록 { logoutId, at }. 예전 형식(ID 문자열만)도 읽음 */
+/**
+ * 로그아웃 기록. 기존 키(jeve.logout)는 예전 버전 탭도 읽을 수 있게 ID 문자열 그대로 두고,
+ * 시각은 따로(jeve.logout.meta) 둠. meta의 ID가 기존 키와 같을 때만 시각을 믿음
+ * (예전 버전 탭이 나중에 ID만 바꿨으면 그 로그아웃 시각은 모르니 0)
+ */
+const LOGOUT_META_KEY = `${LOGOUT_KEY}.meta`
+
 function readLogoutRecord(): { logoutId: string; at: number } | null {
   try {
-    const raw = window.localStorage.getItem(LOGOUT_KEY)
-    if (!raw) return null
+    const logoutId = window.localStorage.getItem(LOGOUT_KEY)
+    if (!logoutId) return null
+    let at = 0
     try {
-      const { logoutId, at } = JSON.parse(raw) as { logoutId?: unknown; at?: unknown }
-      if (typeof logoutId === 'string') return { logoutId, at: typeof at === 'number' ? at : 0 }
+      const meta = JSON.parse(window.localStorage.getItem(LOGOUT_META_KEY) ?? 'null') as {
+        logoutId?: unknown
+        at?: unknown
+      } | null
+      if (meta?.logoutId === logoutId && typeof meta.at === 'number') at = meta.at
     } catch {
-      // 예전 형식
+      // meta가 깨졌으면 시각만 모름
     }
-    return { logoutId: raw, at: 0 }
+    return { logoutId, at }
   } catch {
     return null
   }
@@ -66,11 +76,16 @@ function readLogoutId(): string | null {
 function writeLogoutRecord(at: number): string | null {
   const logoutId = newId()
   try {
-    window.localStorage.setItem(LOGOUT_KEY, JSON.stringify({ logoutId, at }))
-    return logoutId
+    window.localStorage.setItem(LOGOUT_KEY, logoutId)
   } catch {
     return null
   }
+  try {
+    window.localStorage.setItem(LOGOUT_META_KEY, JSON.stringify({ logoutId, at }))
+  } catch {
+    // 시각 기록에 실패해도 ID로 로그아웃은 알림
+  }
+  return logoutId
 }
 
 function newId() {
