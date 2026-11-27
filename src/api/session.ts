@@ -109,6 +109,11 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   ) {
     return
   }
+  // 더 최근 로그아웃이 있었으면 앞선 로그아웃의 늦은 알림은 무시 (그 뒤에 다시 로그인했을 수 있음)
+  if (message.type === 'signed-out' && message.logoutId !== null) {
+    const latestLogoutId = readLogoutId()
+    if (latestLogoutId !== null && message.logoutId !== latestLogoutId) return
+  }
   // 이 탭 세션이 그 로그아웃 뒤에 만들어졌으면 늦게 온 알림이라 무시
   if (
     message.type === 'signed-out' &&
@@ -164,15 +169,20 @@ async function runRefresh(version: number): Promise<string | null> {
   const { accountId, status } = useAuthStore.getState()
   const restoring = status === 'restoring'
   const expectedAccountId = restoring ? (restoringMark?.accountId ?? null) : accountId
-  // 표시가 만들어진 뒤 로그아웃이 있었으면 복구 안 함 (서버 로그아웃이 실패하고 알림도 놓친 탭이 예전 쿠키로 살아나지 않게)
-  if (restoring && restoringMark && restoringMark.logoutId !== readLogoutId()) {
+  // 이 세션이 만들어진 뒤 어느 탭에서든 로그아웃이 있었으면 재발급 안 함. 서버 로그아웃이 실패하고
+  // 알림도 놓친 탭이 남은 쿠키로 세션을 연장하지 않게 (복구, 일반 재발급 둘 다, 응답 뒤에도 한 번 더)
+  const expectedLogoutId = restoring ? (restoringMark?.logoutId ?? null) : sessionAfterLogoutId
+  const canRefresh = () => {
+    if (!isCurrent()) return false
+    if (expectedLogoutId === readLogoutId()) return true
     clearTabRestoreMark()
     useAuthStore.getState().signOut({ keepRestoreMark: true })
-    return null
+    return false
   }
+  if (!canRefresh()) return null
   try {
     const tokens = await refresh()
-    if (!isCurrent()) return null
+    if (!canRefresh()) return null
     if (!expectedAccountId || accountIdOf(tokens.accessToken) !== expectedAccountId) {
       clearTabRestoreMark()
       useAuthStore.getState().signOut({ keepRestoreMark: true })
