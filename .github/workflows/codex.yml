@@ -35,10 +35,12 @@ jobs:
         run: |
           gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
             --json baseRefName,title,body > "$RUNNER_TEMP/pr.json"
+          # 구분자를 매번 새로 만듦. 고정 문자열이면 PR 본문에 그 줄을 넣어서 다른 output을 덮어쓸 수 있음
+          d="__PR_EOF_$(openssl rand -hex 16)__"
           {
             echo "base=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")"
-            echo "title<<__PR_EOF__"; jq -r .title "$RUNNER_TEMP/pr.json"; echo "__PR_EOF__"
-            echo "body<<__PR_EOF__"; jq -r '.body // ""' "$RUNNER_TEMP/pr.json"; echo "__PR_EOF__"
+            echo "title<<$d"; jq -r .title "$RUNNER_TEMP/pr.json"; echo "$d"
+            echo "body<<$d"; jq -r '.body // ""' "$RUNNER_TEMP/pr.json"; echo "$d"
           } >> "$GITHUB_OUTPUT"
 
       # 토큰을 .git/config에 남기지 않음 (Codex가 저장소 파일에서 토큰을 읽을 수 없게)
@@ -99,9 +101,10 @@ jobs:
             ${{ github.event.comment.body }}
             ----
 
-      # 같은 job 안의 step output은 secret 검사로 버려지지 않음
+      # 같은 job 안의 step output은 secret 검사로 버려지지 않음.
+      # 실패해도 댓글은 달고, 같은 PR에 @codex를 또 달아서 취소된 run은 댓글을 안 남김
       - name: 리뷰 결과 댓글 작성
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/github-script@v8
         env:
           CODEX_FINAL_MESSAGE: ${{ steps.run_codex.outputs.final-message }}
@@ -112,6 +115,7 @@ jobs:
           script: |
             const MAX = 60000;
             const outcome = process.env.CODEX_OUTCOME;
+            if (outcome === 'cancelled') return;
             let body = process.env.CODEX_FINAL_MESSAGE || '';
             if (outcome !== 'success') {
               // skipped: 앞 step 실패, failure: Codex 실행 실패(권한 없는 사용자 포함)
