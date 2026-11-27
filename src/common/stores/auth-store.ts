@@ -6,7 +6,9 @@ import type { UserRole } from '@/common/types/auth'
  * access token은 메모리에만 둔다. storage에 두면 XSS 한 번에 토큰이 털림.
  * 새로고침하면 HttpOnly refresh 쿠키로 다시 받아옴(src/api/session.ts).
  * storage에는 "복구해도 되는지" 표시만 남김 — '로그인 상태 유지'면 localStorage(브라우저 닫아도),
- * 아니면 sessionStorage(탭 닫으면 사라져서 복구 안 함)
+ * 아니면 sessionStorage(탭 닫으면 사라져서 복구 안 함).
+ * 표시에는 로그인한 계정(sub)을 같이 적음. refresh 쿠키는 탭끼리 공유라 다른 탭이 다른 계정으로 로그인하면
+ * 쿠키가 바뀌는데, 새로고침 복구 때 이 계정과 비교해서 다른 계정으로 복구되지 않게 함
  */
 const RESTORE_KEY = 'jeve.session'
 /** 예전 버전이 토큰을 통째로 저장하던 키. 남아 있으면 지움 */
@@ -83,22 +85,51 @@ function clearRestoreMark() {
   })
 }
 
-function writeRestoreMark(remember: boolean) {
+function writeRestoreMark(remember: boolean, accountId: string | null) {
   clearRestoreMark()
+  if (!accountId) return
   try {
-    ;(remember ? window.localStorage : window.sessionStorage).setItem(RESTORE_KEY, '1')
+    ;(remember ? window.localStorage : window.sessionStorage).setItem(
+      RESTORE_KEY,
+      JSON.stringify({ accountId }),
+    )
   } catch {
     // 표시를 못 남기면 새로고침 때 다시 로그인해야 할 뿐
   }
 }
 
+/** 이 탭의 표시(sessionStorage)만 지움. 다른 탭과 같이 쓰는 localStorage 표시는 남김 */
+export function clearTabRestoreMark() {
+  try {
+    window.sessionStorage.removeItem(RESTORE_KEY)
+  } catch {
+    // 못 지우면 다음 복구 때 계정 비교에서 다시 걸러짐
+  }
+}
+
+function readMark(storage: Storage): string | null {
+  try {
+    const raw = storage.getItem(RESTORE_KEY)
+    if (!raw) return null
+    const { accountId } = JSON.parse(raw) as { accountId?: unknown }
+    return typeof accountId === 'string' && accountId ? accountId : null
+  } catch {
+    return null
+  }
+}
+
+/** 복구할 계정. 이 탭 표시(sessionStorage)가 먼저, 없으면 공용 표시(localStorage). 형식이 다르면 null */
+export function readRestoreAccountId(): string | null {
+  try {
+    return readMark(window.sessionStorage) ?? readMark(window.localStorage)
+  } catch {
+    return null
+  }
+}
+
 /** 새로고침했을 때 refresh 쿠키로 복구를 시도해도 되는지 */
 export function hasRestoreMark() {
-  let found = false
-  forEachStorage((storage) => {
-    if (storage.getItem(RESTORE_KEY) === '1') found = true
-  })
-  return found
+  return readRestoreAccountId() !== null
 }
 
 /** JWT의 sub(user_id). 서명 검증은 서버가 하고, 여기서는 같은 계정인지 비교만 함. 형식이 다르면 null */
@@ -140,7 +171,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
   status: hasRestoreMark() ? 'restoring' : 'ready',
   sessionVersion: 0,
   signIn: ({ remember, ...tokens }) => {
-    writeRestoreMark(remember)
+    writeRestoreMark(remember, accountIdOf(tokens.accessToken))
     set((state) => ({
       ...toState(tokens),
       status: 'ready',
