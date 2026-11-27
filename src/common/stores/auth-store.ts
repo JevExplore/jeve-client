@@ -28,6 +28,14 @@ export interface SessionTokens {
 interface SignInParams extends SessionTokens {
   /** '로그인 상태 유지' */
   remember: boolean
+  /** 로그인을 제출할 때 본 마지막 로그아웃 ID. 복구 표시에 같이 적어서 그 뒤 로그아웃이 있었는지 복구 전에 비교 */
+  afterLogoutId: string | null
+}
+
+/** 복구 표시 내용: 계정과, 이 세션이 만들어질 때 본 마지막 로그아웃 ID */
+export interface RestoreMark {
+  accountId: string
+  logoutId: string | null
 }
 
 interface SignOutOptions {
@@ -86,10 +94,10 @@ function clearRestoreMark() {
 }
 
 /** 이 탭 표시(sessionStorage)는 항상, '로그인 상태 유지'면 공용 표시(localStorage)도 */
-function writeRestoreMark(remember: boolean, accountId: string | null) {
+function writeRestoreMark(remember: boolean, accountId: string | null, logoutId: string | null) {
   clearRestoreMark()
   if (!accountId) return
-  const mark = JSON.stringify({ accountId })
+  const mark = JSON.stringify({ accountId, logoutId })
   try {
     window.sessionStorage.setItem(RESTORE_KEY, mark)
     if (remember) window.localStorage.setItem(RESTORE_KEY, mark)
@@ -99,9 +107,9 @@ function writeRestoreMark(remember: boolean, accountId: string | null) {
 }
 
 /** 공용 표시로 복구한 탭도 이 탭 계정을 고정. 다음 새로고침 때 다른 탭이 바꾼 공용 표시를 따라가지 않게 */
-export function pinTabRestoreMark(accountId: string) {
+export function pinTabRestoreMark({ accountId, logoutId }: RestoreMark) {
   try {
-    window.sessionStorage.setItem(RESTORE_KEY, JSON.stringify({ accountId }))
+    window.sessionStorage.setItem(RESTORE_KEY, JSON.stringify({ accountId, logoutId }))
   } catch {
     // 못 남기면 다음 복구는 공용 표시 기준
   }
@@ -116,19 +124,20 @@ export function clearTabRestoreMark() {
   }
 }
 
-function readMark(storage: Storage): string | null {
+function readMark(storage: Storage): RestoreMark | null {
   try {
     const raw = storage.getItem(RESTORE_KEY)
     if (!raw) return null
-    const { accountId } = JSON.parse(raw) as { accountId?: unknown }
-    return typeof accountId === 'string' && accountId ? accountId : null
+    const { accountId, logoutId } = JSON.parse(raw) as { accountId?: unknown; logoutId?: unknown }
+    if (typeof accountId !== 'string' || !accountId) return null
+    return { accountId, logoutId: typeof logoutId === 'string' ? logoutId : null }
   } catch {
     return null
   }
 }
 
-/** 복구할 계정. 이 탭 표시(sessionStorage)가 먼저, 없으면 공용 표시(localStorage). 형식이 다르면 null */
-export function readRestoreAccountId(): string | null {
+/** 복구 표시. 이 탭 표시(sessionStorage)가 먼저, 없으면 공용 표시(localStorage). 형식이 다르면 null */
+export function readRestoreMark(): RestoreMark | null {
   try {
     return readMark(window.sessionStorage) ?? readMark(window.localStorage)
   } catch {
@@ -138,7 +147,7 @@ export function readRestoreAccountId(): string | null {
 
 /** 새로고침했을 때 refresh 쿠키로 복구를 시도해도 되는지 */
 export function hasRestoreMark() {
-  return readRestoreAccountId() !== null
+  return readRestoreMark() !== null
 }
 
 /** JWT의 sub(user_id). 서명 검증은 서버가 하고, 여기서는 같은 계정인지 비교만 함. 형식이 다르면 null */
@@ -179,8 +188,8 @@ export const useAuthStore = create<AuthState>()((set) => ({
   ...empty,
   status: hasRestoreMark() ? 'restoring' : 'ready',
   sessionVersion: 0,
-  signIn: ({ remember, ...tokens }) => {
-    writeRestoreMark(remember, accountIdOf(tokens.accessToken))
+  signIn: ({ remember, afterLogoutId, ...tokens }) => {
+    writeRestoreMark(remember, accountIdOf(tokens.accessToken), afterLogoutId)
     set((state) => ({
       ...toState(tokens),
       status: 'ready',

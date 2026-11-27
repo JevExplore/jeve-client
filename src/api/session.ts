@@ -5,7 +5,8 @@ import {
   clearTabRestoreMark,
   hasRestoreMark,
   pinTabRestoreMark,
-  readRestoreAccountId,
+  readRestoreMark,
+  type RestoreMark,
   useAuthStore,
 } from '@/common/stores/auth-store'
 
@@ -17,7 +18,8 @@ import { registerTokenRefresher } from './client'
  * 한 탭이 로그인, 로그아웃하면 다른 탭에 알리고, 계정이 다른 탭은 메모리를 비움
  */
 type AuthMessage =
-  { type: 'signed-in'; accountId: string | null } | { type: 'signed-out'; logoutId: string | null }
+  | { type: 'signed-in'; accountId: string | null; loginId: string | null }
+  | { type: 'signed-out'; logoutId: string | null }
 
 /**
  * 마지막 로그아웃 ID (localStorage, 탭끼리 공유). 로그인은 제출할 때 읽은 값과 비교해서
@@ -34,12 +36,36 @@ function readLogoutId(): string | null {
 }
 
 function writeLogoutId(): string | null {
-  const id =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : String(Date.now())
+  const id = newId()
   try {
     window.localStorage.setItem(LOGOUT_KEY, id)
+    return id
+  } catch {
+    return null
+  }
+}
+
+function newId() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random()}`
+}
+
+/** 마지막 로그인 ID (localStorage). 이것과 다른 signed-in 알림은 더 앞선 로그인이 늦게 온 거라 무시 */
+const LOGIN_KEY = 'jeve.login'
+
+function readLoginId(): string | null {
+  try {
+    return window.localStorage.getItem(LOGIN_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeLoginId(): string | null {
+  const id = newId()
+  try {
+    window.localStorage.setItem(LOGIN_KEY, id)
     return id
   } catch {
     return null
@@ -49,8 +75,8 @@ function writeLogoutId(): string | null {
 /** 이 탭 세션이 어느 로그아웃 뒤에 만들어졌는지. 그보다 앞선 로그아웃 알림이 늦게 와도 지금 세션을 안 지우게 */
 let sessionAfterLogoutId: string | null = null
 
-/** 새로고침 복구를 시작할 때 읽은 계정. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
-let restoringAccountId: string | null = null
+/** 새로고침 복구를 시작할 때 읽은 표시. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
+let restoringMark: RestoreMark | null = null
 
 /** 로그아웃(이 탭, 다른 탭 알림)마다 +1. 그 전에 보낸 로그인 응답이 늦게 와도 로그아웃을 되돌리지 않게 */
 let logoutGeneration = 0
@@ -67,9 +93,15 @@ function broadcast(message: AuthMessage) {
 
 channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
+  // 더 최근 로그인이 있으면 앞선 로그인의 늦은 알림은 무시 (저장소를 못 쓰는 환경이면 비교 안 함)
+  if (message.type === 'signed-in') {
+    const latestLoginId = readLoginId()
+    if (latestLoginId !== null && message.loginId !== latestLoginId) return
+  }
   const { accountId, status, signOut } = useAuthStore.getState()
   // 새로고침 복구 중에는 메모리 계정이 아직 없어서 복구를 시작할 때 읽은 계정으로 비교
-  const currentAccountId = accountId ?? (status === 'restoring' ? restoringAccountId : null)
+  const currentAccountId =
+    accountId ?? (status === 'restoring' ? (restoringMark?.accountId ?? null) : null)
   if (
     message.type === 'signed-in' &&
     currentAccountId !== null &&
@@ -128,10 +160,16 @@ let inFlight: { version: number; promise: Promise<string | null> } | null = null
 async function runRefresh(version: number): Promise<string | null> {
   const isCurrent = () => useAuthStore.getState().sessionVersion === version
   if (!isCurrent()) return null
-  const logoutIdAtStart = readLogoutId()
-  // 첫 로딩 복구는 시작할 때 기억한 계정, 그 밖에는 메모리 계정. 기다리는 사이 다른 탭이 바꾼 공용 표시를 따라가지 않게
+  // 첫 로딩 복구는 시작할 때 기억한 표시, 그 밖에는 메모리 계정. 기다리는 사이 다른 탭이 바꾼 공용 표시를 따라가지 않게
   const { accountId, status } = useAuthStore.getState()
-  const expectedAccountId = status === 'restoring' ? restoringAccountId : accountId
+  const restoring = status === 'restoring'
+  const expectedAccountId = restoring ? (restoringMark?.accountId ?? null) : accountId
+  // 표시가 만들어진 뒤 로그아웃이 있었으면 복구 안 함 (서버 로그아웃이 실패하고 알림도 놓친 탭이 예전 쿠키로 살아나지 않게)
+  if (restoring && restoringMark && restoringMark.logoutId !== readLogoutId()) {
+    clearTabRestoreMark()
+    useAuthStore.getState().signOut({ keepRestoreMark: true })
+    return null
+  }
   try {
     const tokens = await refresh()
     if (!isCurrent()) return null
@@ -141,8 +179,9 @@ async function runRefresh(version: number): Promise<string | null> {
       return null
     }
     useAuthStore.getState().applyTokens(tokens)
-    pinTabRestoreMark(expectedAccountId)
-    if (status === 'restoring') sessionAfterLogoutId = logoutIdAtStart
+    const afterLogoutId = restoring ? (restoringMark?.logoutId ?? null) : sessionAfterLogoutId
+    pinTabRestoreMark({ accountId: expectedAccountId, logoutId: afterLogoutId })
+    if (restoring) sessionAfterLogoutId = afterLogoutId
     return tokens.accessToken
   } catch (error) {
     if (isCurrent()) {
@@ -177,7 +216,7 @@ export async function restoreSession() {
     useAuthStore.getState().setStatus('ready')
     return
   }
-  restoringAccountId = readRestoreAccountId()
+  restoringMark = readRestoreMark()
   await refreshSession()
 }
 
@@ -206,9 +245,13 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
       }
       throw canceled()
     }
-    useAuthStore.getState().signIn({ ...tokens, remember })
+    useAuthStore.getState().signIn({ ...tokens, remember, afterLogoutId: submittedAfterLogoutId })
     sessionAfterLogoutId = submittedAfterLogoutId
-    broadcast({ type: 'signed-in', accountId: accountIdOf(tokens.accessToken) })
+    broadcast({
+      type: 'signed-in',
+      accountId: accountIdOf(tokens.accessToken),
+      loginId: writeLoginId(),
+    })
     return tokens
   })
 }
