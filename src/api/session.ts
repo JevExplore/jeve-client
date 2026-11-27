@@ -16,6 +16,9 @@ import { registerTokenRefresher } from './client'
  */
 type AuthMessage = { type: 'signed-in'; accountId: string | null } | { type: 'signed-out' }
 
+/** 새로고침 복구를 시작할 때 읽은 계정. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
+let restoringAccountId: string | null = null
+
 /** 로그아웃(이 탭, 다른 탭 알림)마다 +1. 그 전에 보낸 로그인 응답이 늦게 와도 로그아웃을 되돌리지 않게 */
 let logoutGeneration = 0
 
@@ -31,8 +34,16 @@ function broadcast(message: AuthMessage) {
 
 channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
-  const { accountId, signOut } = useAuthStore.getState()
-  if (message.type === 'signed-in' && accountId !== null && accountId === message.accountId) return
+  const { accountId, status, signOut } = useAuthStore.getState()
+  // 새로고침 복구 중에는 메모리 계정이 아직 없어서 복구를 시작할 때 읽은 계정으로 비교
+  const currentAccountId = accountId ?? (status === 'restoring' ? restoringAccountId : null)
+  if (
+    message.type === 'signed-in' &&
+    currentAccountId !== null &&
+    currentAccountId === message.accountId
+  ) {
+    return
+  }
   // 다른 탭의 로그아웃도 이 탭 로그아웃으로 침. 이 탭에서 줄 서 있거나 진행 중인 로그인 결과를 버리게
   if (message.type === 'signed-out') logoutGeneration += 1
   // 다른 계정으로 바뀌었거나 로그아웃됨. 공용 표시는 보낸 탭 것이라 남기고 이 탭 것만 지움
@@ -116,6 +127,7 @@ export async function restoreSession() {
     useAuthStore.getState().setStatus('ready')
     return
   }
+  restoringAccountId = readRestoreAccountId()
   await refreshSession()
 }
 
@@ -126,10 +138,19 @@ export async function restoreSession() {
 export function loginSession(body: LoginRequest & { remember: boolean }) {
   const { remember, ...credentials } = body
   const generation = logoutGeneration
+  const canceled = () => new DOMException('로그아웃으로 로그인이 취소됨', 'AbortError')
   return enqueueAuth(async () => {
+    // 기다리는 동안 로그아웃됐으면 요청 자체를 안 보냄 (보내면 쿠키가 새로 생김)
+    if (generation !== logoutGeneration) throw canceled()
     const tokens = await loginRequest(credentials)
     if (generation !== logoutGeneration) {
-      throw new DOMException('로그아웃으로 로그인이 취소됨', 'AbortError')
+      // 응답을 기다리는 사이 로그아웃됨. 브라우저가 이미 받은 쿠키를 같은 잠금 안에서 폐기
+      try {
+        await logoutRequest()
+      } catch {
+        // 못 지우면 refresh token 만료로 정리됨
+      }
+      throw canceled()
     }
     useAuthStore.getState().signIn({ ...tokens, remember })
     broadcast({ type: 'signed-in', accountId: accountIdOf(tokens.accessToken) })
@@ -151,9 +172,9 @@ export function logout() {
     } catch {
       // 서버에 못 닿아도 이 브라우저의 로그인 상태는 지움 (refresh token은 만료로 정리됨)
     } finally {
-      // 잠금 앞에 있던 다른 탭 로그인이 남긴 표시, 토큰까지 정리. 그 탭에도 최종 로그아웃을 알림
+      // 이 탭 메모리, 표시를 한 번 더 정리. 다른 탭에 다시 알리지는 않음: 로그아웃 전에 시작된 다른 탭 로그인은
+      // 첫 알림으로 이미 취소되고(쿠키도 그 탭이 폐기), 로그아웃 뒤에 시작된 로그인은 살려야 해서
       useAuthStore.getState().signOut()
-      broadcast({ type: 'signed-out' })
     }
   })
 }
