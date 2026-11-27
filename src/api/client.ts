@@ -21,6 +21,13 @@ export function registerTokenRefresher(refresher: () => Promise<string | null>) 
   refreshAccessToken = refresher
 }
 
+/** 보호 요청을 보내기 직전 이 탭 세션이 아직 유효한지 (session.ts가 등록). false면 보내지 않음 */
+let sessionGuard: (() => boolean) | null = null
+
+export function registerSessionGuard(guard: () => boolean) {
+  sessionGuard = guard
+}
+
 type TrackedConfig = InternalAxiosRequestConfig & {
   _retried?: boolean
   /** 보낼 때의 세션 버전. 로그인, 로그아웃이 끼어들었는지 401 처리 때 비교 */
@@ -35,8 +42,13 @@ apiClient.interceptors.request.use((config: TrackedConfig) => {
   }
   config._sessionVersion ??= sessionVersion
   if (AUTH_PATHS.has(config.url ?? '')) return config
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`
+  if (accessToken && sessionGuard && !sessionGuard()) {
+    throw new axios.CanceledError('다른 탭에서 로그아웃하거나 계정을 바꿔서 요청을 보내지 않음')
+  }
+  // 가드가 세션을 비웠을 수 있어서 다시 읽음
+  const currentToken = useAuthStore.getState().accessToken
+  if (currentToken) {
+    config.headers.Authorization = `Bearer ${currentToken}`
   } else {
     // 로그아웃 뒤 재시도 등에서 예전 토큰이 남지 않게
     delete config.headers.Authorization

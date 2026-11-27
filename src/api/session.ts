@@ -11,7 +11,7 @@ import {
 } from '@/common/stores/auth-store'
 
 import { login as loginRequest, logout as logoutRequest, refresh, type LoginRequest } from './auth'
-import { registerTokenRefresher } from './client'
+import { registerSessionGuard, registerTokenRefresher } from './client'
 
 /**
  * 브라우저당 계정 하나. refresh 쿠키는 탭끼리 하나를 같이 써서, 탭마다 다른 계정을 유지할 수 없음.
@@ -51,22 +51,35 @@ function newId() {
     : `${Date.now()}-${Math.random()}`
 }
 
-/** 마지막 로그인 ID (localStorage). 이것과 다른 signed-in 알림은 더 앞선 로그인이 늦게 온 거라 무시 */
+/**
+ * 마지막 로그인 기록 (localStorage, '로그인 상태 유지'와 상관없이 항상). 로그인 ID와 계정.
+ * - 이것과 다른 signed-in 알림은 더 앞선 로그인이 늦게 온 거라 무시
+ * - 보호 요청을 보내기 직전에 이 계정과 비교해서, 알림을 놓친 탭이 예전 계정 토큰으로 요청하지 않게
+ */
 const LOGIN_KEY = 'jeve.login'
 
-function readLoginId(): string | null {
+interface LoginRecord {
+  loginId: string
+  accountId: string | null
+}
+
+function readLoginRecord(): LoginRecord | null {
   try {
-    return window.localStorage.getItem(LOGIN_KEY)
+    const raw = window.localStorage.getItem(LOGIN_KEY)
+    if (!raw) return null
+    const { loginId, accountId } = JSON.parse(raw) as { loginId?: unknown; accountId?: unknown }
+    if (typeof loginId !== 'string') return null
+    return { loginId, accountId: typeof accountId === 'string' ? accountId : null }
   } catch {
     return null
   }
 }
 
-function writeLoginId(): string | null {
-  const id = newId()
+function writeLoginRecord(accountId: string | null): string | null {
+  const loginId = newId()
   try {
-    window.localStorage.setItem(LOGIN_KEY, id)
-    return id
+    window.localStorage.setItem(LOGIN_KEY, JSON.stringify({ loginId, accountId }))
+    return loginId
   } catch {
     return null
   }
@@ -95,8 +108,8 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
   // 더 최근 로그인이 있으면 앞선 로그인의 늦은 알림은 무시 (저장소를 못 쓰는 환경이면 비교 안 함)
   if (message.type === 'signed-in') {
-    const latestLoginId = readLoginId()
-    if (latestLoginId !== null && message.loginId !== latestLoginId) return
+    const latest = readLoginRecord()
+    if (latest !== null && message.loginId !== latest.loginId) return
   }
   const { accountId, status, signOut } = useAuthStore.getState()
   // 새로고침 복구 중에는 메모리 계정이 아직 없어서 복구를 시작할 때 읽은 계정으로 비교
@@ -114,11 +127,13 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
     const latestLogoutId = readLogoutId()
     if (latestLogoutId !== null && message.logoutId !== latestLogoutId) return
   }
-  // 이 탭 세션이 그 로그아웃 뒤에 만들어졌으면 늦게 온 알림이라 무시
+  // 이 탭 세션이 그 로그아웃 뒤에 만들어졌으면 늦게 온 알림이라 무시 (복구 중이면 복구 시작 때 표시 기준)
+  const currentLogoutId =
+    status === 'restoring' ? (restoringMark?.logoutId ?? null) : sessionAfterLogoutId
   if (
     message.type === 'signed-out' &&
     message.logoutId !== null &&
-    message.logoutId === sessionAfterLogoutId
+    message.logoutId === currentLogoutId
   ) {
     return
   }
@@ -218,6 +233,22 @@ export function refreshSession(): Promise<string | null> {
 registerTokenRefresher(refreshSession)
 
 /**
+ * 보호 요청을 보내기 직전 검사. 다른 탭의 알림이 늦거나 없어도(BroadcastChannel 미지원 포함)
+ * 공용 로그아웃 ID, 로그인 기록이 이 탭 세션과 다르면 예전 토큰으로 보내지 않고 이 탭을 비움
+ */
+registerSessionGuard(() => {
+  const { accountId, accessToken } = useAuthStore.getState()
+  if (!accessToken) return true
+  const shared = readLoginRecord()
+  const loggedOutElsewhere = sessionAfterLogoutId !== readLogoutId()
+  const switchedElsewhere = shared?.accountId != null && shared.accountId !== accountId
+  if (!loggedOutElsewhere && !switchedElsewhere) return true
+  clearTabRestoreMark()
+  useAuthStore.getState().signOut({ keepRestoreMark: true })
+  return false
+})
+
+/**
  * 앱 첫 로딩 때 한 번. 복구 표시가 있으면 refresh 쿠키로 로그인 상태를 되살림.
  * '로그인 상태 유지'를 안 하고 탭을 닫았으면 표시가 없어서 복구 안 함
  */
@@ -257,10 +288,11 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
     }
     useAuthStore.getState().signIn({ ...tokens, remember, afterLogoutId: submittedAfterLogoutId })
     sessionAfterLogoutId = submittedAfterLogoutId
+    const signedInAccountId = accountIdOf(tokens.accessToken)
     broadcast({
       type: 'signed-in',
-      accountId: accountIdOf(tokens.accessToken),
-      loginId: writeLoginId(),
+      accountId: signedInAccountId,
+      loginId: writeLoginRecord(signedInAccountId),
     })
     return tokens
   })
