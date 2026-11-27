@@ -80,6 +80,8 @@ export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabe
     const index = buttons.indexOf(document.activeElement as HTMLElement)
     if (event.key === 'Escape') {
       event.preventDefault()
+      // 메뉴만 닫고, 덮는 사이드바 같은 바깥 Esc 처리까지 가지 않게
+      event.stopPropagation()
       closeAndReturnFocus()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
