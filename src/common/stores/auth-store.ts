@@ -1,26 +1,30 @@
-import { z } from 'zod'
 import { create } from 'zustand'
 
-import { userRoleSchema, type UserRole } from '@/common/types/auth'
+import type { UserRole } from '@/common/types/auth'
 
-/** storage에 저장하는 값. 읽을 때 이 형식이 아니면(변조, 예전 형식) 버림 */
-const sessionSchema = z.object({
-  accessToken: z.string().min(1),
-  role: userRoleSchema,
-  displayName: z.string(),
-  /** 만료 시각 (epoch ms) */
-  expiresAt: z.number(),
-})
+/**
+ * access token은 메모리에만 둔다. storage에 두면 XSS 한 번에 토큰이 털림.
+ * 새로고침하면 HttpOnly refresh 쿠키로 다시 받아옴(src/api/session.ts).
+ * storage에는 "복구해도 되는지" 표시만 남김 — '로그인 상태 유지'면 localStorage(브라우저 닫아도),
+ * 아니면 sessionStorage(탭 닫으면 사라져서 복구 안 함)
+ */
+const RESTORE_KEY = 'jeve.session'
+/** 예전 버전이 토큰을 통째로 저장하던 키. 남아 있으면 지움 */
+const LEGACY_KEY = 'jeve.auth'
 
-type Session = z.infer<typeof sessionSchema>
+/** 앱 첫 로딩 때 refresh로 복구 중이면 restoring. 라우트 가드(#13)가 이 동안 기다림 */
+export type AuthStatus = 'restoring' | 'ready'
 
-interface SignInParams {
+export interface SessionTokens {
   accessToken: string
   role: UserRole
   displayName: string
   /** 토큰 유효 시간(초) */
   expiresIn: number
-  /** '로그인 상태 유지' — true면 브라우저를 닫아도 유지(localStorage), false면 탭을 닫을 때까지(sessionStorage) */
+}
+
+interface SignInParams extends SessionTokens {
+  /** '로그인 상태 유지' */
   remember: boolean
 }
 
@@ -30,86 +34,78 @@ interface AuthState {
   displayName: string | null
   /** 만료 시각 (epoch ms). 라우트 가드·만료 타이머(#13)에서 씀 */
   expiresAt: number | null
+  status: AuthStatus
   signIn: (params: SignInParams) => void
+  /** refresh로 받은 새 토큰. '로그인 상태 유지' 선택은 그대로 */
+  applyTokens: (tokens: SessionTokens) => void
   signOut: () => void
+  setStatus: (status: AuthStatus) => void
 }
-
-const STORAGE_KEY = 'jeve.auth'
 
 // 사파리 사생활 보호 모드 등에서는 storage 접근 자체가 throw할 수 있음
-function getStorage(remember: boolean): Storage | null {
+function storages(): Storage[] {
   try {
-    return remember ? window.localStorage : window.sessionStorage
+    return [window.localStorage, window.sessionStorage]
   } catch {
-    return null
+    return []
   }
 }
 
-/** localStorage, sessionStorage 둘 다 (로그인 상태 유지를 바꿔 재로그인하면 반대쪽에 남아 있을 수 있음) */
-const BOTH_STORAGES = [true, false] as const
-
-function removeSession(remember: boolean) {
-  // getStorage는 storage 객체 접근만 막아줌. removeItem 자체가 throw하는 경우를 여기서 막음
-  try {
-    getStorage(remember)?.removeItem(STORAGE_KEY)
-  } catch {
-    // 지우지 못해도 메모리 상태는 비워지므로 무시
-  }
-}
-
-function clearSession() {
-  for (const remember of BOTH_STORAGES) removeSession(remember)
-}
-
-/** 형식이 맞고 만료되지 않은 세션만 돌려줌. 깨진 JSON, 변조, 예전 형식, 만료는 null */
-function readSession(remember: boolean): Session | null {
-  try {
-    const raw = getStorage(remember)?.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = sessionSchema.safeParse(JSON.parse(raw))
-    return parsed.success && parsed.data.expiresAt > Date.now() ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
-function loadSession(): Session | null {
-  for (const remember of BOTH_STORAGES) {
-    const session = readSession(remember)
-    if (session) {
-      // 반대쪽에 남은 낡은 값도 같이 정리
-      removeSession(!remember)
-      return session
+function forEachStorage(fn: (storage: Storage) => void) {
+  for (const storage of storages()) {
+    try {
+      fn(storage)
+    } catch {
+      // 못 쓰는 storage는 건너뜀. 메모리 상태는 그대로 맞음
     }
   }
-  clearSession()
-  return null
 }
 
-const initial = loadSession()
+function clearRestoreMark() {
+  forEachStorage((storage) => {
+    storage.removeItem(RESTORE_KEY)
+    storage.removeItem(LEGACY_KEY)
+  })
+}
+
+function writeRestoreMark(remember: boolean) {
+  clearRestoreMark()
+  try {
+    ;(remember ? window.localStorage : window.sessionStorage).setItem(RESTORE_KEY, '1')
+  } catch {
+    // 표시를 못 남기면 새로고침 때 다시 로그인해야 할 뿐
+  }
+}
+
+/** 새로고침했을 때 refresh 쿠키로 복구를 시도해도 되는지 */
+export function hasRestoreMark() {
+  let found = false
+  forEachStorage((storage) => {
+    if (storage.getItem(RESTORE_KEY) === '1') found = true
+  })
+  return found
+}
+
+// 예전 버전이 남긴 토큰은 바로 지움 (복구는 refresh 쿠키로만)
+forEachStorage((storage) => storage.removeItem(LEGACY_KEY))
+
+const empty = { accessToken: null, role: null, displayName: null, expiresAt: null }
+
+function toState({ accessToken, role, displayName, expiresIn }: SessionTokens) {
+  return { accessToken, role, displayName, expiresAt: Date.now() + expiresIn * 1000 }
+}
 
 export const useAuthStore = create<AuthState>()((set) => ({
-  accessToken: initial?.accessToken ?? null,
-  role: initial?.role ?? null,
-  displayName: initial?.displayName ?? null,
-  expiresAt: initial?.expiresAt ?? null,
-  signIn: ({ accessToken, role, displayName, expiresIn, remember }) => {
-    const session: Session = {
-      accessToken,
-      role,
-      displayName,
-      expiresAt: Date.now() + expiresIn * 1000,
-    }
-    clearSession()
-    try {
-      getStorage(remember)?.setItem(STORAGE_KEY, JSON.stringify(session))
-    } catch {
-      // 저장 못 하면 새로고침 때 다시 로그인해야 할 뿐, 지금 로그인은 유지
-    }
-    set({ accessToken, role, displayName, expiresAt: session.expiresAt })
+  ...empty,
+  status: hasRestoreMark() ? 'restoring' : 'ready',
+  signIn: ({ remember, ...tokens }) => {
+    writeRestoreMark(remember)
+    set({ ...toState(tokens), status: 'ready' })
   },
+  applyTokens: (tokens) => set({ ...toState(tokens), status: 'ready' }),
   signOut: () => {
-    clearSession()
-    set({ accessToken: null, role: null, displayName: null, expiresAt: null })
+    clearRestoreMark()
+    set({ ...empty, status: 'ready' })
   },
+  setStatus: (status) => set({ status }),
 }))
