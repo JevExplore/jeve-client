@@ -139,6 +139,8 @@ function writeLoginRecord(accountId: string | null, at: number): string | null {
 
 /** 이 탭 세션이 어느 로그아웃 뒤에 만들어졌는지. 그보다 앞선 로그아웃 알림이 늦게 와도 지금 세션을 안 지우게 */
 let sessionAfterLogoutId: string | null = null
+/** 그 로그아웃의 시각. 같은 밀리초에 다른 탭 로그아웃이 겹쳤을 때 늦게 온 알림을 가리는 데 씀 */
+let sessionAfterLogoutAt = 0
 
 /** 새로고침 복구를 시작할 때 읽은 표시. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
 let restoringMark: RestoreMark | null = null
@@ -170,6 +172,15 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   } else {
     if (message.at < latestSignedOutAt) return
     latestSignedOutAt = message.at
+    // 같은 시각에 ID만 다른 로그아웃 알림: 이 세션이 기준으로 삼은 로그아웃이 아직 최신이면 늦게 온 쪽이라 무시
+    if (
+      message.at === sessionAfterLogoutAt &&
+      message.logoutId !== sessionAfterLogoutId &&
+      sessionAfterLogoutId !== null &&
+      readLogoutId() === sessionAfterLogoutId
+    ) {
+      return
+    }
   }
   const { accountId, status, signOut } = useAuthStore.getState()
   // 새로고침 복구 중에는 메모리 계정이 아직 없어서 복구를 시작할 때 읽은 계정으로 비교
@@ -261,7 +272,11 @@ async function runRefresh(version: number): Promise<string | null> {
     useAuthStore.getState().applyTokens(tokens)
     const afterLogoutId = restoring ? (restoringMark?.logoutId ?? null) : sessionAfterLogoutId
     pinTabRestoreMark({ accountId: expectedAccountId, logoutId: afterLogoutId })
-    if (restoring) sessionAfterLogoutId = afterLogoutId
+    if (restoring) {
+      sessionAfterLogoutId = afterLogoutId
+      const record = readLogoutRecord()
+      sessionAfterLogoutAt = record && record.logoutId === afterLogoutId ? record.at : 0
+    }
     return tokens.accessToken
   } catch (error) {
     if (isCurrent()) {
@@ -324,7 +339,8 @@ export async function restoreSession() {
 export function loginSession(body: LoginRequest & { remember: boolean }) {
   const { remember, ...credentials } = body
   const generation = logoutGeneration
-  const submittedAfterLogoutId = readLogoutId()
+  const submittedLogout = readLogoutRecord()
+  const submittedAfterLogoutId = submittedLogout?.logoutId ?? null
   // 이 탭 로그아웃(세대) 또는 어느 탭이든 제출 뒤 로그아웃(ID)이 있었으면 취소
   const wasLoggedOut = () =>
     generation !== logoutGeneration || readLogoutId() !== submittedAfterLogoutId
@@ -344,6 +360,7 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
     }
     useAuthStore.getState().signIn({ ...tokens, remember, afterLogoutId: submittedAfterLogoutId })
     sessionAfterLogoutId = submittedAfterLogoutId
+    sessionAfterLogoutAt = submittedLogout?.at ?? 0
     const signedInAccountId = accountIdOf(tokens.accessToken)
     syncLatestFromStorage()
     latestSignedInAt = Math.max(Date.now(), latestSignedInAt + 1)
@@ -363,9 +380,11 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
  */
 export function logout() {
   logoutGeneration += 1
+  syncLatestFromStorage()
   latestSignedOutAt = Math.max(Date.now(), latestSignedOutAt + 1)
   const logoutId = writeLogoutRecord(latestSignedOutAt)
   sessionAfterLogoutId = null
+  sessionAfterLogoutAt = 0
   useAuthStore.getState().signOut()
   broadcast({ type: 'signed-out', logoutId, at: latestSignedOutAt })
   return enqueueAuth(async () => {
