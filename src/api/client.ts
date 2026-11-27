@@ -21,21 +21,32 @@ export function registerTokenRefresher(refresher: () => Promise<string | null>) 
   refreshAccessToken = refresher
 }
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean }
+type TrackedConfig = InternalAxiosRequestConfig & {
+  _retried?: boolean
+  /** 보낼 때의 세션 버전. 로그인, 로그아웃이 끼어들었는지 401 처리 때 비교 */
+  _sessionVersion?: number
+}
 
-apiClient.interceptors.request.use((config) => {
-  const { accessToken } = useAuthStore.getState()
+apiClient.interceptors.request.use((config: TrackedConfig) => {
+  const { accessToken, sessionVersion } = useAuthStore.getState()
+  config._sessionVersion = sessionVersion
   if (accessToken && !AUTH_PATHS.has(config.url ?? '')) {
     config.headers.Authorization = `Bearer ${accessToken}`
   }
   return config
 })
 
+function retry(config: TrackedConfig) {
+  config._retried = true
+  // 다시 보낼 때 요청 인터셉터가 지금 토큰을 붙임
+  return apiClient(config)
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = (axios.isAxiosError(error) ? error.config : undefined) as
-      RetriableConfig | undefined
+      TrackedConfig | undefined
     if (
       !axios.isAxiosError(error) ||
       error.response?.status !== 401 ||
@@ -46,23 +57,28 @@ apiClient.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    // 지금 토큰을 실어 보낸 요청이거나, 새로고침 직후 아직 토큰이 없는 요청만 재발급 시도.
-    // 다시 로그인하기 전 토큰으로 보낸 요청이 늦게 받은 401은 지금 세션을 건드리지 않음
-    const { accessToken, signOut } = useAuthStore.getState()
-    const sentAuthorization = config.headers.Authorization
-    const sentCurrentToken = accessToken && sentAuthorization === `Bearer ${accessToken}`
-    const beforeRestore = !accessToken && !sentAuthorization && hasRestoreMark()
-    if (!sentCurrentToken && !beforeRestore) {
+    const { accessToken, sessionVersion } = useAuthStore.getState()
+    // 보낸 뒤 로그인, 로그아웃이 있었으면 다른 세션의 요청. 지금 토큰으로 다시 보내지 않음
+    if (config._sessionVersion !== sessionVersion) {
       return Promise.reject(error)
     }
 
-    const newToken = refreshAccessToken ? await refreshAccessToken() : null
-    if (!newToken) {
-      signOut()
+    // 같은 세션인데 그사이 토큰이 바뀜(다른 요청이 먼저 재발급함, 복구 전에 토큰 없이 보냄). 지금 토큰으로 한 번 더
+    const sentAuthorization = config.headers.Authorization
+    if (accessToken && sentAuthorization !== `Bearer ${accessToken}`) {
+      return retry(config)
+    }
+
+    // 로그인 안 한 상태(복구할 것도 없음)
+    if (!accessToken && !hasRestoreMark()) {
       return Promise.reject(error)
     }
-    config._retried = true
-    config.headers.Authorization = `Bearer ${newToken}`
-    return apiClient(config)
+
+    // 지금 토큰이 만료됐거나 아직 복구 전. 재발급 실패, 다른 계정 처리는 refreshSession이 함
+    const newToken = refreshAccessToken ? await refreshAccessToken() : null
+    if (!newToken) {
+      return Promise.reject(error)
+    }
+    return retry(config)
   },
 )
