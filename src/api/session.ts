@@ -58,13 +58,15 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
  */
 let authQueue: Promise<unknown> = Promise.resolve()
 
-function withCrossTabLock<T>(work: () => Promise<T>): Promise<T> {
-  if (typeof navigator === 'undefined' || !('locks' in navigator)) return work()
-  return navigator.locks.request('jeve.auth', work)
-}
-
+/**
+ * Web Locks가 있으면 부르는 즉시 잠금을 요청함. 모든 탭이 요청한 순서대로 하나씩 실행되고, 같은 탭 요청도
+ * 이걸로 줄 섬. 탭 안 대기열을 먼저 거치면 다른 탭이 그사이 끼어들어 순서가 바뀜. 잠금이 없는 환경만 탭 안 대기열
+ */
 function enqueueAuth<T>(work: () => Promise<T>): Promise<T> {
-  const result = authQueue.then(() => withCrossTabLock(work))
+  if (typeof navigator !== 'undefined' && 'locks' in navigator) {
+    return navigator.locks.request('jeve.auth', work)
+  }
+  const result = authQueue.then(work)
   authQueue = result.then(
     () => undefined,
     () => undefined,
@@ -87,7 +89,9 @@ let inFlight: { version: number; promise: Promise<string | null> } | null = null
 async function runRefresh(version: number): Promise<string | null> {
   const isCurrent = () => useAuthStore.getState().sessionVersion === version
   if (!isCurrent()) return null
-  const expectedAccountId = useAuthStore.getState().accountId ?? readRestoreAccountId()
+  // 첫 로딩 복구는 시작할 때 기억한 계정, 그 밖에는 메모리 계정. 기다리는 사이 다른 탭이 바꾼 공용 표시를 따라가지 않게
+  const { accountId, status } = useAuthStore.getState()
+  const expectedAccountId = status === 'restoring' ? restoringAccountId : accountId
   try {
     const tokens = await refresh()
     if (!isCurrent()) return null
