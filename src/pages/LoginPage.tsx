@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router'
 
-import { login } from '@/api/auth'
-import { useAuthStore } from '@/common/stores/auth-store'
+import { loginSession } from '@/api/session'
 import {
   BrandPanel,
   FooterMark,
@@ -14,12 +13,11 @@ import { PATHS } from '@/router/paths'
 /** Figma Login / Desktop (확정 · F1 Peach, 57:265) */
 export default function LoginPage() {
   const navigate = useNavigate()
-  const signIn = useAuthStore((state) => state.signIn)
 
-  // 실패하면 throw → LoginForm이 401 / 그 밖의 오류 문구를 보여줌
-  const handleLogin = async ({ loginId, password, remember }: LoginFormValues) => {
-    const { accessToken, expiresIn, role, displayName } = await login({ loginId, password })
-    signIn({ accessToken, role, displayName, expiresIn, remember })
+  // 실패하면 throw → LoginForm이 401 / 그 밖의 오류 문구를 보여줌.
+  // 로그인은 재발급, 로그아웃과 한 줄로 세워서 보냄 (늦은 재발급 응답 쿠키가 새 로그인 쿠키를 덮지 않게)
+  const handleLogin = async (values: LoginFormValues) => {
+    const { role } = await loginSession(values)
     void navigate(role === 'ADMIN' ? PATHS.ADMIN_HOME : PATHS.USER_HOME, { replace: true })
   }
 

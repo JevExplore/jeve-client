@@ -34,6 +34,10 @@ export default function LoginForm({ onSubmit }: LoginFormProps) {
             leadingIcon="user"
             placeholder="아이디를 입력하세요"
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={100}
             value={values.loginId}
             onChange={handleChange}
             invalid={invalid.loginId}

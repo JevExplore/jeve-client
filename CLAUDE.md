@@ -22,9 +22,11 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
 ## 보안
 
 - `VITE_*` 환경변수는 빌드 번들에 그대로 들어간다. 비밀값을 넣지 않는다
-- `dangerouslySetInnerHTML`, `innerHTML`, `eval`은 쓰지 않는다. 꼭 필요하면 먼저 물어본다. 토큰이 브라우저 storage에 있어서 XSS 한 번이면 토큰이 털린다
+- `dangerouslySetInnerHTML`, `innerHTML`, `eval`은 쓰지 않는다. 꼭 필요하면 먼저 물어본다. 토큰을 메모리에만 둬도 XSS가 나면 페이지 안에서 로그인한 사람 대신 API를 부를 수 있다
 - API 요청은 `apiClient`(`src/api/client.ts`)로만 보낸다. 컴포넌트에서 axios 인스턴스를 새로 만들거나 Authorization 헤더를 직접 넣지 않는다 (401 처리, 토큰을 안 붙이는 경로가 여기 모여 있음)
-- 토큰 저장 방식(storage 키 `jeve.auth`), 로그인, 권한 흐름을 바꿀 때는 먼저 물어본다
+- access token은 메모리(auth store)에만 둔다. localStorage, sessionStorage, 쿠키에 토큰을 저장하지 않는다. storage에는 복구 표시(`jeve.session`)만 둔다
+- 토큰 저장 방식, 로그인, 권한 흐름을 바꿀 때는 먼저 물어본다
+- `nginx.conf` 보안 헤더(CSP 등)는 location마다 같은 줄이 있다. 고칠 때 전부 같이 고친다. 외부 스크립트, 이미지 도메인을 추가하면 CSP에도 넣는다
 - 토큰, 비밀번호, 개인정보를 `console.log`에 찍지 않는다
 
 ## 협업 규칙 (JevE 레포 공통)
