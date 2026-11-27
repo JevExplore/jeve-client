@@ -2,9 +2,9 @@ import axios from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 
-/** 모든 API 호출은 이 인스턴스를 사용 (개발: Vite proxy, 배포: nginx가 /api → Spring Boot) */
+/** 모든 API 호출은 이 인스턴스를 사용 (개발: Vite proxy, 배포: nginx가 /api → Spring Boot). 서버 경로는 /api/v1 */
 export const apiClient = axios.create({
-  baseURL: '/api',
+  baseURL: '/api/v1',
   headers: { Accept: 'application/json' },
 })
 
