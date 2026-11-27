@@ -1,5 +1,6 @@
-import { isAxiosError } from 'axios'
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+
+import { getApiErrorCode } from '@/api/response'
 
 import { loginSchema, type LoginFormValues } from '../schemas/login-schema'
 
@@ -8,8 +9,9 @@ type InvalidFields = Record<'loginId' | 'password', boolean>
 const INITIAL_VALUES: LoginFormValues = { loginId: '', password: '', remember: false }
 const NO_INVALID: InvalidFields = { loginId: false, password: false }
 
+/** 아이디, 비밀번호가 틀렸을 때만 그 문구. 경로나 서버 문제로 난 401을 비밀번호 문제처럼 보이지 않게 함 */
 function getSubmitErrorMessage(error: unknown) {
-  if (isAxiosError(error) && error.response?.status === 401) {
+  if (getApiErrorCode(error) === 'AUTH4001') {
     return '아이디 또는 비밀번호가 올바르지 않습니다.\n입력한 정보를 다시 확인해 주세요.'
   }
   return '로그인하지 못했습니다.\n잠시 후 다시 시도해 주세요.'
