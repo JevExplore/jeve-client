@@ -16,6 +16,9 @@ import { registerTokenRefresher } from './client'
  */
 type AuthMessage = { type: 'signed-in'; accountId: string | null } | { type: 'signed-out' }
 
+/** 로그아웃(이 탭, 다른 탭 알림)마다 +1. 그 전에 보낸 로그인 응답이 늦게 와도 로그아웃을 되돌리지 않게 */
+let logoutGeneration = 0
+
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('jeve.auth')
 
 function broadcast(message: AuthMessage) {
@@ -30,6 +33,8 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
   const { accountId, signOut } = useAuthStore.getState()
   if (message.type === 'signed-in' && accountId !== null && accountId === message.accountId) return
+  // 다른 탭의 로그아웃도 이 탭 로그아웃으로 침. 이 탭에서 줄 서 있거나 진행 중인 로그인 결과를 버리게
+  if (message.type === 'signed-out') logoutGeneration += 1
   // 다른 계정으로 바뀌었거나 로그아웃됨. 공용 표시는 보낸 탭 것이라 남기고 이 탭 것만 지움
   clearTabRestoreMark()
   signOut({ keepRestoreMark: true })
@@ -114,9 +119,6 @@ export async function restoreSession() {
   await refreshSession()
 }
 
-/** logout()이 불릴 때마다 +1. 그 전에 보낸 로그인 응답이 늦게 와도 로그아웃을 되돌리지 않게 */
-let logoutGeneration = 0
-
 /**
  * 로그인 요청과 응답 적용을 한 작업으로 줄 세움. 앞에 있던 재발급이 끝난 뒤 보내고,
  * 뒤에 선 재발급은 버전이 바뀌어서 안 보냄. 기다리는 동안 로그아웃했으면 결과를 버리고 실패로 돌려줌
@@ -147,7 +149,11 @@ export function logout() {
     try {
       await logoutRequest()
     } catch {
-      // 서버에 못 닿아도 이 브라우저의 로그인 상태는 이미 지움 (refresh token은 만료로 정리됨)
+      // 서버에 못 닿아도 이 브라우저의 로그인 상태는 지움 (refresh token은 만료로 정리됨)
+    } finally {
+      // 잠금 앞에 있던 다른 탭 로그인이 남긴 표시, 토큰까지 정리. 그 탭에도 최종 로그아웃을 알림
+      useAuthStore.getState().signOut()
+      broadcast({ type: 'signed-out' })
     }
   })
 }
