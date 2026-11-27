@@ -43,22 +43,14 @@ jobs:
             echo "body<<$d"; jq -r '.body // ""' "$RUNNER_TEMP/pr.json"; echo "$d"
           } >> "$GITHUB_OUTPUT"
 
-      # 토큰을 .git/config에 남기지 않음 (Codex가 저장소 파일에서 토큰을 읽을 수 없게)
+      # 토큰을 .git/config에 남기지 않음 (Codex가 저장소 파일에서 토큰을 읽을 수 없게).
+      # fetch-depth: 0이라 base 브랜치(origin/main 등)도 같이 받아와서 diff에 따로 가져올 필요 없음
       - name: PR 브랜치 체크아웃
         uses: actions/checkout@v5
         with:
           ref: refs/pull/${{ env.PR_NUMBER }}/head
           fetch-depth: 0
           persist-credentials: false
-
-      - name: base 브랜치 가져오기
-        env:
-          BASE_REF: ${{ steps.pr.outputs.base }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" \
-            fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
 
       # GITHUB_TOKEN은 이 step에 안 넘김. Codex는 읽기 전용으로만 돈다
       - name: Run Codex
