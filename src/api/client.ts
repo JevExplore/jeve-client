@@ -1,6 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 
-import { hasRestoreMark, useAuthStore } from '@/common/stores/auth-store'
+import { useAuthStore } from '@/common/stores/auth-store'
 
 /** 모든 API 호출은 이 인스턴스를 사용 (개발: Vite proxy, 배포: nginx가 /api → Spring Boot). 서버 경로는 /api/v1 */
 export const apiClient = axios.create({
@@ -29,9 +29,17 @@ type TrackedConfig = InternalAxiosRequestConfig & {
 
 apiClient.interceptors.request.use((config: TrackedConfig) => {
   const { accessToken, sessionVersion } = useAuthStore.getState()
-  config._sessionVersion = sessionVersion
-  if (accessToken && !AUTH_PATHS.has(config.url ?? '')) {
+  // 재시도는 처음 보낸 세션 버전을 그대로 씀. 그사이 로그인, 로그아웃이 있었으면 보내기 전에 취소
+  if (config._retried && config._sessionVersion !== sessionVersion) {
+    throw new axios.CanceledError('재시도 전에 세션이 바뀌어서 요청을 보내지 않음')
+  }
+  config._sessionVersion ??= sessionVersion
+  if (AUTH_PATHS.has(config.url ?? '')) return config
+  if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`
+  } else {
+    // 로그아웃 뒤 재시도 등에서 예전 토큰이 남지 않게
+    delete config.headers.Authorization
   }
   return config
 })
@@ -69,8 +77,9 @@ apiClient.interceptors.response.use(
       return retry(config)
     }
 
-    // 로그인 안 한 상태(복구할 것도 없음)
-    if (!accessToken && !hasRestoreMark()) {
+    // 토큰이 없으면 첫 로딩 복구 중일 때만 재발급을 기다림. 로그아웃됐거나 다른 탭 알림으로 비워진 탭이
+    // 공용 표시를 따라 다른 계정으로 조용히 바뀌지 않게 (다시 쓰려면 새로고침 → 복구)
+    if (!accessToken && useAuthStore.getState().status !== 'restoring') {
       return Promise.reject(error)
     }
 

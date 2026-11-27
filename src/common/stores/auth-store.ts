@@ -85,16 +85,25 @@ function clearRestoreMark() {
   })
 }
 
+/** 이 탭 표시(sessionStorage)는 항상, '로그인 상태 유지'면 공용 표시(localStorage)도 */
 function writeRestoreMark(remember: boolean, accountId: string | null) {
   clearRestoreMark()
   if (!accountId) return
+  const mark = JSON.stringify({ accountId })
   try {
-    ;(remember ? window.localStorage : window.sessionStorage).setItem(
-      RESTORE_KEY,
-      JSON.stringify({ accountId }),
-    )
+    window.sessionStorage.setItem(RESTORE_KEY, mark)
+    if (remember) window.localStorage.setItem(RESTORE_KEY, mark)
   } catch {
     // 표시를 못 남기면 새로고침 때 다시 로그인해야 할 뿐
+  }
+}
+
+/** 공용 표시로 복구한 탭도 이 탭 계정을 고정. 다음 새로고침 때 다른 탭이 바꾼 공용 표시를 따라가지 않게 */
+export function pinTabRestoreMark(accountId: string) {
+  try {
+    window.sessionStorage.setItem(RESTORE_KEY, JSON.stringify({ accountId }))
+  } catch {
+    // 못 남기면 다음 복구는 공용 표시 기준
   }
 }
 

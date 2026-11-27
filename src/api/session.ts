@@ -2,6 +2,7 @@ import {
   accountIdOf,
   clearTabRestoreMark,
   hasRestoreMark,
+  pinTabRestoreMark,
   readRestoreAccountId,
   useAuthStore,
 } from '@/common/stores/auth-store'
@@ -10,14 +11,44 @@ import { login as loginRequest, logout as logoutRequest, refresh, type LoginRequ
 import { registerTokenRefresher } from './client'
 
 /**
- * 이 탭의 로그인, 재발급, 로그아웃 요청은 한 줄로 세워서 하나씩 보냄.
- * 응답마다 Set-Cookie로 refresh 쿠키가 바뀌는데, 겹쳐 보내면 늦게 온 응답의 쿠키가
- * 먼저 끝난 로그인 쿠키를 덮어씀 (메모리는 세션 버전으로 막아도 쿠키는 브라우저가 적용함)
+ * 브라우저당 계정 하나. refresh 쿠키는 탭끼리 하나를 같이 써서, 탭마다 다른 계정을 유지할 수 없음.
+ * 한 탭이 로그인, 로그아웃하면 다른 탭에 알리고, 계정이 다른 탭은 메모리를 비움
+ */
+type AuthMessage = { type: 'signed-in'; accountId: string | null } | { type: 'signed-out' }
+
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('jeve.auth')
+
+function broadcast(message: AuthMessage) {
+  try {
+    channel?.postMessage(message)
+  } catch {
+    // 알림을 못 보내도 다른 탭은 다음 재발급 때 계정 비교로 걸러짐
+  }
+}
+
+channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
+  const message = event.data
+  const { accountId, signOut } = useAuthStore.getState()
+  if (message.type === 'signed-in' && accountId !== null && accountId === message.accountId) return
+  // 다른 계정으로 바뀌었거나 로그아웃됨. 공용 표시는 보낸 탭 것이라 남기고 이 탭 것만 지움
+  clearTabRestoreMark()
+  signOut({ keepRestoreMark: true })
+})
+
+/**
+ * 로그인, 재발급, 로그아웃은 응답마다 Set-Cookie로 refresh 쿠키를 바꿈. 겹쳐 보내면 늦게 온 응답이
+ * 먼저 끝난 로그인 쿠키를 덮어써서(메모리는 세션 버전으로 막아도 쿠키는 브라우저가 적용함)
+ * 탭 안에서는 줄을 세우고, 탭 사이에서는 Web Locks로 한 번에 하나만 보냄
  */
 let authQueue: Promise<unknown> = Promise.resolve()
 
+function withCrossTabLock<T>(work: () => Promise<T>): Promise<T> {
+  if (typeof navigator === 'undefined' || !('locks' in navigator)) return work()
+  return navigator.locks.request('jeve.auth', work)
+}
+
 function enqueueAuth<T>(work: () => Promise<T>): Promise<T> {
-  const result = authQueue.then(work)
+  const result = authQueue.then(() => withCrossTabLock(work))
   authQueue = result.then(
     () => undefined,
     () => undefined,
@@ -33,9 +64,9 @@ let inFlight: { version: number; promise: Promise<string | null> } | null = null
 
 /**
  * refresh 쿠키로 새 access token을 받아 store에 넣음. 성공, 실패 처리는 여기서만 함.
- * - 줄 서 있는 동안이나 응답을 기다리는 동안 로그인, 로그아웃이 있었으면(버전이 바뀜) 보내지 않거나 결과를 버림
- * - 받은 토큰이 이 탭 계정(메모리, 없으면 복구 표시)과 다르면 적용하지 않음. 다른 탭이 다른 계정으로
- *   로그인해서 쿠키가 바뀐 경우라 이 탭 메모리와 이 탭 표시만 지우고 다른 탭과 같이 쓰는 표시는 남김
+ * - 차례를 기다리는 동안이나 응답을 기다리는 동안 로그인, 로그아웃이 있었으면 안 보내거나 결과를 버림
+ * - 받은 토큰이 이 탭 계정(메모리 → 이 탭 표시 → 공용 표시)과 다르면 적용하지 않음.
+ *   이 탭 메모리와 이 탭 표시만 지우고 공용 표시는 남김
  */
 async function runRefresh(version: number): Promise<string | null> {
   const isCurrent = () => useAuthStore.getState().sessionVersion === version
@@ -50,6 +81,7 @@ async function runRefresh(version: number): Promise<string | null> {
       return null
     }
     useAuthStore.getState().applyTokens(tokens)
+    pinTabRestoreMark(expectedAccountId)
     return tokens.accessToken
   } catch {
     if (isCurrent()) useAuthStore.getState().signOut()
@@ -82,22 +114,35 @@ export async function restoreSession() {
   await refreshSession()
 }
 
-/** 로그인 요청과 응답 적용을 한 작업으로 줄 세움. 앞에 있던 재발급이 끝난 뒤 보내고, 뒤에 선 재발급은 버전이 바뀌어서 안 보냄 */
+/** logout()이 불릴 때마다 +1. 그 전에 보낸 로그인 응답이 늦게 와도 로그아웃을 되돌리지 않게 */
+let logoutGeneration = 0
+
+/**
+ * 로그인 요청과 응답 적용을 한 작업으로 줄 세움. 앞에 있던 재발급이 끝난 뒤 보내고,
+ * 뒤에 선 재발급은 버전이 바뀌어서 안 보냄. 기다리는 동안 로그아웃했으면 결과를 버리고 실패로 돌려줌
+ */
 export function loginSession(body: LoginRequest & { remember: boolean }) {
   const { remember, ...credentials } = body
+  const generation = logoutGeneration
   return enqueueAuth(async () => {
     const tokens = await loginRequest(credentials)
+    if (generation !== logoutGeneration) {
+      throw new DOMException('로그아웃으로 로그인이 취소됨', 'AbortError')
+    }
     useAuthStore.getState().signIn({ ...tokens, remember })
+    broadcast({ type: 'signed-in', accountId: accountIdOf(tokens.accessToken) })
     return tokens
   })
 }
 
 /**
- * 화면은 바로 로그아웃(버전이 올라서 줄 서 있거나 진행 중인 재발급 결과는 버려짐).
- * 서버 로그아웃은 줄 뒤에 세워서, 앞선 재발급 응답의 Set-Cookie가 로그아웃 뒤에 쿠키를 되살리지 않게 함
+ * 화면은 바로 로그아웃(버전이 올라서 기다리거나 진행 중인 재발급 결과는 버려짐).
+ * 서버 로그아웃은 줄 뒤에 세워서, 앞선 로그인, 재발급 응답의 Set-Cookie가 로그아웃 뒤에 쿠키를 되살리지 않게 함
  */
 export function logout() {
+  logoutGeneration += 1
   useAuthStore.getState().signOut()
+  broadcast({ type: 'signed-out' })
   return enqueueAuth(async () => {
     try {
       await logoutRequest()
