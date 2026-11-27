@@ -144,7 +144,12 @@ function broadcast(message: AuthMessage) {
 channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
   // 이미 본 것보다 앞선 로그인, 로그아웃의 늦은 알림은 무시 (그 뒤에 다시 로그인했거나 계정이 바뀌었을 수 있음)
-  if (message.type === 'signed-in') {
+  if (!Number.isFinite(message.at)) {
+    // 배포 전에 열어 둔 탭이 보낸 시각 없는 알림. 예전처럼 저장된 최신 ID와 비교하고 기준 시각은 안 건드림
+    const latestId = message.type === 'signed-in' ? readLoginRecord()?.loginId : readLogoutId()
+    const messageId = message.type === 'signed-in' ? message.loginId : message.logoutId
+    if (latestId != null && messageId != null && latestId !== messageId) return
+  } else if (message.type === 'signed-in') {
     if (message.at < latestSignedInAt) return
     latestSignedInAt = message.at
   } else {
