@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { ReviewType } from '@/common/types/review'
 
@@ -9,7 +9,7 @@ import { matchesQuery, reviewKey } from '../utils'
 export type ReviewTab = 'all' | ReviewType
 
 /** 카드 + 결정 버전 */
-const versionKey = (item: Pick<ReviewItem, 'taskId' | 'decisionRevision'>) =>
+export const versionKey = (item: Pick<ReviewItem, 'taskId' | 'decisionRevision'>) =>
   `${item.taskId}:${item.decisionRevision}`
 
 /** 한 페이지 행 수 기본값 (Figma 1440×900 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
@@ -91,7 +91,13 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     ? Math.round(filtered.reduce((acc, i) => acc + i.confidence, 0) / filtered.length)
     : 0
 
-  const selected = items.find((i) => reviewKey(i) === selectedKey) ?? null
+  // 상세 패널은 지금 표에 보이는 카드만. 탭·검색·페이지를 바꿔 표에서 빠진 카드는 닫혀서 단축키로도 못 보냄
+  const selected = pageItems.find((i) => reviewKey(i) === selectedKey) ?? null
+  // 행이 접힌 뒤(타이머) 다음 카드를 고를 때 그 시점의 목록을 씀. 저장 중에 탭을 바꿨으면 바뀐 목록 기준
+  const filteredRef = useRef(filtered)
+  useLayoutEffect(() => {
+    filteredRef.current = filtered
+  }, [filtered])
 
   // 탭 · 필터 · 검색이 바뀌면 첫 페이지로
   const resetPage =
@@ -117,13 +123,15 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     if (leavingKey) return
     const key = reviewKey(item)
     const removed = versionKey(item)
-    const index = filtered.findIndex((i) => reviewKey(i) === key)
-    const next = filtered[index + 1] ?? filtered[index - 1]
     setLeavingKey(key)
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     exitTimerRef.current = setTimeout(
       () => {
+        const list = filteredRef.current
+        const index = list.findIndex((i) => reviewKey(i) === key)
+        // 지금 목록에 없으면(그사이 탭·검색을 바꿈) 다음 카드를 자동으로 열지 않음
+        const next = index === -1 ? undefined : (list[index + 1] ?? list[index - 1])
         setRemovedKeys((prev) => new Set(prev).add(removed))
         // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
         setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
