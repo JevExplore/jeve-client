@@ -57,10 +57,13 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
   if (type === 'project') {
     // 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게, 프로젝트 이슈가 없으면 후보 없음(수정 요청)
     const projectIssue = card.issues.find((i) => i.field === 'project')
+    const clientIssue = card.issues.find((i) => i.field === 'client')
     const client = card.steps?.find((s) => s.field === 'client')?.text ?? text(row.client)
     source = projectIssue?.target ?? text(row.projectName)
     context = [client, period].filter(Boolean).join(' · ')
-    pieces = [{ text: source, candidates: projectIssue ? toCandidates(projectIssue) : [] }]
+    // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
+    const pieceText = !projectIssue && clientIssue ? client || clientIssue.target || source : source
+    pieces = [{ text: pieceText, candidates: projectIssue ? toCandidates(projectIssue) : [] }]
     raw.push(
       { label: '프로젝트명', value: source },
       { label: '고객사', value: client },
@@ -122,13 +125,16 @@ export function toDecision(
   addAlias: boolean,
 ): ReviewDecision {
   const base = { decisionRevision: item.decisionRevision }
-  const unresolved = item.pieces.filter(
-    (piece, index) =>
-      !piece.confirmed &&
-      (choices[index] === 'not-listed' ||
-        choices[index] === undefined ||
-        (item.type === 'project' && choices[index] === 'none')),
-  )
+  // 이 카드 후보에 없는 코드는 고르지 않은 것으로 봄 (앞 카드에서 남은 값이 새 카드로 가지 않게)
+  const isCandidate = (piece: ReviewPiece, choice: PieceChoice | undefined) =>
+    piece.candidates?.some((c) => c.code === choice) ?? false
+  const unresolved = item.pieces.filter((piece, index) => {
+    if (piece.confirmed) return false
+    const choice = choices[index]
+    if (choice === 'not-listed' || choice === undefined) return true
+    if (choice === 'none') return item.type === 'project'
+    return !isCandidate(piece, choice)
+  })
   if (unresolved.length > 0) {
     return {
       ...base,
