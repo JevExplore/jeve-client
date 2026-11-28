@@ -44,7 +44,7 @@ export default function QueryResultPanel({
     <section
       aria-labelledby={titleId}
       className={cn(
-        'flex w-72 flex-col gap-2 rounded-lg border border-subtle bg-surface p-4 shadow-popover',
+        'flex min-h-0 w-72 flex-col gap-2 rounded-lg border border-subtle bg-surface p-4 shadow-popover *:shrink-0 *:last:shrink',
         className,
       )}
     >
@@ -74,7 +74,7 @@ export default function QueryResultPanel({
           맞는 사람이 없어요. 기술 · 역할 · 사업 이름을 넣어 물어보세요.
         </p>
       ) : (
-        <div className="-mx-2 flex max-h-56 flex-col gap-1 overflow-y-auto">
+        <div className="-mx-2 flex max-h-56 min-h-0 flex-col gap-1 overflow-y-auto">
           <QueryItemList
             title={grouped ? '결과 인물' : undefined}
             items={inResult}
