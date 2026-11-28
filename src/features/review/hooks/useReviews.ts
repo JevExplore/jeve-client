@@ -15,6 +15,10 @@ import { toReviewItem } from '../adapter'
 import { ROW_EXIT_MS } from './useReviewQueue'
 import type { ReviewItem } from '../types'
 
+/** 결정 요청이 제한 시간 안에 응답을 못 받음 */
+export const isDecisionTimeout = (error: unknown) =>
+  isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+
 export const OPEN_REVIEWS_KEY = ['admin', 'reviews', 'open'] as const
 
 /**
@@ -121,6 +125,11 @@ export function useDecideReview() {
       if (!context) return
       const status = isAxiosError(error) ? error.response?.status : undefined
       const denied = status === 401 || status === 403
+      // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게
+      if (isDecisionTimeout(error)) {
+        await queryClient.invalidateQueries({ queryKey: context.key, exact: true })
+        return
+      }
       if (!denied && getApiErrorCode(error) !== 'REVIEW4091') return
       await queryClient.cancelQueries({ queryKey: context.key, exact: true })
       // 권한 없음: 이 계정 목록을 비움 (null → 접근 안내). 409: 충돌한 버전만 빼고 최신 목록을 받을 때까지 기다림

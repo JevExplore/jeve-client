@@ -11,6 +11,7 @@ export type * from './types'
 export { reviewKey } from './utils'
 export { toDecision, toReviewItem } from './adapter'
 export {
+  isDecisionTimeout,
   OPEN_REVIEWS_KEY,
   useDecideReview,
   useOpenReviewCount,

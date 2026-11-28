@@ -108,7 +108,12 @@ export interface ReviewDecision {
 }
 
 /** 결정한 사람은 서버가 로그인한 계정으로 넣음 */
+/** 결정 요청 제한 시간. 서버→정규화 서버 읽기 제한(30초)보다 조금 길게. 응답 없이 걸려 있으면 세션 제출 잠금이 안 풀려서 */
+export const DECISION_TIMEOUT_MS = 40_000
+
 export async function decideReview(taskId: number, decision: ReviewDecision) {
-  const { data } = await apiClient.post<unknown>(`/admin/reviews/${taskId}/decision`, decision)
+  const { data } = await apiClient.post<unknown>(`/admin/reviews/${taskId}/decision`, decision, {
+    timeout: DECISION_TIMEOUT_MS,
+  })
   decisionResponseSchema.parse(data)
 }

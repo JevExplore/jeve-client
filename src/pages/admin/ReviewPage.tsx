@@ -13,6 +13,7 @@ import {
   REVIEW_PAGE_SIZE,
   reviewKey,
   toDecision,
+  isDecisionTimeout,
   useDecideReview,
   useOpenReviews,
   useReviewQueue,
@@ -109,7 +110,9 @@ function ReviewQueue({
           setFailure({
             key: reviewKey(item),
             revision: item.decisionRevision,
-            message: getApiErrorMessage(error) ?? '보내지 못했어요. 잠시 후 다시 시도해 주세요.',
+            message: isDecisionTimeout(error)
+              ? '응답이 늦어 저장됐는지 확인하지 못했어요. 목록을 다시 불러왔으니 확인해 주세요.'
+              : (getApiErrorMessage(error) ?? '보내지 못했어요. 잠시 후 다시 시도해 주세요.'),
           })
         },
       },
