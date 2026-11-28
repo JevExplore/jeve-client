@@ -1,4 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
 import { decideReview, getOpenReviews, type ReviewCard, type ReviewDecision } from '@/api/reviews'
@@ -72,6 +78,14 @@ export function useDecideReview() {
   const sessionVersion = useAuthStore((state) => state.sessionVersion)
   const mutationKey = ['admin', 'reviews', 'decision', sessionVersion] as const
   const inFlight = useIsMutating({ mutationKey, exact: true }) > 0
+  // 이 세션에서 저장에 성공한 카드 버전. 캐시에서 빠지기 전(행 접히는 0.2초)에 화면에 다시 들어와도 같은 버전을 또 못 보냄
+  const decidedVersions = useMutationState({
+    filters: { mutationKey, exact: true, status: 'success' },
+    select: (mutation) => {
+      const input = mutation.state.variables as DecideReviewInput | undefined
+      return input ? `${input.item.taskId}:${input.item.decisionRevision}` : ''
+    },
+  })
   const mutation = useMutation({
     mutationKey,
     // 오프라인이면 기다렸다 나중에 보내지 않고 바로 실패 (그사이 세션이 바뀔 수 있어서)
@@ -118,5 +132,10 @@ export function useDecideReview() {
       if (!denied) await queryClient.invalidateQueries({ queryKey: context.key, exact: true })
     },
   })
-  return { mutate: mutation.mutate, isPending: mutation.isPending || inFlight }
+  return {
+    mutate: mutation.mutate,
+    isPending: mutation.isPending || inFlight,
+    isDecided: (item: ReviewItem) =>
+      decidedVersions.includes(`${item.taskId}:${item.decisionRevision}`),
+  }
 }

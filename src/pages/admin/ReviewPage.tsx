@@ -90,7 +90,7 @@ function ReviewQueue({
   const submitting = decide.isPending || queue.leavingKey !== null
 
   const resolve = (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => {
-    if (submitting) return
+    if (submitting || decide.isDecided(item)) return
     setFailure(undefined)
     decide.mutate(
       {
@@ -167,7 +167,7 @@ function ReviewQueue({
         onClose={queue.clearSelection}
         onResolve={resolve}
         onMove={queue.moveSelection}
-        submitting={submitting}
+        submitting={submitting || (selected !== null && decide.isDecided(selected))}
         errorMessage={errorMessage}
       />
     </div>
