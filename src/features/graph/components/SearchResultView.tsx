@@ -12,6 +12,7 @@ import PersonDetailModal from './detail/PersonDetailModal'
 import FilterPanel from './filter/FilterPanel'
 import FilterButton from './filter/FilterButton'
 import GraphPanel from './panel/GraphPanel'
+import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PersonCarousel from './people/PersonCarousel'
@@ -94,15 +95,8 @@ export default function SearchResultView({
               onOpenDetail={openDetail}
             />
           }
-          toolbar={
-            <GraphToolbar
-              mode={mode}
-              onModeChange={setMode}
-              canReset={explorer.canReset}
-              onReset={explorer.reset}
-              status={explorer.status}
-            />
-          }
+          toolbar={<GraphToolbar mode={mode} onModeChange={setMode} status={explorer.status} />}
+          inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
           queryResult={
             query && (
               <QueryResultPanel
