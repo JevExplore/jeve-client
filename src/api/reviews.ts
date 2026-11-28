@@ -65,7 +65,8 @@ export async function getOpenReviews() {
     })
     const batch = listSchema.parse(data).result.reviews
     reviews.push(...batch)
-    if (batch.length < PAGE) return reviews
+    // 페이지 사이에 카드가 처리되면 offset이 밀려 같은 카드가 두 번 올 수 있어서 taskId로 한 번만
+    if (batch.length < PAGE) return [...new Map(reviews.map((r) => [r.taskId, r])).values()]
   }
 }
 
