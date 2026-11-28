@@ -133,7 +133,11 @@ export function useDecideReview() {
     },
   })
   return {
-    mutate: mutation.mutate,
+    // 같은 렌더에서 두 번 눌러도(isPending이 화면에 반영되기 전) 한 번만. 진행 중 요청 수는 바로 바뀌어서 동기로 확인
+    mutate: (...args: Parameters<typeof mutation.mutate>) => {
+      if (queryClient.isMutating({ mutationKey, exact: true }) > 0) return
+      mutation.mutate(...args)
+    },
     isPending: mutation.isPending || inFlight,
     isDecided: (item: ReviewItem) =>
       decidedVersions.includes(`${item.taskId}:${item.decisionRevision}`),
