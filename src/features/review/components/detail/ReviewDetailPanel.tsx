@@ -177,7 +177,7 @@ export default function ReviewDetailPanel({
           </Button>
         </div>
         <p className="text-caption text-placeholder">
-          {batch ? 'Enter 제출' : 'A 승인'} · Esc 취소 · ↑↓ 다음 항목
+          {`${batch ? 'Enter' : 'A'} ${submitLabel}`} · Esc 취소 · ↑↓ 다음 항목
         </p>
       </footer>
     </div>
