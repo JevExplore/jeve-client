@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 
+import { useAuthStore } from '@/common/stores/auth-store'
 import { MOCK_QUESTION_HISTORY } from '@/mocks/question-history'
 
 import type { QuestionRecord } from '../types'
@@ -35,6 +36,13 @@ export const useHistoryStore = create<HistoryState>()((set) => ({
     set((state) => ({ records: state.records.map((r) => (r.id === id ? { ...r, title } : r)) })),
   remove: (id) => set((state) => ({ records: state.records.filter((r) => r.id !== id) })),
 }))
+
+// 로그인, 로그아웃(다른 탭 로그아웃 포함)마다 처음 상태로. 같은 탭에서 계정을 바꾸면 앞 사람 질문이 남지 않게
+useAuthStore.subscribe((next, prev) => {
+  if (next.sessionVersion !== prev.sessionVersion) {
+    useHistoryStore.setState({ records: MOCK_QUESTION_HISTORY })
+  }
+})
 
 /** 최근에 물어본 순서 */
 export const byRecent = (a: QuestionRecord, b: QuestionRecord) =>
