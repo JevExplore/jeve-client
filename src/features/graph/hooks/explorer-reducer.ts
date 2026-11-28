@@ -15,7 +15,6 @@ export type LastAction =
   | { type: 'none' }
   | { type: 'expanded'; id: string; added: string[] }
   | { type: 'queried'; question: string }
-  | { type: 'cleared' }
   | { type: 'failed'; message: string }
   | { type: 'reset' }
 
@@ -39,7 +38,6 @@ type ExplorerAction =
   | { type: 'pick'; id: string }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
   | { type: 'queried'; result: QueryResult }
-  | { type: 'clearQuery' }
   | { type: 'failed'; message: string }
   | { type: 'reset'; graph: Subgraph }
 
@@ -96,14 +94,6 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         last: { type: 'queried', question: result.question },
       }
     }
-    case 'clearQuery':
-      return {
-        ...state,
-        query: null,
-        selectedId: null,
-        queryVersion: state.queryVersion + 1,
-        last: { type: 'cleared' },
-      }
     case 'failed':
       return { ...state, last: { type: 'failed', message: action.message } }
     case 'reset':

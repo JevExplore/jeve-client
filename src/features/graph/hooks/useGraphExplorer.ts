@@ -141,10 +141,6 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
       )
       return true
     },
-    clearQuery: () => {
-      queryTicketRef.current++
-      dispatch({ type: 'clearQuery' })
-    },
     reset: () => {
       generationRef.current++
       queryTicketRef.current++

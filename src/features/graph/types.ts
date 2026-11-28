@@ -110,8 +110,6 @@ export const searchResultSchema = z.object({
   people: z.array(personSchema),
   /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
   graph: subgraphSchema,
-  /** 이 결과에서 이어서 물어볼 만한 질문 (질문 칩) */
-  followUps: z.array(z.string()),
 })
 export type SearchResult = z.infer<typeof searchResultSchema>
 
