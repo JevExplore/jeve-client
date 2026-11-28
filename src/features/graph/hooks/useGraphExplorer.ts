@@ -112,8 +112,8 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
     matchedIds,
     /** 화면을 맞출 때 꼭 보이게 할 노드 */
     focusIds,
-    /** 질의하거나 지울 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 */
-    fitKey: state.queryVersion,
+    /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
+    fitKey: state.queryVersion + state.revealVersion,
     /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
     pick: (id: string) => {
       queryTicketRef.current++
@@ -126,7 +126,8 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
       )
     },
     /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂 */
-    select: (id: string | null) => dispatch({ type: 'select', id }),
+    /** reveal: 그 노드로 화면을 옮김 (화면 밖에 있을 수 있는 질의 답 인물을 키보드로 고를 때) */
+    select: (id: string | null, reveal = false) => dispatch({ type: 'select', id, reveal }),
     /** 결과에서 다시 묻기 — 보낼 수 없는 질문이면 false */
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
