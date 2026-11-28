@@ -68,7 +68,8 @@ export default function SearchResultView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
-      <div className="flex min-h-0 flex-1 gap-4">
+      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프·질의 결과가 0으로 찌그러지는 대신 본문이 스크롤됨 */}
+      <div className="flex min-h-100 flex-1 gap-4">
         <GraphPanel
           className="flex-1"
           header={
