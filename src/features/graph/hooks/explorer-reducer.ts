@@ -28,12 +28,14 @@ export interface ExplorerState {
   query: ActiveQuery | null
   /** 질의를 하거나 지울 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
   queryVersion: number
+  /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때) */
+  revealVersion: number
   last: LastAction
 }
 
 type ExplorerAction =
-  /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로) */
-  | { type: 'select'; id: string | null }
+  /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김 */
+  | { type: 'select'; id: string | null; reveal?: boolean }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   | { type: 'pick'; id: string }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
@@ -48,6 +50,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   selectedId: null,
   query: null,
   queryVersion: 0,
+  revealVersion: 0,
   last: { type: 'none' },
 })
 
@@ -69,7 +72,11 @@ function merge(state: ExplorerState, graph: Subgraph) {
 export function explorerReducer(state: ExplorerState, action: ExplorerAction): ExplorerState {
   switch (action.type) {
     case 'select':
-      return { ...state, selectedId: action.id }
+      return {
+        ...state,
+        selectedId: action.id,
+        revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
+      }
     case 'pick':
       return { ...state, selectedId: action.id, query: null }
     case 'expanded': {

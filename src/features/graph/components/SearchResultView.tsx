@@ -121,7 +121,8 @@ export default function SearchResultView({
         <QueryMatchPicker
           matches={explorer.query.items}
           selectedId={explorer.selectedId}
-          onSelect={explorer.select}
+          // 인물 카드에 없는 사람도 있어서 고르면 그래프를 그 사람 쪽으로 옮김
+          onSelect={(id) => explorer.select(id, true)}
         />
       )}
       <PersonCarousel
