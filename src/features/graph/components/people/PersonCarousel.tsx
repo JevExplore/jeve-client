@@ -20,10 +20,18 @@ interface PersonCarouselProps {
   className?: string
 }
 
-const SCROLL_INTO_VIEW: ScrollIntoViewOptions = {
-  block: 'nearest',
-  inline: 'nearest',
-  behavior: 'smooth',
+/**
+ * 카드가 보이게 목록만 가로로 옮김. scrollIntoView는 바깥 본문까지 세로로 스크롤해서
+ * (좁은 창에서 필터가 그래프 아래로 내려가면) 질의할 때마다 화면이 아래로 튐
+ */
+function revealInList(list: HTMLElement | null, selector: string) {
+  const card = list?.querySelector(selector)
+  if (!list || !card) return
+  const box = list.getBoundingClientRect()
+  const target = card.getBoundingClientRect()
+  if (target.left < box.left) list.scrollBy({ left: target.left - box.left, behavior: 'smooth' })
+  else if (target.right > box.right)
+    list.scrollBy({ left: target.right - box.right, behavior: 'smooth' })
 }
 
 /**
@@ -45,10 +53,10 @@ export default function PersonCarousel({
 
   // 고른 사람, 질의하면 답에 든 첫 사람이 보이게 옮김
   useEffect(() => {
-    listRef.current?.querySelector('[aria-current]')?.scrollIntoView(SCROLL_INTO_VIEW)
+    revealInList(listRef.current, '[aria-current]')
   }, [selectedId])
   useEffect(() => {
-    listRef.current?.querySelector('[data-matched]')?.scrollIntoView(SCROLL_INTO_VIEW)
+    revealInList(listRef.current, '[data-matched]')
   }, [matchedIds])
 
   const page = (direction: 1 | -1) =>
