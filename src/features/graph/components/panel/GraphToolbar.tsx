@@ -28,7 +28,7 @@ export default function GraphToolbar({
   className,
 }: GraphToolbarProps) {
   return (
-    <div className={cn('flex items-center gap-2', className)}>
+    <div className={cn('relative flex items-center gap-2', className)}>
       <Segmented
         size="small"
         aria-label="그래프 배치"
@@ -49,8 +49,9 @@ export default function GraphToolbar({
       <p
         role="status"
         className={
+          // 도구 모음 위에 띄움. 옆에 두면 넓은 화면에서 같은 높이의 후속 질문 입력창 뒤에 가려짐
           showStatus
-            ? 'rounded-full bg-surface px-3 py-1.5 text-small text-secondary shadow-float'
+            ? 'absolute bottom-full left-0 mb-2 w-max max-w-[min(24rem,calc(100cqw-7rem))] rounded-lg bg-surface px-3 py-1.5 text-small [overflow-wrap:anywhere] text-secondary shadow-float'
             : 'sr-only'
         }
       >
