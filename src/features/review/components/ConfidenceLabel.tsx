@@ -11,7 +11,7 @@ export default function ConfidenceLabel({ score }: { score: number }) {
         className={cn('size-2 shrink-0 rounded-full', CONFIDENCE_DOT_CLASS[level])}
       />
       <span className="text-small-strong text-primary">{CONFIDENCE_LABEL[level]}</span>
-      <span className="text-small text-placeholder">{score}%</span>
+      <span className="text-small text-placeholder">{Math.round(score)}%</span>
     </span>
   )
 }

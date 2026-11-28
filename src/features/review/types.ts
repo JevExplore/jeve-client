@@ -19,6 +19,8 @@ export interface ReviewPiece {
   text: string
   /** 사전으로 이미 확정됨 (예: WebLogic (S0112)) */
   confirmed?: string
+  /** 확정된 조각의 마스터 코드 (승인할 때 같이 보냄) */
+  itemId?: string
   /** 골라야 할 조각의 후보 (확신도 높은 순) */
   candidates?: ReviewCandidate[]
 }
@@ -26,6 +28,10 @@ export interface ReviewPiece {
 export interface ReviewItem {
   /** 원천 행 코드 (예: V0156-009). 같은 행이 유형별로 따로 올라올 수 있음 */
   rowCode: string
+  /** 검토 카드 id (결정 보낼 때) */
+  taskId: number
+  /** 카드를 받았을 때의 결정 버전. 그사이 바뀌었으면 서버가 409 */
+  decisionRevision: number
   type: ReviewType
   person: string
   /** 원천 표기 */
@@ -36,8 +42,8 @@ export interface ReviewItem {
   summary: { meta: string; label: string }
   /** 0–100 */
   confidence: number
-  /** 대기 일수 */
-  waitingDays: number
+  /** 검토 대기를 시작한 시각 (ms). 모르면 없음. 대기 일수는 화면이 현재 시각으로 계산 */
+  waitingSince?: number
   /** 원천 행 정보 (상세 패널 회색 상자) */
   raw: { label: string; value: string }[]
   /** 원천 행 업무 설명 */

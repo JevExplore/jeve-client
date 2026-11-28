@@ -19,11 +19,11 @@ export default function CandidateCards({ name, candidates, value, onChange }: Ca
       value: candidateValue(c),
       title: [c.code, c.label].filter(Boolean).join(' '),
       reason: c.reason,
-      score: `${c.score}%`,
+      score: `${Math.round(c.score)}%`,
     })),
     {
       value: 'not-listed',
-      title: '목록에 없음 · 새 프로젝트로 제안',
+      title: '목록에 없음 · 작성자에게 수정 요청',
       reason: '마스터에 맞는 프로젝트가 없을 때',
       score: '–',
     },

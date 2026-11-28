@@ -17,6 +17,13 @@ const apiErrorSchema = z.object({
   message: z.string(),
 })
 
+/** 실패 응답의 안내 문구 (서버가 화면용으로 준 것). 서버 응답이 아니면 undefined */
+export function getApiErrorMessage(error: unknown) {
+  if (!isAxiosError(error)) return undefined
+  const parsed = apiErrorSchema.safeParse(error.response?.data)
+  return parsed.success ? parsed.data.message : undefined
+}
+
 /** 실패 응답의 에러 코드 (예: AUTH4001). 서버 응답이 아니거나 형식이 다르면 undefined */
 export function getApiErrorCode(error: unknown) {
   if (!isAxiosError(error)) return undefined
