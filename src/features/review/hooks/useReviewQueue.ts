@@ -107,7 +107,8 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     exitTimerRef.current = setTimeout(
       () => {
         setRemovedKeys((prev) => new Set(prev).add(key))
-        setSelectedKey(next ? reviewKey(next) : null)
+        // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
+        setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
         setLeavingKey(null)
       },
       reduceMotion ? 0 : ROW_EXIT_MS,
