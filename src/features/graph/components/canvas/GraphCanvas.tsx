@@ -70,6 +70,11 @@ export default function GraphCanvas({
     })
   }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds])
 
+  // 비울 자리가 바뀌면(좁은 화면에서 도구 모음이 위로 쌓임 등) 다시 맞춤. 사용자가 옮긴 뒤면 그대로 둠
+  useEffect(() => {
+    controller?.resize()
+  }, [controller, insets])
+
   // 노드 · 선이 바뀌면 맞추고 (늘거나 줄면 다시 배치) — 카드를 그린 직후, 화면에 보이기 전에
   useLayoutEffect(() => {
     controller?.sync(nodes, edges, mode)
