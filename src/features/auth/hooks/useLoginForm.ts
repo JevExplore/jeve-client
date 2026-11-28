@@ -11,8 +11,13 @@ const NO_INVALID: InvalidFields = { loginId: false, password: false }
 
 /** 아이디, 비밀번호가 틀렸을 때만 그 문구. 경로나 서버 문제로 난 401을 비밀번호 문제처럼 보이지 않게 함 */
 function getSubmitErrorMessage(error: unknown) {
-  if (getApiErrorCode(error) === 'AUTH4001') {
+  const code = getApiErrorCode(error)
+  if (code === 'AUTH4001') {
     return '아이디 또는 비밀번호가 올바르지 않습니다.\n입력한 정보를 다시 확인해 주세요.'
+  }
+  // 서버 로그인 시도 제한 (같은 아이디 + IP 5번, 같은 아이디 20번, 15분). 비밀번호가 맞아도 막힘
+  if (code === 'AUTH4291') {
+    return '로그인 시도가 너무 많습니다.\n15분 뒤에 다시 시도해 주세요.'
   }
   return '로그인하지 못했습니다.\n잠시 후 다시 시도해 주세요.'
 }
