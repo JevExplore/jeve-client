@@ -16,7 +16,6 @@ import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PersonCarousel from './people/PersonCarousel'
 import QueryResultPanel from './query/QueryResultPanel'
-import QuerySuggestions from './query/QuerySuggestions'
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -114,13 +113,6 @@ export default function SearchResultView({
                 onClear={explorer.clearQuery}
               />
             )
-          }
-          suggestions={
-            <QuerySuggestions
-              questions={result.followUps}
-              activeQuestion={query?.question ?? null}
-              onAsk={explorer.runQuery}
-            />
           }
           onAsk={explorer.runQuery}
         />

@@ -38,8 +38,8 @@ interface ResultGraphCanvasProps {
   onOpenDetail: (id: string) => void
 }
 
-/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 질문 칩 · 입력창 · 버튼, 오른쪽 확대 버튼 */
-const INSETS: Insets = { top: 96, right: 76, bottom: 124, left: 40 }
+/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 */
+const INSETS: Insets = { top: 96, right: 76, bottom: 84, left: 40 }
 /** 질의 결과 칸(왼쪽 위 288px)이 떠 있을 때는 그만큼 왼쪽을 더 비움 */
 const INSETS_WITH_QUERY: Insets = { ...INSETS, left: 328 }
 /**
@@ -47,7 +47,7 @@ const INSETS_WITH_QUERY: Insets = { ...INSETS, left: 328 }
  * 그만큼 아래를 더 비워서 맞춘 직후 아래쪽 노드가 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 56
-const NARROW_BOTTOM = 180
+const NARROW_BOTTOM = 140
 
 /** 검색 결과 화면의 관계 그래프 — 탐색 상태 · 말풍선을 GraphCanvas에 이어 줌 */
 export default function ResultGraphCanvas({

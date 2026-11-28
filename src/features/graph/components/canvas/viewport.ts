@@ -1,6 +1,6 @@
 import type { Core } from 'cytoscape'
 
-/** 그래프를 맞출 때 패널 가장자리에서 비울 자리 (머리 · 질문 칩 · 입력창 · 확대 버튼 · 질의 결과) */
+/** 그래프를 맞출 때 패널 가장자리에서 비울 자리 (머리 · 입력창 · 확대 버튼 · 질의 결과) */
 export interface Insets {
   top: number
   right: number
