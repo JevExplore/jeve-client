@@ -119,6 +119,9 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     if (leavingKey) return
     const key = reviewKey(item)
     const removed = versionKey(item)
+    // 보낸 시점의 옆 카드. 접힐 때쯤엔 캐시에서 이 카드가 먼저 빠져 있을 수 있어서 미리 잡아 둠
+    const submitIndex = filtered.findIndex((i) => reviewKey(i) === key)
+    const neighborAtSubmit = filtered[submitIndex + 1] ?? filtered[submitIndex - 1]
     setLeavingKey(removed)
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -126,8 +129,12 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
       () => {
         const list = filteredRef.current
         const index = list.findIndex((i) => reviewKey(i) === key)
-        // 지금 목록에 없으면(그사이 탭·검색을 바꿈) 다음 카드를 자동으로 열지 않음
-        const next = index === -1 ? undefined : (list[index + 1] ?? list[index - 1])
+        // 아직 목록에 있으면 지금 목록 기준 옆 카드. 이미 빠졌으면(캐시 갱신) 보낸 시점 옆 카드가 지금 목록에 있을 때만.
+        // 그사이 탭·검색을 바꿔서 그 카드도 안 보이면 자동으로 안 엶
+        const next =
+          index !== -1
+            ? (list[index + 1] ?? list[index - 1])
+            : list.find((i) => neighborAtSubmit && reviewKey(i) === reviewKey(neighborAtSubmit))
         // 그사이 같은 카드의 새 버전이 들어왔으면 그 카드는 남으니 선택도 그대로
         const replaced = index !== -1 && versionKey(list[index]) !== removed
         setRemovedKeys((prev) => new Set(prev).add(removed))
