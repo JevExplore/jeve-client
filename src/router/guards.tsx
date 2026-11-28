@@ -1,6 +1,7 @@
-import { matchPath, Navigate, Outlet, parsePath, useLocation } from 'react-router'
+import { matchPath, matchRoutes, Navigate, Outlet, parsePath, useLocation } from 'react-router'
 
 import { useAuthStore } from '@/common/stores/auth-store'
+import { useHistoryStore } from '@/features/history'
 import type { UserRole } from '@/common/types/auth'
 import { homePathOf, PATHS } from '@/router/paths'
 
@@ -40,9 +41,16 @@ export function GuestOnly() {
   if (accessToken && role) {
     const home = homePathOf(role)
     const from = (location.state as { from?: unknown } | null)?.from
-    const allowed =
-      typeof from === 'string' && matchPath(`${home}/*`, parsePath(from).pathname ?? '') !== null
-    return <Navigate to={allowed ? from : home} replace />
+    const pathname = typeof from === 'string' ? (parsePath(from).pathname ?? '') : ''
+    const allowed = typeof from === 'string' && matchPath(`${home}/*`, pathname) !== null
+    // 돌아갈 곳이 검색 결과인데 그 기록이 없으면(다른 탭 로그아웃으로 기록이 비워진 뒤 재로그인) 첫 화면으로
+    // 라우터와 같은 방식으로 ID를 읽음 (%73처럼 인코딩된 주소도 실제 결과 화면과 같은 ID로)
+    const questionId = matchRoutes([{ path: PATHS.SEARCH_RESULT }], pathname)?.[0]?.params
+      .questionId
+    const missingResult =
+      questionId !== undefined &&
+      !useHistoryStore.getState().records.some((record) => record.id === questionId)
+    return <Navigate to={allowed && !missingResult ? from : home} replace />
   }
   return <Outlet />
 }
