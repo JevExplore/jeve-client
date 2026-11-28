@@ -68,10 +68,11 @@ export default function SearchResultView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
-      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프·질의 결과가 0으로 찌그러지는 대신 본문이 스크롤됨 */}
-      <div className="flex min-h-100 flex-1 gap-4">
+      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프·질의 결과가 0으로 찌그러지는 대신 본문이 스크롤됨.
+          창이 60rem보다 좁으면 필터를 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 필터 + 질의 결과) */}
+      <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
         <GraphPanel
-          className="flex-1"
+          className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
           header={
             <ResultHeader
               title={question}
@@ -125,7 +126,7 @@ export default function SearchResultView({
         />
         {filterOpen && (
           <FilterPanel
-            className="w-70 shrink-0"
+            className="w-70 shrink-0 max-[60rem]:w-full"
             filters={filters}
             onChange={setFilters}
             onReset={resetFilters}
