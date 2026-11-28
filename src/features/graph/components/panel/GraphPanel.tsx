@@ -12,8 +12,10 @@ interface GraphPanelProps {
   filterButton?: ReactNode
   /** 관계 그래프 (패널을 꽉 채움) */
   canvas: ReactNode
-  /** 왼쪽 아래 배치 · 처음으로 */
+  /** 왼쪽 아래 배치 (자유 · 열) */
   toolbar: ReactNode
+  /** 후속 질문 입력창 오른쪽 (처음으로) */
+  inputAction?: ReactNode
   /** 결과 안에서 다시 묻기 */
   onAsk: (question: string) => boolean
   className?: string
@@ -25,6 +27,7 @@ export default function GraphPanel({
   filterButton,
   canvas,
   toolbar,
+  inputAction,
   onAsk,
   className,
 }: GraphPanelProps) {
@@ -49,8 +52,15 @@ export default function GraphPanel({
           입력이 0px로 찌그러지지 않게 도구 모음 아래로 내려서 오른쪽 확대 버튼 자리만 비우고 꽉 채움 */}
       <div className="pointer-events-none absolute inset-x-6 bottom-5 flex flex-col items-start gap-3 pr-14 @4xl:block @4xl:pr-0">
         <div className="pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-0">{toolbar}</div>
-        <div className="flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-29rem)] @4xl:-translate-x-1/2">
-          <FollowUpInput onAsk={onAsk} className="w-full" />
+        {/* 넓으면 입력창이 패널 가운데에 오고 처음으로는 그 오른쪽에 붙음 (둘을 묶어 가운데 두면 왼쪽으로 쏠려 보임).
+            양옆 15rem은 왼쪽 도구 모음, 오른쪽 처음으로 · 확대 버튼 자리 */}
+        <div className="flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-30rem)] @4xl:-translate-x-1/2">
+          <div className="relative flex w-full items-center gap-2">
+            <FollowUpInput onAsk={onAsk} className="min-w-0 flex-1" />
+            <div className="shrink-0 @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-2">
+              {inputAction}
+            </div>
+          </div>
         </div>
       </div>
     </section>
