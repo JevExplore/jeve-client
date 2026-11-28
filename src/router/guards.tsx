@@ -42,7 +42,8 @@ export function GuestOnly() {
     const from = (location.state as { from?: unknown } | null)?.from
     const allowed =
       typeof from === 'string' && matchPath(`${home}/*`, parsePath(from).pathname ?? '') !== null
-    return <Navigate to={allowed ? from : home} replace />
+    // fromLogin: 로그인 직후 돌아온 화면 표시. 돌아온 주소가 그사이 지워진 기록이면 그 화면이 첫 화면으로 보냄
+    return <Navigate to={allowed ? from : home} replace state={{ fromLogin: true }} />
   }
   return <Outlet />
 }
