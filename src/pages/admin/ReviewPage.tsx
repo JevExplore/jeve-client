@@ -86,7 +86,11 @@ function ReviewQueue({
       ? failure.message
       : undefined
 
+  // 보내는 중이거나 처리한 행이 접히는 동안은 어느 카드도 못 보냄 (접히는 사이 연 다음 카드 중복 전송 막기)
+  const submitting = decide.isPending || queue.leavingKey !== null
+
   const resolve = (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => {
+    if (submitting) return
     setFailure(undefined)
     decide.mutate(
       {
@@ -163,10 +167,7 @@ function ReviewQueue({
         onClose={queue.clearSelection}
         onResolve={resolve}
         onMove={queue.moveSelection}
-        // 응답 뒤 행이 접히는 동안에도 같은 카드를 다시 못 보내게
-        submitting={
-          decide.isPending || (selected !== null && queue.leavingKey === reviewKey(selected))
-        }
+        submitting={submitting}
         errorMessage={errorMessage}
       />
     </div>
