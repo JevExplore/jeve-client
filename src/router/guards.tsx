@@ -1,6 +1,7 @@
 import { matchPath, Navigate, Outlet, parsePath, useLocation } from 'react-router'
 
 import { useAuthStore } from '@/common/stores/auth-store'
+import { useHistoryStore } from '@/features/history'
 import type { UserRole } from '@/common/types/auth'
 import { homePathOf, PATHS } from '@/router/paths'
 
@@ -40,10 +41,14 @@ export function GuestOnly() {
   if (accessToken && role) {
     const home = homePathOf(role)
     const from = (location.state as { from?: unknown } | null)?.from
-    const allowed =
-      typeof from === 'string' && matchPath(`${home}/*`, parsePath(from).pathname ?? '') !== null
-    // fromLogin: 로그인 직후 돌아온 화면 표시. 돌아온 주소가 그사이 지워진 기록이면 그 화면이 첫 화면으로 보냄
-    return <Navigate to={allowed ? from : home} replace state={{ fromLogin: true }} />
+    const pathname = typeof from === 'string' ? (parsePath(from).pathname ?? '') : ''
+    const allowed = typeof from === 'string' && matchPath(`${home}/*`, pathname) !== null
+    // 돌아갈 곳이 검색 결과인데 그 기록이 없으면(다른 탭 로그아웃으로 기록이 비워진 뒤 재로그인) 첫 화면으로
+    const questionId = matchPath(PATHS.SEARCH_RESULT, pathname)?.params.questionId
+    const missingResult =
+      questionId !== undefined &&
+      !useHistoryStore.getState().records.some((record) => record.id === questionId)
+    return <Navigate to={allowed && !missingResult ? from : home} replace />
   }
   return <Outlet />
 }
