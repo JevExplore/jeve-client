@@ -32,12 +32,15 @@ function waitingDays(time: string | undefined, now: number) {
   return Number.isNaN(parsed) ? 0 : Math.max(0, Math.floor((now - parsed) / DAY_MS))
 }
 
+/** 확률 높은 순. 패널은 첫 후보를 기본으로 골라서, 표에 보이는 최고 후보와 기본 승인 후보가 같게 */
 const toCandidates = (issue: ReviewCard['card']['issues'][number]) =>
-  issue.candidates.map((c) => ({
-    code: c.id,
-    label: c.name,
-    score: Math.round((c.prob ?? 0) * 100),
-  }))
+  [...issue.candidates]
+    .sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0))
+    .map((c) => ({
+      code: c.id,
+      label: c.name,
+      score: Math.round((c.prob ?? 0) * 100),
+    }))
 
 /** 정규화 서버 검토 카드 → 검토 표 · 상세 패널 한 줄 */
 export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
