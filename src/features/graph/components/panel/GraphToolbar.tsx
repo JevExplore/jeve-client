@@ -54,7 +54,7 @@ export default function GraphToolbar({
       {showStatus && (
         <p
           aria-hidden
-          className="absolute bottom-full left-0 mb-2 w-max rounded-lg bg-surface px-3 py-1.5 text-small text-secondary shadow-float"
+          className="pointer-events-none absolute bottom-full left-0 mb-2 w-max rounded-lg bg-surface px-3 py-1.5 text-small text-secondary shadow-float"
         >
           후속 질문에 맞는 사람이 없어요
         </p>

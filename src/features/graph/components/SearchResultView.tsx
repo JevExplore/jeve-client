@@ -121,8 +121,14 @@ export default function SearchResultView({
         <QueryMatchPicker
           matches={explorer.query.items}
           selectedId={explorer.selectedId}
-          // 인물 카드에 없는 사람도 있어서 고르면 그래프를 그 사람 쪽으로 옮김
-          onSelect={(id) => explorer.select(id, true)}
+          // 인물 카드에 없는 사람도 있어서 고르면 그래프를 그 사람 쪽으로 옮김.
+          // 좁은 창에서 필터를 지나며 본문이 내려가 있으면 그래프 패널도 화면 안으로
+          onSelect={(id) => {
+            explorer.select(id, true)
+            document
+              .querySelector('section[aria-label="관계 그래프"]')
+              ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+          }}
         />
       )}
       <PersonCarousel
