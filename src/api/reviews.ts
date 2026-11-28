@@ -53,12 +53,23 @@ export type ReviewCard = z.infer<typeof reviewCardSchema>
 const listSchema = apiResponseSchema(z.object({ reviews: z.array(reviewCardSchema) }))
 const cardResponseSchema = apiResponseSchema(reviewCardSchema)
 
-/** 열린 카드 전부 (서버 한도 200). 화면에서 탭 · 검색 · 페이지를 나눔 */
+/** 서버 한 번 최대 200건 */
+const PAGE = 200
+/** 그 이상은 화면에서 다루기 어려워서 멈춤 (2,000건) */
+const MAX_PAGES = 10
+
+/** 열린 카드 전부. 200건씩 끝까지 받아 옴. 화면에서 탭 · 검색 · 페이지를 나눔 */
 export async function getOpenReviews() {
-  const { data } = await apiClient.get<unknown>('/admin/reviews', {
-    params: { status: 'open', limit: 200 },
-  })
-  return listSchema.parse(data).result.reviews
+  const reviews: ReviewCard[] = []
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const { data } = await apiClient.get<unknown>('/admin/reviews', {
+      params: { status: 'open', limit: PAGE, offset: page * PAGE },
+    })
+    const batch = listSchema.parse(data).result.reviews
+    reviews.push(...batch)
+    if (batch.length < PAGE) break
+  }
+  return reviews
 }
 
 export interface ReviewDecision {
