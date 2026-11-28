@@ -19,7 +19,7 @@ export default function CandidateCards({ name, candidates, value, onChange }: Ca
       value: candidateValue(c),
       title: [c.code, c.label].filter(Boolean).join(' '),
       reason: c.reason,
-      score: `${c.score}%`,
+      score: `${Math.round(c.score)}%`,
     })),
     {
       value: 'not-listed',

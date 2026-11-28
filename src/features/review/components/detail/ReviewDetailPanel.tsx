@@ -70,8 +70,11 @@ export default function ReviewDetailPanel({
   const chosenCandidate = item.pieces[onlyIndex]?.candidates?.find(
     (c) => (c.code ?? c.label) === choices[onlyIndex],
   )
-  // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만
-  const aliasTarget = item.type === 'project' ? undefined : chosenCandidate?.code
+  // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만. 빈 표기도 안 넣음
+  const aliasTarget =
+    item.type === 'project' || !item.pieces[onlyIndex]?.text.trim()
+      ? undefined
+      : chosenCandidate?.code
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()

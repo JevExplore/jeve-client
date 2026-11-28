@@ -39,7 +39,8 @@ const toCandidates = (issue: ReviewCard['card']['issues'][number]) =>
     .map((c) => ({
       code: c.id,
       label: c.name,
-      score: Math.round((c.prob ?? 0) * 100),
+      // 비교는 원래 정밀도로, 보여줄 때 반올림
+      score: (c.prob ?? 0) * 100,
     }))
 
 /** 정규화 서버 검토 카드 → 검토 표 · 상세 패널 한 줄 */
@@ -110,7 +111,7 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
     summary: best
       ? { meta: best.code ?? '', label: best.label }
       : { meta: firstIssue?.reasonText ?? '', label: '후보 없음' },
-    confidence: best?.score ?? 0,
+    confidence: Math.round(best?.score ?? 0),
     waitingDays: waitingDays(card.trace?.time, now),
     raw: raw.filter((r) => r.value),
     rawNote: text(row.achievement) || undefined,
@@ -125,9 +126,13 @@ export function toDecision(
   addAlias: boolean,
 ): ReviewDecision {
   const base = { decisionRevision: item.decisionRevision }
+  // 역할·기술인데 조각이 하나도 없으면 고른 것 없이 빈 승인이 됨 → 수정 요청
+  if (item.type !== 'project' && item.pieces.length === 0) {
+    return { ...base, action: 'changes_requested', note: '원천 표기를 확인해 주세요.' }
+  }
   // 이 카드 후보에 없는 코드는 고르지 않은 것으로 봄 (앞 카드에서 남은 값이 새 카드로 가지 않게)
   const isCandidate = (piece: ReviewPiece, choice: PieceChoice | undefined) =>
-    piece.candidates?.some((c) => c.code === choice) ?? false
+    piece.candidates?.some((c) => (c.code ?? c.label) === choice) ?? false
   const unresolved = item.pieces.filter((piece, index) => {
     if (piece.confirmed) return false
     const choice = choices[index]
@@ -136,10 +141,14 @@ export function toDecision(
     return !isCandidate(piece, choice)
   })
   if (unresolved.length > 0) {
+    // 조각 표기가 비었으면 카드 원문으로, 그것도 없으면 일반 문구
+    const labels = unresolved.map((p) => p.text.trim() || item.source.trim()).filter(Boolean)
     return {
       ...base,
       action: 'changes_requested',
-      note: `목록에 없는 표기: ${unresolved.map((p) => `'${p.text}'`).join(', ')}`,
+      note: labels.length
+        ? `목록에 없는 표기: ${[...new Set(labels)].map((l) => `'${l}'`).join(', ')}`
+        : '원천 표기를 확인해 주세요.',
     }
   }
 
@@ -157,7 +166,8 @@ export function toDecision(
   const itemIds = [...new Set(chosen.map((c) => c.itemId))]
   // 별칭은 조각 하나에 마스터 후보를 골랐을 때만 (패널의 체크박스와 같은 조건)
   const aliasable = item.pieces.length === 1 ? chosen.filter((c) => c.picked) : []
-  const registerAlias = addAlias && aliasable.length === 1
+  // 빈 표기는 별칭으로 안 보냄 (패널도 그때 체크박스를 숨김)
+  const registerAlias = addAlias && aliasable.length === 1 && aliasable[0].piece.text.trim() !== ''
   return {
     ...base,
     action: 'approve',
