@@ -51,7 +51,8 @@ export const reviewCardSchema = z.object({
 export type ReviewCard = z.infer<typeof reviewCardSchema>
 
 const listSchema = apiResponseSchema(z.object({ reviews: z.array(reviewCardSchema) }))
-const cardResponseSchema = apiResponseSchema(reviewCardSchema)
+/** 결정 응답은 성공 여부만 봄. 호출부가 카드를 안 써서, 저장은 됐는데 카드 모양이 달라 실패로 보이는 일이 없게 */
+const decisionResponseSchema = apiResponseSchema(z.unknown())
 
 /** 서버 한 번 최대 200건 */
 const PAGE = 200
@@ -109,5 +110,5 @@ export interface ReviewDecision {
 /** 결정한 사람은 서버가 로그인한 계정으로 넣음 */
 export async function decideReview(taskId: number, decision: ReviewDecision) {
   const { data } = await apiClient.post<unknown>(`/admin/reviews/${taskId}/decision`, decision)
-  return cardResponseSchema.parse(data).result
+  decisionResponseSchema.parse(data)
 }
