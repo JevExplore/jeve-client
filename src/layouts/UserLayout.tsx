@@ -5,6 +5,7 @@ import { HistorySidebar } from '@/features/history'
 import { MOCK_USER } from '@/mocks/user'
 import { PATHS } from '@/router/paths'
 
+import RailItem from './components/RailItem'
 import SidebarLayout from './components/SidebarLayout'
 
 /** User1 · 인재 검색 레이아웃 (User2와 같은 사이드바 틀 + 질문 기록) */
@@ -14,7 +15,16 @@ export default function UserLayout() {
   const onResult = useMatch(PATHS.SEARCH_RESULT) !== null
 
   return (
-    <SidebarLayout user={{ name, role: 'User1 · 인재 검색' }} overlay={onResult}>
+    <SidebarLayout
+      user={{ name, role: 'User1 · 인재 검색' }}
+      overlay={onResult}
+      rail={(expand) => (
+        <>
+          <RailItem icon="plus" label="새 질문" to={PATHS.USER_HOME} end emphasized />
+          <RailItem icon="history" label="질문 기록 펼치기" onClick={expand} />
+        </>
+      )}
+    >
       <HistorySidebar />
     </SidebarLayout>
   )

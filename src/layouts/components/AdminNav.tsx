@@ -2,6 +2,8 @@ import { SidebarItem, type IconName } from '@/common/components'
 import { MOCK_REVIEW_PENDING_COUNT } from '@/mocks/admin'
 import { PATHS } from '@/router/paths'
 
+import RailItem from './RailItem'
+
 interface NavItem {
   to: string
   icon: IconName
@@ -26,5 +28,16 @@ export default function AdminNav() {
         <SidebarItem key={item.to} {...item} />
       ))}
     </nav>
+  )
+}
+
+/** 접힌 사이드바(레일)의 관리자 메뉴. 아이콘만 */
+export function AdminRail() {
+  return (
+    <>
+      {NAV_ITEMS.map((item) => (
+        <RailItem key={item.to} icon={item.icon} label={item.label} to={item.to} end={item.end} />
+      ))}
+    </>
   )
 }
