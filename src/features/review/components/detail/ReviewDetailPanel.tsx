@@ -73,12 +73,17 @@ export default function ReviewDetailPanel({
   // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만
   const aliasTarget = item.type === 'project' ? undefined : chosenCandidate?.code
 
-  // 제출하면 저장될 이름들 (역할 · 기술)
-  const savedNames = item.pieces.flatMap((piece, index) => {
-    if (piece.confirmed) return [shortName(piece.confirmed)]
-    const chosen = piece.candidates?.find((c) => (c.code ?? c.label) === choices[index])
-    return chosen ? [shortName(chosen.label)] : []
-  })
+  // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
+  const namesById = new Map<string, string>()
+  for (const piece of item.pieces) {
+    if (piece.itemId && piece.confirmed) namesById.set(piece.itemId, shortName(piece.confirmed))
+    for (const candidate of piece.candidates ?? []) {
+      if (candidate.code) namesById.set(candidate.code, shortName(candidate.label))
+    }
+  }
+  const savedNames = (toDecision(item, choices, false).itemIds ?? []).map(
+    (id) => namesById.get(id) ?? id,
+  )
 
   useEffect(() => {
     if (!active) return
@@ -96,7 +101,8 @@ export default function ReviewDetailPanel({
         onMove(event.key === 'ArrowDown' ? 1 : -1)
       } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
         event.preventDefault()
-        submit()
+        // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
+        if (!event.repeat) submit()
       }
     }
     window.addEventListener('keydown', onKey)
