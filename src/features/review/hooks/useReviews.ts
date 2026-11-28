@@ -86,10 +86,23 @@ export function useDecideReview() {
         void queryClient.invalidateQueries({ queryKey: context.key })
       }, ROW_EXIT_MS)
     },
-    onError: (error, _input, context) => {
-      if (context && getApiErrorCode(error) === 'REVIEW4091') {
-        void queryClient.invalidateQueries({ queryKey: context.key })
-      }
+    // 끝날 때까지 isPending이 유지돼서 그사이 같은 카드를 다시 못 보냄
+    onError: async (error, { item }, context) => {
+      if (!context) return
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      const denied = status === 401 || status === 403
+      if (!denied && getApiErrorCode(error) !== 'REVIEW4091') return
+      await queryClient.cancelQueries({ queryKey: context.key, exact: true })
+      // 권한 없음: 이 계정 목록을 비움 (null → 접근 안내). 409: 충돌한 버전만 빼고 최신 목록을 받을 때까지 기다림
+      queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
+        denied
+          ? null
+          : cards?.filter(
+              (card) =>
+                card.taskId !== item.taskId || card.decisionRevision !== item.decisionRevision,
+            ),
+      )
+      if (!denied) await queryClient.invalidateQueries({ queryKey: context.key, exact: true })
     },
   })
 }
