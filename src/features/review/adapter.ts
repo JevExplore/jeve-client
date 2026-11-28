@@ -85,7 +85,8 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
     )
   }
 
-  const tops = pieces.flatMap((p) => (p.candidates?.[0] ? [p.candidates[0]] : []))
+  // 모든 조각의 모든 후보 중 가장 높은 확률 (서버가 순서대로 준다고 가정하지 않음)
+  const tops = pieces.flatMap((p) => p.candidates ?? [])
   const best = tops.reduce<(typeof tops)[number] | undefined>(
     (acc, c) => (!acc || c.score > acc.score ? c : acc),
     undefined,
