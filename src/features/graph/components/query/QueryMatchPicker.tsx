@@ -21,11 +21,10 @@ export default function QueryMatchPicker({ matches, selectedId, onSelect }: Quer
       <SelectField
         label={`후속 질문 결과 ${matches.length}명`}
         placeholder="인물 선택"
-        options={matches.map((match) => match.label)}
-        value={selected?.label ?? ''}
-        onChange={(event) =>
-          onSelect(matches.find((match) => match.label === event.currentTarget.value)?.id ?? null)
-        }
+        // 값은 인물 ID (보이는 문구가 같은 두 사람도 구분되게)
+        options={matches.map((match) => ({ value: match.id, label: match.label }))}
+        value={selected?.id ?? ''}
+        onChange={(event) => onSelect(event.currentTarget.value || null)}
       />
     </div>
   )
