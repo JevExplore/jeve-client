@@ -124,7 +124,6 @@ export const MOCK_SEARCH_RESULT: SearchResult = searchResultSchema.parse({
     period: { from: '2022.01', to: '2026.06' },
   },
   people: PEOPLE,
-  followUps: ['이 중 React를 써 본 사람', '이 중 PL을 맡은 사람', 'SOFA를 함께 한 사람'],
   graph: {
     nodes: MOCK_TALENT_GRAPH.nodes.filter((n) => PATH_NODES.has(n.id)),
     edges: MOCK_TALENT_GRAPH.edges.filter(
