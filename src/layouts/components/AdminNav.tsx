@@ -1,5 +1,3 @@
-import { isAxiosError } from 'axios'
-
 import { SidebarItem, type IconName } from '@/common/components'
 import { useOpenReviewCount } from '@/features/review'
 import { PATHS } from '@/router/paths'
@@ -22,10 +20,8 @@ const NAV_ITEMS: NavItem[] = [
 
 /** User2 사이드바 메뉴 (Figma 홈 v2 – 색 · 오렌지 178:4077) */
 export default function AdminNav() {
-  // 검토 대기 화면과 같은 캐시. 불러오기 전이거나 권한이 없어졌으면(401, 403) 개수 없이
-  const reviews = useOpenReviewCount()
-  const status = isAxiosError(reviews.error) ? reviews.error.response?.status : undefined
-  const pendingCount = status === 401 || status === 403 ? undefined : reviews.data
+  // 검토 대기 화면과 같은 캐시. 불러오기 전, 실패, 권한 없음(null)이면 개수 없이
+  const pendingCount = useOpenReviewCount().data ?? undefined
 
   return (
     <nav aria-label="관리자 메뉴" className="flex flex-col gap-0.5">

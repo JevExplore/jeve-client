@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 
 import { decideReview, getOpenReviews, type ReviewCard, type ReviewDecision } from '@/api/reviews'
 import { getApiErrorCode } from '@/api/response'
@@ -14,17 +15,32 @@ export const OPEN_REVIEWS_KEY = ['admin', 'reviews', 'open'] as const
  * 열린 검토 카드 (검토 대기 화면, 사이드바 개수가 같이 씀).
  * 키에 계정을 넣어서 같은 탭에서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
  */
-function useOpenReviewCards<T>(select: (cards: ReviewCard[]) => T) {
+/**
+ * 권한이 없으면(401, 403) 오류 대신 null로 저장. 받아 둔 카드가 캐시에서 비워져서
+ * 그 뒤 재조회가 네트워크 오류나 500으로 끝나도 앞 목록이 다시 보이지 않음 (다시 성공해야 보임)
+ */
+async function fetchOpenReviews(signal: AbortSignal): Promise<ReviewCard[] | null> {
+  try {
+    return await getOpenReviews(signal)
+  } catch (error) {
+    const status = isAxiosError(error) ? error.response?.status : undefined
+    if (status === 401 || status === 403) return null
+    throw error
+  }
+}
+
+function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
   const accountId = useAuthStore((state) => state.accountId)
   return useQuery({
     queryKey: [...OPEN_REVIEWS_KEY, accountId],
-    queryFn: ({ signal }) => getOpenReviews(signal),
+    queryFn: ({ signal }) => fetchOpenReviews(signal),
     select,
   })
 }
 
-const toItems = (cards: ReviewCard[]) => cards.map((card) => toReviewItem(card))
-const toCount = (cards: ReviewCard[]) => cards.length
+/** null: 접근 권한 없음 */
+const toItems = (cards: ReviewCard[] | null) => cards?.map((card) => toReviewItem(card)) ?? null
+const toCount = (cards: ReviewCard[] | null) => cards?.length ?? null
 
 export const useOpenReviews = () => useOpenReviewCards(toItems)
 
@@ -61,7 +77,7 @@ export function useDecideReview() {
     onMutate: () => ({ key: [...OPEN_REVIEWS_KEY, useAuthStore.getState().accountId] }),
     onSuccess: (_result, { item }, context) => {
       setTimeout(() => {
-        queryClient.setQueryData<ReviewCard[]>(context.key, (cards) =>
+        queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
           cards?.filter(
             (card) =>
               card.taskId !== item.taskId || card.decisionRevision !== item.decisionRevision,

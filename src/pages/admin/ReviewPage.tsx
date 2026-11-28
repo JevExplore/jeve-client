@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios'
 import { useState } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
@@ -25,12 +24,6 @@ import {
 export default function ReviewPage() {
   const reviews = useOpenReviews()
 
-  // 권한이 없어졌으면 (403, 또는 갱신 실패로 끝난 401) 받아 둔 목록도 안 보여줌
-  const status = isAxiosError(reviews.error) ? reviews.error.response?.status : undefined
-  if (status === 401 || status === 403) {
-    return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
-  }
-
   if (reviews.isPending) {
     return <PageMessage>검토 대기 목록을 불러오는 중이에요.</PageMessage>
   }
@@ -44,6 +37,11 @@ export default function ReviewPage() {
         </Button>
       </PageMessage>
     )
+  }
+
+  // 권한이 없어졌으면(403, 또는 갱신 실패로 끝난 401) 캐시도 null이라 앞 목록을 안 보여줌
+  if (reviews.data === null) {
+    return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
   }
 
   return (
