@@ -46,6 +46,9 @@ function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
     queryKey: openReviewsKey(accountId, sessionVersion),
     queryFn: ({ signal }) => fetchOpenReviews(signal),
     select,
+    // 앱 기본값은 꺼져 있지만 검토 대기는 다른 관리자·정규화 서버가 계속 바꿔서, 탭으로 돌아오면 다시 받음
+    // (빈 목록을 열어 둔 채 기다려도 새 카드가 들어오게)
+    refetchOnWindowFocus: true,
   })
 }
 
