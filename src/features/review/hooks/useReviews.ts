@@ -14,14 +14,22 @@ export const OPEN_REVIEWS_KEY = ['admin', 'reviews', 'open'] as const
  * 열린 검토 카드 (검토 대기 화면, 사이드바 개수가 같이 씀).
  * 키에 계정을 넣어서 같은 탭에서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
  */
-export function useOpenReviews() {
+function useOpenReviewCards<T>(select: (cards: ReviewCard[]) => T) {
   const accountId = useAuthStore((state) => state.accountId)
   return useQuery({
     queryKey: [...OPEN_REVIEWS_KEY, accountId],
     queryFn: ({ signal }) => getOpenReviews(signal),
-    select: (cards) => cards.map((card) => toReviewItem(card)),
+    select,
   })
 }
+
+const toItems = (cards: ReviewCard[]) => cards.map((card) => toReviewItem(card))
+const toCount = (cards: ReviewCard[]) => cards.length
+
+export const useOpenReviews = () => useOpenReviewCards(toItems)
+
+/** 사이드바 개수용. 같은 캐시를 쓰고 카드 변환은 안 함 */
+export const useOpenReviewCount = () => useOpenReviewCards(toCount)
 
 /**
  * 결정 보내기. 화면을 떠나도 훅 수준 콜백이라 실행됨 (사이드바 개수가 같이 맞춰짐)

@@ -10,4 +10,9 @@ export {
 export type * from './types'
 export { reviewKey } from './utils'
 export { toDecision, toReviewItem } from './adapter'
-export { OPEN_REVIEWS_KEY, useDecideReview, useOpenReviews } from './hooks/useReviews'
+export {
+  OPEN_REVIEWS_KEY,
+  useDecideReview,
+  useOpenReviewCount,
+  useOpenReviews,
+} from './hooks/useReviews'

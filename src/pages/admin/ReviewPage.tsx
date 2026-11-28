@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { useState } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
@@ -23,6 +24,12 @@ import {
 /** Figma User2 / Dashboard – 전체 · 역할 · 기술 (232:3499 · 112:1308 · 112:1716) */
 export default function ReviewPage() {
   const reviews = useOpenReviews()
+
+  // 권한이 없어졌으면 (403, 또는 갱신 실패로 끝난 401) 받아 둔 목록도 안 보여줌
+  const status = isAxiosError(reviews.error) ? reviews.error.response?.status : undefined
+  if (status === 401 || status === 403) {
+    return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
+  }
 
   if (reviews.isPending) {
     return <PageMessage>검토 대기 목록을 불러오는 중이에요.</PageMessage>
@@ -158,7 +165,10 @@ function ReviewQueue({
         onClose={queue.clearSelection}
         onResolve={resolve}
         onMove={queue.moveSelection}
-        submitting={decide.isPending}
+        // 응답 뒤 행이 접히는 동안에도 같은 카드를 다시 못 보내게
+        submitting={
+          decide.isPending || (selected !== null && queue.leavingKey === reviewKey(selected))
+        }
         errorMessage={errorMessage}
       />
     </div>
