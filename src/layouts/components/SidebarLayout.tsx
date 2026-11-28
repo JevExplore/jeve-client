@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Outlet } from 'react-router'
 
-import { JevELogo } from '@/common/components'
+import { Avatar, JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { useSidebarState } from '../hooks/useSidebarState'
@@ -11,6 +11,8 @@ import SidebarToggle, { SIDEBAR_ID } from './SidebarToggle'
 interface SidebarLayoutProps {
   /** 사이드바 가운데 내용 (메뉴, 질문 기록 등) */
   children: ReactNode
+  /** 접었을 때 레일에 남길 아이콘들 (RailItem). expand: 사이드바 펼치기 (질문 기록 아이콘 등) */
+  rail: (expand: () => void) => ReactNode
   user: { name: string; role: string }
   /**
    * 사이드바를 본문 위로 덮어서 염 (Figma User1 / Main – 사이드바 열림 (가림 · 확정) 93:444)
@@ -25,10 +27,15 @@ const MOTION = 'duration-300 ease-out motion-reduce:transition-none'
 /**
  * User1 · User2 공용 레이아웃 (Figma User1 / Home 67:77, Top Bar 88:433)
  * - 위쪽 60px 줄은 항상 유지 → 접고 펼칠 때 화면은 좌우로만 움직임
- * - 접기 버튼 · 로고는 한 자리에 고정, 사이드바는 폭만 260px ↔ 0으로 부드럽게 바뀜
- * - 접으면 로고 · 프로필 모두 숨기고 펼치기 버튼만 남김
+ * - 접기 버튼 · 로고는 한 자리에 고정, 사이드바는 폭만 260px ↔ 68px로 부드럽게 바뀜
+ * - 접으면 아이콘만 있는 레일이 남음 (ChatGPT, Claude처럼). 로고는 숨기고 프로필은 아바타만
  */
-export default function SidebarLayout({ children, user, overlay = false }: SidebarLayoutProps) {
+export default function SidebarLayout({
+  children,
+  rail,
+  user,
+  overlay = false,
+}: SidebarLayoutProps) {
   const { open, toggle, close, covering, asideRef, toggleRef } = useSidebarState(overlay)
 
   return (
@@ -65,26 +72,56 @@ export default function SidebarLayout({ children, user, overlay = false }: Sideb
       <aside
         ref={asideRef}
         id={SIDEBAR_ID}
-        inert={!open}
         className={cn(
-          'h-full shrink-0 overflow-hidden transition-[width]',
+          'relative h-full shrink-0 overflow-hidden border-r border-subtle transition-[width]',
           MOTION,
           overlay && 'fixed inset-y-0 left-0 z-20 bg-page',
-          open ? 'w-65' : 'w-0',
+          overlay && open && 'border-transparent',
+          open ? 'w-65' : 'w-17',
         )}
       >
-        {/* 안쪽 폭은 260px 고정 → 닫히는 동안 글자가 줄바꿈되지 않고 밀려 나감 */}
+        {/* 펼친 사이드바. 안쪽 폭은 260px 고정 → 접히는 동안 글자가 줄바꿈되지 않고 밀려 나감 */}
         <div
+          inert={!open}
           className={cn(
-            'flex h-full w-65 flex-col px-3 pb-3',
-            !overlay && 'border-r border-subtle',
+            'flex h-full w-65 flex-col px-3 pb-3 transition-opacity',
+            MOTION,
+            open ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
         >
           <div className="h-15 shrink-0" />
           <div className="mt-1.5 flex min-h-0 flex-1 flex-col">{children}</div>
           <ProfileMenu name={user.name} role={user.role} />
         </div>
+
+        {/* 접힌 레일 (68px). 펼치기 버튼(x 24)과 아이콘 가운데가 맞음 */}
+        <div
+          inert={open}
+          className={cn(
+            'absolute inset-y-0 left-0 flex w-17 flex-col items-center pb-3 transition-opacity',
+            MOTION,
+            open ? 'pointer-events-none opacity-0' : 'opacity-100',
+          )}
+        >
+          <div className="h-15 shrink-0" />
+          <nav aria-label="사이드바 바로가기" className="mt-1.5 flex flex-col items-center gap-1">
+            {rail(toggle)}
+          </nav>
+          {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침 */}
+          <button
+            type="button"
+            aria-label={`사이드바 펼치기 (${user.name})`}
+            title={user.name}
+            onClick={toggle}
+            className="mt-auto flex size-10 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Avatar name={user.name} />
+          </button>
+        </div>
       </aside>
+
+      {/* 덮는 사이드바는 fixed라 자리를 안 차지함. 레일 폭만큼 본문을 비워 둠 */}
+      {overlay && <div aria-hidden className="w-17 shrink-0" />}
 
       {/* 덮는 사이드바가 열린 동안 뒤 본문은 누르거나 키보드로 갈 수 없게 */}
       <div inert={covering} className="flex min-w-0 flex-1 flex-col">
