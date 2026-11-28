@@ -4,6 +4,7 @@ import { Badge, Button, Checkbox, Icon } from '@/common/components'
 import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
+import { toDecision } from '../../adapter'
 import type { PieceChoice, ReviewItem } from '../../types'
 import { isPieceMode } from '../../utils'
 import CandidateCards from './CandidateCards'
@@ -15,8 +16,12 @@ interface ReviewDetailPanelProps {
   /** 닫히는 중에는 단축키를 받지 않음 */
   active: boolean
   onClose: () => void
-  /** 승인 · 제출 (지금은 목록에서 빼기만 함) */
-  onResolve: () => void
+  /** 승인 · 제출. 고른 값과 별칭 추가 여부를 넘김 */
+  onResolve: (choices: Record<number, PieceChoice>, addAlias: boolean) => void
+  /** 보내는 중이면 버튼을 막음 */
+  submitting?: boolean
+  /** 실패 안내 (버튼 위에 보임) */
+  errorMessage?: string
   /** ↑ ↓ 다음 항목 */
   onMove: (step: 1 | -1) => void
 }
@@ -43,6 +48,8 @@ export default function ReviewDetailPanel({
   onClose,
   onResolve,
   onMove,
+  submitting = false,
+  errorMessage,
 }: ReviewDetailPanelProps) {
   const groupId = useId()
   const [choices, setChoices] = useState(() => initialChoices(item))
@@ -51,14 +58,20 @@ export default function ReviewDetailPanel({
   const pieceMode = isPieceMode(item)
   // 조각이 여럿이면(여러 행으로 저장) 한 번에 제출, 하나면 승인 — Figma 역할 · 기술 패널과 같음
   const batch = item.pieces.length > 1
-  const submitLabel = batch ? '한 번에 제출' : '승인'
+  // 목록에 없음이 있거나 고를 후보가 없으면 승인 대신 작성자에게 수정 요청
+  const requestsChanges = toDecision(item, choices, false).action === 'changes_requested'
+  const submitLabel = requestsChanges ? '수정 요청' : batch ? '한 번에 제출' : '승인'
+  const submit = () => {
+    if (!submitting) onResolve(choices, addAlias)
+  }
 
   // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
   const onlyIndex = item.pieces.length === 1 ? 0 : -1
   const chosenCandidate = item.pieces[onlyIndex]?.candidates?.find(
     (c) => (c.code ?? c.label) === choices[onlyIndex],
   )
-  const aliasTarget = chosenCandidate?.code
+  // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만
+  const aliasTarget = item.type === 'project' ? undefined : chosenCandidate?.code
 
   // 제출하면 저장될 이름들 (역할 · 기술)
   const savedNames = item.pieces.flatMap((piece, index) => {
@@ -83,12 +96,12 @@ export default function ReviewDetailPanel({
         onMove(event.key === 'ArrowDown' ? 1 : -1)
       } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
         event.preventDefault()
-        onResolve()
+        submit()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, batch, onClose, onMove, onResolve])
+  })
 
   return (
     <div className="flex h-full flex-col">
@@ -150,12 +163,17 @@ export default function ReviewDetailPanel({
       </div>
 
       <footer className="flex flex-col items-center gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
+        {errorMessage && (
+          <p role="alert" className="w-full text-small text-error">
+            {errorMessage}
+          </p>
+        )}
         <div className="flex w-full gap-2.5">
           <Button variant="secondary" className="flex-1" onClick={onClose}>
             취소
           </Button>
-          <Button className="h-12 flex-1" onClick={onResolve}>
-            {submitLabel}
+          <Button className="h-12 flex-1" onClick={submit} disabled={submitting}>
+            {submitting ? '보내는 중' : submitLabel}
           </Button>
         </div>
         <p className="text-caption text-placeholder">
