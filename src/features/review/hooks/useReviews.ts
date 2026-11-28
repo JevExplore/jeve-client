@@ -125,9 +125,10 @@ export function useDecideReview() {
       if (!context) return
       const status = isAxiosError(error) ? error.response?.status : undefined
       const denied = status === 401 || status === 403
-      // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게
+      // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게.
+      // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {
-        await queryClient.invalidateQueries({ queryKey: context.key, exact: true })
+        void queryClient.invalidateQueries({ queryKey: context.key, exact: true })
         return
       }
       if (!denied && getApiErrorCode(error) !== 'REVIEW4091') return

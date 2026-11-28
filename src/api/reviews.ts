@@ -54,6 +54,9 @@ const listSchema = apiResponseSchema(z.object({ reviews: z.array(reviewCardSchem
 /** 결정 응답은 성공 여부만 봄. 호출부가 카드를 안 써서, 저장은 됐는데 카드 모양이 달라 실패로 보이는 일이 없게 */
 const decisionResponseSchema = apiResponseSchema(z.unknown())
 
+/** 목록 한 페이지 제한 시간 */
+const LIST_PAGE_TIMEOUT_MS = 15_000
+
 /** 서버 한 번 최대 200건 */
 const PAGE = 200
 
@@ -64,6 +67,8 @@ async function fetchPage(offset: number, signal?: AbortSignal) {
   const { data } = await apiClient.get<unknown>('/admin/reviews', {
     params: { status: 'open', limit: PAGE, offset },
     signal,
+    // 한 페이지 응답이 멈춰도 목록 조회(409·제한 시간 뒤 재조회 포함)가 끝나게
+    timeout: LIST_PAGE_TIMEOUT_MS,
   })
   return listSchema.parse(data).result.reviews
 }
