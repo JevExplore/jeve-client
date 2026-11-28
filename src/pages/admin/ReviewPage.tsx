@@ -26,7 +26,8 @@ export default function ReviewPage() {
   if (reviews.isPending) {
     return <PageMessage>검토 대기 목록을 불러오는 중이에요.</PageMessage>
   }
-  if (reviews.isError) {
+  // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (전체 오류 화면은 처음 불러오기 실패만)
+  if (reviews.isError && reviews.data === undefined) {
     return (
       <PageMessage>
         검토 대기 목록을 불러오지 못했어요.
