@@ -46,17 +46,19 @@ export default function GraphToolbar({
         <Icon name="history" size={18} />
         처음으로
       </button>
-      <p
-        role="status"
-        className={
-          // 도구 모음 위에 띄움. 옆에 두면 넓은 화면에서 같은 높이의 후속 질문 입력창 뒤에 가려짐
-          showStatus
-            ? 'absolute bottom-full left-0 mb-2 w-max max-w-[min(24rem,calc(100cqw-7rem))] rounded-lg bg-surface px-3 py-1.5 text-small [overflow-wrap:anywhere] text-secondary shadow-float'
-            : 'sr-only'
-        }
-      >
+      <p role="status" className="sr-only">
         {status}
       </p>
+      {/* 0건이면 화면에도 짧게. 질문을 넣은 긴 문장은 위 status로 화면 읽기 도구에만 (긴 질문이면 그래프를 크게 가려서).
+          도구 모음 위에 띄움 — 옆에 두면 넓은 화면에서 같은 높이의 후속 질문 입력창 뒤에 가려짐 */}
+      {showStatus && (
+        <p
+          aria-hidden
+          className="absolute bottom-full left-0 mb-2 w-max rounded-lg bg-surface px-3 py-1.5 text-small text-secondary shadow-float"
+        >
+          후속 질문에 맞는 사람이 없어요
+        </p>
+      )}
     </div>
   )
 }
