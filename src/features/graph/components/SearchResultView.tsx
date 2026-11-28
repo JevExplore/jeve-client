@@ -15,6 +15,7 @@ import GraphPanel from './panel/GraphPanel'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PersonCarousel from './people/PersonCarousel'
+import QueryMatchPicker from './query/QueryMatchPicker'
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -115,6 +116,14 @@ export default function SearchResultView({
           />
         )}
       </div>
+      {/* 질의 답에 든 사람을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 인물 카드 순서 사이 */}
+      {explorer.query && explorer.query.items.length > 0 && (
+        <QueryMatchPicker
+          matches={explorer.query.items}
+          selectedId={explorer.selectedId}
+          onSelect={explorer.select}
+        />
+      )}
       <PersonCarousel
         className="h-40 shrink-0"
         people={people}
