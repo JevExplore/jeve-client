@@ -29,10 +29,15 @@ async function fetchOpenReviews(signal: AbortSignal): Promise<ReviewCard[] | nul
   }
 }
 
+/** 계정 + 로그인 세션별 캐시. 앞 세션에서 보낸 요청의 늦은 응답이 지금 세션 목록을 건드리지 않게 */
+const openReviewsKey = (accountId: string | null, sessionVersion: number) =>
+  [...OPEN_REVIEWS_KEY, accountId, sessionVersion] as const
+
 function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
   const accountId = useAuthStore((state) => state.accountId)
+  const sessionVersion = useAuthStore((state) => state.sessionVersion)
   return useQuery({
-    queryKey: [...OPEN_REVIEWS_KEY, accountId],
+    queryKey: openReviewsKey(accountId, sessionVersion),
     queryFn: ({ signal }) => fetchOpenReviews(signal),
     select,
   })
@@ -74,7 +79,9 @@ export function useDecideReview() {
       return decideReview(item.taskId, decision)
     },
     // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림)
-    onMutate: () => ({ key: [...OPEN_REVIEWS_KEY, useAuthStore.getState().accountId] }),
+    onMutate: ({ sessionVersion }) => ({
+      key: openReviewsKey(useAuthStore.getState().accountId, sessionVersion),
+    }),
     onSuccess: (_result, { item }, context) => {
       setTimeout(() => {
         queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
