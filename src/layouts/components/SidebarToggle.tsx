@@ -3,6 +3,7 @@ import type { Ref } from 'react'
 import { Icon } from '@/common/components'
 
 export const SIDEBAR_ID = 'app-sidebar'
+export const SIDEBAR_TOGGLE_ID = 'app-sidebar-toggle'
 
 interface SidebarToggleProps {
   open: boolean
@@ -15,6 +16,7 @@ export default function SidebarToggle({ open, onToggle, ref }: SidebarToggleProp
   return (
     <button
       ref={ref}
+      id={SIDEBAR_TOGGLE_ID}
       type="button"
       aria-label={open ? '사이드바 접기' : '사이드바 펼치기'}
       aria-expanded={open}

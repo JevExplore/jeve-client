@@ -6,7 +6,7 @@ import { cn } from '@/common/utils/cn'
 
 import { useSidebarState } from '../hooks/useSidebarState'
 import ProfileMenu from './ProfileMenu'
-import SidebarToggle, { SIDEBAR_ID } from './SidebarToggle'
+import SidebarToggle, { SIDEBAR_ID, SIDEBAR_TOGGLE_ID } from './SidebarToggle'
 
 interface SidebarLayoutProps {
   /** 사이드바 가운데 내용 (메뉴, 질문 기록 등) */
@@ -37,6 +37,13 @@ export default function SidebarLayout({
   overlay = false,
 }: SidebarLayoutProps) {
   const { open, toggle, close, covering, asideRef, toggleRef } = useSidebarState(overlay)
+
+  // 레일에서 펼치면 누른 버튼이 바로 inert가 돼서 포커스가 사라짐. 늘 보이는 펼치기 버튼으로 먼저 옮김
+  // (덮는 사이드바는 useSidebarState가 펼친 메뉴 첫 항목으로 옮김)
+  const expandFromRail = () => {
+    if (!overlay) document.getElementById(SIDEBAR_TOGGLE_ID)?.focus({ preventScroll: true })
+    toggle()
+  }
 
   return (
     // 화면 높이에 고정하고 본문(main) 안에서만 스크롤 → 목록이 줄고 늘어도 화면 전체가 출렁이지 않음
@@ -104,16 +111,20 @@ export default function SidebarLayout({
           )}
         >
           <div className="h-15 shrink-0" />
-          <nav aria-label="사이드바 바로가기" className="mt-1.5 flex flex-col items-center gap-1">
-            {rail(toggle)}
+          {/* 창 높이가 낮으면 아이콘 줄만 스크롤 (아바타는 아래 고정) */}
+          <nav
+            aria-label="사이드바 바로가기"
+            className="mt-1.5 flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto"
+          >
+            {rail(expandFromRail)}
           </nav>
           {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침 */}
           <button
             type="button"
             aria-label={`사이드바 펼치기 (${user.name})`}
             title={user.name}
-            onClick={toggle}
-            className="mt-auto flex size-10 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
+            onClick={expandFromRail}
+            className="mt-2 flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
           >
             <Avatar name={user.name} />
           </button>
