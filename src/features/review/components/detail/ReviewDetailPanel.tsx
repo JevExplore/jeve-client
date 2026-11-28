@@ -151,7 +151,7 @@ export default function ReviewDetailPanel({
         {aliasTarget && (
           <Checkbox checked={addAlias} onChange={(e) => setAddAlias(e.target.checked)}>
             <span className="text-small text-primary">
-              &apos;{item.source}&apos;를 {aliasTarget} 별칭으로 사전에 추가
+              &apos;{item.pieces[0]?.text}&apos;를 {aliasTarget} 별칭으로 사전에 추가
             </span>
           </Checkbox>
         )}
