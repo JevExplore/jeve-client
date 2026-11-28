@@ -336,8 +336,8 @@ export async function restoreSession() {
  * 로그인 요청과 응답 적용을 한 작업으로 줄 세움. 앞에 있던 재발급이 끝난 뒤 보내고,
  * 뒤에 선 재발급은 버전이 바뀌어서 안 보냄. 기다리는 동안 로그아웃했으면 결과를 버리고 실패로 돌려줌
  */
-export function loginSession(body: LoginRequest & { remember: boolean }) {
-  const { remember, ...credentials } = body
+export function loginSession(body: LoginRequest) {
+  const { remember } = body
   const generation = logoutGeneration
   const submittedLogout = readLogoutRecord()
   const submittedAfterLogoutId = submittedLogout?.logoutId ?? null
@@ -348,7 +348,8 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
   return enqueueAuth(async () => {
     // 기다리는 동안 로그아웃됐으면 요청 자체를 안 보냄 (보내면 쿠키가 새로 생김)
     if (wasLoggedOut()) throw canceled()
-    const tokens = await loginRequest(credentials)
+    // remember도 같이 보냄. 서버가 쿠키를 세션 쿠키로 줄지 정함 (재발급 때도 서버가 그대로 이어감)
+    const tokens = await loginRequest(body)
     if (wasLoggedOut()) {
       // 응답을 기다리는 사이 로그아웃됨. 브라우저가 이미 받은 쿠키를 같은 잠금 안에서 폐기
       try {

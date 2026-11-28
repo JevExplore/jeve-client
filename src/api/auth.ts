@@ -8,6 +8,8 @@ import { apiResponseSchema } from './response'
 export interface LoginRequest {
   loginId: string
   password: string
+  /** '로그인 상태 유지'. false면 서버가 refresh 쿠키를 세션 쿠키로 줌 (브라우저 닫으면 사라짐) */
+  remember: boolean
 }
 
 /**
