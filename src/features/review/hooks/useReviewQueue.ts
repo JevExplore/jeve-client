@@ -7,6 +7,10 @@ import { matchesQuery, reviewKey } from '../utils'
 
 export type ReviewTab = 'all' | ReviewType
 
+/** 카드 + 결정 버전 */
+const versionKey = (item: Pick<ReviewItem, 'taskId' | 'decisionRevision'>) =>
+  `${item.taskId}:${item.decisionRevision}`
+
 /** 한 페이지 행 수 기본값 (Figma 1440×900 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
 export const DEFAULT_PAGE_SIZE = 9
 /** '3일 이상' 필터 기준 */
@@ -26,8 +30,9 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     setLastSource(sourceItems)
     setRemovedKeys(new Set())
   }
+  // 처리한 카드 버전만 뺌. 같은 카드가 새 버전으로 다시 열리면 그대로 보임
   const items = useMemo(
-    () => sourceItems.filter((i) => !removedKeys.has(reviewKey(i))),
+    () => sourceItems.filter((i) => !removedKeys.has(versionKey(i))),
     [sourceItems, removedKeys],
   )
   const [tab, setTab] = useState<ReviewTab>('all')
@@ -97,8 +102,10 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
    * 처리한 항목은 접히며 사라진 뒤 목록에서 빠지고, 그다음에 다음 항목을 연다.
    * 다음 항목을 먼저 고르면 선택 표시가 한 칸 내려갔다가 행과 함께 다시 올라와서 흔들려 보임
    */
-  const resolve = (key: string) => {
+  const resolve = (item: ReviewItem) => {
     if (leavingKey) return
+    const key = reviewKey(item)
+    const removed = versionKey(item)
     const index = filtered.findIndex((i) => reviewKey(i) === key)
     const next = filtered[index + 1] ?? filtered[index - 1]
     setLeavingKey(key)
@@ -106,7 +113,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     exitTimerRef.current = setTimeout(
       () => {
-        setRemovedKeys((prev) => new Set(prev).add(key))
+        setRemovedKeys((prev) => new Set(prev).add(removed))
         // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
         setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
         setLeavingKey(null)
