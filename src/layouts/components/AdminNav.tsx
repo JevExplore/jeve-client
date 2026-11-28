@@ -38,12 +38,20 @@ export default function AdminNav() {
   )
 }
 
-/** 접힌 사이드바(레일)의 관리자 메뉴. 아이콘만 */
+/** 접힌 사이드바(레일)의 관리자 메뉴. 아이콘만, 검토 대기는 개수 배지 (펼친 메뉴와 같은 캐시) */
 export function AdminRail() {
+  const pendingCount = useOpenReviewCount().data ?? undefined
   return (
     <>
       {NAV_ITEMS.map((item) => (
-        <RailItem key={item.to} icon={item.icon} label={item.label} to={item.to} end={item.end} />
+        <RailItem
+          key={item.to}
+          icon={item.icon}
+          label={item.label}
+          to={item.to}
+          end={item.end}
+          count={item.to === PATHS.ADMIN_REVIEW ? pendingCount : undefined}
+        />
       ))}
     </>
   )
