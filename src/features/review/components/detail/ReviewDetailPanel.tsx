@@ -150,7 +150,7 @@ export default function ReviewDetailPanel({
           </Checkbox>
         )}
 
-        {pieceMode && item.pieces.length > 1 && savedNames.length > 0 && (
+        {!requestsChanges && pieceMode && item.pieces.length > 1 && savedNames.length > 0 && (
           <p className="flex gap-2.5 rounded-control bg-page px-3 py-2.5 text-small text-primary">
             <Icon name="alert-circle" size={18} className="shrink-0 text-icon-default" />
             <span>
