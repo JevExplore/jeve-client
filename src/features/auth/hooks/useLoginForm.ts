@@ -15,7 +15,7 @@ function getSubmitErrorMessage(error: unknown) {
   if (code === 'AUTH4001') {
     return '아이디 또는 비밀번호가 올바르지 않습니다.\n입력한 정보를 다시 확인해 주세요.'
   }
-  // 서버 로그인 시도 제한 (같은 아이디 + IP 5번, 같은 아이디 20번, 15분). 비밀번호가 맞아도 막힘
+  // 서버 로그인 시도 제한 (같은 아이디 + IP 5번, 같은 아이디 20번, 15분)
   if (code === 'AUTH4291') {
     return '로그인 시도가 너무 많습니다.\n15분 뒤에 다시 시도해 주세요.'
   }
@@ -72,8 +72,13 @@ export function useLoginForm(onSubmit: (values: LoginFormValues) => Promise<void
       await onSubmit(result.data)
     } catch (error) {
       if (revision !== revisionRef.current) return
-      setInvalid({ loginId: true, password: true })
       setErrorMessage(getSubmitErrorMessage(error))
+      // 시도 제한은 입력 문제가 아님 (비밀번호가 맞아도 막힘). 칸을 빨갛게 하거나 포커스를 옮기지 않고 문구만
+      if (getApiErrorCode(error) === 'AUTH4291') {
+        setInvalid(NO_INVALID)
+        return
+      }
+      setInvalid({ loginId: true, password: true })
       focusField('loginId')
     } finally {
       setIsSubmitting(false)
