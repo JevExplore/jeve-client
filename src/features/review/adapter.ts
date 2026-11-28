@@ -52,7 +52,8 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
   const raw: ReviewItem['raw'] = []
 
   if (type === 'project') {
-    const projectIssue = card.issues.find((i) => i.field === 'project') ?? card.issues[0]
+    // 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게, 프로젝트 이슈가 없으면 후보 없음(수정 요청)
+    const projectIssue = card.issues.find((i) => i.field === 'project')
     const client = card.steps?.find((s) => s.field === 'client')?.text ?? text(row.client)
     source = projectIssue?.target ?? text(row.projectName)
     context = [client, period].filter(Boolean).join(' · ')
