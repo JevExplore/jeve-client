@@ -96,6 +96,9 @@ export default function ReviewDetailPanel({
       // 입력칸 · 라디오(화살표로 후보 이동)에서는 원래 동작을 그대로 둠
       if (isFromTextInput(event)) return
       const target = event.target instanceof Element ? event.target : null
+      // 검토 화면(표·상세 패널) 안이나 아무 데도 포커스가 없을 때만. 사이드바 링크·메뉴에 포커스가 있을 때
+      // A 한 번으로 승인(+별칭 등록)이 나가지 않게
+      if (target && target !== document.body && !target.closest('[data-review-shortcuts]')) return
       // 버튼에서 Enter는 그 버튼을 누르는 것
       if (event.key === 'Enter' && target?.closest('button, a')) return
       if (event.key === 'Escape') onClose()

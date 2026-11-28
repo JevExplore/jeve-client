@@ -119,6 +119,8 @@ function ReviewQueue({
   return (
     // 오른쪽 상세 패널(360px)이 열리면 그만큼 비워 둠 (패널과 같은 속도로)
     <div
+      // 상세 패널 단축키(A 승인 등)는 이 영역 안에 포커스가 있을 때만 (ReviewDetailPanel)
+      data-review-shortcuts
       className={cn(
         'flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6 transition-[padding] duration-300 ease-out motion-reduce:transition-none',
         selected && 'pr-97',
