@@ -135,29 +135,32 @@ export default function ReviewDetailPanel({
       <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pb-6">
         <RawInfo raw={item.raw} rawNote={item.rawNote} />
 
-        {pieceMode ? (
-          <PieceResolver
-            name={groupId}
-            pieces={item.pieces}
-            choices={choices}
-            onChoose={(index, value) => setChoices((prev) => ({ ...prev, [index]: value }))}
-          />
-        ) : (
-          <CandidateCards
-            name={groupId}
-            candidates={item.pieces[0]?.candidates ?? []}
-            value={choices[0]}
-            onChange={(value) => setChoices({ 0: value })}
-          />
-        )}
+        {/* 보내는 동안 이 카드의 선택과 별칭은 잠금 (이미 보낸 값과 화면이 달라지지 않게). 다른 카드로 이동은 됨 */}
+        <fieldset disabled={submitting} className="contents">
+          {pieceMode ? (
+            <PieceResolver
+              name={groupId}
+              pieces={item.pieces}
+              choices={choices}
+              onChoose={(index, value) => setChoices((prev) => ({ ...prev, [index]: value }))}
+            />
+          ) : (
+            <CandidateCards
+              name={groupId}
+              candidates={item.pieces[0]?.candidates ?? []}
+              value={choices[0]}
+              onChange={(value) => setChoices({ 0: value })}
+            />
+          )}
 
-        {aliasTarget && (
-          <Checkbox checked={addAlias} onChange={(e) => setAddAlias(e.target.checked)}>
-            <span className="text-small text-primary">
-              &apos;{item.pieces[0]?.text}&apos;를 {aliasTarget} 별칭으로 사전에 추가
-            </span>
-          </Checkbox>
-        )}
+          {aliasTarget && (
+            <Checkbox checked={addAlias} onChange={(e) => setAddAlias(e.target.checked)}>
+              <span className="text-small text-primary">
+                &apos;{item.pieces[0]?.text}&apos;를 {aliasTarget} 별칭으로 사전에 추가
+              </span>
+            </Checkbox>
+          )}
+        </fieldset>
 
         {!requestsChanges && pieceMode && item.pieces.length > 1 && savedNames.length > 0 && (
           <p className="flex gap-2.5 rounded-control bg-page px-3 py-2.5 text-small text-primary">
