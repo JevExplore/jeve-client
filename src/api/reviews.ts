@@ -55,21 +55,18 @@ const cardResponseSchema = apiResponseSchema(reviewCardSchema)
 
 /** 서버 한 번 최대 200건 */
 const PAGE = 200
-/** 그 이상은 화면에서 다루기 어려워서 멈춤 (2,000건) */
-const MAX_PAGES = 10
 
-/** 열린 카드 전부. 200건씩 끝까지 받아 옴. 화면에서 탭 · 검색 · 페이지를 나눔 */
+/** 열린 카드 전부. 200건씩 마지막(200건보다 적은) 페이지까지 받아 옴. 화면에서 탭 · 검색 · 페이지를 나눔 */
 export async function getOpenReviews() {
   const reviews: ReviewCard[] = []
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let offset = 0; ; offset += PAGE) {
     const { data } = await apiClient.get<unknown>('/admin/reviews', {
-      params: { status: 'open', limit: PAGE, offset: page * PAGE },
+      params: { status: 'open', limit: PAGE, offset },
     })
     const batch = listSchema.parse(data).result.reviews
     reviews.push(...batch)
-    if (batch.length < PAGE) break
+    if (batch.length < PAGE) return reviews
   }
-  return reviews
 }
 
 export interface ReviewDecision {
