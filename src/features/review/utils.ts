@@ -5,6 +5,10 @@ import type { ReviewItem } from './types'
  */
 export const reviewKey = (item: Pick<ReviewItem, 'taskId'>) => String(item.taskId)
 
+/** 카드 + 결정 버전. 처리한 행 접기·빼기는 버전까지 맞을 때만 (같은 카드의 새 버전은 그대로 보임) */
+export const versionKey = (item: Pick<ReviewItem, 'taskId' | 'decisionRevision'>) =>
+  `${item.taskId}:${item.decisionRevision}`
+
 /** 검색어가 사람 · 코드 · 표기 · 후보 중 하나에 들어 있는지 */
 export function matchesQuery(item: ReviewItem, query: string) {
   const q = query.trim().toLowerCase()

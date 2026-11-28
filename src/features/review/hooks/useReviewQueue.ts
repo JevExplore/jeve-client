@@ -4,13 +4,9 @@ import type { ReviewType } from '@/common/types/review'
 
 import { waitingDays } from '../adapter'
 import type { ReviewItem } from '../types'
-import { matchesQuery, reviewKey } from '../utils'
+import { matchesQuery, reviewKey, versionKey } from '../utils'
 
 export type ReviewTab = 'all' | ReviewType
-
-/** 카드 + 결정 버전 */
-export const versionKey = (item: Pick<ReviewItem, 'taskId' | 'decisionRevision'>) =>
-  `${item.taskId}:${item.decisionRevision}`
 
 /** 한 페이지 행 수 기본값 (Figma 1440×900 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
 export const DEFAULT_PAGE_SIZE = 9
@@ -43,7 +39,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
   const [selectedKey, setSelectedKey] = useState<string | null>(() =>
     sourceItems[0] ? reviewKey(sourceItems[0]) : null,
   )
-  /** 처리돼서 사라지는 중인 행 */
+  /** 처리돼서 사라지는 중인 행 (versionKey) */
   const [leavingKey, setLeavingKey] = useState<string | null>(null)
   const exitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   // '3일 이상' 기준 시각. 화면을 열어 둔 동안에도 1분마다 갱신
@@ -123,7 +119,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     if (leavingKey) return
     const key = reviewKey(item)
     const removed = versionKey(item)
-    setLeavingKey(key)
+    setLeavingKey(removed)
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     exitTimerRef.current = setTimeout(
@@ -132,9 +128,13 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
         const index = list.findIndex((i) => reviewKey(i) === key)
         // 지금 목록에 없으면(그사이 탭·검색을 바꿈) 다음 카드를 자동으로 열지 않음
         const next = index === -1 ? undefined : (list[index + 1] ?? list[index - 1])
+        // 그사이 같은 카드의 새 버전이 들어왔으면 그 카드는 남으니 선택도 그대로
+        const replaced = index !== -1 && versionKey(list[index]) !== removed
         setRemovedKeys((prev) => new Set(prev).add(removed))
         // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
-        setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
+        if (!replaced) {
+          setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
+        }
         setLeavingKey(null)
       },
       reduceMotion ? 0 : ROW_EXIT_MS,

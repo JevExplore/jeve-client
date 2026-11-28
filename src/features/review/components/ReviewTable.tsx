@@ -5,7 +5,7 @@ import { cn } from '@/common/utils/cn'
 
 import { ROW_EXIT_MS } from '../hooks/useReviewQueue'
 import type { ReviewItem } from '../types'
-import { reviewKey } from '../utils'
+import { reviewKey, versionKey } from '../utils'
 import ReviewRow from './ReviewRow'
 
 interface ReviewTableProps {
@@ -60,16 +60,17 @@ export default function ReviewTable({
       <ul ref={listRef} className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
         {items.map((item) => {
           const key = reviewKey(item)
+          const leaving = versionKey(item) === leavingKey
           return (
             // 처리한 행은 옅어지며 높이가 0으로 접힘 (grid 행 높이 1fr → 0fr)
             <li
               key={key}
               data-row
-              inert={key === leavingKey}
+              inert={leaving}
               style={{ transitionDuration: `${ROW_EXIT_MS}ms` }}
               className={cn(
                 'grid transition-[grid-template-rows,opacity] ease-out motion-reduce:transition-none',
-                key === leavingKey ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+                leaving ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
               )}
             >
               <div className="overflow-hidden">
