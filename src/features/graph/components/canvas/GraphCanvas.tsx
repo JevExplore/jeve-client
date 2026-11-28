@@ -71,7 +71,7 @@ export default function GraphCanvas({
   }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds])
 
   // 비울 자리가 바뀌면(좁은 화면에서 도구 모음이 위로 쌓임 등) 다시 맞춤. 사용자가 옮긴 뒤면 그대로 둠
-  // 아래 여백만 봄. 질의 결과 칸(왼쪽 여백)은 fitKey로 애니메이션 맞춤을 하니 여기서 끊지 않게
+  // 아래 여백만 봄 (좁은 화면에서 도구 모음이 위로 쌓이면 바뀜)
   const bottomInset = insets.bottom
   useEffect(() => {
     controller?.resize()

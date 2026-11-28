@@ -15,7 +15,6 @@ import GraphPanel from './panel/GraphPanel'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PersonCarousel from './people/PersonCarousel'
-import QueryResultPanel from './query/QueryResultPanel'
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -52,7 +51,6 @@ export default function SearchResultView({
     activeCount,
   } = useResultFilters(result)
   const explorer = useGraphExplorer(result, hidden)
-  const { query } = explorer
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -67,8 +65,8 @@ export default function SearchResultView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
-      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프·질의 결과가 0으로 찌그러지는 대신 본문이 스크롤됨.
-          창이 60rem보다 좁으면 필터를 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 필터 + 질의 결과) */}
+      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
+          창이 60rem보다 좁으면 필터를 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 필터) */}
       <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
@@ -101,18 +99,6 @@ export default function SearchResultView({
               onReset={explorer.reset}
               status={explorer.status}
             />
-          }
-          queryResult={
-            query && (
-              <QueryResultPanel
-                question={query.question}
-                scope={query.scope}
-                items={query.items}
-                selectedId={explorer.selectedId}
-                onSelect={explorer.select}
-                onClear={explorer.clearQuery}
-              />
-            )
           }
           onAsk={explorer.runQuery}
         />

@@ -26,8 +26,6 @@ export function describeLastAction(last: LastAction, { nodes, query, hidden }: S
         ? `'${last.question}' 결과 ${shown}명을 강조했어요.`
         : `'${last.question}'에 맞는 사람이 없어요.`
     }
-    case 'cleared':
-      return '질의 강조를 지웠어요.'
     case 'failed':
       return last.message
     case 'reset':
