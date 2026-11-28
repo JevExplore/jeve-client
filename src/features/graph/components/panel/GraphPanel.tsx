@@ -38,7 +38,7 @@ export default function GraphPanel({
     <section
       aria-label="관계 그래프"
       className={cn(
-        'relative min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
+        '@container relative min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
         className,
       )}
     >
@@ -52,10 +52,14 @@ export default function GraphPanel({
         </div>
       </div>
       {queryResult && <div className="absolute top-24 left-6">{queryResult}</div>}
-      <div className="absolute bottom-5 left-6">{toolbar}</div>
-      <div className="pointer-events-none absolute bottom-5 left-1/2 flex w-140 max-w-[calc(100%-32rem)] -translate-x-1/2 flex-col items-center gap-2.5 *:pointer-events-auto">
-        {suggestions}
-        <FollowUpInput onAsk={onAsk} className="w-full" />
+      {/* 넓으면 도구 모음은 왼쪽 아래, 질문 입력은 가운데. 좁으면(사이드바 레일 + 필터가 열린 1024px 등)
+          입력이 0px로 찌그러지지 않게 도구 모음 아래로 내려서 오른쪽 확대 버튼 자리만 비우고 꽉 채움 */}
+      <div className="pointer-events-none absolute inset-x-6 bottom-5 flex flex-col items-start gap-3 pr-14 @4xl:block @4xl:pr-0">
+        <div className="pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-0">{toolbar}</div>
+        <div className="flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-29rem)] @4xl:-translate-x-1/2">
+          {suggestions}
+          <FollowUpInput onAsk={onAsk} className="w-full" />
+        </div>
       </div>
     </section>
   )
