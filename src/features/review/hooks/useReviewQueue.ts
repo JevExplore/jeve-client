@@ -141,6 +141,15 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
         // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
         if (!replaced) {
           setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
+          // 처리한 행이 사라지며 포커스가 body로 빠졌으면 다음 카드 상세 패널로 (키보드로 이어서 검토, 단축키 범위 안에 머묾)
+          if (next) {
+            requestAnimationFrame(() => {
+              if (document.activeElement !== document.body) return
+              document
+                .querySelector<HTMLElement>('[data-review-panel]')
+                ?.focus({ preventScroll: true })
+            })
+          }
         }
         setLeavingKey(null)
       },

@@ -96,13 +96,9 @@ export default function ReviewDetailPanel({
       // 입력칸 · 라디오(화살표로 후보 이동)에서는 원래 동작을 그대로 둠
       if (isFromTextInput(event)) return
       const target = event.target instanceof Element ? event.target : null
-      // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없으면(body) 이 화면을 한 번 쓴 뒤(armed)에만.
-      // 막 들어와서 아무것도 안 눌렀거나 사이드바에 포커스가 있을 때 A 한 번으로 승인(+별칭 등록)이 나가지 않게
-      const inScope = target?.closest('[data-review-shortcuts]') !== null && target !== null
-      const armedBody =
-        target === document.body &&
-        document.querySelector('[data-review-shortcuts="armed"]') !== null
-      if (!inScope && !armedBody) return
+      // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없거나(body) 사이드바에 있을 때
+      // A 한 번으로 승인(+별칭 등록)이 나가지 않게. 처리한 행이 사라지면 다음 행으로 포커스를 옮겨서 연속 검토는 됨
+      if (!target?.closest('[data-review-shortcuts]')) return
       // 버튼에서 Enter는 그 버튼을 누르는 것
       if (event.key === 'Enter' && target?.closest('button, a')) return
       if (event.key === 'Escape') onClose()
@@ -120,7 +116,8 @@ export default function ReviewDetailPanel({
   })
 
   return (
-    <div className="flex h-full flex-col">
+    // 처리한 행이 사라지면 여기로 포커스를 옮김 (useReviewQueue). 버튼이 아니라서 Enter(여러 조각 제출)도 단축키로 받음
+    <div data-review-panel tabIndex={-1} className="flex h-full flex-col outline-none">
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <h2 className="max-w-44.5 truncate text-title-panel text-primary">{item.rowCode}</h2>

@@ -78,9 +78,6 @@ function ReviewQueue({
   const decide = useDecideReview()
   // 실패는 보낸 카드(와 그때 버전)에만 보임. 다른 카드로 옮기면 안 따라감
   const [failure, setFailure] = useState<{ key: string; revision: number; message: string }>()
-  // 이 화면 안을 한 번이라도 누르거나 포커스했는지. 그 전에는(막 들어와서 포커스가 없을 때) 단축키를 안 받음
-  const [shortcutsArmed, setShortcutsArmed] = useState(false)
-  const arm = () => setShortcutsArmed(true)
   const errorMessage =
     failure &&
     selected &&
@@ -122,11 +119,8 @@ function ReviewQueue({
   return (
     // 오른쪽 상세 패널(360px)이 열리면 그만큼 비워 둠 (패널과 같은 속도로)
     <div
-      // 상세 패널 단축키(A 승인 등)는 이 영역 안에 포커스가 있을 때만 (ReviewDetailPanel).
-      // armed: 이 영역을 한 번 쓴 뒤에는 승인으로 행이 사라져 포커스가 body로 빠져도 계속 받음
-      data-review-shortcuts={shortcutsArmed ? 'armed' : ''}
-      onPointerDownCapture={arm}
-      onFocusCapture={arm}
+      // 상세 패널 단축키(A 승인 등)는 이 영역 안에 포커스가 있을 때만 (ReviewDetailPanel)
+      data-review-shortcuts
       className={cn(
         'flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6 transition-[padding] duration-300 ease-out motion-reduce:transition-none',
         selected && 'pr-97',
