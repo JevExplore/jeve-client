@@ -1,0 +1,48 @@
+import { matchPath, Navigate, Outlet, parsePath, useLocation } from 'react-router'
+
+import { useAuthStore } from '@/common/stores/auth-store'
+import type { UserRole } from '@/common/types/auth'
+import { homePathOf, PATHS } from '@/router/paths'
+
+/**
+ * 로그인한 사람만, 그리고 이 역할만 들어오는 화면. 화면을 가릴 뿐이고 실제 권한은 서버가 API마다 다시 봄.
+ * - 새로고침 직후 refresh 쿠키로 복구하는 동안은 아무것도 안 그림 (복구 전에 로그인 화면으로 튕기지 않게)
+ * - 로그인 안 했으면 /login으로. 로그인 뒤 원래 가려던 주소로 돌아오게 from을 넘김
+ * - 역할이 다르면 자기 첫 화면으로 (USER가 /admin → /search)
+ */
+export function RequireRole({ role }: { role: UserRole }) {
+  const location = useLocation()
+  const status = useAuthStore((state) => state.status)
+  const accessToken = useAuthStore((state) => state.accessToken)
+  const currentRole = useAuthStore((state) => state.role)
+
+  if (status === 'restoring') return null
+  if (!accessToken || !currentRole) {
+    // 쿼리, 해시까지 넘겨서 로그인 뒤 같은 상태로 돌아오게
+    const from = location.pathname + location.search + location.hash
+    return <Navigate to={PATHS.LOGIN} replace state={{ from }} />
+  }
+  if (currentRole !== role) return <Navigate to={homePathOf(currentRole)} replace />
+  return <Outlet />
+}
+
+/**
+ * 로그인 화면. 로그인돼 있으면 보낼 곳을 여기 한 곳에서 정함 (로그인 직후 포함).
+ * 가드가 넘긴 원래 주소가 이 역할 화면이면 거기로, 아니면 역할 첫 화면으로. 복구 중에는 결과를 기다림
+ */
+export function GuestOnly() {
+  const location = useLocation()
+  const status = useAuthStore((state) => state.status)
+  const accessToken = useAuthStore((state) => state.accessToken)
+  const role = useAuthStore((state) => state.role)
+
+  if (status === 'restoring') return null
+  if (accessToken && role) {
+    const home = homePathOf(role)
+    const from = (location.state as { from?: unknown } | null)?.from
+    const allowed =
+      typeof from === 'string' && matchPath(`${home}/*`, parsePath(from).pathname ?? '') !== null
+    return <Navigate to={allowed ? from : home} replace />
+  }
+  return <Outlet />
+}

@@ -17,9 +17,24 @@ import { registerSessionGuard, registerTokenRefresher } from './client'
  * 브라우저당 계정 하나. refresh 쿠키는 탭끼리 하나를 같이 써서, 탭마다 다른 계정을 유지할 수 없음.
  * 한 탭이 로그인, 로그아웃하면 다른 탭에 알리고, 계정이 다른 탭은 메모리를 비움
  */
+/** at: 보낸 시각(ms). 로그인, 로그아웃은 탭 사이 잠금으로 차례대로 일어나서 at도 그 순서로 커짐 */
 type AuthMessage =
-  | { type: 'signed-in'; accountId: string | null; loginId: string | null }
-  | { type: 'signed-out'; logoutId: string | null }
+  | { type: 'signed-in'; accountId: string | null; loginId: string | null; at: number }
+  | { type: 'signed-out'; logoutId: string | null; at: number }
+
+/**
+ * 이 탭이 지금까지 본 가장 최근 로그인, 로그아웃 시각 (메모리). 이보다 앞선 알림은 늦게 온 거라 무시.
+ * localStorage로 비교하지 않는 건, 탭마다 프로세스가 달라서 다른 탭이 방금 쓴 값보다
+ * BroadcastChannel 알림이 먼저 도착할 수 있어서 (알림을 받은 순간 예전 값을 읽게 됨)
+ */
+let latestSignedInAt = 0
+let latestSignedOutAt = 0
+
+/** 저장된 마지막 로그인, 로그아웃 시각으로 기준을 올림. 탭을 연 뒤, 로그인할 때 불러서 그 전 일의 늦은 알림도 거름 */
+function syncLatestFromStorage() {
+  latestSignedInAt = Math.max(latestSignedInAt, readLoginRecord()?.at ?? 0)
+  latestSignedOutAt = Math.max(latestSignedOutAt, readLogoutRecord()?.at ?? 0)
+}
 
 /**
  * 마지막 로그아웃 ID (localStorage, 탭끼리 공유). 로그인은 제출할 때 읽은 값과 비교해서
@@ -27,22 +42,50 @@ type AuthMessage =
  */
 const LOGOUT_KEY = 'jeve.logout'
 
-function readLogoutId(): string | null {
+/**
+ * 로그아웃 기록. 기존 키(jeve.logout)는 예전 버전 탭도 읽을 수 있게 ID 문자열 그대로 두고,
+ * 시각은 따로(jeve.logout.meta) 둠. meta의 ID가 기존 키와 같을 때만 시각을 믿음
+ * (예전 버전 탭이 나중에 ID만 바꿨으면 그 로그아웃 시각은 모르니 0)
+ */
+const LOGOUT_META_KEY = `${LOGOUT_KEY}.meta`
+
+function readLogoutRecord(): { logoutId: string; at: number } | null {
   try {
-    return window.localStorage.getItem(LOGOUT_KEY)
+    const logoutId = window.localStorage.getItem(LOGOUT_KEY)
+    if (!logoutId) return null
+    let at = 0
+    try {
+      const meta = JSON.parse(window.localStorage.getItem(LOGOUT_META_KEY) ?? 'null') as {
+        logoutId?: unknown
+        at?: unknown
+      } | null
+      if (meta?.logoutId === logoutId && typeof meta.at === 'number') at = meta.at
+    } catch {
+      // meta가 깨졌으면 시각만 모름
+    }
+    return { logoutId, at }
   } catch {
     return null
   }
 }
 
-function writeLogoutId(): string | null {
-  const id = newId()
+function readLogoutId(): string | null {
+  return readLogoutRecord()?.logoutId ?? null
+}
+
+function writeLogoutRecord(at: number): string | null {
+  const logoutId = newId()
   try {
-    window.localStorage.setItem(LOGOUT_KEY, id)
-    return id
+    window.localStorage.setItem(LOGOUT_KEY, logoutId)
   } catch {
     return null
   }
+  try {
+    window.localStorage.setItem(LOGOUT_META_KEY, JSON.stringify({ logoutId, at }))
+  } catch {
+    // 시각 기록에 실패해도 ID로 로그아웃은 알림
+  }
+  return logoutId
 }
 
 function newId() {
@@ -61,24 +104,33 @@ const LOGIN_KEY = 'jeve.login'
 interface LoginRecord {
   loginId: string
   accountId: string | null
+  at: number
 }
 
 function readLoginRecord(): LoginRecord | null {
   try {
     const raw = window.localStorage.getItem(LOGIN_KEY)
     if (!raw) return null
-    const { loginId, accountId } = JSON.parse(raw) as { loginId?: unknown; accountId?: unknown }
+    const { loginId, accountId, at } = JSON.parse(raw) as {
+      loginId?: unknown
+      accountId?: unknown
+      at?: unknown
+    }
     if (typeof loginId !== 'string') return null
-    return { loginId, accountId: typeof accountId === 'string' ? accountId : null }
+    return {
+      loginId,
+      accountId: typeof accountId === 'string' ? accountId : null,
+      at: typeof at === 'number' ? at : 0,
+    }
   } catch {
     return null
   }
 }
 
-function writeLoginRecord(accountId: string | null): string | null {
+function writeLoginRecord(accountId: string | null, at: number): string | null {
   const loginId = newId()
   try {
-    window.localStorage.setItem(LOGIN_KEY, JSON.stringify({ loginId, accountId }))
+    window.localStorage.setItem(LOGIN_KEY, JSON.stringify({ loginId, accountId, at }))
     return loginId
   } catch {
     return null
@@ -87,6 +139,8 @@ function writeLoginRecord(accountId: string | null): string | null {
 
 /** 이 탭 세션이 어느 로그아웃 뒤에 만들어졌는지. 그보다 앞선 로그아웃 알림이 늦게 와도 지금 세션을 안 지우게 */
 let sessionAfterLogoutId: string | null = null
+/** 그 로그아웃의 시각. 같은 밀리초에 다른 탭 로그아웃이 겹쳤을 때 늦게 온 알림을 가리는 데 씀 */
+let sessionAfterLogoutAt = 0
 
 /** 새로고침 복구를 시작할 때 읽은 표시. 그사이 다른 탭이 공용 표시를 바꿔도 비교 기준이 흔들리지 않게 */
 let restoringMark: RestoreMark | null = null
@@ -106,10 +160,27 @@ function broadcast(message: AuthMessage) {
 
 channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
   const message = event.data
-  // 더 최근 로그인이 있으면 앞선 로그인의 늦은 알림은 무시 (저장소를 못 쓰는 환경이면 비교 안 함)
-  if (message.type === 'signed-in') {
-    const latest = readLoginRecord()
-    if (latest !== null && message.loginId !== latest.loginId) return
+  // 이미 본 것보다 앞선 로그인, 로그아웃의 늦은 알림은 무시 (그 뒤에 다시 로그인했거나 계정이 바뀌었을 수 있음)
+  if (!Number.isFinite(message.at)) {
+    // 배포 전에 열어 둔 탭이 보낸 시각 없는 알림. 예전처럼 저장된 최신 ID와 비교하고 기준 시각은 안 건드림
+    const latestId = message.type === 'signed-in' ? readLoginRecord()?.loginId : readLogoutId()
+    const messageId = message.type === 'signed-in' ? message.loginId : message.logoutId
+    if (latestId != null && messageId != null && latestId !== messageId) return
+  } else if (message.type === 'signed-in') {
+    if (message.at < latestSignedInAt) return
+    latestSignedInAt = message.at
+  } else {
+    if (message.at < latestSignedOutAt) return
+    latestSignedOutAt = message.at
+    // 같은 시각에 ID만 다른 로그아웃 알림: 이 세션이 기준으로 삼은 로그아웃이 아직 최신이면 늦게 온 쪽이라 무시
+    if (
+      message.at === sessionAfterLogoutAt &&
+      message.logoutId !== sessionAfterLogoutId &&
+      sessionAfterLogoutId !== null &&
+      readLogoutId() === sessionAfterLogoutId
+    ) {
+      return
+    }
   }
   const { accountId, status, signOut } = useAuthStore.getState()
   // 새로고침 복구 중에는 메모리 계정이 아직 없어서 복구를 시작할 때 읽은 계정으로 비교
@@ -121,11 +192,6 @@ channel?.addEventListener('message', (event: MessageEvent<AuthMessage>) => {
     currentAccountId === message.accountId
   ) {
     return
-  }
-  // 더 최근 로그아웃이 있었으면 앞선 로그아웃의 늦은 알림은 무시 (그 뒤에 다시 로그인했을 수 있음)
-  if (message.type === 'signed-out' && message.logoutId !== null) {
-    const latestLogoutId = readLogoutId()
-    if (latestLogoutId !== null && message.logoutId !== latestLogoutId) return
   }
   // 이 탭 세션이 그 로그아웃 뒤에 만들어졌으면 늦게 온 알림이라 무시 (복구 중이면 복구 시작 때 표시 기준)
   const currentLogoutId =
@@ -206,7 +272,11 @@ async function runRefresh(version: number): Promise<string | null> {
     useAuthStore.getState().applyTokens(tokens)
     const afterLogoutId = restoring ? (restoringMark?.logoutId ?? null) : sessionAfterLogoutId
     pinTabRestoreMark({ accountId: expectedAccountId, logoutId: afterLogoutId })
-    if (restoring) sessionAfterLogoutId = afterLogoutId
+    if (restoring) {
+      sessionAfterLogoutId = afterLogoutId
+      const record = readLogoutRecord()
+      sessionAfterLogoutAt = record && record.logoutId === afterLogoutId ? record.at : 0
+    }
     return tokens.accessToken
   } catch (error) {
     if (isCurrent()) {
@@ -231,6 +301,7 @@ export function refreshSession(): Promise<string | null> {
 }
 
 registerTokenRefresher(refreshSession)
+syncLatestFromStorage()
 
 /**
  * 보호 요청을 보내기 직전 검사. 다른 탭의 알림이 늦거나 없어도(BroadcastChannel 미지원 포함)
@@ -268,7 +339,8 @@ export async function restoreSession() {
 export function loginSession(body: LoginRequest & { remember: boolean }) {
   const { remember, ...credentials } = body
   const generation = logoutGeneration
-  const submittedAfterLogoutId = readLogoutId()
+  const submittedLogout = readLogoutRecord()
+  const submittedAfterLogoutId = submittedLogout?.logoutId ?? null
   // 이 탭 로그아웃(세대) 또는 어느 탭이든 제출 뒤 로그아웃(ID)이 있었으면 취소
   const wasLoggedOut = () =>
     generation !== logoutGeneration || readLogoutId() !== submittedAfterLogoutId
@@ -288,11 +360,15 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
     }
     useAuthStore.getState().signIn({ ...tokens, remember, afterLogoutId: submittedAfterLogoutId })
     sessionAfterLogoutId = submittedAfterLogoutId
+    sessionAfterLogoutAt = submittedLogout?.at ?? 0
     const signedInAccountId = accountIdOf(tokens.accessToken)
+    syncLatestFromStorage()
+    latestSignedInAt = Math.max(Date.now(), latestSignedInAt + 1)
     broadcast({
       type: 'signed-in',
       accountId: signedInAccountId,
-      loginId: writeLoginRecord(signedInAccountId),
+      loginId: writeLoginRecord(signedInAccountId, latestSignedInAt),
+      at: latestSignedInAt,
     })
     return tokens
   })
@@ -304,10 +380,13 @@ export function loginSession(body: LoginRequest & { remember: boolean }) {
  */
 export function logout() {
   logoutGeneration += 1
-  const logoutId = writeLogoutId()
+  syncLatestFromStorage()
+  latestSignedOutAt = Math.max(Date.now(), latestSignedOutAt + 1)
+  const logoutId = writeLogoutRecord(latestSignedOutAt)
   sessionAfterLogoutId = null
+  sessionAfterLogoutAt = 0
   useAuthStore.getState().signOut()
-  broadcast({ type: 'signed-out', logoutId })
+  broadcast({ type: 'signed-out', logoutId, at: latestSignedOutAt })
   return enqueueAuth(async () => {
     try {
       await logoutRequest()

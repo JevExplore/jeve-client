@@ -1,8 +1,8 @@
 import { useAuthStore } from '@/common/stores/auth-store'
 
 /**
- * 로그인한 사람 이름. 로그인하지 않고 화면을 바로 열면(라우트 가드 전) Figma 예시 이름을 씀
- * TODO: 라우트 가드(#13)가 들어오면 예시 이름 대신 로그인 화면으로 보냄
+ * 로그인한 사람 이름. 라우트 가드(#13)가 로그인한 사람만 들여보내서 보통은 store 값.
+ * 디자인 시스템 화면처럼 가드 밖에서 그릴 때만 예시 이름
  */
 export function useDisplayName(fallback: string) {
   return useAuthStore((state) => state.displayName) ?? fallback

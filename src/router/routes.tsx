@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 
+import { GuestOnly, RequireRole } from '@/router/guards'
 import { PATHS } from '@/router/paths'
 
 /** 화면 코드를 그 주소에 들어갈 때 불러옴 (화면별로 번들을 나눔) */
@@ -15,25 +16,45 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
 
 export const router = createBrowserRouter([
   { index: true, element: <Navigate to={PATHS.LOGIN} replace /> },
-  { path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) },
+  // 로그인 화면은 로그인 안 한 사람만. 아래 두 묶음은 역할별로만 (src/router/guards.tsx)
   {
-    lazy: lazyPage(() => import('@/layouts/UserLayout')),
+    element: <GuestOnly />,
+    children: [{ path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) }],
+  },
+  {
+    element: <RequireRole role="USER" />,
     children: [
-      { path: PATHS.USER_HOME, lazy: lazyPage(() => import('@/pages/user/UserHomePage')) },
-      { path: PATHS.SEARCH_RESULT, lazy: lazyPage(() => import('@/pages/user/SearchResultPage')) },
+      {
+        lazy: lazyPage(() => import('@/layouts/UserLayout')),
+        children: [
+          { path: PATHS.USER_HOME, lazy: lazyPage(() => import('@/pages/user/UserHomePage')) },
+          {
+            path: PATHS.SEARCH_RESULT,
+            lazy: lazyPage(() => import('@/pages/user/SearchResultPage')),
+          },
+        ],
+      },
     ],
   },
   {
-    lazy: lazyPage(() => import('@/layouts/AdminLayout')),
+    element: <RequireRole role="ADMIN" />,
     children: [
-      { path: PATHS.ADMIN_HOME, lazy: lazyPage(() => import('@/pages/admin/AdminHomePage')) },
-      { path: PATHS.ADMIN_REVIEW, lazy: lazyPage(() => import('@/pages/admin/ReviewPage')) },
       {
-        path: PATHS.ADMIN_ALIAS_DICTIONARY,
-        lazy: lazyPage(() => import('@/pages/admin/AliasDictionaryPage')),
+        lazy: lazyPage(() => import('@/layouts/AdminLayout')),
+        children: [
+          { path: PATHS.ADMIN_HOME, lazy: lazyPage(() => import('@/pages/admin/AdminHomePage')) },
+          { path: PATHS.ADMIN_REVIEW, lazy: lazyPage(() => import('@/pages/admin/ReviewPage')) },
+          {
+            path: PATHS.ADMIN_ALIAS_DICTIONARY,
+            lazy: lazyPage(() => import('@/pages/admin/AliasDictionaryPage')),
+          },
+          { path: PATHS.ADMIN_MASTER, lazy: lazyPage(() => import('@/pages/admin/MasterPage')) },
+          {
+            path: PATHS.ADMIN_CHANGE_LOG,
+            lazy: lazyPage(() => import('@/pages/admin/ChangeLogPage')),
+          },
+        ],
       },
-      { path: PATHS.ADMIN_MASTER, lazy: lazyPage(() => import('@/pages/admin/MasterPage')) },
-      { path: PATHS.ADMIN_CHANGE_LOG, lazy: lazyPage(() => import('@/pages/admin/ChangeLogPage')) },
     ],
   },
   ...devRoutes,

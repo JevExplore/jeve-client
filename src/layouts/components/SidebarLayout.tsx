@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { Outlet } from 'react-router'
 
-import { JevELogo, Profile } from '@/common/components'
+import { JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { useSidebarState } from '../hooks/useSidebarState'
+import ProfileMenu from './ProfileMenu'
 import SidebarToggle, { SIDEBAR_ID } from './SidebarToggle'
 
 interface SidebarLayoutProps {
@@ -81,7 +82,7 @@ export default function SidebarLayout({ children, user, overlay = false }: Sideb
         >
           <div className="h-15 shrink-0" />
           <div className="mt-1.5 flex min-h-0 flex-1 flex-col">{children}</div>
-          <Profile name={user.name} role={user.role} />
+          <ProfileMenu name={user.name} role={user.role} />
         </div>
       </aside>
 

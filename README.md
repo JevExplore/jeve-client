@@ -25,7 +25,8 @@ pnpm dev
 - access token은 메모리에만 있고 storage에 저장하지 않아요. 새로고침하면 HttpOnly `refresh_token` 쿠키로 `/api/v1/auth/refresh`를 불러 다시 받아요 (`src/api/session.ts`)
 - '로그인 상태 유지'를 체크하면 브라우저를 닫았다 열어도 복구하고, 안 하면 탭을 닫으면 복구하지 않아요. storage에는 복구 표시(`jeve.session`)만 남아요
 - 토큰을 실어 보낸 요청이 401을 받으면 refresh를 한 번 시도하고 원래 요청을 다시 보내요(동시에 여러 개 와도 refresh는 1번). refresh도 실패하면 로그아웃돼요. 로그인 실패 401은 기존 로그인을 건드리지 않아요
-- 로그인 안 한 상태로 화면 주소에 들어오는 걸 막는 처리는 아직 없어요 (#13)
+- 로그인 안 했으면 `/search`, `/admin` 주소로 들어와도 `/login`으로 보내고, 로그인하면 원래 가려던 곳으로 돌아가요. USER가 `/admin`, ADMIN이 `/search`에 들어오면 자기 첫 화면으로 보내요 (`src/router/guards.tsx`). 화면만 막는 거고 실제 권한은 서버가 API마다 봐요
+- 왼쪽 아래 프로필을 누르면 설정(준비 중), 로그아웃 메뉴가 열려요
 
 ## 스크립트
 

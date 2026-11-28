@@ -17,3 +17,7 @@ export const PATHS = {
 } as const
 
 export const searchResultPath = (questionId: string) => `/search/${questionId}`
+
+/** 역할별 첫 화면 (USER → 검색, ADMIN → 정규화 관리) */
+export const homePathOf = (role: 'USER' | 'ADMIN') =>
+  role === 'ADMIN' ? PATHS.ADMIN_HOME : PATHS.USER_HOME

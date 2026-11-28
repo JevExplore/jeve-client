@@ -23,6 +23,7 @@ export const ICON_NAMES = [
   'home',
   'inbox',
   'lock',
+  'log-out',
   'maximize',
   'minus',
   'more-horizontal',

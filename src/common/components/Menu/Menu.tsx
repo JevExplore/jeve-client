@@ -21,6 +21,9 @@ export interface MenuItem {
   tone?: 'default' | 'danger'
   /** 이 항목 위에 구분선 */
   separated?: boolean
+  /** 아직 못 쓰는 항목 (흐리게, 눌러도 아무 일 없음). 옆에 짧은 안내를 붙일 수 있음 */
+  disabled?: boolean
+  hint?: string
 }
 
 interface MenuProps {
@@ -77,6 +80,8 @@ export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabe
     const index = buttons.indexOf(document.activeElement as HTMLElement)
     if (event.key === 'Escape') {
       event.preventDefault()
+      // 메뉴만 닫고, 덮는 사이드바 같은 바깥 Esc 처리까지 가지 않게
+      event.stopPropagation()
       closeAndReturnFocus()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -102,6 +107,7 @@ export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabe
           <MenuItemButton
             item={item}
             onSelect={() => {
+              if (item.disabled) return
               // 메뉴를 연 버튼으로 포커스를 먼저 돌려둠 (대화상자를 열면 닫힐 때 그 버튼으로 돌아옴)
               closeAndReturnFocus()
               item.onSelect()
