@@ -39,7 +39,6 @@ function initialChoices(item: ReviewItem) {
 }
 
 /** '서버 모니터링' · 'PL (R0003 …)' → 저장될 이름만 */
-const shortName = (label: string) => label.split(/ · | \(/)[0]
 
 /** Figma Detail Panel (232:3580 · 112:1369 · 112:1777) — 검토 패널 내용 (위치 · 열고 닫기는 ReviewDetailDrawer) */
 export default function ReviewDetailPanel({
@@ -79,9 +78,10 @@ export default function ReviewDetailPanel({
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()
   for (const piece of item.pieces) {
-    if (piece.itemId && piece.confirmed) namesById.set(piece.itemId, shortName(piece.confirmed))
+    // 서버 이름 그대로 (`Java (Spring)`처럼 괄호가 들어간 이름을 자르지 않게)
+    if (piece.itemId && piece.confirmed) namesById.set(piece.itemId, piece.text)
     for (const candidate of piece.candidates ?? []) {
-      if (candidate.code) namesById.set(candidate.code, shortName(candidate.label))
+      if (candidate.code) namesById.set(candidate.code, candidate.label)
     }
   }
   const savedNames = (toDecision(item, choices, false).itemIds ?? []).map(
