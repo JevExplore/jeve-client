@@ -79,6 +79,8 @@ async function fetchAllOnce(signal?: AbortSignal) {
     const previous = reviews[reviews.length - 1]
     batch = await fetchPage(reviews.length - 1, signal)
     if (batch[0]?.taskId !== previous.taskId) return null
+    // 겹쳐 읽은 카드는 나중 응답으로 바꿈 (그사이 버전이 올라갔으면 최신 버전을 씀)
+    reviews[reviews.length - 1] = batch[0]
     reviews.push(...batch.slice(1))
     if (batch.length < PAGE) break
   }
