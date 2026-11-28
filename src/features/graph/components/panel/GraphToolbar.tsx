@@ -12,6 +12,8 @@ interface GraphToolbarProps {
   onReset: () => void
   /** 마지막 동작 (화면 읽기 도구에 알림) */
   status: string
+  /** 후속 질문 결과가 0건일 때 상태 문구를 화면에도 보여줌 (질의 결과 패널이 없어서 모두 흐려지기만 하면 이유를 모름) */
+  showStatus?: boolean
   className?: string
 }
 
@@ -22,6 +24,7 @@ export default function GraphToolbar({
   canReset,
   onReset,
   status,
+  showStatus = false,
   className,
 }: GraphToolbarProps) {
   return (
@@ -43,7 +46,14 @@ export default function GraphToolbar({
         <Icon name="history" size={18} />
         처음으로
       </button>
-      <p role="status" className="sr-only">
+      <p
+        role="status"
+        className={
+          showStatus
+            ? 'rounded-full bg-surface px-3 py-1.5 text-small text-secondary shadow-float'
+            : 'sr-only'
+        }
+      >
         {status}
       </p>
     </div>

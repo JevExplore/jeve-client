@@ -98,6 +98,7 @@ export default function SearchResultView({
               canReset={explorer.canReset}
               onReset={explorer.reset}
               status={explorer.status}
+              showStatus={explorer.query?.items.length === 0}
             />
           }
           onAsk={explorer.runQuery}
