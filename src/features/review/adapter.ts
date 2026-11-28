@@ -34,7 +34,9 @@ function waitingDays(time: string | undefined, now: number) {
 
 /** 확률 높은 순. 패널은 첫 후보를 기본으로 골라서, 표에 보이는 최고 후보와 기본 승인 후보가 같게 */
 const toCandidates = (issue: ReviewCard['card']['issues'][number]) =>
-  [...issue.candidates]
+  issue.candidates
+    // 코드가 빈 후보는 보낼 수 없어서 뺌 (남은 게 없으면 고를 게 없음 → 수정 요청)
+    .filter((c) => c.id.trim() !== '')
     .sort((a, b) => (b.prob ?? 0) - (a.prob ?? 0))
     .map((c) => ({
       code: c.id,
@@ -111,7 +113,8 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
     summary: best
       ? { meta: best.code ?? '', label: best.label }
       : { meta: firstIssue?.reasonText ?? '', label: '후보 없음' },
-    confidence: Math.round(best?.score ?? 0),
+    // 등급·평균은 원래 값으로 계산하고 보여줄 때만 반올림
+    confidence: best?.score ?? 0,
     waitingDays: waitingDays(card.trace?.time, now),
     raw: raw.filter((r) => r.value),
     rawNote: text(row.achievement) || undefined,
