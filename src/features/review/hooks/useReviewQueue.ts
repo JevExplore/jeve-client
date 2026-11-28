@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { ReviewType } from '@/common/types/review'
 
+import { waitingDays } from '../adapter'
 import type { ReviewItem } from '../types'
 import { matchesQuery, reviewKey } from '../utils'
 
@@ -45,6 +46,16 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
   /** 처리돼서 사라지는 중인 행 */
   const [leavingKey, setLeavingKey] = useState<string | null>(null)
   const exitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // '3일 이상' 기준 시각. 화면을 열어 둔 동안에도 1분마다 갱신
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const isLongWait = useCallback(
+    (item: ReviewItem) => waitingDays(item, now) >= LONG_WAIT_DAYS,
+    [now],
+  )
 
   // 화면을 떠나면 사라지는 중이던 행의 타이머도 정리
   useEffect(() => () => clearTimeout(exitTimerRef.current), [])
@@ -55,9 +66,9 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
       project: items.filter((i) => i.type === 'project').length,
       role: items.filter((i) => i.type === 'role').length,
       tech: items.filter((i) => i.type === 'tech').length,
-      longWait: items.filter((i) => i.waitingDays >= LONG_WAIT_DAYS).length,
+      longWait: items.filter(isLongWait).length,
     }),
-    [items],
+    [items, isLongWait],
   )
 
   const filtered = useMemo(
@@ -65,10 +76,10 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
       items.filter(
         (i) =>
           (tab === 'all' || i.type === tab) &&
-          (!longWaitOnly || i.waitingDays >= LONG_WAIT_DAYS) &&
+          (!longWaitOnly || isLongWait(i)) &&
           matchesQuery(i, query),
       ),
-    [items, tab, longWaitOnly, query],
+    [items, tab, longWaitOnly, query, isLongWait],
   )
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))

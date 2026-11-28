@@ -25,11 +25,18 @@ function periodOf(row: Record<string, unknown>, card: ReviewCard['card']) {
   return from || to ? `${from} – ${to}` : text(row.period)
 }
 
-/** 2026-11-28T17:40:33+0900 (콜론 없는 시간대)도 읽음. 못 읽으면 0일 */
-function waitingDays(time: string | undefined, now: number) {
-  if (!time) return 0
+/** 2026-11-28T17:40:33+0900 (콜론 없는 시간대)도 읽음. 못 읽으면 undefined */
+function parseTime(time: string | undefined) {
+  if (!time) return undefined
   const parsed = Date.parse(time.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
-  return Number.isNaN(parsed) ? 0 : Math.max(0, Math.floor((now - parsed) / DAY_MS))
+  return Number.isNaN(parsed) ? undefined : parsed
+}
+
+/** 대기 일수. 시각을 모르면 0일 (화면이 현재 시각을 갱신하며 다시 계산함) */
+export function waitingDays(item: Pick<ReviewItem, 'waitingSince'>, now: number) {
+  return item.waitingSince === undefined
+    ? 0
+    : Math.max(0, Math.floor((now - item.waitingSince) / DAY_MS))
 }
 
 /** 확률 높은 순. 패널은 첫 후보를 기본으로 골라서, 표에 보이는 최고 후보와 기본 승인 후보가 같게 */
@@ -46,7 +53,7 @@ const toCandidates = (issue: ReviewCard['card']['issues'][number]) =>
     }))
 
 /** 정규화 서버 검토 카드 → 검토 표 · 상세 패널 한 줄 */
-export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
+export function toReviewItem(review: ReviewCard): ReviewItem {
   const { card } = review
   const type = TYPE_OF[review.branch]
   const row = card.context?.row ?? {}
@@ -76,11 +83,12 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
     source = card.raw ?? ''
     context = text(row.projectName)
     pieces = [
-      ...card.confirmed.map((entry) => ({
-        text: entry.name,
-        confirmed: `${entry.name} (${entry.id})`,
-        itemId: entry.id,
-      })),
+      // 코드가 빈 확정 조각은 보낼 수 없어서 골라야 할 조각(후보 없음 → 수정 요청)으로
+      ...card.confirmed.map((entry) =>
+        entry.id.trim()
+          ? { text: entry.name, confirmed: `${entry.name} (${entry.id})`, itemId: entry.id }
+          : { text: entry.name, candidates: [] },
+      ),
       ...card.issues.map((issue) => ({
         text: issue.target ?? '',
         candidates: toCandidates(issue),
@@ -115,7 +123,7 @@ export function toReviewItem(review: ReviewCard, now = Date.now()): ReviewItem {
       : { meta: firstIssue?.reasonText ?? '', label: '후보 없음' },
     // 등급·평균은 원래 값으로 계산하고 보여줄 때만 반올림
     confidence: best?.score ?? 0,
-    waitingDays: waitingDays(card.trace?.time, now),
+    waitingSince: parseTime(card.trace?.time),
     raw: raw.filter((r) => r.value),
     rawNote: text(row.achievement) || undefined,
     pieces,

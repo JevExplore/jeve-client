@@ -42,8 +42,8 @@ export interface ReviewItem {
   summary: { meta: string; label: string }
   /** 0–100 */
   confidence: number
-  /** 대기 일수 */
-  waitingDays: number
+  /** 검토 대기를 시작한 시각 (ms). 모르면 없음. 대기 일수는 화면이 현재 시각으로 계산 */
+  waitingSince?: number
   /** 원천 행 정보 (상세 패널 회색 상자) */
   raw: { label: string; value: string }[]
   /** 원천 행 업무 설명 */
