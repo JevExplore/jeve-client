@@ -1,5 +1,5 @@
 import { SidebarItem, type IconName } from '@/common/components'
-import { MOCK_REVIEW_PENDING_COUNT } from '@/mocks/admin'
+import { useOpenReviews } from '@/features/review'
 import { PATHS } from '@/router/paths'
 
 interface NavItem {
@@ -12,7 +12,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: PATHS.ADMIN_HOME, icon: 'home', label: '홈', end: true },
-  { to: PATHS.ADMIN_REVIEW, icon: 'check', label: '검토 대기', count: MOCK_REVIEW_PENDING_COUNT },
+  { to: PATHS.ADMIN_REVIEW, icon: 'check', label: '검토 대기' },
   { to: PATHS.ADMIN_ALIAS_DICTIONARY, icon: 'book', label: '별칭 사전' },
   { to: PATHS.ADMIN_MASTER, icon: 'database', label: '마스터 데이터' },
   { to: PATHS.ADMIN_CHANGE_LOG, icon: 'history', label: '처리 내역' },
@@ -20,10 +20,17 @@ const NAV_ITEMS: NavItem[] = [
 
 /** User2 사이드바 메뉴 (Figma 홈 v2 – 색 · 오렌지 178:4077) */
 export default function AdminNav() {
+  // 검토 대기 화면과 같은 캐시. 불러오기 전, 실패면 개수 없이
+  const pendingCount = useOpenReviews().data?.length
+
   return (
     <nav aria-label="관리자 메뉴" className="flex flex-col gap-0.5">
       {NAV_ITEMS.map((item) => (
-        <SidebarItem key={item.to} {...item} />
+        <SidebarItem
+          key={item.to}
+          {...item}
+          count={item.to === PATHS.ADMIN_REVIEW ? pendingCount : item.count}
+        />
       ))}
     </nav>
   )
