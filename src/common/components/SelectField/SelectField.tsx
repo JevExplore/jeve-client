@@ -9,8 +9,12 @@ interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>,
   leadingIcon?: IconName
   /** 아무것도 고르지 않았을 때 보이는 글자 */
   placeholder: string
-  options: string[]
+  /** 글자만 주면 값도 같은 글자. 보이는 글자가 겹칠 수 있으면 { value, label }로 값을 따로 줌 (예: 인물 ID) */
+  options: (string | { value: string; label: string })[]
 }
+
+const toOption = (option: string | { value: string; label: string }) =>
+  typeof option === 'string' ? { value: option, label: option } : option
 
 /** TextField와 같은 모양의 고르기 칸 (Figma Master '분류' — 48px, 펼침 화살표) */
 export default function SelectField({
@@ -51,9 +55,9 @@ export default function SelectField({
           <option value="" disabled>
             {placeholder}
           </option>
-          {options.map((option) => (
-            <option key={option} value={option} className="text-primary">
-              {option}
+          {options.map(toOption).map((option) => (
+            <option key={option.value} value={option.value} className="text-primary">
+              {option.label}
             </option>
           ))}
         </select>
