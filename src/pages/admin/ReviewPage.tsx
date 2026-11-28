@@ -12,6 +12,7 @@ import {
   ReviewTable,
   ReviewToolbar,
   REVIEW_PAGE_SIZE,
+  ROW_EXIT_MS,
   reviewKey,
   toDecision,
   useDecideReview,
@@ -24,8 +25,6 @@ import {
 /** Figma User2 / Dashboard – 전체 · 역할 · 기술 (232:3499 · 112:1308 · 112:1716) */
 export default function ReviewPage() {
   const reviews = useOpenReviews()
-  // 다른 곳에서 먼저 처리돼서(409) 목록을 새로 받으면 표 상태(탭 · 선택 · 페이지)도 새로 시작
-  const [generation, setGeneration] = useState(0)
 
   if (reviews.isPending) {
     return <PageMessage>검토 대기 목록을 불러오는 중이에요.</PageMessage>
@@ -41,16 +40,7 @@ export default function ReviewPage() {
     )
   }
 
-  return (
-    <ReviewQueue
-      key={generation}
-      items={reviews.data}
-      onReload={async () => {
-        await reviews.refetch()
-        setGeneration((g) => g + 1)
-      }}
-    />
-  )
+  return <ReviewQueue items={reviews.data} onReload={() => void reviews.refetch()} />
 }
 
 function PageMessage({ children }: { children: React.ReactNode }) {
@@ -61,7 +51,7 @@ function PageMessage({ children }: { children: React.ReactNode }) {
   )
 }
 
-function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () => Promise<void> }) {
+function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () => void }) {
   // 큰 화면에서는 표 높이에 맞춰 한 페이지에 더 많이 보여줌
   const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
   const queue = useReviewQueue(items, pageSize)
@@ -77,15 +67,17 @@ function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () =>
       {
         onSuccess: () => {
           queue.resolve(reviewKey(item))
-          // 사이드바 개수도 줄게 캐시에서 뺌 (화면 표는 위에서 이미 빼는 중)
-          queryClient.setQueryData(OPEN_REVIEWS_KEY, (cards: { taskId: number }[] | undefined) =>
-            cards?.filter((card) => card.taskId !== item.taskId),
-          )
+          // 사이드바 개수도 줄게 캐시에서 뺌. 표에서 접히며 사라진 뒤에 (먼저 빼면 접히는 모습 없이 바로 사라짐)
+          setTimeout(() => {
+            queryClient.setQueryData(OPEN_REVIEWS_KEY, (cards: { taskId: number }[] | undefined) =>
+              cards?.filter((card) => card.taskId !== item.taskId),
+            )
+          }, ROW_EXIT_MS)
         },
         onError: (error) => {
           if (getApiErrorCode(error) === 'REVIEW4091') {
-            // 그사이 다른 관리자가 처리했거나 원천이 바뀜. 최신 목록으로
-            void onReload()
+            // 그사이 다른 관리자가 처리했거나 원천이 바뀜. 최신 목록으로 (표에 바로 반영)
+            onReload()
             return
           }
           setErrorMessage(

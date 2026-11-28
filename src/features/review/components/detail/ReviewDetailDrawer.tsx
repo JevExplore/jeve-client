@@ -35,8 +35,8 @@ export default function ReviewDetailDrawer({
     <SidePanel open={open} aria-label={shown ? `${shown.rowCode} 검토` : undefined}>
       {shown && (
         <ReviewDetailPanel
-          // 항목이 바뀌면 고른 후보를 새로 시작
-          key={reviewKey(shown)}
+          // 항목이나 카드 버전이 바뀌면(다시 불러옴) 고른 후보를 새로 시작
+          key={`${reviewKey(shown)}:${shown.decisionRevision}`}
           item={shown}
           active={open}
           onClose={onClose}

@@ -14,15 +14,28 @@ export const LONG_WAIT_DAYS = 3
 /** 처리한 행이 접히며 사라지는 시간 — ReviewTable의 transition 시간도 이 값을 씀 */
 export const ROW_EXIT_MS = 200
 
-/** 검토 대기 목록 — 탭 · 검색 · 오래된 항목 필터 · 페이지 · 선택 · 처리 */
-export function useReviewQueue(initialItems: ReviewItem[], pageSize = DEFAULT_PAGE_SIZE) {
-  const [items, setItems] = useState(initialItems)
+/**
+ * 검토 대기 목록 — 탭 · 검색 · 오래된 항목 필터 · 페이지 · 선택 · 처리.
+ * 목록은 받은 그대로 씀 (다시 불러오면 바로 반영). 처리한 항목만 여기서 빼 둠 (서버 목록이 갱신될 때까지)
+ */
+export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAGE_SIZE) {
+  const [removedKeys, setRemovedKeys] = useState<ReadonlySet<string>>(() => new Set())
+  // 서버 목록이 새로 오면 그 목록이 기준. 여기서 빼 둔 것도 비움 (다시 열린 카드가 숨지 않게)
+  const [lastSource, setLastSource] = useState(sourceItems)
+  if (sourceItems !== lastSource) {
+    setLastSource(sourceItems)
+    setRemovedKeys(new Set())
+  }
+  const items = useMemo(
+    () => sourceItems.filter((i) => !removedKeys.has(reviewKey(i))),
+    [sourceItems, removedKeys],
+  )
   const [tab, setTab] = useState<ReviewTab>('all')
   const [query, setQuery] = useState('')
   const [longWaitOnly, setLongWaitOnly] = useState(false)
   const [page, setPage] = useState(1)
   const [selectedKey, setSelectedKey] = useState<string | null>(() =>
-    initialItems[0] ? reviewKey(initialItems[0]) : null,
+    sourceItems[0] ? reviewKey(sourceItems[0]) : null,
   )
   /** 처리돼서 사라지는 중인 행 */
   const [leavingKey, setLeavingKey] = useState<string | null>(null)
@@ -93,7 +106,7 @@ export function useReviewQueue(initialItems: ReviewItem[], pageSize = DEFAULT_PA
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     exitTimerRef.current = setTimeout(
       () => {
-        setItems((prev) => prev.filter((i) => reviewKey(i) !== key))
+        setRemovedKeys((prev) => new Set(prev).add(key))
         setSelectedKey(next ? reviewKey(next) : null)
         setLeavingKey(null)
       },
