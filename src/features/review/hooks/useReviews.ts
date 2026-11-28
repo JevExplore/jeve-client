@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { decideReview, getOpenReviews, type ReviewDecision } from '@/api/reviews'
 
@@ -16,9 +16,15 @@ export function useOpenReviews() {
   })
 }
 
+/**
+ * 결정 보내기. 성공하면 목록을 다시 받음 (사이드바 개수 포함). 화면을 떠나도 훅 수준 콜백이라 실행됨.
+ * 표에서 행이 접히는 모습은 화면 쪽 onSuccess가 처리
+ */
 export function useDecideReview() {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ item, decision }: { item: ReviewItem; decision: ReviewDecision }) =>
       decideReview(item.taskId, decision),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: OPEN_REVIEWS_KEY }),
   })
 }

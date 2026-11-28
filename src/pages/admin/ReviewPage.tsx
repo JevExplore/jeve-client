@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
@@ -6,13 +5,11 @@ import { Button } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { cn } from '@/common/utils/cn'
 import {
-  OPEN_REVIEWS_KEY,
   ReviewDetailDrawer,
   ReviewHeader,
   ReviewTable,
   ReviewToolbar,
   REVIEW_PAGE_SIZE,
-  ROW_EXIT_MS,
   reviewKey,
   toDecision,
   useDecideReview,
@@ -56,23 +53,25 @@ function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () =>
   const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
   const queue = useReviewQueue(items, pageSize)
   const { selected } = queue
-  const queryClient = useQueryClient()
   const decide = useDecideReview()
-  const [errorMessage, setErrorMessage] = useState<string>()
+  // 실패는 보낸 카드(와 그때 버전)에만 보임. 다른 카드로 옮기면 안 따라감
+  const [failure, setFailure] = useState<{ key: string; revision: number; message: string }>()
+  const errorMessage =
+    failure &&
+    selected &&
+    reviewKey(selected) === failure.key &&
+    selected.decisionRevision === failure.revision
+      ? failure.message
+      : undefined
 
   const resolve = (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => {
-    setErrorMessage(undefined)
+    setFailure(undefined)
     decide.mutate(
       { item, decision: toDecision(item, choices, addAlias) },
       {
         onSuccess: () => {
+          // 표에서 접히며 빠짐. 목록 다시 받기(사이드바 개수)는 useDecideReview가 함
           queue.resolve(reviewKey(item))
-          // 사이드바 개수도 줄게 캐시에서 뺌. 표에서 접히며 사라진 뒤에 (먼저 빼면 접히는 모습 없이 바로 사라짐)
-          setTimeout(() => {
-            queryClient.setQueryData(OPEN_REVIEWS_KEY, (cards: { taskId: number }[] | undefined) =>
-              cards?.filter((card) => card.taskId !== item.taskId),
-            )
-          }, ROW_EXIT_MS)
         },
         onError: (error) => {
           if (getApiErrorCode(error) === 'REVIEW4091') {
@@ -80,9 +79,11 @@ function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () =>
             onReload()
             return
           }
-          setErrorMessage(
-            getApiErrorMessage(error) ?? '보내지 못했어요. 잠시 후 다시 시도해 주세요.',
-          )
+          setFailure({
+            key: reviewKey(item),
+            revision: item.decisionRevision,
+            message: getApiErrorMessage(error) ?? '보내지 못했어요. 잠시 후 다시 시도해 주세요.',
+          })
         },
       },
     )
@@ -114,10 +115,7 @@ function ReviewQueue({ items, onReload }: { items: ReviewItem[]; onReload: () =>
         selectedKey={selected ? reviewKey(selected) : null}
         leavingKey={queue.leavingKey}
         showType={queue.tab === 'all'}
-        onSelect={(key) => {
-          setErrorMessage(undefined)
-          queue.select(key)
-        }}
+        onSelect={queue.select}
         total={queue.filteredCount}
         pageStart={queue.pageStart}
         page={queue.page}
