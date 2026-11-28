@@ -51,7 +51,12 @@ export default function GraphPanel({
           {filterButton}
         </div>
       </div>
-      {queryResult && <div className="absolute top-24 left-6">{queryResult}</div>}
+      {/* 질의 결과는 아래 도구 모음 위까지만 (좁으면 도구 모음이 위로 쌓여서 더 위에서 끊김). 넘치면 목록 스크롤 */}
+      {queryResult && (
+        <div className="pointer-events-none absolute top-24 bottom-45 left-6 @4xl:bottom-31">
+          <div className="pointer-events-auto max-h-full w-fit overflow-y-auto">{queryResult}</div>
+        </div>
+      )}
       {/* 넓으면 도구 모음은 왼쪽 아래, 질문 입력은 가운데. 좁으면(사이드바 레일 + 필터가 열린 1024px 등)
           입력이 0px로 찌그러지지 않게 도구 모음 아래로 내려서 오른쪽 확대 버튼 자리만 비우고 꽉 채움 */}
       <div className="pointer-events-none absolute inset-x-6 bottom-5 flex flex-col items-start gap-3 pr-14 @4xl:block @4xl:pr-0">
