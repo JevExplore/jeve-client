@@ -65,7 +65,8 @@ export default function ReviewTable({
             // 처리한 행은 옅어지며 높이가 0으로 접힘 (grid 행 높이 1fr → 0fr)
             <li
               key={key}
-              data-row
+              // 카드 버전. 상세 패널 제출 단축키가 포커스한 행이 열린 카드인지 볼 때 씀
+              data-row={versionKey(item)}
               inert={leaving}
               style={{ transitionDuration: `${ROW_EXIT_MS}ms` }}
               className={cn(

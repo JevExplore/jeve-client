@@ -6,7 +6,7 @@ import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
 import { toDecision } from '../../adapter'
 import type { PieceChoice, ReviewItem } from '../../types'
-import { isPieceMode } from '../../utils'
+import { isPieceMode, versionKey } from '../../utils'
 import CandidateCards from './CandidateCards'
 import PieceResolver from './PieceResolver'
 import RawInfo from './RawInfo'
@@ -107,7 +107,10 @@ export default function ReviewDetailPanel({
         onMove(event.key === 'ArrowDown' ? 1 : -1)
       } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
         // 제출은 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
-        if (!target?.closest('[data-review-panel], [data-row]')) return
+        // 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
+        const inPanel = target?.closest('[data-review-panel]') != null
+        const focusedRow = target?.closest('[data-row]')?.getAttribute('data-row')
+        if (!inPanel && focusedRow !== versionKey(item)) return
         event.preventDefault()
         // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
         if (!event.repeat) submit()
