@@ -56,18 +56,40 @@ const cardResponseSchema = apiResponseSchema(reviewCardSchema)
 /** 서버 한 번 최대 200건 */
 const PAGE = 200
 
-/** 열린 카드 전부. 200건씩 마지막(200건보다 적은) 페이지까지 받아 옴. 화면에서 탭 · 검색 · 페이지를 나눔 */
-export async function getOpenReviews() {
+/** 페이지를 읽는 사이 목록이 바뀌면 처음부터 다시 받는 횟수 */
+const MAX_ATTEMPTS = 3
+
+async function fetchPage(offset: number) {
+  const { data } = await apiClient.get<unknown>('/admin/reviews', {
+    params: { status: 'open', limit: PAGE, offset },
+  })
+  return listSchema.parse(data).result.reviews
+}
+
+/**
+ * 열린 카드 전부 (정규화 서버가 task_id 순으로 줌). 200건씩 받되 다음 페이지는 앞 페이지 마지막 카드부터 한 건 겹쳐 읽음.
+ * 그 카드가 첫 줄이 아니면 그사이 앞쪽 카드가 처리돼서 offset이 밀린 것 → 처음부터 다시 (빠지는 카드가 없게)
+ */
+async function fetchAllOnce() {
   const reviews: ReviewCard[] = []
-  for (let offset = 0; ; offset += PAGE) {
-    const { data } = await apiClient.get<unknown>('/admin/reviews', {
-      params: { status: 'open', limit: PAGE, offset },
-    })
-    const batch = listSchema.parse(data).result.reviews
-    reviews.push(...batch)
-    // 페이지 사이에 카드가 처리되면 offset이 밀려 같은 카드가 두 번 올 수 있어서 taskId로 한 번만
-    if (batch.length < PAGE) return [...new Map(reviews.map((r) => [r.taskId, r])).values()]
+  let batch = await fetchPage(0)
+  reviews.push(...batch)
+  while (batch.length === PAGE) {
+    const previous = reviews[reviews.length - 1]
+    batch = await fetchPage(reviews.length - 1)
+    if (batch[0]?.taskId !== previous.taskId) return null
+    reviews.push(...batch.slice(1))
+    if (batch.length < PAGE) break
   }
+  return reviews
+}
+
+export async function getOpenReviews() {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    const reviews = await fetchAllOnce()
+    if (reviews) return reviews
+  }
+  throw new Error('검토 목록이 계속 바뀌어서 다 받지 못했어요. 다시 불러와 주세요.')
 }
 
 export interface ReviewDecision {
