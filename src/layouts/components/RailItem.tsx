@@ -72,9 +72,10 @@ export default function RailItem({
             className={emphasized || isActive ? 'text-icon-brand' : 'text-icon-default'}
           />
           {badge && (
+            // 칸(40px) 안쪽 오른쪽 위. 밖으로 나가면 레일 nav(overflow-y-auto)에 가로 스크롤이 생김
             <span
               aria-hidden
-              className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-brand px-1 text-center text-caption-strong text-on-brand"
+              className="absolute top-0 right-0 min-w-4.5 rounded-full bg-brand px-1 text-center text-caption-strong text-on-brand"
             >
               {countText(count)}
             </span>
