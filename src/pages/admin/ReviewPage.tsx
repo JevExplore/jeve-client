@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { Button } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
+import { useAuthStore } from '@/common/stores/auth-store'
 import { cn } from '@/common/utils/cn'
 import {
   ReviewDetailDrawer,
@@ -83,18 +84,19 @@ function ReviewQueue({
   const resolve = (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => {
     setFailure(undefined)
     decide.mutate(
-      { item, decision: toDecision(item, choices, addAlias) },
+      {
+        item,
+        decision: toDecision(item, choices, addAlias),
+        sessionVersion: useAuthStore.getState().sessionVersion,
+      },
       {
         onSuccess: () => {
           // 표에서 접히며 빠짐. 목록 다시 받기(사이드바 개수)는 useDecideReview가 함
-          queue.resolve(reviewKey(item))
+          queue.resolve(item)
         },
         onError: (error) => {
-          if (getApiErrorCode(error) === 'REVIEW4091') {
-            // 그사이 다른 관리자가 처리했거나 원천이 바뀜. 최신 목록으로 (표에 바로 반영)
-            onReload()
-            return
-          }
+          // 그사이 다른 관리자가 처리했거나 원천이 바뀜. 목록 다시 받기는 useDecideReview가 함 (표에 바로 반영)
+          if (getApiErrorCode(error) === 'REVIEW4091') return
           setFailure({
             key: reviewKey(item),
             revision: item.decisionRevision,

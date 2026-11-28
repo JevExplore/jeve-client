@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { decideReview, getOpenReviews, type ReviewCard, type ReviewDecision } from '@/api/reviews'
+import { getApiErrorCode } from '@/api/response'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 import { toReviewItem } from '../adapter'
+import { ROW_EXIT_MS } from './useReviewQueue'
 import type { ReviewItem } from '../types'
 
 export const OPEN_REVIEWS_KEY = ['admin', 'reviews', 'open'] as const
@@ -22,24 +24,48 @@ export function useOpenReviews() {
 }
 
 /**
- * 결정 보내기. 성공하면 보낸 계정의 캐시에서 그 카드를 먼저 빼고 목록을 다시 받음 (사이드바 개수 포함).
- * 다시 받기가 실패해도 처리한 카드가 되살아나지 않음. 화면을 떠나도 훅 수준 콜백이라 실행됨.
- * 표에서 행이 접히는 모습은 화면 쪽 onSuccess가 처리
+ * 결정 보내기. 화면을 떠나도 훅 수준 콜백이라 실행됨 (사이드바 개수가 같이 맞춰짐)
+ * - 성공: 행이 접히는 시간 뒤에 보낸 계정 캐시에서 그 카드 버전을 빼고 목록을 다시 받음. 다시 받기가 실패해도 처리한 카드가 안 되살아남
+ * - 409(REVIEW4091): 그사이 다른 관리자가 처리했거나 원천이 바뀜 → 목록 다시 받기
+ * 표에서 행이 접히는 모습과 오류 문구는 화면 쪽이 처리
  */
+export interface DecideReviewInput {
+  item: ReviewItem
+  decision: ReviewDecision
+  /** 누른 때의 로그인 세션. 보내기 직전에 바뀌었으면 다른 관리자 이름으로 기록되지 않게 안 보냄 */
+  sessionVersion: number
+}
+
 export function useDecideReview() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ item, decision }: { item: ReviewItem; decision: ReviewDecision }) =>
-      decideReview(item.taskId, decision),
+    // 오프라인이면 기다렸다 나중에 보내지 않고 바로 실패 (그사이 세션이 바뀔 수 있어서)
+    networkMode: 'always',
+    mutationFn: ({ item, decision, sessionVersion }: DecideReviewInput) => {
+      if (sessionVersion !== useAuthStore.getState().sessionVersion) {
+        return Promise.reject(
+          new Error('로그인 세션이 바뀌어서 보내지 않았어요. 다시 골라 주세요.'),
+        )
+      }
+      return decideReview(item.taskId, decision)
+    },
     // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림)
     onMutate: () => ({ key: [...OPEN_REVIEWS_KEY, useAuthStore.getState().accountId] }),
     onSuccess: (_result, { item }, context) => {
-      queryClient.setQueryData<ReviewCard[]>(context.key, (cards) =>
-        cards?.filter(
-          (card) => card.taskId !== item.taskId || card.decisionRevision !== item.decisionRevision,
-        ),
-      )
-      void queryClient.invalidateQueries({ queryKey: context.key })
+      setTimeout(() => {
+        queryClient.setQueryData<ReviewCard[]>(context.key, (cards) =>
+          cards?.filter(
+            (card) =>
+              card.taskId !== item.taskId || card.decisionRevision !== item.decisionRevision,
+          ),
+        )
+        void queryClient.invalidateQueries({ queryKey: context.key })
+      }, ROW_EXIT_MS)
+    },
+    onError: (error, _input, context) => {
+      if (context && getApiErrorCode(error) === 'REVIEW4091') {
+        void queryClient.invalidateQueries({ queryKey: context.key })
+      }
     },
   })
 }
