@@ -1,12 +1,9 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import { useState } from 'react'
 
-import { getMasters, type MasterList } from '@/api/masters'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
-import { useAuthStore } from '@/common/stores/auth-store'
 
 import { MASTER_TYPES, type MasterType } from '../types'
+import { useMasterList } from './useMasterList'
 
 /** 한 페이지 줄 수 (서버 기본값과 같음) */
 export const MASTER_PAGE_SIZE = 50
@@ -18,13 +15,9 @@ const QUERY_DEBOUNCE_MS = 300
 const QUERY_MAX = 100
 
 /**
- * 마스터 데이터 — 종류 탭 · 검색 · 페이지를 서버(GET /admin/masters)에 물음 (읽기만)
- * 키에 계정과 로그인 세션을 넣어서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
+ * 마스터 데이터 화면 상태 — 종류 탭 · 검색어 · 페이지를 들고 서버 조회(useMasterList) 결과를 화면용으로 정리 (읽기만)
  */
 export function useMasterData() {
-  const queryClient = useQueryClient()
-  const accountId = useAuthStore((state) => state.accountId)
-  const sessionVersion = useAuthStore((state) => state.sessionVersion)
   const [tab, setTab] = useState<MasterType>('tech')
   const [query, setQuery] = useState('')
   // 서버 제한(100자)은 UTF-16 단위. 자른 끝에 이모지 반쪽(짝 없는 앞 대리 문자)이 남으면
@@ -45,32 +38,11 @@ export function useMasterData() {
   /** 0부터 */
   const page = filtersChanged ? 0 : picked.page
 
-  /** 이 계정 · 로그인 세션의 마스터 캐시 전체 */
-  const scope = ['admin', 'masters', accountId, sessionVersion] as const
-
-  const result = useQuery({
-    queryKey: [...scope, tab, debouncedQuery, page] as const,
-    /**
-     * 권한이 없으면(401 갱신 실패, 403) 오류 대신 null로 저장 (검토 대기 목록과 같은 방식).
-     * 받아 둔 다른 탭 · 페이지 목록도 지워서, 다른 탭으로 가도 예전 목록이 다시 보이지 않게
-     */
-    queryFn: async ({ signal }): Promise<MasterList | null> => {
-      try {
-        return await getMasters(
-          { type: tab, query: debouncedQuery, page, size: MASTER_PAGE_SIZE },
-          signal,
-        )
-      } catch (error) {
-        const status = isAxiosError(error) ? error.response?.status : undefined
-        if (status !== 401 && status !== 403) throw error
-        queryClient.removeQueries({ queryKey: scope, type: 'inactive' })
-        return null
-      }
-    },
-    // 탭 · 검색어 · 페이지를 바꾸는 동안 앞 결과를 그대로 보여 줌 (표가 비었다 채워지며 깜빡이지 않게)
-    placeholderData: keepPreviousData,
-    // 오프라인이면 기다리며 멈추지 않고 바로 실패 (다시 불러오기 버튼이 나오게)
-    networkMode: 'always',
+  const result = useMasterList({
+    type: tab,
+    query: debouncedQuery,
+    page,
+    size: MASTER_PAGE_SIZE,
   })
 
   const data = result.data
