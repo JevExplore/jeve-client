@@ -33,7 +33,8 @@ export default function ProfileMenu({ name, role }: ProfileMenuProps) {
         onClick={() => setOpen((prev) => !prev)}
         className="w-full rounded-md text-left transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-expanded:bg-subtle"
       >
-        <Profile name={name} role={role} />
+        {/* 아바타 가운데를 메뉴 아이콘 가운데(x 34)에 맞춤 → 접힌 레일의 아바타와 같은 자리라 접고 펼칠 때 안 움직임 */}
+        <Profile name={name} role={role} className="pl-1.25" />
       </button>
       {open && (
         <Menu
