@@ -111,23 +111,27 @@ export default function SidebarLayout({
           )}
         >
           <div className="h-15 shrink-0" />
-          {/* 창 높이가 낮으면 아이콘 줄만 스크롤 (아바타는 아래 고정) */}
+          {/* 창 높이가 낮으면 아이콘 줄만 스크롤 (아바타는 아래 고정).
+              아이콘 간격은 펼친 메뉴(gap-0.5)와 같게 → 접고 펼치며 겹쳐 보일 때 아이콘이 위아래로 안 어긋남 */}
           <nav
             aria-label="사이드바 바로가기"
-            className="mt-1.5 flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto"
+            className="mt-1.5 flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto"
           >
             {rail(expandFromRail)}
           </nav>
-          {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침 */}
-          <button
-            type="button"
-            aria-label={`사이드바 펼치기 (${user.name})`}
-            title={user.name}
-            onClick={expandFromRail}
-            className="mt-2 flex size-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Avatar name={user.name} />
-          </button>
+          {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침.
+              펼친 프로필 줄(56px)과 같은 높이에 두어 아바타 세로 위치를 맞춤 */}
+          <div className="mt-2 flex h-14 shrink-0 items-center">
+            <button
+              type="button"
+              aria-label={`사이드바 펼치기 (${user.name})`}
+              title={user.name}
+              onClick={expandFromRail}
+              className="flex size-10 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <Avatar name={user.name} />
+            </button>
+          </div>
         </div>
       </aside>
 
