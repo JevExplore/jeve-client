@@ -7,8 +7,10 @@ import {
 } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
-import { decideReview, getOpenReviews, type ReviewCard, type ReviewDecision } from '@/api/reviews'
+import { getQuerySession, isDenied, reviewQueries } from '@/api/query-keys'
+import { decideReview, type ReviewCard, type ReviewDecision } from '@/api/reviews'
 import { getApiErrorCode } from '@/api/response'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 import { toReviewItem } from '../adapter'
@@ -19,36 +21,11 @@ import type { ReviewItem } from '../types'
 export const isDecisionTimeout = (error: unknown) =>
   isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
 
-export const OPEN_REVIEWS_KEY = ['admin', 'reviews', 'open'] as const
-
-/**
- * 열린 검토 카드 (검토 대기 화면, 사이드바 개수가 같이 씀).
- * 키에 계정을 넣어서 같은 탭에서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
- */
-/**
- * 권한이 없으면(401, 403) 오류 대신 null로 저장. 받아 둔 카드가 캐시에서 비워져서
- * 그 뒤 재조회가 네트워크 오류나 500으로 끝나도 앞 목록이 다시 보이지 않음 (다시 성공해야 보임)
- */
-async function fetchOpenReviews(signal: AbortSignal): Promise<ReviewCard[] | null> {
-  try {
-    return await getOpenReviews(signal)
-  } catch (error) {
-    const status = isAxiosError(error) ? error.response?.status : undefined
-    if (status === 401 || status === 403) return null
-    throw error
-  }
-}
-
-/** 계정 + 로그인 세션별 캐시. 앞 세션에서 보낸 요청의 늦은 응답이 지금 세션 목록을 건드리지 않게 */
-const openReviewsKey = (accountId: string | null, sessionVersion: number) =>
-  [...OPEN_REVIEWS_KEY, accountId, sessionVersion] as const
-
+/** 열린 검토 카드 (키 · 조회 함수 · 권한 없음 처리는 reviewQueries.open) */
 function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
-  const accountId = useAuthStore((state) => state.accountId)
-  const sessionVersion = useAuthStore((state) => state.sessionVersion)
+  const session = useQuerySession()
   return useQuery({
-    queryKey: openReviewsKey(accountId, sessionVersion),
-    queryFn: ({ signal }) => fetchOpenReviews(signal),
+    ...reviewQueries.open(session),
     select,
     // 앱 기본값은 꺼져 있지만 검토 대기는 다른 관리자·정규화 서버가 계속 바꿔서, 탭으로 돌아오면 다시 받음
     // (빈 목록을 열어 둔 채 기다려도 새 카드가 들어오게)
@@ -82,8 +59,8 @@ export function useDecideReview() {
   const queryClient = useQueryClient()
   // 화면을 떠났다 돌아오면 새 useMutation은 isPending false로 시작함. 같은 세션의 결정 요청이 어디서든
   // 진행 중이면 잠그도록 키로 묶어서 셈 (홈에 갔다 와서 같은 카드를 또 보내지 않게)
-  const sessionVersion = useAuthStore((state) => state.sessionVersion)
-  const mutationKey = ['admin', 'reviews', 'decision', sessionVersion] as const
+  const session = useQuerySession()
+  const mutationKey = reviewQueries.decide(session)
   const inFlight = useIsMutating({ mutationKey, exact: true }) > 0
   // 이 세션에서 저장에 성공한 카드 버전. 캐시에서 빠지기 전(행 접히는 0.2초)에 화면에 다시 들어와도 같은 버전을 또 못 보냄
   const decidedVersions = useMutationState({
@@ -105,9 +82,10 @@ export function useDecideReview() {
       }
       return decideReview(item.taskId, decision)
     },
-    // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림)
+    // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림).
+    // 계정은 보내는 지금 값, 세션 번호는 누른 때 값(input.sessionVersion)으로 덮어씀
     onMutate: ({ sessionVersion }) => ({
-      key: openReviewsKey(useAuthStore.getState().accountId, sessionVersion),
+      key: reviewQueries.open({ ...getQuerySession(), version: sessionVersion }).queryKey,
     }),
     onSuccess: (_result, { item }, context) => {
       setTimeout(() => {
@@ -122,8 +100,7 @@ export function useDecideReview() {
     },
     onError: async (error, { item }, context) => {
       if (!context) return
-      const status = isAxiosError(error) ? error.response?.status : undefined
-      const denied = status === 401 || status === 403
+      const denied = isDenied(error)
       // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게.
       // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {

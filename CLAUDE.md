@@ -18,6 +18,7 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
 - 색, 글자, 모서리는 `src/styles/globals.css` 토큰만 쓴다. 값을 하드코딩하지 않는다
 - 공용 컴포넌트는 `src/common/components`에 있는지 먼저 본다 (`pnpm dev` 후 `/design-system`)
 - 목데이터는 `src/mocks`에 둔다. 실 API가 나오면 교체하고 목데이터는 지운다
+- 서버 데이터는 TanStack Query로 쓴다. 쿼리 키와 조회 함수는 `src/api/query-keys.ts`의 `queryOptions` 팩토리로만 만들고(훅에서 키 배열을 직접 쓰지 않음), 키 앞에 계정, 로그인 세션을 넣는다(`useQuerySession`). 기능 폴더 훅은 서버 조회만 하는 훅(예: `useMasterList`)과 화면 상태 훅(예: `useMasterData`)을 나눈다
 
 ## 보안
 
