@@ -47,6 +47,8 @@ interface MasterTableProps {
   /** 접근 권한 없음 (401 갱신 실패, 403) */
   denied: boolean
   onRetry: () => void
+  /** 다시 불러오는 중 (버튼을 막고 문구를 바꿈) */
+  retrying: boolean
   /** 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 흐리게) */
   stale: boolean
 }
@@ -70,6 +72,7 @@ export default function MasterTable({
   failed,
   denied,
   onRetry,
+  retrying,
   stale,
 }: MasterTableProps) {
   const listRef = useRef<HTMLUListElement>(null)
@@ -99,8 +102,8 @@ export default function MasterTable({
     message = (
       <>
         마스터 데이터를 불러오지 못했어요.
-        <Button variant="secondary" size="small" onClick={onRetry}>
-          다시 불러오기
+        <Button variant="secondary" size="small" onClick={onRetry} disabled={retrying}>
+          {retrying ? '불러오는 중…' : '다시 불러오기'}
         </Button>
       </>
     )

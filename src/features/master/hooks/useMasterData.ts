@@ -116,6 +116,9 @@ export function useMasterData() {
     isDenied: data === null,
     /** 검색어를 치는 중이거나, 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 흐리게) */
     isFetching: normalizedQuery !== debouncedQuery || result.isPlaceholderData,
-    retry: () => void result.refetch(),
+    /** 다시 불러오는 중 (실패 안내의 버튼을 막을 때) */
+    isRetrying: result.isFetching,
+    // 진행 중인 요청을 취소하고 새로 보내지 않음 (연타해도 앞 요청이 끝날 때까지 기다리게)
+    retry: () => void result.refetch({ cancelRefetch: false }),
   }
 }

@@ -26,6 +26,7 @@ export default function MasterPage() {
         failed={master.isError}
         denied={master.isDenied}
         onRetry={master.retry}
+        retrying={master.isRetrying}
         stale={master.isFetching}
       />
     </div>
