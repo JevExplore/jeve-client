@@ -1,16 +1,10 @@
 import { useLocation } from 'react-router'
 
 import { useDisplayName } from '@/common/hooks/useDisplayName'
-import {
-  QuestionComposer,
-  RecentSearches,
-  SearchGreeting,
-  SuggestionChips,
-  useAskQuestion,
-} from '@/features/search'
-import { MOCK_SUGGESTED_QUESTIONS, MOCK_USER } from '@/mocks/user'
+import { QuestionComposer, RecentSearches, SearchGreeting, useAskQuestion } from '@/features/search'
+import { MOCK_USER } from '@/mocks/user'
 
-/** Figma User1 / Home (67:76) — 인사 · 질문 입력 · 추천 질문 · 최근 검색 */
+/** Figma User1 / Home (67:76) — 인사 · 질문 입력 · 최근 검색 (추천 질문은 범위 밖이라 뺌) */
 export default function UserHomePage() {
   const userName = useDisplayName(MOCK_USER.name)
   const ask = useAskQuestion()
@@ -21,9 +15,8 @@ export default function UserHomePage() {
     <div className="flex flex-1 items-center justify-center px-8 py-10">
       <div className="flex w-180 max-w-full flex-col items-center gap-11">
         <SearchGreeting userName={userName} />
-        <div className="flex w-full flex-col gap-3.5">
+        <div className="w-full">
           <QuestionComposer key={key} onAsk={ask} />
-          <SuggestionChips questions={MOCK_SUGGESTED_QUESTIONS} onAsk={ask} />
         </div>
         <RecentSearches />
       </div>
