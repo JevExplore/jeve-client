@@ -135,7 +135,13 @@ export default function MasterTable({
       {!loading && !failed && (
         <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
           <span className="text-small text-placeholder">{range}</span>
-          <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
+          {/* 흐린 동안(새로 받는 중)은 앞 목록 기준 번호라 막음. 탭을 바꾼 직후 앞 탭의 5페이지를 새 탭에 요청하지 않게 */}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            onChange={onPageChange}
+            disabled={stale}
+          />
         </footer>
       )}
     </section>

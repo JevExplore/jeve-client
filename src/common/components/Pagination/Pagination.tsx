@@ -6,6 +6,8 @@ interface PaginationProps {
   page: number
   totalPages: number
   onChange: (page: number) => void
+  /** 모든 버튼을 막음 (예: 새 목록을 받는 동안 앞 목록의 번호를 누르지 못하게) */
+  disabled?: boolean
   className?: string
 }
 
@@ -22,15 +24,28 @@ function visiblePages(page: number, totalPages: number) {
 }
 
 /** Figma Pagination Item (267:71) — 32×32, 현재 페이지는 SK Red */
-export default function Pagination({ page, totalPages, onChange, className }: PaginationProps) {
+export default function Pagination({
+  page,
+  totalPages,
+  onChange,
+  disabled = false,
+  className,
+}: PaginationProps) {
   if (totalPages <= 1) return null
 
   return (
-    <nav aria-label="페이지" className={cn('flex items-center gap-1.5', className)}>
+    <nav
+      aria-label="페이지"
+      className={cn(
+        'flex items-center gap-1.5 transition-opacity',
+        disabled && 'opacity-60',
+        className,
+      )}
+    >
       <button
         type="button"
         aria-label="이전 페이지"
-        disabled={page <= 1}
+        disabled={disabled || page <= 1}
         onClick={() => onChange(page - 1)}
         className={cn(ITEM, DEFAULT_ITEM, 'text-icon-default disabled:text-disabled')}
       >
@@ -44,12 +59,13 @@ export default function Pagination({ page, totalPages, onChange, className }: Pa
             key={p}
             type="button"
             aria-current={current ? 'page' : undefined}
+            disabled={disabled}
             onClick={() => onChange(p)}
             className={cn(
               ITEM,
               'text-small-strong',
               current
-                ? 'bg-action-primary text-on-brand hover:bg-action-primary-hover'
+                ? 'bg-action-primary text-on-brand enabled:hover:bg-action-primary-hover'
                 : DEFAULT_ITEM,
             )}
           >
@@ -61,7 +77,7 @@ export default function Pagination({ page, totalPages, onChange, className }: Pa
       <button
         type="button"
         aria-label="다음 페이지"
-        disabled={page >= totalPages}
+        disabled={disabled || page >= totalPages}
         onClick={() => onChange(page + 1)}
         className={cn(ITEM, DEFAULT_ITEM, 'text-icon-default disabled:text-disabled')}
       >
