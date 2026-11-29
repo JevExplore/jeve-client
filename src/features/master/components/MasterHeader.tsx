@@ -16,7 +16,8 @@ export default function MasterHeader({ query, onQueryChange, onAdd }: MasterHead
           <h1 className="text-title-page text-primary">마스터 데이터</h1>
           <span className="flex items-center gap-1 rounded-full bg-subtle py-0.75 pr-2.5 pl-2 text-small-medium text-secondary">
             <Icon name="lock" size={14} />
-            추가만 가능
+            {/* 추가 API가 없어서 지금은 보기만 됨. 생기면 Figma 문구(추가만 가능)로 */}
+            {onAdd ? '추가만 가능' : '읽기 전용'}
           </span>
         </div>
         <p className="truncate text-body-large text-secondary">회사가 공식으로 쓰는 코드 목록</p>
