@@ -9,8 +9,9 @@ import { useQuerySession } from '@/common/hooks/useQuerySession'
  * 키 · 조회 함수 · 권한 없음 처리 · 오프라인 처리는 masterQueries.list
  */
 export function useMasterList(params: MasterListParams) {
+  const session = useQuerySession()
   return useQuery({
-    ...masterQueries.list(useQuerySession(), params),
+    ...masterQueries.list(session, params),
     // 탭 · 검색어 · 페이지를 바꾸는 동안 앞 결과를 그대로 보여 줌 (표가 비었다 채워지며 깜빡이지 않게)
     placeholderData: keepPreviousData,
   })

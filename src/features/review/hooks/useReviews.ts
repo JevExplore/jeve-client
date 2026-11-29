@@ -59,7 +59,8 @@ export function useDecideReview() {
   const queryClient = useQueryClient()
   // 화면을 떠났다 돌아오면 새 useMutation은 isPending false로 시작함. 같은 세션의 결정 요청이 어디서든
   // 진행 중이면 잠그도록 키로 묶어서 셈 (홈에 갔다 와서 같은 카드를 또 보내지 않게)
-  const mutationKey = reviewQueries.decide(useQuerySession())
+  const session = useQuerySession()
+  const mutationKey = reviewQueries.decide(session)
   const inFlight = useIsMutating({ mutationKey, exact: true }) > 0
   // 이 세션에서 저장에 성공한 카드 버전. 캐시에서 빠지기 전(행 접히는 0.2초)에 화면에 다시 들어와도 같은 버전을 또 못 보냄
   const decidedVersions = useMutationState({
