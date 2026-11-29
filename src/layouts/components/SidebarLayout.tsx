@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useMatch } from 'react-router'
 
 import { Avatar, JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
@@ -40,6 +40,7 @@ export default function SidebarLayout({
   overlay = false,
 }: SidebarLayoutProps) {
   const { open, toggle, close, covering, asideRef, toggleRef } = useSidebarState(overlay)
+  const onHome = useMatch(home) !== null
 
   // 레일에서 펼치면 누른 버튼이 바로 inert가 돼서 포커스가 사라짐. 늘 보이는 펼치기 버튼으로 먼저 옮김
   // (덮는 사이드바는 useSidebarState가 펼친 메뉴 첫 항목으로 옮김)
@@ -57,6 +58,21 @@ export default function SidebarLayout({
         {/* 로고를 누르면 역할 첫 화면으로. 접혀서 안 보일 때는 누르거나 Tab으로 가지 않게 */}
         <Link
           to={home}
+          onClick={(event) => {
+            // 새 탭 열기(⌘·Ctrl·Shift·Alt, 가운데 버튼)는 브라우저에 맡김
+            if (
+              event.button !== 0 ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            ) {
+              return
+            }
+            // 이미 첫 화면이면 다시 이동하지 않음. 같은 주소로 가면 입력창이 새로 그려져 쓰던 질문이 지워짐
+            // (비우고 싶으면 '새 질문'을 누름)
+            if (onHome) event.preventDefault()
+          }}
           aria-label="JevE 홈"
           inert={!open}
           className={cn(
