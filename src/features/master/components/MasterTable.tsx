@@ -8,7 +8,8 @@ import { MASTER_TYPE_LABEL, MASTER_TYPES, type MasterEntry, type MasterType } fr
 interface MasterTableProps {
   tab: MasterType
   onTabChange: (tab: MasterType) => void
-  counts: Record<MasterType, number>
+  /** 탭 숫자. 아직 없거나 불러오기 실패면 null (숫자를 안 보임) */
+  counts: Record<MasterType, number> | null
   /** 이 페이지 줄 */
   entries: MasterEntry[]
   /** 검색어 (빈 목록 안내 문구를 고를 때) */
@@ -53,7 +54,7 @@ export default function MasterTable({
   const tabs: TabOption<MasterType>[] = MASTER_TYPES.map((type) => ({
     value: type,
     label: MASTER_TYPE_LABEL[type],
-    count: counts[type],
+    count: counts?.[type],
   }))
 
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + entries.length}`

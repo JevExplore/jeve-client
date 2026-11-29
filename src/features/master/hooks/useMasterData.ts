@@ -16,11 +16,6 @@ const QUERY_DEBOUNCE_MS = 300
 /** 서버 검색어 최대 길이 */
 const QUERY_MAX = 100
 
-const ZERO_COUNTS = Object.fromEntries(MASTER_TYPES.map((type) => [type, 0])) as Record<
-  MasterType,
-  number
->
-
 /**
  * 마스터 데이터 — 종류 탭 · 검색 · 페이지를 서버(GET /admin/masters)에 물음 (읽기만)
  * 키에 계정과 로그인 세션을 넣어서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
@@ -30,9 +25,14 @@ export function useMasterData() {
   const sessionVersion = useAuthStore((state) => state.sessionVersion)
   const [tab, setTab] = useState<MasterType>('tech')
   const [query, setQuery] = useState('')
+  const normalizedQuery = query.trim().slice(0, QUERY_MAX)
+  const debouncedQuery = useDebouncedValue(normalizedQuery, QUERY_DEBOUNCE_MS)
+
+  // 페이지는 어떤 탭 · 검색어에서 고른 건지와 같이 둠. 탭이나 서버에 보낼 검색어가 바뀌면 저절로 첫 페이지
+  // (검색어를 치는 0.3초 사이에 앞 목록의 페이지 버튼을 눌러도 새 검색이 그 페이지부터 시작하지 않게)
+  const [picked, setPicked] = useState({ tab, query: debouncedQuery, page: 0 })
   /** 0부터 */
-  const [page, setPage] = useState(0)
-  const debouncedQuery = useDebouncedValue(query.trim().slice(0, QUERY_MAX), QUERY_DEBOUNCE_MS)
+  const page = picked.tab === tab && picked.query === debouncedQuery ? picked.page : 0
 
   const result = useQuery({
     queryKey: ['admin', 'masters', accountId, sessionVersion, tab, debouncedQuery, page] as const,
@@ -43,40 +43,39 @@ export function useMasterData() {
   })
 
   const data = result.data
+  // 아직 받은 적 없거나 실패하면 탭 숫자를 안 보임 (0으로 보이면 데이터가 없는 것처럼 읽힘)
   const counts = data
     ? (Object.fromEntries(MASTER_TYPES.map((type) => [type, data.counts[type] ?? 0])) as Record<
         MasterType,
         number
       >)
-    : ZERO_COUNTS
+    : null
   const total = data?.total ?? 0
+  // 범위 · 현재 페이지는 지금 보이는 응답 기준 (다음 페이지를 받는 동안 앞 행에 새 범위가 붙지 않게)
+  const shownPage = data?.page ?? page
+  const shownSize = data?.size ?? MASTER_PAGE_SIZE
 
   return {
     tab,
-    setTab: (type: MasterType) => {
-      setTab(type)
-      setPage(0)
-    },
+    setTab,
     query,
-    setQuery: (value: string) => {
-      setQuery(value)
-      setPage(0)
-    },
+    setQuery,
     /** 1부터 (Pagination과 같음) */
-    page: page + 1,
-    setPage: (value: number) => setPage(value - 1),
-    totalPages: Math.ceil(total / MASTER_PAGE_SIZE),
+    page: shownPage + 1,
+    setPage: (value: number) => setPicked({ tab, query: debouncedQuery, page: value - 1 }),
+    totalPages: Math.ceil(total / shownSize),
     total,
     /** 이 페이지 첫 줄의 순번 (0부터) */
-    pageStart: page * MASTER_PAGE_SIZE,
+    pageStart: shownPage * shownSize,
+    /** 탭 숫자. 아직 없거나 실패하면 null */
     counts,
     entries: data?.entries ?? [],
     /** 처음 불러오는 중 (앞 결과도 없음) */
     isPending: result.isPending,
     /** 불러오기 실패 */
     isError: result.isError,
-    /** 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 보여 주는 동안) */
-    isFetching: result.isPlaceholderData,
+    /** 검색어를 치는 중이거나, 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 흐리게) */
+    isFetching: normalizedQuery !== debouncedQuery || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }
