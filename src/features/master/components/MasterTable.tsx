@@ -131,6 +131,11 @@ export default function MasterTable({
         <span className="w-16 shrink-0 text-right">별칭</span>
       </div>
 
+      {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden) */}
+      <p role="status" className="sr-only">
+        {waiting || stale || retrying ? '마스터 데이터를 불러오는 중이에요.' : ''}
+      </p>
+
       <ul
         ref={listRef}
         aria-busy={waiting || stale}
@@ -141,33 +146,29 @@ export default function MasterTable({
         )}
       >
         {waiting ? (
-          <>
-            {/* 화면 읽기 도구는 이 한 줄만 읽음 (스켈레톤은 aria-hidden) */}
-            <li className="sr-only">마스터 데이터를 불러오는 중이에요.</li>
-            {showSkeleton &&
-              SKELETON_ROWS.map(([name, category]) => (
-                <li
-                  // 줄마다 [이름, 분류] 너비 조합이 달라서 키로 씀
-                  key={`${name} ${category}`}
-                  aria-hidden
-                  className="flex items-center gap-4 border-b border-subtle px-5 py-3"
-                >
-                  <span className="w-16 shrink-0">
-                    <Skeleton className="w-12" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <Skeleton className={name} />
-                  </span>
-                  <span className="w-62.5 shrink-0">
-                    <Skeleton className={category} />
-                  </span>
-                  {/* 실제 행과 같은 높이(h-7) */}
-                  <span className="flex h-7 w-16 shrink-0 items-center justify-end">
-                    <Skeleton className="w-10" />
-                  </span>
-                </li>
-              ))}
-          </>
+          showSkeleton &&
+          SKELETON_ROWS.map(([name, category]) => (
+            <li
+              // 줄마다 [이름, 분류] 너비 조합이 달라서 키로 씀
+              key={`${name} ${category}`}
+              aria-hidden
+              className="flex items-center gap-4 border-b border-subtle px-5 py-3"
+            >
+              <span className="w-16 shrink-0">
+                <Skeleton className="w-12" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <Skeleton className={name} />
+              </span>
+              <span className="w-62.5 shrink-0">
+                <Skeleton className={category} />
+              </span>
+              {/* 실제 행과 같은 높이(h-7) */}
+              <span className="flex h-7 w-16 shrink-0 items-center justify-end">
+                <Skeleton className="w-10" />
+              </span>
+            </li>
+          ))
         ) : message ? (
           <li
             role={failed ? 'alert' : undefined}
