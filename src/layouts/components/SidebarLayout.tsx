@@ -39,7 +39,7 @@ export default function SidebarLayout({
   home,
   overlay = false,
 }: SidebarLayoutProps) {
-  const { open, toggle, close, covering, asideRef, toggleRef } = useSidebarState(overlay)
+  const { open, toggle, close, covering, asideRef, toggleRef, logoRef } = useSidebarState(overlay)
   const onHome = useMatch(home) !== null
 
   // 레일에서 펼치면 누른 버튼이 바로 inert가 돼서 포커스가 사라짐. 늘 보이는 펼치기 버튼으로 먼저 옮김
@@ -57,6 +57,7 @@ export default function SidebarLayout({
         <SidebarToggle ref={toggleRef} open={open} onToggle={toggle} />
         {/* 로고를 누르면 역할 첫 화면으로. 접혀서 안 보일 때는 누르거나 Tab으로 가지 않게 */}
         <Link
+          ref={logoRef}
           to={home}
           onClick={(event) => {
             // 새 탭 열기(⌘·Ctrl·Shift·Alt, 가운데 버튼)는 브라우저에 맡김

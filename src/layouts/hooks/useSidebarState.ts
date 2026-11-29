@@ -17,6 +17,8 @@ export function useSidebarState(overlay: boolean) {
   const location = useLocation()
   const asideRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  /** 사이드바 위 로고 링크. aside 밖에 있지만 사이드바와 같이 inert가 됨 */
+  const logoRef = useRef<HTMLAnchorElement>(null)
 
   const covering = overlay && overlayOpen
 
@@ -29,6 +31,7 @@ export function useSidebarState(overlay: boolean) {
     if (!covering) return
     const aside = asideRef.current
     const toggleButton = toggleRef.current
+    const logo = logoRef.current
     aside?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOverlayOpen(false)
@@ -36,9 +39,11 @@ export function useSidebarState(overlay: boolean) {
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      // 닫히면 사이드바 안(이제 inert)에 있던 포커스를 펼치기 버튼으로
+      // 닫히면 사이드바 안이나 로고(이제 inert)에 있던 포커스를 펼치기 버튼으로
       const active = document.activeElement
-      if (!active || active === document.body || aside?.contains(active)) toggleButton?.focus()
+      if (!active || active === document.body || active === logo || aside?.contains(active)) {
+        toggleButton?.focus()
+      }
     }
   }, [covering, setOverlayOpen])
 
@@ -50,5 +55,6 @@ export function useSidebarState(overlay: boolean) {
     covering,
     asideRef,
     toggleRef,
+    logoRef,
   }
 }
