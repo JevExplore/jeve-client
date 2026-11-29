@@ -1,5 +1,6 @@
 import { useDisplayName } from '@/common/hooks/useDisplayName'
 import { MOCK_ADMIN } from '@/mocks/admin'
+import { PATHS } from '@/router/paths'
 
 import AdminNav, { AdminRail } from './components/AdminNav'
 import SidebarLayout from './components/SidebarLayout'
@@ -9,7 +10,11 @@ export default function AdminLayout() {
   const name = useDisplayName(MOCK_ADMIN.name)
 
   return (
-    <SidebarLayout user={{ name, role: 'User2 · 정규화 검토' }} rail={() => <AdminRail />}>
+    <SidebarLayout
+      user={{ name, role: 'User2 · 정규화 검토' }}
+      home={PATHS.ADMIN_HOME}
+      rail={() => <AdminRail />}
+    >
       <AdminNav />
     </SidebarLayout>
   )

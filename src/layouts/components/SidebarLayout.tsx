@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Outlet } from 'react-router'
+import { Link, Outlet } from 'react-router'
 
 import { Avatar, JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
@@ -14,6 +14,8 @@ interface SidebarLayoutProps {
   /** 접었을 때 레일에 남길 아이콘들 (RailItem). expand: 사이드바 펼치기 (질문 기록 아이콘 등) */
   rail: (expand: () => void) => ReactNode
   user: { name: string; role: string }
+  /** 로고를 누르면 가는 첫 화면 (User1 /search, User2 /admin) */
+  home: string
   /**
    * 사이드바를 본문 위로 덮어서 염 (Figma User1 / Main – 사이드바 열림 (가림 · 확정) 93:444)
    * 그래프처럼 넓은 화면이 밀리지 않게. 처음엔 닫혀 있고, 바깥을 누르거나 Esc · 화면 이동이면 닫힘
@@ -34,6 +36,7 @@ export default function SidebarLayout({
   children,
   rail,
   user,
+  home,
   overlay = false,
 }: SidebarLayoutProps) {
   const { open, toggle, close, covering, asideRef, toggleRef } = useSidebarState(overlay)
@@ -51,16 +54,19 @@ export default function SidebarLayout({
       {/* 접기 버튼 + 로고: 같은 자리 (x 24, 60px 줄 가운데). 접으면 로고는 사이드바와 함께 사라짐 */}
       <div className="fixed top-0 left-0 z-30 flex h-15 items-center gap-3 pl-6">
         <SidebarToggle ref={toggleRef} open={open} onToggle={toggle} />
-        <span
-          aria-hidden={!open}
+        {/* 로고를 누르면 역할 첫 화면으로. 접혀서 안 보일 때는 누르거나 Tab으로 가지 않게 */}
+        <Link
+          to={home}
+          aria-label="JevE 홈"
+          inert={!open}
           className={cn(
-            'flex transition-opacity',
+            'flex rounded-xs transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
             MOTION,
             open ? 'opacity-100' : 'pointer-events-none opacity-0',
           )}
         >
           <JevELogo className="h-6.5 text-brand" />
-        </span>
+        </Link>
       </div>
 
       {/* 덮는 사이드바 뒤의 막 — 누르면 닫힘 */}

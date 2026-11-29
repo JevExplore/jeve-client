@@ -17,6 +17,7 @@ export default function UserLayout() {
   return (
     <SidebarLayout
       user={{ name, role: 'User1 · 인재 검색' }}
+      home={PATHS.USER_HOME}
       overlay={onResult}
       rail={(expand) => (
         <>
