@@ -84,6 +84,13 @@ export function useMasterData() {
   // 범위 · 현재 페이지는 지금 보이는 응답 기준 (다음 페이지를 받는 동안 앞 행에 새 범위가 붙지 않게)
   const shownPage = data?.page ?? page
   const shownSize = data?.size ?? MASTER_PAGE_SIZE
+  const totalPages = Math.ceil(total / shownSize)
+
+  // 보던 사이 건수가 줄어 지금 페이지가 범위를 벗어나면 마지막 페이지로 (빈 페이지에 갇히지 않게)
+  const lastPage = Math.max(0, totalPages - 1)
+  if (data && !result.isPlaceholderData && page > lastPage) {
+    setPicked({ tab, query: debouncedQuery, page: lastPage })
+  }
 
   return {
     tab,
@@ -93,7 +100,7 @@ export function useMasterData() {
     /** 1부터 (Pagination과 같음) */
     page: shownPage + 1,
     setPage: (value: number) => setPicked({ tab, query: debouncedQuery, page: value - 1 }),
-    totalPages: Math.ceil(total / shownSize),
+    totalPages,
     total,
     /** 이 페이지 첫 줄의 순번 (0부터) */
     pageStart: shownPage * shownSize,
