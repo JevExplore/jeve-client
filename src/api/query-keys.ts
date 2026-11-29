@@ -1,0 +1,80 @@
+import { queryOptions } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+
+import { useAuthStore } from '@/common/stores/auth-store'
+
+import { getMasters, type MasterList, type MasterListParams } from './masters'
+import { getOpenReviews, type ReviewCard } from './reviews'
+
+/**
+ * React Query 키와 조회 함수 모음. 키는 여기 팩토리로만 만든다 (훅에서 배열을 직접 쓰지 않음)
+ *
+ * - 키 앞에는 늘 [도메인, 계정, 로그인 세션]. 같은 탭에서 다른 계정으로 바꿔 로그인하면 앞 계정 캐시를 안 쓰고,
+ *   앞 세션에서 보낸 요청의 늦은 응답이 지금 세션 캐시를 건드리지 않게
+ * - `all(session)`: 그 도메인 캐시 전체. 한꺼번에 invalidate, remove 할 때 씀
+ * - 조회는 `queryOptions`로 키와 queryFn을 같이 묶음 (`getQueryData`, `setQueryData` 타입도 따라옴)
+ */
+
+/** 캐시를 나누는 로그인 세션 (계정 + 로그인할 때마다 바뀌는 번호) */
+export interface QuerySession {
+  accountId: string | null
+  version: number
+}
+
+/** 지금 로그인 세션. 훅 밖(뮤테이션 콜백 등)에서 씀. 화면에서는 useQuerySession */
+export function getQuerySession(): QuerySession {
+  const { accountId, sessionVersion } = useAuthStore.getState()
+  return { accountId, version: sessionVersion }
+}
+
+/** 권한 없음: 401(재발급도 실패), 403 */
+function isDenied(error: unknown) {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  return status === 401 || status === 403
+}
+
+export const reviewQueries = {
+  all: (session: QuerySession) => ['admin', 'reviews', session.accountId, session.version] as const,
+  /**
+   * 열린 검토 카드 (검토 대기 화면, 사이드바 개수가 같이 씀).
+   * 권한이 없으면 오류 대신 null로 저장. 받아 둔 카드가 캐시에서 비워져서
+   * 그 뒤 재조회가 네트워크 오류나 500으로 끝나도 앞 목록이 다시 보이지 않음 (다시 성공해야 보임)
+   */
+  open: (session: QuerySession) =>
+    queryOptions({
+      queryKey: [...reviewQueries.all(session), 'open'] as const,
+      queryFn: async ({ signal }): Promise<ReviewCard[] | null> => {
+        try {
+          return await getOpenReviews(signal)
+        } catch (error) {
+          if (isDenied(error)) return null
+          throw error
+        }
+      },
+    }),
+  /** 검토 결정 뮤테이션. 같은 세션의 결정 요청이 어디서든 진행 중인지 이 키로 셈 */
+  decide: (session: QuerySession) => [...reviewQueries.all(session), 'decision'] as const,
+}
+
+export const masterQueries = {
+  all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
+  /**
+   * 마스터 목록 한 페이지 (종류 · 검색어 · 페이지).
+   * 권한이 없으면 오류 대신 null로 저장하고, 받아 둔 다른 탭 · 페이지 목록도 지움 (다른 탭으로 가도 예전 목록이 안 보이게)
+   */
+  list: (session: QuerySession, params: MasterListParams) =>
+    queryOptions({
+      queryKey: [...masterQueries.all(session), 'list', params] as const,
+      queryFn: async ({ signal, client }): Promise<MasterList | null> => {
+        try {
+          return await getMasters(params, signal)
+        } catch (error) {
+          if (!isDenied(error)) throw error
+          client.removeQueries({ queryKey: masterQueries.all(session), type: 'inactive' })
+          return null
+        }
+      },
+      // 오프라인이면 기다리며 멈추지 않고 바로 실패 (다시 불러오기 버튼이 나오게)
+      networkMode: 'always',
+    }),
+}
