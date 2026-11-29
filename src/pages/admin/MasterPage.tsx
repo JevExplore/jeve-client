@@ -24,6 +24,7 @@ export default function MasterPage() {
         onPageChange={master.setPage}
         loading={master.isPending}
         failed={master.isError}
+        denied={master.isDenied}
         onRetry={master.retry}
         stale={master.isFetching}
       />

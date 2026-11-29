@@ -44,6 +44,8 @@ interface MasterTableProps {
   loading: boolean
   /** 불러오기 실패 */
   failed: boolean
+  /** 접근 권한 없음 (401 갱신 실패, 403) */
+  denied: boolean
   onRetry: () => void
   /** 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 흐리게) */
   stale: boolean
@@ -66,6 +68,7 @@ export default function MasterTable({
   onPageChange,
   loading,
   failed,
+  denied,
   onRetry,
   stale,
 }: MasterTableProps) {
@@ -80,7 +83,7 @@ export default function MasterTable({
   // 처음 불러오는 중이면 스켈레톤 줄. 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
   const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
 
-  // 실패 · 빈 목록이면 표 대신 안내 한 줄
+  // 실패 · 권한 없음 · 빈 목록이면 표 대신 안내 한 줄
   let message: ReactNode = null
   if (failed)
     message = (
@@ -91,6 +94,7 @@ export default function MasterTable({
         </Button>
       </>
     )
+  else if (denied) message = '마스터 데이터에 접근할 수 없어요.'
   else if (!loading && entries.length === 0)
     message = query.trim() ? '맞는 항목이 없어요.' : '아직 등록된 항목이 없어요.'
 
@@ -180,7 +184,7 @@ export default function MasterTable({
         )}
       </ul>
 
-      {!loading && !failed && (
+      {!loading && !failed && !denied && (
         <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
           <span className="text-small text-placeholder">{range}</span>
           {/* 흐린 동안(새로 받는 중)은 앞 목록 기준 번호라 막음. 탭을 바꾼 직후 앞 탭의 5페이지를 새 탭에 요청하지 않게 */}
