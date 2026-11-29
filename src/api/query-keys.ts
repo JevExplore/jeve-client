@@ -27,8 +27,8 @@ export function getQuerySession(): QuerySession {
   return { accountId, version: sessionVersion }
 }
 
-/** 권한 없음: 401(재발급도 실패), 403 */
-function isDenied(error: unknown) {
+/** 권한 없음: 401(재발급도 실패), 403. 조회는 여기서 null로 바꾸고, 뮤테이션 실패 처리도 같은 판정을 씀 */
+export function isDenied(error: unknown) {
   const status = isAxiosError(error) ? error.response?.status : undefined
   return status === 401 || status === 403
 }

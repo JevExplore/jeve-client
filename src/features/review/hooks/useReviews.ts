@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
-import { getQuerySession, reviewQueries } from '@/api/query-keys'
+import { getQuerySession, isDenied, reviewQueries } from '@/api/query-keys'
 import { decideReview, type ReviewCard, type ReviewDecision } from '@/api/reviews'
 import { getApiErrorCode } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
@@ -98,8 +98,7 @@ export function useDecideReview() {
     },
     onError: async (error, { item }, context) => {
       if (!context) return
-      const status = isAxiosError(error) ? error.response?.status : undefined
-      const denied = status === 401 || status === 403
+      const denied = isDenied(error)
       // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게.
       // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {
