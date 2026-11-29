@@ -120,8 +120,9 @@ export default function SidebarLayout({
             {rail(expandFromRail)}
           </nav>
           {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침.
-              펼친 프로필 줄(56px)과 같은 높이에 두어 아바타 세로 위치를 맞춤 */}
-          <div className="mt-2 flex h-14 shrink-0 items-center">
+              펼친 프로필 줄(56px)과 같은 높이에 두어 아바타 세로 위치를 맞춤.
+              칸 안에 위아래 여백이 있어서 따로 띄우지 않음 (낮은 창에서 메뉴 자리를 덜 차지하게) */}
+          <div className="flex h-14 shrink-0 items-center">
             <button
               type="button"
               aria-label={`사이드바 펼치기 (${user.name})`}
