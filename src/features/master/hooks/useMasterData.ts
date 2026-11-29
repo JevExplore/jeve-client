@@ -1,96 +1,82 @@
-import { useMemo, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 
-import {
-  MASTER_CODE_DIGITS,
-  MASTER_CODE_PREFIX,
-  MASTER_TYPES,
-  type MasterEntry,
-  type MasterType,
-  type NewMasterEntry,
-} from '../types'
+import { getMasters } from '@/api/masters'
+import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
+import { useAuthStore } from '@/common/stores/auth-store'
 
-const normalize = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+import { MASTER_TYPES, type MasterType } from '../types'
+
+/** 한 페이지 줄 수 (서버 기본값과 같음) */
+export const MASTER_PAGE_SIZE = 50
+
+/** 검색어를 이만큼(ms) 안 치면 서버에 물음 */
+const QUERY_DEBOUNCE_MS = 300
+
+/** 서버 검색어 최대 길이 */
+const QUERY_MAX = 100
+
+const ZERO_COUNTS = Object.fromEntries(MASTER_TYPES.map((type) => [type, 0])) as Record<
+  MasterType,
+  number
+>
 
 /**
- * 다음 코드 — 같은 종류 코드 중 가장 큰 번호 + 1 (S0150 → S0151).
- * 목록이 비어 있으면 1번부터, 형식이 다른 코드는 번호 계산에서 뺌
+ * 마스터 데이터 — 종류 탭 · 검색 · 페이지를 서버(GET /admin/masters)에 물음 (읽기만)
+ * 키에 계정과 로그인 세션을 넣어서 다른 관리자로 바꿔 로그인하면 앞 계정 캐시를 안 씀
  */
-export function nextCode(type: MasterType, entries: MasterEntry[]) {
-  const prefix = MASTER_CODE_PREFIX[type]
-  const last = entries.reduce((max, e) => {
-    if (!e.code.startsWith(prefix)) return max
-    const number = Number(e.code.slice(prefix.length))
-    return Number.isInteger(number) ? Math.max(max, number) : max
-  }, 0)
-  return `${prefix}${String(last + 1).padStart(MASTER_CODE_DIGITS, '0')}`
-}
-
-/** 마스터 데이터 — 종류 탭 · 검색 · 새 항목 추가 (고치기 · 지우기 없음) */
-export function useMasterData(initialEntries: MasterEntry[]) {
-  const [entries, setEntries] = useState(initialEntries)
+export function useMasterData() {
+  const accountId = useAuthStore((state) => state.accountId)
+  const sessionVersion = useAuthStore((state) => state.sessionVersion)
   const [tab, setTab] = useState<MasterType>('tech')
   const [query, setQuery] = useState('')
-  const [adding, setAdding] = useState(false)
-  /** 방금 추가한 항목 (표에서 표시) */
-  const [addedCode, setAddedCode] = useState<string | null>(null)
+  /** 0부터 */
+  const [page, setPage] = useState(0)
+  const debouncedQuery = useDebouncedValue(query.trim().slice(0, QUERY_MAX), QUERY_DEBOUNCE_MS)
 
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        MASTER_TYPES.map((type) => [type, entries.filter((e) => e.type === type).length]),
-      ) as Record<MasterType, number>,
-    [entries],
-  )
+  const result = useQuery({
+    queryKey: ['admin', 'masters', accountId, sessionVersion, tab, debouncedQuery, page] as const,
+    queryFn: ({ signal }) =>
+      getMasters({ type: tab, query: debouncedQuery, page, size: MASTER_PAGE_SIZE }, signal),
+    // 탭 · 검색어 · 페이지를 바꾸는 동안 앞 결과를 그대로 보여 줌 (표가 비었다 채워지며 깜빡이지 않게)
+    placeholderData: keepPreviousData,
+  })
 
-  const tabEntries = useMemo(() => entries.filter((e) => e.type === tab), [entries, tab])
-  const filtered = useMemo(() => {
-    const q = normalize(query)
-    if (!q) return tabEntries
-    return tabEntries.filter((e) => normalize(`${e.code} ${e.name} ${e.category}`).includes(q))
-  }, [tabEntries, query])
-
-  /** 이 종류에서 고를 수 있는 분류 (이미 쓰는 분류) */
-  const categories = useMemo(
-    () => [...new Set(tabEntries.map((e) => e.category).filter(Boolean))].sort(),
-    [tabEntries],
-  )
-
-  /** 같은 종류에 같은 이름이 이미 있는지 */
-  const findSameName = (name: string) =>
-    tabEntries.find((e) => normalize(e.name) === normalize(name)) ?? null
-
-  const add = ({ name, category, firstAlias }: NewMasterEntry) => {
-    const code = nextCode(tab, tabEntries)
-    const entry: MasterEntry = {
-      type: tab,
-      code,
-      name: name.trim(),
-      category,
-      ...(firstAlias ? { aliasCount: 1 } : {}),
-    }
-    setEntries((prev) => [...prev, entry])
-    setAdding(false)
-    setQuery('')
-    setAddedCode(code)
-  }
+  const data = result.data
+  const counts = data
+    ? (Object.fromEntries(MASTER_TYPES.map((type) => [type, data.counts[type] ?? 0])) as Record<
+        MasterType,
+        number
+      >)
+    : ZERO_COUNTS
+  const total = data?.total ?? 0
 
   return {
-    counts,
     tab,
     setTab: (type: MasterType) => {
       setTab(type)
-      setAddedCode(null)
+      setPage(0)
     },
     query,
-    setQuery,
-    entries: filtered,
-    tabEntries,
-    categories,
-    adding,
-    openAdd: () => setAdding(true),
-    closeAdd: () => setAdding(false),
-    addedCode,
-    findSameName,
-    add,
+    setQuery: (value: string) => {
+      setQuery(value)
+      setPage(0)
+    },
+    /** 1부터 (Pagination과 같음) */
+    page: page + 1,
+    setPage: (value: number) => setPage(value - 1),
+    totalPages: Math.ceil(total / MASTER_PAGE_SIZE),
+    total,
+    /** 이 페이지 첫 줄의 순번 (0부터) */
+    pageStart: page * MASTER_PAGE_SIZE,
+    counts,
+    entries: data?.entries ?? [],
+    /** 처음 불러오는 중 (앞 결과도 없음) */
+    isPending: result.isPending,
+    /** 불러오기 실패 */
+    isError: result.isError,
+    /** 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 보여 주는 동안) */
+    isFetching: result.isPlaceholderData,
+    retry: () => void result.refetch(),
   }
 }

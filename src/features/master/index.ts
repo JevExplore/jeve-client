@@ -1,6 +1,6 @@
 export { default as MasterAddPanel } from './components/MasterAddPanel'
 export { default as MasterHeader } from './components/MasterHeader'
 export { default as MasterTable } from './components/MasterTable'
-export { nextCode, useMasterData } from './hooks/useMasterData'
+export { MASTER_PAGE_SIZE, useMasterData } from './hooks/useMasterData'
 export type * from './types'
 export { HAS_ALIASES } from './types'

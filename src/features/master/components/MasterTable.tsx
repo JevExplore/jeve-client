@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 
-import { Tabs, type TabOption } from '@/common/components'
+import { Button, Pagination, Tabs, type TabOption } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { MASTER_TYPE_LABEL, MASTER_TYPES, type MasterEntry, type MasterType } from '../types'
@@ -9,9 +9,25 @@ interface MasterTableProps {
   tab: MasterType
   onTabChange: (tab: MasterType) => void
   counts: Record<MasterType, number>
+  /** 이 페이지 줄 */
   entries: MasterEntry[]
-  /** 방금 추가한 항목 — 보이게 스크롤하고 표시 */
-  addedCode: string | null
+  /** 검색어 (빈 목록 안내 문구를 고를 때) */
+  query: string
+  /** 검색어 · 종류에 맞는 전체 개수 */
+  total: number
+  /** 이 페이지 첫 줄의 순번 (0부터) */
+  pageStart: number
+  /** 1부터 */
+  page: number
+  totalPages: number
+  onPageChange: (page: number) => void
+  /** 처음 불러오는 중 */
+  loading: boolean
+  /** 불러오기 실패 */
+  failed: boolean
+  onRetry: () => void
+  /** 탭 · 검색어 · 페이지를 바꿔서 새로 받는 중 (앞 결과를 흐리게) */
+  stale: boolean
 }
 
 /**
@@ -23,19 +39,39 @@ export default function MasterTable({
   onTabChange,
   counts,
   entries,
-  addedCode,
+  query,
+  total,
+  pageStart,
+  page,
+  totalPages,
+  onPageChange,
+  loading,
+  failed,
+  onRetry,
+  stale,
 }: MasterTableProps) {
-  const addedRef = useRef<HTMLLIElement>(null)
-
-  useEffect(() => {
-    addedRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [addedCode])
-
   const tabs: TabOption<MasterType>[] = MASTER_TYPES.map((type) => ({
     value: type,
     label: MASTER_TYPE_LABEL[type],
     count: counts[type],
   }))
+
+  const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + entries.length}`
+
+  // 처음 불러오는 중 · 실패 · 빈 목록이면 표 대신 안내 한 줄
+  let message: ReactNode = null
+  if (loading) message = '마스터 데이터를 불러오는 중이에요.'
+  else if (failed)
+    message = (
+      <>
+        마스터 데이터를 불러오지 못했어요.
+        <Button variant="secondary" size="small" onClick={onRetry}>
+          다시 불러오기
+        </Button>
+      </>
+    )
+  else if (entries.length === 0)
+    message = query.trim() ? '맞는 항목이 없어요.' : '아직 등록된 항목이 없어요.'
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-subtle bg-surface">
@@ -57,17 +93,25 @@ export default function MasterTable({
         <span className="w-16 shrink-0 text-right">별칭</span>
       </div>
 
-      <ul className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
-        {entries.map((entry) => {
-          const added = entry.code === addedCode
-          return (
+      <ul
+        aria-busy={loading || stale}
+        className={cn(
+          'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto transition-opacity',
+          stale && 'opacity-60',
+        )}
+      >
+        {message ? (
+          <li
+            role={failed ? 'alert' : undefined}
+            className="flex flex-col items-center gap-3 py-16 text-center text-body text-placeholder"
+          >
+            {message}
+          </li>
+        ) : (
+          entries.map((entry) => (
             <li
               key={entry.code}
-              ref={added ? addedRef : undefined}
-              className={cn(
-                'flex items-center gap-4 border-b border-subtle px-5 py-3',
-                added && 'bg-brand-subtle',
-              )}
+              className="flex items-center gap-4 border-b border-subtle px-5 py-3"
             >
               <span className="w-16 shrink-0 truncate text-body-strong text-secondary">
                 {entry.code}
@@ -80,15 +124,19 @@ export default function MasterTable({
               </span>
               {/* 별칭 사전 행(편집 버튼 size-7)과 같은 높이가 되도록 h-7 */}
               <span className="flex h-7 w-16 shrink-0 items-center justify-end text-body text-secondary">
-                {entry.aliasCount !== undefined ? `별칭 ${entry.aliasCount}` : '–'}
+                {entry.aliasCount !== null ? `별칭 ${entry.aliasCount}` : '–'}
               </span>
             </li>
-          )
-        })}
-        {entries.length === 0 && (
-          <li className="py-16 text-center text-body text-placeholder">맞는 항목이 없어요.</li>
+          ))
         )}
       </ul>
+
+      {!loading && !failed && (
+        <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
+          <span className="text-small text-placeholder">{range}</span>
+          <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
+        </footer>
+      )}
     </section>
   )
 }

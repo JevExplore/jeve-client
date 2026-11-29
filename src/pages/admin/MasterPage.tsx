@@ -1,52 +1,32 @@
-import { SidePanel } from '@/common/components'
-import { cn } from '@/common/utils/cn'
-import {
-  HAS_ALIASES,
-  MasterAddPanel,
-  MasterHeader,
-  MasterTable,
-  nextCode,
-  useMasterData,
-} from '@/features/master'
-import { MOCK_MASTER } from '@/mocks/master'
+import { MasterHeader, MasterTable, useMasterData } from '@/features/master'
 
-/** Figma User2 / Master (116:2151) — 추가만 가능 */
+/**
+ * Figma User2 / Master (116:2151) — 서버 마스터 목록 (읽기만)
+ * 추가 API가 아직 없어서 '새 항목'은 막아 둠. API가 나오면 MasterAddPanel을 다시 붙임
+ */
 export default function MasterPage() {
-  const master = useMasterData(MOCK_MASTER)
-  const { adding, tab } = master
+  const master = useMasterData()
 
   return (
-    // 오른쪽 패널(360px)이 열리면 그만큼 비워 둠 (패널과 같은 속도로)
-    <div
-      className={cn(
-        'flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6 transition-[padding] duration-300 ease-out motion-reduce:transition-none',
-        adding && 'pr-97',
-      )}
-    >
-      <MasterHeader query={master.query} onQueryChange={master.setQuery} onAdd={master.openAdd} />
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6">
+      <MasterHeader query={master.query} onQueryChange={master.setQuery} />
 
       <MasterTable
-        tab={tab}
+        tab={master.tab}
         onTabChange={master.setTab}
         counts={master.counts}
         entries={master.entries}
-        addedCode={master.addedCode}
+        query={master.query}
+        total={master.total}
+        pageStart={master.pageStart}
+        page={master.page}
+        totalPages={master.totalPages}
+        onPageChange={master.setPage}
+        loading={master.isPending}
+        failed={master.isError}
+        onRetry={master.retry}
+        stale={master.isFetching}
       />
-
-      <SidePanel open={adding} aria-label="새 항목 추가">
-        <MasterAddPanel
-          // 열 때마다 · 종류가 바뀔 때마다 빈 칸으로 시작
-          key={`${tab}-${adding}`}
-          type={tab}
-          code={nextCode(master.tab, master.tabEntries)}
-          count={master.counts[tab]}
-          categories={master.categories}
-          withAlias={HAS_ALIASES.includes(tab)}
-          findSameName={master.findSameName}
-          onAdd={master.add}
-          onClose={master.closeAdd}
-        />
-      </SidePanel>
     </div>
   )
 }
