@@ -28,11 +28,14 @@ export function useMasterData() {
   const normalizedQuery = query.trim().slice(0, QUERY_MAX)
   const debouncedQuery = useDebouncedValue(normalizedQuery, QUERY_DEBOUNCE_MS)
 
-  // 페이지는 어떤 탭 · 검색어에서 고른 건지와 같이 둠. 탭이나 서버에 보낼 검색어가 바뀌면 저절로 첫 페이지
+  // 페이지는 어떤 탭 · 검색어에서 고른 건지와 같이 둠. 탭이나 서버에 보낼 검색어가 바뀌면 첫 페이지
   // (검색어를 치는 0.3초 사이에 앞 목록의 페이지 버튼을 눌러도 새 검색이 그 페이지부터 시작하지 않게)
   const [picked, setPicked] = useState({ tab, query: debouncedQuery, page: 0 })
+  const filtersChanged = picked.tab !== tab || picked.query !== debouncedQuery
+  // 바뀐 걸 본 그 렌더에서 저장값도 첫 페이지로 맞춤. 다른 탭에 갔다 돌아왔을 때 예전 페이지가 다시 열리지 않게
+  if (filtersChanged) setPicked({ tab, query: debouncedQuery, page: 0 })
   /** 0부터 */
-  const page = picked.tab === tab && picked.query === debouncedQuery ? picked.page : 0
+  const page = filtersChanged ? 0 : picked.page
 
   const result = useQuery({
     queryKey: ['admin', 'masters', accountId, sessionVersion, tab, debouncedQuery, page] as const,
