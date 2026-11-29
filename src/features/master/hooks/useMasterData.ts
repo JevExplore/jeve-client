@@ -25,7 +25,12 @@ export function useMasterData() {
   const sessionVersion = useAuthStore((state) => state.sessionVersion)
   const [tab, setTab] = useState<MasterType>('tech')
   const [query, setQuery] = useState('')
-  const normalizedQuery = query.trim().slice(0, QUERY_MAX)
+  // 서버 제한(100자)은 UTF-16 단위. 자른 끝에 이모지 반쪽(짝 없는 앞 대리 문자)이 남으면
+  // 주소로 바꿀 때 URIError가 나서 지움
+  const normalizedQuery = query
+    .trim()
+    .slice(0, QUERY_MAX)
+    .replace(/[\uD800-\uDBFF]$/, '')
   const debouncedQuery = useDebouncedValue(normalizedQuery, QUERY_DEBOUNCE_MS)
 
   // 페이지는 어떤 탭 · 검색어에서 고른 건지와 같이 둠. 탭이나 서버에 보낼 검색어가 바뀌면 첫 페이지
