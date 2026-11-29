@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { Button, Pagination, Skeleton, Tabs, type TabOption } from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
@@ -72,6 +72,13 @@ export default function MasterTable({
   onRetry,
   stale,
 }: MasterTableProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+
+  // 새 목록이 보이면 맨 위로 (끝까지 내린 뒤 다음 페이지를 눌러도 새 페이지 첫 줄부터 보이게)
+  useLayoutEffect(() => {
+    if (!stale && listRef.current) listRef.current.scrollTop = 0
+  }, [entries, stale])
+
   const tabs: TabOption<MasterType>[] = MASTER_TYPES.map((type) => ({
     value: type,
     label: MASTER_TYPE_LABEL[type],
@@ -119,6 +126,7 @@ export default function MasterTable({
       </div>
 
       <ul
+        ref={listRef}
         aria-busy={loading || stale}
         className={cn(
           'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto transition-opacity',
