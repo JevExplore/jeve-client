@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { hashKey, queryOptions } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -65,12 +65,19 @@ export const masterQueries = {
   list: (session: QuerySession, params: MasterListParams) =>
     queryOptions({
       queryKey: [...masterQueries.all(session), 'list', params] as const,
-      queryFn: async ({ signal, client }): Promise<MasterList | null> => {
+      queryFn: async ({ signal, client, queryKey }): Promise<MasterList | null> => {
         try {
           return await getMasters(params, signal)
         } catch (error) {
           if (!isDenied(error)) throw error
-          client.removeQueries({ queryKey: masterQueries.all(session), type: 'inactive' })
+          // 지금 쿼리는 빼고 지움. fetchQuery처럼 화면이 구독하지 않는 호출이면 지금 쿼리도 inactive라
+          // 같이 지워지면 null을 저장하기 전에 취소됨
+          const current = hashKey(queryKey)
+          client.removeQueries({
+            queryKey: masterQueries.all(session),
+            type: 'inactive',
+            predicate: (query) => query.queryHash !== current,
+          })
           return null
         }
       },
