@@ -20,5 +20,6 @@ export { default as Segmented, type SegmentedOption } from './Segmented/Segmente
 export { default as SelectField } from './SelectField/SelectField'
 export { default as SidePanel } from './SidePanel/SidePanel'
 export { default as SidebarItem } from './SidebarItem/SidebarItem'
+export { default as Skeleton } from './Skeleton/Skeleton'
 export { default as Tabs, type TabOption } from './Tabs/Tabs'
 export { default as TextField } from './TextField/TextField'

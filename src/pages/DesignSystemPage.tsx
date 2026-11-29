@@ -17,6 +17,7 @@ import {
   SearchField,
   SidebarItem,
   Segmented,
+  Skeleton,
   TextField,
   type BadgeTone,
 } from '@/common/components'
@@ -233,6 +234,18 @@ export default function DesignSystemPage() {
           ]}
         />
         <Pagination page={page} totalPages={8} onChange={setPage} />
+        <Pagination page={page} totalPages={8} onChange={setPage} disabled />
+      </Section>
+
+      <Section title="Skeleton">
+        <div className="flex w-[480px] flex-col gap-3">
+          <Skeleton className="w-2/3" />
+          <Skeleton className="w-1/2" />
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-8.5 rounded-full" />
+            <Skeleton className="w-40" />
+          </div>
+        </div>
       </Section>
     </div>
   )
