@@ -1,9 +1,27 @@
 import type { ReactNode } from 'react'
 
-import { Button, Pagination, Tabs, type TabOption } from '@/common/components'
+import { Button, Pagination, Skeleton, Tabs, type TabOption } from '@/common/components'
+import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { cn } from '@/common/utils/cn'
 
 import { MASTER_TYPE_LABEL, MASTER_TYPES, type MasterEntry, type MasterType } from '../types'
+
+/** 이만큼(ms) 넘게 걸릴 때만 스켈레톤을 보임 */
+const SKELETON_DELAY_MS = 200
+
+/** 스켈레톤 줄의 [이름, 분류] 막대 너비. 줄마다 조금씩 달라야 실제 표처럼 보임 */
+const SKELETON_ROWS = [
+  ['w-2/3', 'w-40'],
+  ['w-1/2', 'w-32'],
+  ['w-3/4', 'w-44'],
+  ['w-2/5', 'w-28'],
+  ['w-3/5', 'w-36'],
+  ['w-1/2', 'w-40'],
+  ['w-2/3', 'w-32'],
+  ['w-2/5', 'w-44'],
+  ['w-3/4', 'w-28'],
+  ['w-3/5', 'w-44'],
+] as const
 
 interface MasterTableProps {
   tab: MasterType
@@ -59,10 +77,12 @@ export default function MasterTable({
 
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + entries.length}`
 
-  // 처음 불러오는 중 · 실패 · 빈 목록이면 표 대신 안내 한 줄
+  // 처음 불러오는 중이면 스켈레톤 줄. 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
+  const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
+
+  // 실패 · 빈 목록이면 표 대신 안내 한 줄
   let message: ReactNode = null
-  if (loading) message = '마스터 데이터를 불러오는 중이에요.'
-  else if (failed)
+  if (failed)
     message = (
       <>
         마스터 데이터를 불러오지 못했어요.
@@ -71,7 +91,7 @@ export default function MasterTable({
         </Button>
       </>
     )
-  else if (entries.length === 0)
+  else if (!loading && entries.length === 0)
     message = query.trim() ? '맞는 항목이 없어요.' : '아직 등록된 항목이 없어요.'
 
   return (
@@ -101,7 +121,35 @@ export default function MasterTable({
           stale && 'opacity-60',
         )}
       >
-        {message ? (
+        {loading ? (
+          <>
+            {/* 화면 읽기 도구는 이 한 줄만 읽음 (스켈레톤은 aria-hidden) */}
+            <li className="sr-only">마스터 데이터를 불러오는 중이에요.</li>
+            {showSkeleton &&
+              SKELETON_ROWS.map(([name, category]) => (
+                <li
+                  // 줄마다 [이름, 분류] 너비 조합이 달라서 키로 씀
+                  key={`${name} ${category}`}
+                  aria-hidden
+                  className="flex items-center gap-4 border-b border-subtle px-5 py-3"
+                >
+                  <span className="w-16 shrink-0">
+                    <Skeleton className="w-12" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <Skeleton className={name} />
+                  </span>
+                  <span className="w-62.5 shrink-0">
+                    <Skeleton className={category} />
+                  </span>
+                  {/* 실제 행과 같은 높이(h-7) */}
+                  <span className="flex h-7 w-16 shrink-0 items-center justify-end">
+                    <Skeleton className="w-10" />
+                  </span>
+                </li>
+              ))}
+          </>
+        ) : message ? (
           <li
             role={failed ? 'alert' : undefined}
             className="flex flex-col items-center gap-3 py-16 text-center text-body text-placeholder"
