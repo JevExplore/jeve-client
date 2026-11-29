@@ -1,4 +1,4 @@
-import type { MasterType } from '@/api/masters'
+import type { MasterList, MasterType } from '@/api/masters'
 
 export type { MasterType }
 
@@ -17,16 +17,11 @@ export const MASTER_TYPE_LABEL: Record<MasterType, string> = {
 /** 별칭 사전이 있는 종류 (새 항목에 첫 별칭을 넣을 수 있음) */
 export const HAS_ALIASES: MasterType[] = ['client', 'tech', 'role']
 
-/** 마스터 한 줄 — 추가만 할 수 있고 고치거나 지울 수 없음 */
-export interface MasterEntry {
-  type: MasterType
-  code: string
-  name: string
-  /** 분류 (기술 category, 역할 group, 고객사 도메인, 프로젝트 고객사 · 기간 …). 도메인은 빈 문자열 */
-  category: string
-  /** 별칭 사전의 별칭 수 (고객사 · 기술 · 역할만, 나머지는 null) */
-  aliasCount: number | null
-}
+/**
+ * 마스터 한 줄 — 추가만 할 수 있고 고치거나 지울 수 없음.
+ * 서버 응답 스키마(`src/api/masters.ts`)에서 그대로 가져옴 (칸이 바뀌면 스키마 한 곳만 고침)
+ */
+export type MasterEntry = MasterList['entries'][number]
 
 export interface NewMasterEntry {
   name: string
