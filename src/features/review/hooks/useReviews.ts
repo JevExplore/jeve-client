@@ -82,7 +82,8 @@ export function useDecideReview() {
       }
       return decideReview(item.taskId, decision)
     },
-    // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림)
+    // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림).
+    // 계정은 보내는 지금 값, 세션 번호는 누른 때 값(input.sessionVersion)으로 덮어씀
     onMutate: ({ sessionVersion }) => ({
       key: reviewQueries.open({ ...getQuerySession(), version: sessionVersion }).queryKey,
     }),
