@@ -87,8 +87,11 @@ export default function MasterTable({
 
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + entries.length}`
 
-  // 처음 불러오는 중이면 스켈레톤 줄. 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
-  const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
+  // 처음 불러오는 중이거나, 보여 줄 앞 결과가 빈 목록인데 새로 받는 중이면 스켈레톤 줄
+  // (앞 검색 0건에서 검색어를 지웠을 때 '아직 등록된 항목이 없어요'가 잘못 뜨지 않게)
+  const waiting = loading || (stale && entries.length === 0 && !failed && !denied)
+  // 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
+  const showSkeleton = useShowAfter(waiting, SKELETON_DELAY_MS)
 
   // 실패 · 권한 없음 · 빈 목록이면 표 대신 안내 한 줄
   let message: ReactNode = null
@@ -102,7 +105,7 @@ export default function MasterTable({
       </>
     )
   else if (denied) message = '마스터 데이터에 접근할 수 없어요.'
-  else if (!loading && entries.length === 0)
+  else if (!waiting && entries.length === 0)
     message = query.trim() ? '맞는 항목이 없어요.' : '아직 등록된 항목이 없어요.'
 
   return (
@@ -127,13 +130,14 @@ export default function MasterTable({
 
       <ul
         ref={listRef}
-        aria-busy={loading || stale}
+        aria-busy={waiting || stale}
         className={cn(
           'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto transition-opacity',
-          stale && 'opacity-60',
+          // 앞 결과를 흐리게. 스켈레톤일 때는 그대로
+          stale && !waiting && 'opacity-60',
         )}
       >
-        {loading ? (
+        {waiting ? (
           <>
             {/* 화면 읽기 도구는 이 한 줄만 읽음 (스켈레톤은 aria-hidden) */}
             <li className="sr-only">마스터 데이터를 불러오는 중이에요.</li>
@@ -192,7 +196,7 @@ export default function MasterTable({
         )}
       </ul>
 
-      {!loading && !failed && !denied && (
+      {!waiting && !failed && !denied && (
         <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
           <span className="text-small text-placeholder">{range}</span>
           {/* 흐린 동안(새로 받는 중)은 앞 목록 기준 번호라 막음. 탭을 바꾼 직후 앞 탭의 5페이지를 새 탭에 요청하지 않게 */}
