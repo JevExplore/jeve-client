@@ -68,6 +68,8 @@ export function useMasterData() {
     },
     // 탭 · 검색어 · 페이지를 바꾸는 동안 앞 결과를 그대로 보여 줌 (표가 비었다 채워지며 깜빡이지 않게)
     placeholderData: keepPreviousData,
+    // 오프라인이면 기다리며 멈추지 않고 바로 실패 (다시 불러오기 버튼이 나오게)
+    networkMode: 'always',
   })
 
   const data = result.data

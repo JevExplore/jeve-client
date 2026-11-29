@@ -32,6 +32,9 @@ const masterListSchema = apiResponseSchema(
 
 export type MasterList = z.infer<typeof masterListSchema>['result']
 
+/** 목록 한 번 조회 제한 시간 */
+const LIST_TIMEOUT_MS = 15_000
+
 export interface MasterListParams {
   type: MasterType
   /** 코드 · 이름 · 표시 이름 · 약어 · 한글 이름에 포함 (대소문자 무시, 100자까지) */
@@ -50,6 +53,8 @@ export async function getMasters(
   const { data } = await apiClient.get<unknown>('/admin/masters', {
     params: { type, query: query || undefined, page, size },
     signal,
+    // 응답이 멈춰도 로딩이 끝없이 이어지지 않게 (검토 목록 한 페이지와 같은 15초)
+    timeout: LIST_TIMEOUT_MS,
   })
   return masterListSchema.parse(data).result
 }
