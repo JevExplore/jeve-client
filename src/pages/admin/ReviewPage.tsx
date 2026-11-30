@@ -21,13 +21,13 @@ import {
   type ReviewItem,
 } from '@/features/review'
 
+/** 처음 불러오는 중에 넘기는 빈 목록. 그릴 때마다 새 배열이면 useReviewQueue가 새 목록으로 보고 계속 다시 그림 */
+const NO_ITEMS: ReviewItem[] = []
+
 /** Figma User2 / Dashboard – 전체 · 역할 · 기술 (232:3499 · 112:1308 · 112:1716) */
 export default function ReviewPage() {
   const reviews = useOpenReviews()
 
-  if (reviews.isPending) {
-    return <PageMessage>검토 대기 목록을 불러오는 중이에요.</PageMessage>
-  }
   // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (전체 오류 화면은 처음 불러오기 실패만)
   if (reviews.isError && reviews.data === undefined) {
     return (
@@ -45,9 +45,14 @@ export default function ReviewPage() {
     return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
   }
 
+  // 처음 불러오는 중에도 제목 · 탭 · 열 이름은 그대로 그리고 표 줄만 스켈레톤 (Figma 불러오는 중 · A 뼈대 480:7279).
+  // 목록이 오면 key가 바뀌어 새로 그림 (첫 카드를 여는 등 처음 상태를 받은 목록 기준으로 잡음)
+  const loading = reviews.isPending
   return (
     <ReviewQueue
-      items={reviews.data}
+      key={loading ? 'loading' : 'ready'}
+      items={reviews.data ?? NO_ITEMS}
+      loading={loading}
       reloadFailed={reviews.isRefetchError}
       onReload={() => void reviews.refetch()}
     />
@@ -64,10 +69,13 @@ function PageMessage({ children }: { children: React.ReactNode }) {
 
 function ReviewQueue({
   items,
+  loading,
   reloadFailed,
   onReload,
 }: {
   items: ReviewItem[]
+  /** 목록을 처음 불러오는 중. 목록이 와야 아는 숫자는 숨기고 표 줄은 스켈레톤 */
+  loading: boolean
   /** 이미 받은 목록이 있는데 다시 받기가 실패함 (409 뒤 재조회 실패 등). 표와 고르던 값은 그대로 둠 */
   reloadFailed: boolean
   onReload: () => void
@@ -129,7 +137,12 @@ function ReviewQueue({
         selected && 'pr-97',
       )}
     >
-      <ReviewHeader total={queue.counts.all} query={queue.query} onQueryChange={queue.setQuery} />
+      <ReviewHeader
+        total={loading ? null : queue.counts.all}
+        query={queue.query}
+        onQueryChange={queue.setQuery}
+        searchDisabled={loading}
+      />
 
       {reloadFailed && (
         <div
@@ -148,12 +161,13 @@ function ReviewQueue({
           <ReviewToolbar
             tab={queue.tab}
             onTabChange={queue.setTab}
-            counts={queue.counts}
+            counts={loading ? null : queue.counts}
             longWaitOnly={queue.longWaitOnly}
             onLongWaitChange={queue.setLongWaitOnly}
-            averageConfidence={queue.averageConfidence}
+            averageConfidence={loading ? null : queue.averageConfidence}
           />
         }
+        loading={loading}
         listRef={listRef}
         items={queue.pageItems}
         selectedKey={selected ? reviewKey(selected) : null}
