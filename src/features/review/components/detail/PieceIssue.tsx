@@ -2,6 +2,7 @@ import { Badge, Radio } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import type { PieceChoice, ReviewPiece } from '../../types'
+import type { PickedMaster } from './MasterPickerDialog'
 
 interface PieceIssueProps {
   /** ① ② … */
@@ -9,12 +10,40 @@ interface PieceIssueProps {
   name: string
   piece: ReviewPiece
   value: PieceChoice
+  /** 이미 고른 '목록에 없음'을 다시 눌러도 부름 (마스터 고르기를 다시 열 때) */
   onChange: (value: PieceChoice) => void
+  /** '목록에 없음'이 마스터 고르기를 엶 */
+  pickFromMaster?: boolean
+  /** 마스터에서 고른 항목. 있으면 '목록에 없음' 자리에 이 항목 칸이 보임 */
+  picked?: PickedMaster
+  /** 고른 항목 칸의 '다시 고르기' */
+  onRepick?: () => void
 }
 
 /** 역할 · 기술 — 골라야 할 조각 하나의 후보 목록 + 해당 없음 · 목록에 없음 */
-export default function PieceIssue({ marker, name, piece, value, onChange }: PieceIssueProps) {
+export default function PieceIssue({
+  marker,
+  name,
+  piece,
+  value,
+  onChange,
+  pickFromMaster = false,
+  picked,
+  onRepick,
+}: PieceIssueProps) {
   const candidates = piece.candidates ?? []
+  // 마스터에서 고른 뒤에는 '목록에 없음' 대신 고른 항목 칸 (다시 고르기 · 마스터에도 없음은 모달에서)
+  const extraOptions: (readonly [PieceChoice, string])[] = [
+    ['none', '해당 없음'],
+    ...(picked
+      ? []
+      : [
+          [
+            'not-listed',
+            pickFromMaster ? '목록에 없음 · 마스터에서 고르기' : '목록에 없음',
+          ] as const,
+        ]),
+  ]
 
   return (
     <fieldset className="flex flex-col gap-1.5">
@@ -66,19 +95,61 @@ export default function PieceIssue({ marker, name, piece, value, onChange }: Pie
         )
       })}
 
+      {picked && (
+        <Radio
+          name={name}
+          value={picked.code}
+          checked={value === picked.code}
+          onChange={() => onChange(picked.code)}
+          className={cn(
+            'flex gap-2.5 rounded-control px-3 py-2 transition-colors',
+            value === picked.code
+              ? 'border-thick border-brand bg-brand-subtle'
+              : 'border border-subtle bg-surface hover:border-strong',
+          )}
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0 text-badge text-placeholder">{picked.code}</span>
+              <span
+                className={cn(
+                  'truncate text-primary',
+                  value === picked.code ? 'text-body-strong' : 'text-body',
+                )}
+              >
+                {picked.name}
+              </span>
+            </span>
+            <span className="truncate text-caption text-secondary">
+              {['마스터에서 고름', picked.category].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={(event) => {
+              // 칸(label)을 누른 것으로 번지지 않게
+              event.preventDefault()
+              onRepick?.()
+            }}
+            className="shrink-0 self-start rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            다시 고르기
+          </button>
+        </Radio>
+      )}
+
       <div className="flex gap-4.5 px-3 py-1">
-        {(
-          [
-            ['none', '해당 없음'],
-            ['not-listed', '목록에 없음'],
-          ] as const
-        ).map(([optionValue, label]) => (
+        {extraOptions.map(([optionValue, label]) => (
           <Radio
             key={optionValue}
             name={name}
             value={optionValue}
             checked={value === optionValue}
             onChange={() => onChange(optionValue)}
+            // 이미 고른 '목록에 없음'을 누르면 change가 안 나서 따로 알림 (마스터 고르기를 다시 엶)
+            onClick={() => {
+              if (value === optionValue) onChange(optionValue)
+            }}
             className="gap-1.5"
           >
             <span className="text-small text-secondary">{label}</span>

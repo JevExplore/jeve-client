@@ -3,9 +3,7 @@ import { useId, useState } from 'react'
 import { Button, Dialog, Icon, SearchField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { cn } from '@/common/utils/cn'
-import { useMasterList } from '@/features/master'
-
-import type { ReviewItem } from '../../types'
+import { MASTER_TYPE_LABEL, useMasterList } from '@/features/master'
 
 /** 한 번에 받는 줄 수. 더 있으면 검색어로 좁히게 안내 */
 const PAGE_SIZE = 50
@@ -13,68 +11,74 @@ const PAGE_SIZE = 50
 /** 검색어를 이만큼(ms) 안 치면 서버에 물음 (마스터 데이터 화면과 같음) */
 const QUERY_DEBOUNCE_MS = 300
 
+/** 검토 카드에서 고르는 마스터 종류 (고객사·프로젝트 카드는 프로젝트, 역할·기술은 조각마다) */
+export type PickerMasterType = 'project' | 'tech' | 'role'
+
+/** 세 번째 열 — 마스터 목록 category가 종류마다 다름 */
+const CATEGORY_LABEL: Record<PickerMasterType, string> = {
+  project: '고객사 · 기간',
+  tech: '분류',
+  role: '그룹',
+}
+
 export interface PickedMaster {
   code: string
   name: string
-  /** 고객사 · 계약 기간 (후보 칸에 같이 보여서 맞게 골랐는지 확인) */
+  /** 프로젝트는 고객사 · 계약 기간, 기술은 분류, 역할은 그룹 (후보 칸에 같이 보여서 맞게 골랐는지 확인) */
   category: string
 }
 
 interface MasterPickerDialogProps {
   open: boolean
-  item: ReviewItem
+  masterType: PickerMasterType
+  /** 원천 표기 (프로젝트명 또는 역할·기술 조각) */
+  source: string
+  /** 제목 아래 회색 설명 (인물 · 고객사 · 기간 등) */
+  context: string
   onClose: () => void
-  /** 고른 프로젝트로 승인할 값을 정함 */
+  /** 고른 항목으로 승인할 값을 정함 */
   onPick: (master: PickedMaster) => void
-  /** 마스터에도 없음 — 작성자에게 수정 요청을 보냄 */
+  /** 마스터에도 없음 */
   onRequestChanges: () => void
+  /** 마스터에도 없음 버튼 글자 (프로젝트는 바로 보냄, 조각은 그 조각만 '목록에 없음'으로) */
+  requestLabel: string
 }
 
-/** Figma User2 / 검토 대기 – 목록에 없음 · B 모달로 고르기 (479:6378) — 마스터 프로젝트 전체에서 하나를 고름 */
-export default function MasterPickerDialog({
-  open,
-  item,
-  onClose,
-  onPick,
-  onRequestChanges,
-}: MasterPickerDialogProps) {
+/** Figma User2 / 검토 대기 – 목록에 없음 · B 모달로 고르기 (479:6378) — 마스터 전체에서 하나를 고름 */
+export default function MasterPickerDialog({ open, ...bodyProps }: MasterPickerDialogProps) {
   const titleId = useId()
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={bodyProps.onClose}
       aria-labelledby={titleId}
       className="w-170"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 p-7"
     >
       {/* 열 때마다 검색어 · 고른 줄을 새로 시작하고, 닫혀 있는 동안은 조회하지 않음 */}
-      {open && (
-        <PickerBody
-          titleId={titleId}
-          item={item}
-          onClose={onClose}
-          onPick={onPick}
-          onRequestChanges={onRequestChanges}
-        />
-      )}
+      {open && <PickerBody titleId={titleId} {...bodyProps} />}
     </Dialog>
   )
 }
 
 function PickerBody({
   titleId,
-  item,
+  masterType,
+  source,
+  context,
   onClose,
   onPick,
   onRequestChanges,
+  requestLabel,
 }: Omit<MasterPickerDialogProps, 'open'> & { titleId: string }) {
+  const label = MASTER_TYPE_LABEL[masterType]
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebouncedValue(query.trim(), QUERY_DEBOUNCE_MS)
   const [selected, setSelected] = useState<PickedMaster | null>(null)
 
   const list = useMasterList({
-    type: 'project',
+    type: masterType,
     query: debouncedQuery,
     page: 0,
     size: PAGE_SIZE,
@@ -84,21 +88,20 @@ function PickerBody({
   const pickable = selected && entries.some((e) => e.code === selected.code) ? selected : null
 
   let message: string | null = null
-  if (list.isPending) message = '마스터 프로젝트를 불러오는 중이에요.'
-  else if (list.isError && !list.data) message = '마스터 프로젝트를 불러오지 못했어요.'
+  if (list.isPending) message = `마스터 ${label} 목록을 불러오는 중이에요.`
+  else if (list.isError && !list.data) message = `마스터 ${label} 목록을 불러오지 못했어요.`
   else if (list.data === null) message = '마스터 데이터에 접근할 수 없어요.'
-  else if (entries.length === 0) message = '맞는 프로젝트가 없어요.'
+  else if (entries.length === 0) message = '맞는 항목이 없어요.'
 
   return (
     <>
       <header className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={titleId} className="text-title-panel text-primary">
-            마스터에서 프로젝트 고르기
+            마스터에서 {label} 고르기
           </h2>
           <p className="truncate text-small text-secondary">
-            원천 표기 &apos;{item.source}&apos; ·{' '}
-            {[item.person, item.context].filter(Boolean).join(' · ')}
+            원천 표기 &apos;{source}&apos; · {context}
           </p>
         </div>
         <button
@@ -129,7 +132,7 @@ function PickerBody({
         >
           <span className="w-20 shrink-0">코드</span>
           <span className="min-w-0 flex-1">이름</span>
-          <span className="w-60 shrink-0">고객사 · 기간</span>
+          <span className="w-60 shrink-0">{CATEGORY_LABEL[masterType]}</span>
         </div>
 
         {message ? (
@@ -146,7 +149,7 @@ function PickerBody({
           </p>
         ) : (
           <ul
-            aria-label="마스터 프로젝트"
+            aria-label={`마스터 ${label}`}
             className={cn(
               'max-h-80 min-h-0 overflow-y-auto transition-opacity',
               // 검색어를 바꿔 새로 받는 동안 앞 결과를 흐리게
@@ -197,7 +200,7 @@ function PickerBody({
           onClick={onRequestChanges}
           className="mr-auto rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          마스터에도 없어요 · 수정 요청으로 보내기
+          {requestLabel}
         </button>
         <Button variant="secondary" className="w-28" onClick={onClose}>
           취소

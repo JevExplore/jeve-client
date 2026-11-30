@@ -1,5 +1,6 @@
 import type { PieceChoice, ReviewPiece } from '../../types'
 import { pieceMarker } from '../../utils'
+import type { PickedMaster } from './MasterPickerDialog'
 import PieceIssue from './PieceIssue'
 
 interface PieceResolverProps {
@@ -7,10 +8,24 @@ interface PieceResolverProps {
   pieces: ReviewPiece[]
   choices: Record<number, PieceChoice>
   onChoose: (index: number, value: PieceChoice) => void
+  /** 조각마다 '목록에 없음'이 마스터 고르기를 엶 */
+  pickFromMaster?: boolean
+  /** 조각 번호 → 마스터에서 고른 항목 */
+  picked?: Record<number, PickedMaster>
+  /** 조각의 마스터 고르기를 (다시) 엶 */
+  onRepick?: (index: number) => void
 }
 
 /** 역할 · 기술 — 원문 조각 · 사전으로 확정된 조각 · 골라야 할 조각들 */
-export default function PieceResolver({ name, pieces, choices, onChoose }: PieceResolverProps) {
+export default function PieceResolver({
+  name,
+  pieces,
+  choices,
+  onChoose,
+  pickFromMaster,
+  picked,
+  onRepick,
+}: PieceResolverProps) {
   const confirmed = pieces.filter((p) => p.confirmed).map((p) => p.confirmed)
   // 골라야 할 조각에만 ① ② 순서를 붙임
   let order = 0
@@ -67,6 +82,9 @@ export default function PieceResolver({ name, pieces, choices, onChoose }: Piece
                 piece={piece}
                 value={choices[index]}
                 onChange={(value) => onChoose(index, value)}
+                pickFromMaster={pickFromMaster}
+                picked={picked?.[index]}
+                onRepick={() => onRepick?.(index)}
               />
             ),
         )}

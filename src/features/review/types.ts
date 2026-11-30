@@ -49,7 +49,7 @@ export interface ReviewItem {
   /** 원천 행 업무 설명 */
   rawNote?: string
   pieces: ReviewPiece[]
-  /** '목록에 없음'에서 마스터 프로젝트를 직접 골라 승인할 수 있음 (프로젝트 이슈가 있는 고객사·프로젝트 카드만) */
+  /** '목록에 없음'에서 마스터를 직접 골라 승인할 수 있음 (역할·기술은 조각마다. 고객사·프로젝트는 프로젝트 이슈가 있을 때만) */
   pickFromMaster: boolean
 }
 

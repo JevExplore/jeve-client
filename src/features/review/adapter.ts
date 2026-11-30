@@ -62,8 +62,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
   let source: string
   let context: string
   let pieces: ReviewPiece[]
-  // 서버 결정 API가 후보 밖 마스터 코드를 받는 건 projectId(·clientId)뿐. 역할·기술(itemIds)은 후보 안에서만
-  let pickFromMaster = false
+  // '목록에 없음'에서 마스터 전체를 찾아 고를 수 있는지 (프로젝트 projectId, 역할·기술 itemIds 둘 다 후보 밖 마스터 코드를 받음)
+  let pickFromMaster: boolean
   const raw: ReviewItem['raw'] = []
 
   if (type === 'project') {
@@ -98,6 +98,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
         candidates: toCandidates(issue),
       })),
     ]
+    // 조각마다 마스터 기술·역할 전체에서 고를 수 있음 (정규화 서버가 item_ids를 마스터 전체로 검사)
+    pickFromMaster = true
     raw.push(
       { label: '프로젝트명', value: context },
       { label: '고객사', value: text(row.client) },

@@ -40,12 +40,20 @@ function initialChoices(item: ReviewItem) {
   ) as Record<number, PieceChoice>
 }
 
-/** 마스터에서 직접 고른 프로젝트를 후보 끝에 붙인 카드 (그 코드도 후보처럼 승인되게. 화면은 CandidateCards가 '목록에 없음' 칸에 보임) */
-function withPicked(item: ReviewItem, picked: PickedMaster): ReviewItem {
-  const [piece] = item.pieces
-  const candidate = { code: picked.code, label: picked.name, score: 0 }
-  return { ...item, pieces: [{ ...piece, candidates: [...(piece.candidates ?? []), candidate] }] }
+/** 마스터에서 직접 고른 항목을 조각 후보 끝에 붙인 카드 (그 코드도 후보처럼 승인되게. 화면은 '목록에 없음' 자리에 보임) */
+function withPicked(item: ReviewItem, picked: Record<number, PickedMaster>): ReviewItem {
+  return {
+    ...item,
+    pieces: item.pieces.map((piece, index) => {
+      const master = picked[index]
+      if (!master) return piece
+      const candidate = { code: master.code, label: master.name, score: 0 }
+      return { ...piece, candidates: [...(piece.candidates ?? []), candidate] }
+    }),
+  }
 }
+
+const PICKER_TYPE = { project: 'project', role: 'role', tech: 'tech' } as const
 
 /** Figma Detail Panel (232:3580 · 112:1369 · 112:1777) — 검토 패널 내용 (위치 · 열고 닫기는 ReviewDetailDrawer) */
 export default function ReviewDetailPanel({
@@ -60,10 +68,11 @@ export default function ReviewDetailPanel({
   const groupId = useId()
   const [choices, setChoices] = useState(() => initialChoices(item))
   const [addAlias, setAddAlias] = useState(true)
-  // '목록에 없음'에서 마스터 전체를 찾아 고른 프로젝트 (프로젝트 카드만)
-  const [picked, setPicked] = useState<PickedMaster | null>(null)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const shownItem = picked ? withPicked(item, picked) : item
+  // '목록에 없음'에서 마스터 전체를 찾아 고른 항목 (조각 번호별. 프로젝트 카드는 0번 하나)
+  const [picked, setPicked] = useState<Record<number, PickedMaster>>({})
+  /** 마스터 고르기를 연 조각 번호 */
+  const [pickerIndex, setPickerIndex] = useState<number | null>(null)
+  const shownItem = withPicked(item, picked)
 
   const pieceMode = isPieceMode(item)
   // 조각이 여럿이면(여러 행으로 저장) 한 번에 제출, 하나면 승인 — Figma 역할 · 기술 패널과 같음
@@ -75,20 +84,40 @@ export default function ReviewDetailPanel({
     if (!submitting) onResolve(toDecision(shownItem, choices, addAlias))
   }
 
+  /** 그 조각에서 마스터에서 고른 항목을 지움 */
+  const dropPicked = (index: number) =>
+    setPicked((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== index)),
+    )
+
   /** 마스터 고르기에서 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
   const pickMaster = (master: PickedMaster) => {
-    setPickerOpen(false)
-    const isCandidate = item.pieces[0]?.candidates?.some((c) => c.code === master.code)
-    setPicked(isCandidate ? null : master)
-    setChoices({ 0: master.code })
+    if (pickerIndex === null) return
+    const index = pickerIndex
+    setPickerIndex(null)
+    const isCandidate = item.pieces[index]?.candidates?.some((c) => c.code === master.code)
+    if (isCandidate) dropPicked(index)
+    else setPicked((prev) => ({ ...prev, [index]: master }))
+    setChoices((prev) => ({ ...prev, [index]: master.code }))
   }
 
-  /** 마스터에도 없음 — 바로 작성자에게 수정 요청 */
+  /**
+   * 마스터에도 없음. 프로젝트 카드는 바로 작성자에게 수정 요청을 보냄.
+   * 역할·기술은 다른 조각도 골라야 해서 그 조각만 '목록에 없음'으로 (제출 버튼이 수정 요청으로 바뀜)
+   */
   const requestChangesFromPicker = () => {
-    setPickerOpen(false)
-    setPicked(null)
-    setChoices({ 0: 'not-listed' })
-    if (!submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
+    if (pickerIndex === null) return
+    const index = pickerIndex
+    setPickerIndex(null)
+    dropPicked(index)
+    setChoices((prev) => ({ ...prev, [index]: 'not-listed' }))
+    if (!pieceMode && !submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
+  }
+
+  /** 프로젝트·조각 모두 '목록에 없음'을 누르면 바로 고르지 않고 마스터 고르기를 엶 */
+  const choose = (index: number, value: PieceChoice) => {
+    if (value === 'not-listed' && item.pickFromMaster) setPickerIndex(index)
+    else setChoices((prev) => ({ ...prev, [index]: value }))
   }
 
   // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
@@ -104,7 +133,7 @@ export default function ReviewDetailPanel({
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()
-  for (const piece of item.pieces) {
+  for (const piece of shownItem.pieces) {
     // 서버 이름 그대로 (`Java (Spring)`처럼 괄호가 들어간 이름을 자르지 않게)
     if (piece.itemId && piece.confirmed) namesById.set(piece.itemId, piece.text)
     for (const candidate of piece.candidates ?? []) {
@@ -180,22 +209,20 @@ export default function ReviewDetailPanel({
               name={groupId}
               pieces={item.pieces}
               choices={choices}
-              onChoose={(index, value) => setChoices((prev) => ({ ...prev, [index]: value }))}
+              onChoose={choose}
+              pickFromMaster={item.pickFromMaster}
+              picked={picked}
+              onRepick={setPickerIndex}
             />
           ) : (
             <CandidateCards
               name={groupId}
               candidates={item.pieces[0]?.candidates ?? []}
               value={choices[0]}
-              // 프로젝트 카드는 '목록에 없음'을 누르면 바로 고르지 않고 마스터 고르기를 엶
-              onChange={(value) =>
-                value === 'not-listed' && item.pickFromMaster
-                  ? setPickerOpen(true)
-                  : setChoices({ 0: value })
-              }
+              onChange={(value) => choose(0, value)}
               pickFromMaster={item.pickFromMaster}
-              picked={picked}
-              onRepick={() => setPickerOpen(true)}
+              picked={picked[0]}
+              onRepick={() => setPickerIndex(0)}
             />
           )}
 
@@ -210,11 +237,18 @@ export default function ReviewDetailPanel({
 
         {item.pickFromMaster && (
           <MasterPickerDialog
-            open={pickerOpen}
-            item={item}
-            onClose={() => setPickerOpen(false)}
+            open={pickerIndex !== null}
+            masterType={PICKER_TYPE[item.type]}
+            source={pieceMode ? (item.pieces[pickerIndex ?? 0]?.text ?? '') : item.source}
+            context={[item.person, item.context].filter(Boolean).join(' · ')}
+            onClose={() => setPickerIndex(null)}
             onPick={pickMaster}
             onRequestChanges={requestChangesFromPicker}
+            requestLabel={
+              pieceMode
+                ? '마스터에도 없어요 · 이 조각은 수정 요청'
+                : '마스터에도 없어요 · 수정 요청으로 보내기'
+            }
           />
         )}
 
