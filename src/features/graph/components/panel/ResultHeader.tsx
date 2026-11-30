@@ -10,7 +10,8 @@ interface ResultHeaderProps {
 /** Figma Graph Panel / Header (82:225) — 질문 · 결과 수 · 검색 기준 */
 export default function ResultHeader({ title, count, criteria, scope }: ResultHeaderProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    // max-w-full: 좁을 때 GraphPanel 머리가 세로로 쌓이면(items-start) 글 길이만큼 넓어져서 말줄임 없이 잘림
+    <div className="flex max-w-full min-w-0 flex-col gap-2">
       <h1 title={title} className="truncate text-title-panel text-primary">
         {title}
       </h1>
