@@ -41,9 +41,21 @@ export default function GraphPanel({
     >
       {canvas}
       {/* 그래프 위에 떠 있는 머리 줄 — 빈 곳은 그래프를 끌 수 있게 통과시킴 */}
-      <div className="pointer-events-none absolute inset-x-6 top-5 flex items-start justify-between gap-6 *:pointer-events-auto">
+      {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 범례가 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-38 bg-surface mask-b-from-60% @4xl:h-28"
+      />
+      {/* 넓으면 질문 · 범례가 한 줄 양끝. 좁으면(@4xl 미만, 사이드바 레일 + 필터가 열린 1280px 등) 범례가 제목과 겹쳐서
+          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas NARROW_TOP) */}
+      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @4xl:flex-row @4xl:justify-between @4xl:gap-6">
         {header}
-        <div className={cn('flex shrink-0 items-center gap-5', !filterButton && 'pt-1.5')}>
+        <div
+          className={cn(
+            'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
+            !filterButton && '@4xl:pt-1.5',
+          )}
+        >
           <GraphLegend />
           {filterButton}
         </div>

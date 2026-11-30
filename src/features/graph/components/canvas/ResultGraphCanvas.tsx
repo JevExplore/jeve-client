@@ -39,10 +39,11 @@ interface ResultGraphCanvasProps {
 /** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 */
 const INSETS: Insets = { top: 96, right: 76, bottom: 84, left: 40 }
 /**
- * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem).
- * 그만큼 아래를 더 비워서 맞춘 직후 아래쪽 노드가 도구 모음에 가리지 않게
+ * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로, 범례를 제목 아래로 쌓음 (GraphPanel의 @4xl = 56rem).
+ * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 56
+const NARROW_TOP = 140
 const NARROW_BOTTOM = 140
 
 /** 검색 결과 화면의 관계 그래프 — 탐색 상태 · 말풍선을 GraphCanvas에 이어 줌 */
@@ -77,11 +78,12 @@ export default function ResultGraphCanvas({
     return () => observer.disconnect()
   }, [])
   const insets = useMemo(() => {
-    return narrow ? { ...INSETS, bottom: NARROW_BOTTOM } : INSETS
+    return narrow ? { ...INSETS, top: NARROW_TOP, bottom: NARROW_BOTTOM } : INSETS
   }, [narrow])
 
   return (
-    <div ref={wrapperRef} className="absolute inset-0">
+    // isolate: Cytoscape 층(z-index 1~3)이 GraphPanel의 머리 · 범례 · 입력창 위로 올라오지 않게 이 안에 가둠
+    <div ref={wrapperRef} className="absolute inset-0 isolate">
       <GraphCanvas
         nodes={explorer.nodes}
         edges={explorer.edges}
