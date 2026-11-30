@@ -40,10 +40,10 @@ function initialChoices(item: ReviewItem) {
   ) as Record<number, PieceChoice>
 }
 
-/** 마스터에서 직접 고른 프로젝트를 후보 끝에 붙인 카드 (승인 값 · 후보 카드 표시를 Jev 후보와 같은 방식으로) */
+/** 마스터에서 직접 고른 프로젝트를 후보 끝에 붙인 카드 (그 코드도 후보처럼 승인되게. 화면은 CandidateCards가 '목록에 없음' 칸에 보임) */
 function withPicked(item: ReviewItem, picked: PickedMaster): ReviewItem {
   const [piece] = item.pieces
-  const candidate = { code: picked.code, label: picked.name, score: 0, fromMaster: true }
+  const candidate = { code: picked.code, label: picked.name, score: 0 }
   return { ...item, pieces: [{ ...piece, candidates: [...(piece.candidates ?? []), candidate] }] }
 }
 
@@ -86,6 +86,7 @@ export default function ReviewDetailPanel({
   /** 마스터에도 없음 — 바로 작성자에게 수정 요청 */
   const requestChangesFromPicker = () => {
     setPickerOpen(false)
+    setPicked(null)
     setChoices({ 0: 'not-listed' })
     if (!submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
   }
@@ -184,7 +185,7 @@ export default function ReviewDetailPanel({
           ) : (
             <CandidateCards
               name={groupId}
-              candidates={shownItem.pieces[0]?.candidates ?? []}
+              candidates={item.pieces[0]?.candidates ?? []}
               value={choices[0]}
               // 프로젝트 카드는 '목록에 없음'을 누르면 바로 고르지 않고 마스터 고르기를 엶
               onChange={(value) =>
@@ -193,6 +194,8 @@ export default function ReviewDetailPanel({
                   : setChoices({ 0: value })
               }
               pickFromMaster={item.pickFromMaster}
+              picked={picked}
+              onRepick={() => setPickerOpen(true)}
             />
           )}
 

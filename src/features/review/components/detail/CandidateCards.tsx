@@ -2,6 +2,7 @@ import { Radio } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import type { PieceChoice, ReviewCandidate } from '../../types'
+import type { PickedMaster } from './MasterPickerDialog'
 
 interface CandidateCardsProps {
   name: string
@@ -11,6 +12,10 @@ interface CandidateCardsProps {
   onChange: (value: PieceChoice) => void
   /** '목록에 없음'이 마스터 고르기를 엶 (아니면 수정 요청) */
   pickFromMaster?: boolean
+  /** 마스터에서 고른 프로젝트. 있으면 '목록에 없음' 칸이 이 프로젝트로 바뀜 */
+  picked?: PickedMaster | null
+  /** 고른 프로젝트 칸의 '다시 고르기' — 마스터 고르기를 다시 엶 */
+  onRepick?: () => void
 }
 
 const candidateValue = (c: ReviewCandidate) => c.code ?? c.label
@@ -22,27 +27,37 @@ export default function CandidateCards({
   value,
   onChange,
   pickFromMaster = false,
+  picked,
+  onRepick,
 }: CandidateCardsProps) {
   const options = [
     ...candidates.map((c) => ({
       value: candidateValue(c),
       title: [c.code, c.label].filter(Boolean).join(' '),
-      reason: c.fromMaster ? '마스터에서 직접 고름' : c.reason,
-      score: c.fromMaster ? '–' : `${Math.round(c.score)}%`,
+      reason: c.reason,
+      score: `${Math.round(c.score)}%`,
     })),
-    pickFromMaster
+    // 마지막 칸은 하나: 고르기 전엔 '목록에 없음', 마스터에서 고른 뒤엔 그 프로젝트
+    picked
       ? {
-          value: 'not-listed',
-          title: '목록에 없음 · 마스터에서 고르기',
-          reason: '후보에 맞는 프로젝트가 없을 때',
-          score: '–',
+          value: picked.code,
+          title: `${picked.code} ${picked.name}`,
+          reason: ['마스터에서 고름', picked.category].filter(Boolean).join(' · '),
+          score: null,
         }
-      : {
-          value: 'not-listed',
-          title: '목록에 없음 · 작성자에게 수정 요청',
-          reason: '마스터에 맞는 프로젝트가 없을 때',
-          score: '–',
-        },
+      : pickFromMaster
+        ? {
+            value: 'not-listed',
+            title: '목록에 없음 · 마스터에서 고르기',
+            reason: '후보에 맞는 프로젝트가 없을 때',
+            score: '–',
+          }
+        : {
+            value: 'not-listed',
+            title: '목록에 없음 · 작성자에게 수정 요청',
+            reason: '마스터에 맞는 프로젝트가 없을 때',
+            score: '–',
+          },
   ]
 
   return (
@@ -74,14 +89,28 @@ export default function CandidateCards({
                 <span className="line-clamp-2 text-small text-secondary">{option.reason}</span>
               )}
             </span>
-            <span
-              className={cn(
-                'shrink-0 text-small-strong',
-                checked ? 'text-brand' : 'text-placeholder',
-              )}
-            >
-              {option.score}
-            </span>
+            {option.score === null ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  // 카드(label)를 누른 것으로 번지지 않게
+                  event.preventDefault()
+                  onRepick?.()
+                }}
+                className="shrink-0 rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                다시 고르기
+              </button>
+            ) : (
+              <span
+                className={cn(
+                  'shrink-0 text-small-strong',
+                  checked ? 'text-brand' : 'text-placeholder',
+                )}
+              >
+                {option.score}
+              </span>
+            )}
           </Radio>
         )
       })}

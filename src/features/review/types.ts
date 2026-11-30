@@ -9,8 +9,6 @@ export interface ReviewCandidate {
   reason?: string
   /** 0–100 */
   score: number
-  /** Jev 후보가 아니라 '목록에 없음'에서 마스터 전체를 찾아 고른 것 (확신도 없음) */
-  fromMaster?: boolean
 }
 
 /**

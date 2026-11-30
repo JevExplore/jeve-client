@@ -16,6 +16,8 @@ const QUERY_DEBOUNCE_MS = 300
 export interface PickedMaster {
   code: string
   name: string
+  /** 고객사 · 계약 기간 (후보 칸에 같이 보여서 맞게 골랐는지 확인) */
+  category: string
 }
 
 interface MasterPickerDialogProps {
@@ -158,7 +160,9 @@ function PickerBody({
                   <button
                     type="button"
                     aria-pressed={checked}
-                    onClick={() => setSelected({ code: entry.code, name: entry.name })}
+                    onClick={() =>
+                      setSelected({ code: entry.code, name: entry.name, category: entry.category })
+                    }
                     className={cn(
                       'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                       checked ? 'bg-brand-subtle' : 'hover:bg-surface-hover',
