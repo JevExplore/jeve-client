@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import type { ReviewDecision } from '@/api/reviews'
 import { Badge, Button, Checkbox, Icon } from '@/common/components'
@@ -84,6 +84,21 @@ export default function ReviewDetailPanel({
     if (!submitting) onResolve(toDecision(shownItem, choices, addAlias))
   }
 
+  const panelRef = useRef<HTMLDivElement>(null)
+  /**
+   * 마스터 고르기를 닫은 뒤 고른 칸으로 포커스. 모달을 열었던 '목록에 없음' · '다시 고르기'가 고른 칸으로 바뀌어 사라지면
+   * 포커스가 body로 빠져 A 승인 등 단축키가 안 먹음 (다시 그린 뒤에 찾도록 다음 프레임에)
+   */
+  const focusChoice = (index: number, value: string) =>
+    requestAnimationFrame(() => {
+      const name = pieceMode ? `${groupId}-${index}` : groupId
+      panelRef.current
+        ?.querySelector<HTMLInputElement>(
+          `input[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`,
+        )
+        ?.focus()
+    })
+
   /** 그 조각에서 마스터에서 고른 항목을 지움 */
   const dropPicked = (index: number) =>
     setPicked((prev) =>
@@ -99,6 +114,7 @@ export default function ReviewDetailPanel({
     if (isCandidate) dropPicked(index)
     else setPicked((prev) => ({ ...prev, [index]: master }))
     setChoices((prev) => ({ ...prev, [index]: master.code }))
+    focusChoice(index, master.code)
   }
 
   /**
@@ -111,6 +127,7 @@ export default function ReviewDetailPanel({
     setPickerIndex(null)
     dropPicked(index)
     setChoices((prev) => ({ ...prev, [index]: 'not-listed' }))
+    if (pieceMode) focusChoice(index, 'not-listed')
     if (!pieceMode && !submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
   }
 
@@ -180,7 +197,12 @@ export default function ReviewDetailPanel({
 
   return (
     // 처리한 행이 사라지면 여기로 포커스를 옮김 (useReviewQueue). 버튼이 아니라서 Enter(여러 조각 제출)도 단축키로 받음
-    <div data-review-panel tabIndex={-1} className="flex h-full flex-col outline-none">
+    <div
+      ref={panelRef}
+      data-review-panel
+      tabIndex={-1}
+      className="flex h-full flex-col outline-none"
+    >
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <h2 className="max-w-44.5 truncate text-title-panel text-primary">{item.rowCode}</h2>
