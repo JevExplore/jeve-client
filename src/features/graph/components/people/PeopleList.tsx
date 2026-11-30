@@ -41,13 +41,12 @@ export default function PeopleList({
 }: PeopleListProps) {
   const listRef = useRef<HTMLUListElement>(null)
 
-  // 고른 사람, 질의하면 답에 든 첫 사람이 보이게 옮김
+  // 고른 사람이 보이게 옮김. 고른 사람이 없을 때만 질의 답에 든 첫 사람으로.
+  // effect를 둘로 나누면 탭을 다시 열 때 둘 다 돌아서 뒤의 스크롤이 고른 사람을 덮음
   useEffect(() => {
-    revealInList(listRef.current, '[aria-current]')
-  }, [selectedId])
-  useEffect(() => {
-    revealInList(listRef.current, '[data-matched]')
-  }, [matchedIds])
+    const list = listRef.current
+    revealInList(list, list?.querySelector('[aria-current]') ? '[aria-current]' : '[data-matched]')
+  }, [selectedId, matchedIds])
 
   if (people.length === 0) {
     return (
