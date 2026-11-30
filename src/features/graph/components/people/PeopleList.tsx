@@ -40,6 +40,19 @@ export default function PeopleList({
   matchedIds = null,
 }: PeopleListProps) {
   const listRef = useRef<HTMLUListElement>(null)
+  // 말풍선을 띄운 줄. 탭을 바꾸거나 패널을 접어 목록이 내려가면 줄의 '나감'이 오지 않아 직접 지움
+  const hoveredRef = useRef<string | null>(null)
+  const unhoverRef = useRef(onUnhover)
+  useEffect(() => {
+    unhoverRef.current = onUnhover
+  })
+  useEffect(() => {
+    const unhover = unhoverRef
+    const hovered = hoveredRef
+    return () => {
+      if (hovered.current) unhover.current(hovered.current)
+    }
+  }, [])
 
   // 고른 사람이 보이게 옮김. 고른 사람이 없을 때만 질의 답에 든 첫 사람으로.
   // effect를 둘로 나누면 탭을 다시 열 때 둘 다 돌아서 뒤의 스크롤이 고른 사람을 덮음
@@ -70,7 +83,11 @@ export default function PeopleList({
             selected={person.id === selectedId}
             dimmed={matchedIds !== null && !matchedIds.has(person.id)}
             onOpen={() => onOpen(person.id)}
-            onHoverChange={(hovered) => (hovered ? onHover(person.id) : onUnhover(person.id))}
+            onHoverChange={(hovered) => {
+              hoveredRef.current = hovered ? person.id : null
+              if (hovered) onHover(person.id)
+              else onUnhover(person.id)
+            }}
           />
         </li>
       ))}
