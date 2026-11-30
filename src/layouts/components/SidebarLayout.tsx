@@ -52,8 +52,9 @@ export default function SidebarLayout({
   return (
     // 화면 높이에 고정하고 본문(main) 안에서만 스크롤 → 목록이 줄고 늘어도 화면 전체가 출렁이지 않음
     <div className="flex h-screen bg-page">
-      {/* 접기 버튼 + 로고: 같은 자리 (x 24, 60px 줄 가운데). 접으면 로고는 사이드바와 함께 사라짐 */}
-      <div className="fixed top-0 left-0 z-30 flex h-15 items-center gap-3 pl-6">
+      {/* 접기 버튼 + 로고: 같은 자리 (x 24, 60px 줄 가운데). 접으면 로고는 사이드바와 함께 사라짐.
+          본문이 맨 위부터라 이 줄은 그래프 위에 겹침 → 줄 자체는 누르기를 통과시키고 버튼 · 펼친 로고만 받음 */}
+      <div className="pointer-events-none fixed top-0 left-0 z-30 flex h-15 items-center gap-3 pl-6 [&>button]:pointer-events-auto">
         <SidebarToggle ref={toggleRef} open={open} onToggle={toggle} />
         {/* 로고를 누르면 역할 첫 화면으로. 접혀서 안 보일 때는 누르거나 Tab으로 가지 않게 */}
         <Link
@@ -79,7 +80,7 @@ export default function SidebarLayout({
           className={cn(
             'flex rounded-xs transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
             MOTION,
-            open ? 'opacity-100' : 'pointer-events-none opacity-0',
+            open ? 'pointer-events-auto opacity-100' : 'opacity-0',
           )}
         >
           <JevELogo className="h-6.5 text-brand" />
