@@ -166,9 +166,12 @@ export default function ReviewDetailPanel({
     const onKey = (event: KeyboardEvent) => {
       // Cmd/Ctrl+A(전체 선택) 같은 조합키와 한글 조합 중 입력은 단축키로 보지 않음
       if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
-      // 입력칸 · 라디오(화살표로 후보 이동)에서는 원래 동작을 그대로 둠
-      if (isFromTextInput(event)) return
       const target = event.target instanceof Element ? event.target : null
+      // 글자 입력칸에서는 원래 동작을 그대로 둠. 후보 라디오 · 별칭 체크박스는 화살표(후보 이동) · 스페이스만 원래 동작으로 두고
+      // A 승인 · Enter 제출 · Esc는 받음 (마우스로 후보를 누르거나 마스터에서 고른 뒤 바로 A로 승인할 수 있게)
+      const choiceInput = target?.matches('input[type="radio"], input[type="checkbox"]') ?? false
+      if (choiceInput ? event.key.startsWith('Arrow') || event.key === ' ' : isFromTextInput(event))
+        return
       // 마스터 고르기 모달 안에서는 모달이 Esc · 화살표를 받음 (패널이 닫히거나 다음 항목으로 넘어가지 않게)
       if (target?.closest('dialog')) return
       // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없거나(body) 사이드바에 있을 때
