@@ -7,6 +7,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
+import { summarizeAnswer } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
@@ -15,6 +16,7 @@ import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PeopleList from './people/PeopleList'
+import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
 import PanelOpenButton from './side/PanelOpenButton'
 import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/ResultSidePanel'
@@ -75,6 +77,25 @@ export default function SearchResultView({
     return explorer.query?.items.filter((item) => !listed.has(item.id)) ?? []
   }, [people, explorer.query])
 
+  // 질문 기록: 처음 검색 (지금 필터 기준 몇 명 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  const historyEntries = useMemo<HistoryEntry[]>(
+    () => [
+      {
+        question,
+        summary: `${people.length}명 · ${CRITERIA_SUMMARY[filters.criteria]}`,
+        empty: people.length === 0,
+        at: explorer.startedAt,
+      },
+      ...explorer.history.map(({ result: answer, askedAt }) => ({
+        question: answer.question,
+        summary: summarizeAnswer(answer),
+        empty: answer.items.length === 0,
+        at: askedAt,
+      })),
+    ],
+    [question, people.length, filters.criteria, explorer.startedAt, explorer.history],
+  )
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
       {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
@@ -133,6 +154,11 @@ export default function SearchResultView({
           }
           inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
           onAsk={explorer.runQuery}
+          history={{
+            entries: historyEntries,
+            current: explorer.currentTurn,
+            onPick: explorer.restore,
+          }}
         />
         {/* 결과 인물 목록에 없는 질의 답을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 오른쪽 패널 순서 사이 */}
         {outsideMatches.length > 0 && (

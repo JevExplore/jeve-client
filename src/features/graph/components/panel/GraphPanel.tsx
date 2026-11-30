@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
-import FollowUpInput from '../query/FollowUpInput'
+import FollowUpInput, { type FollowUpHistory } from '../query/FollowUpInput'
 import GraphLegend from './GraphLegend'
 
 interface GraphPanelProps {
@@ -18,6 +18,8 @@ interface GraphPanelProps {
   inputAction?: ReactNode
   /** 결과 안에서 다시 묻기 */
   onAsk: (question: string) => boolean
+  /** 입력창 위 질문 기록 (후속 질문을 했을 때만 칩 · 상자가 생김) */
+  history?: FollowUpHistory
   className?: string
 }
 
@@ -29,8 +31,12 @@ export default function GraphPanel({
   toolbar,
   inputAction,
   onAsk,
+  history,
   className,
 }: GraphPanelProps) {
+  // 질문 기록이 열리면 입력창 · 기록 상자만 또렷하고 나머지(그래프 · 머리 · 도구 · 처음으로)는 흐림
+  const [historyOpen, setHistoryOpen] = useState(false)
+
   return (
     <section
       aria-label="관계 그래프"
@@ -60,16 +66,38 @@ export default function GraphPanel({
           {panelButtons}
         </div>
       </div>
+      {/* 질문 기록 뒤를 흐리는 막 (Figma Backdrop Blur · blur/backdrop). 누르면 FollowUpInput이 기록을 닫음 */}
+      <div
+        aria-hidden
+        className={cn(
+          'absolute inset-0 z-10 bg-surface/40 backdrop-blur-backdrop transition-opacity duration-240 motion-reduce:transition-none',
+          historyOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
+      />
       {/* 넓으면 도구 모음은 왼쪽 아래, 질문 입력은 가운데. 좁으면(사이드바 레일 + 필터가 열린 1024px 등)
           입력이 0px로 찌그러지지 않게 도구 모음 아래로 내려서 오른쪽 확대 버튼 자리만 비우고 꽉 채움 */}
       <div className="pointer-events-none absolute inset-x-6 bottom-5 flex flex-col items-start gap-3 pr-14 @4xl:block @4xl:pr-0">
         <div className="pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-0">{toolbar}</div>
         {/* 넓으면 입력창이 패널 가운데에 오고 처음으로는 그 오른쪽에 붙음 (둘을 묶어 가운데 두면 왼쪽으로 쏠려 보임).
             양옆 15rem은 왼쪽 도구 모음, 오른쪽 처음으로 · 확대 버튼 자리 */}
-        <div className="flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-30rem)] @4xl:-translate-x-1/2">
+        {/* 질문 기록이 열려도 흐림 막(z-10) 위에 있게 z-20 */}
+        <div className="relative z-20 flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-30rem)] @4xl:-translate-x-1/2">
           <div className="relative flex w-full items-center gap-2">
-            <FollowUpInput onAsk={onAsk} className="min-w-0 flex-1" />
-            <div className="shrink-0 @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-2">
+            <FollowUpInput
+              onAsk={onAsk}
+              history={history}
+              historyOpen={historyOpen}
+              onHistoryOpenChange={setHistoryOpen}
+              className="min-w-0 flex-1"
+            />
+            {/* 입력창과 같은 층이라 막에 안 가려서, 열렸을 때 직접 흐리고 못 누르게 함 */}
+            <div
+              inert={historyOpen}
+              className={cn(
+                'shrink-0 transition-[opacity,filter] duration-240 motion-reduce:transition-none @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-2',
+                historyOpen && 'opacity-60 blur-backdrop',
+              )}
+            >
               {inputAction}
             </div>
           </div>
