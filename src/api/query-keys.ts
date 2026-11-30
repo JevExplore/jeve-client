@@ -4,7 +4,7 @@ import { isAxiosError } from 'axios'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 import { getMasters, type MasterList, type MasterListParams } from './masters'
-import { getOpenReviews, type ReviewCard } from './reviews'
+import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
 
 /**
  * React Query 키와 조회 함수 모음. 키는 여기 팩토리로만 만든다 (훅에서 배열을 직접 쓰지 않음)
@@ -40,12 +40,15 @@ export const reviewQueries = {
    * 권한이 없으면 오류 대신 null로 저장. 받아 둔 카드가 캐시에서 비워져서
    * 그 뒤 재조회가 네트워크 오류나 500으로 끝나도 앞 목록이 다시 보이지 않음 (다시 성공해야 보임)
    */
-  open: (session: QuerySession) =>
+  open: (session: QuerySession) => reviewQueries.byStatus(session, 'open'),
+  /** 수정 요청을 보내 둔 카드 (수정 요청 화면, 사이드바 개수). 권한 없음 처리는 open과 같음 */
+  changesRequested: (session: QuerySession) => reviewQueries.byStatus(session, 'changes_requested'),
+  byStatus: (session: QuerySession, status: ReviewStatus) =>
     queryOptions({
-      queryKey: [...reviewQueries.all(session), 'open'] as const,
+      queryKey: [...reviewQueries.all(session), status] as const,
       queryFn: async ({ signal }): Promise<ReviewCard[] | null> => {
         try {
-          return await getOpenReviews(signal)
+          return await getReviews(status, signal)
         } catch (error) {
           if (isDenied(error)) return null
           throw error
