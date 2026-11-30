@@ -2,7 +2,9 @@ import { useState } from 'react'
 
 import { SidePanel } from '@/common/components'
 
-import type { PieceChoice, ReviewItem } from '../../types'
+import type { ReviewDecision } from '@/api/reviews'
+
+import type { ReviewItem } from '../../types'
 import { reviewKey } from '../../utils'
 import ReviewDetailPanel from './ReviewDetailPanel'
 
@@ -10,7 +12,7 @@ interface ReviewDetailDrawerProps {
   /** 고른 항목. 없으면 패널이 오른쪽으로 밀려 나감 */
   item: ReviewItem | null
   onClose: () => void
-  onResolve: (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => void
+  onResolve: (item: ReviewItem, decision: ReviewDecision) => void
   onMove: (step: 1 | -1) => void
   submitting?: boolean
   errorMessage?: string
@@ -40,7 +42,7 @@ export default function ReviewDetailDrawer({
           item={shown}
           active={open}
           onClose={onClose}
-          onResolve={(choices, addAlias) => onResolve(shown, choices, addAlias)}
+          onResolve={(decision) => onResolve(shown, decision)}
           onMove={onMove}
           submitting={submitting}
           errorMessage={errorMessage}

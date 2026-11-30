@@ -7,26 +7,42 @@ interface CandidateCardsProps {
   name: string
   candidates: ReviewCandidate[]
   value: PieceChoice
+  /** 이미 고른 카드를 다시 눌러도 부름 ('목록에 없음'을 다시 눌러 마스터 고르기를 다시 열 때) */
   onChange: (value: PieceChoice) => void
+  /** '목록에 없음'이 마스터 고르기를 엶 (아니면 수정 요청) */
+  pickFromMaster?: boolean
 }
 
 const candidateValue = (c: ReviewCandidate) => c.code ?? c.label
 
 /** 고객사 · 프로젝트 — 후보 카드 중 하나를 고름 (Figma Candidate Option) */
-export default function CandidateCards({ name, candidates, value, onChange }: CandidateCardsProps) {
+export default function CandidateCards({
+  name,
+  candidates,
+  value,
+  onChange,
+  pickFromMaster = false,
+}: CandidateCardsProps) {
   const options = [
     ...candidates.map((c) => ({
       value: candidateValue(c),
       title: [c.code, c.label].filter(Boolean).join(' '),
-      reason: c.reason,
-      score: `${Math.round(c.score)}%`,
+      reason: c.fromMaster ? '마스터에서 직접 고름' : c.reason,
+      score: c.fromMaster ? '–' : `${Math.round(c.score)}%`,
     })),
-    {
-      value: 'not-listed',
-      title: '목록에 없음 · 작성자에게 수정 요청',
-      reason: '마스터에 맞는 프로젝트가 없을 때',
-      score: '–',
-    },
+    pickFromMaster
+      ? {
+          value: 'not-listed',
+          title: '목록에 없음 · 마스터에서 고르기',
+          reason: '후보에 맞는 프로젝트가 없을 때',
+          score: '–',
+        }
+      : {
+          value: 'not-listed',
+          title: '목록에 없음 · 작성자에게 수정 요청',
+          reason: '마스터에 맞는 프로젝트가 없을 때',
+          score: '–',
+        },
   ]
 
   return (
@@ -41,6 +57,10 @@ export default function CandidateCards({ name, candidates, value, onChange }: Ca
             value={option.value}
             checked={checked}
             onChange={() => onChange(option.value)}
+            // 이미 고른 카드를 누르면 change가 안 나서 따로 알림
+            onClick={() => {
+              if (checked) onChange(option.value)
+            }}
             className={cn(
               'flex items-start gap-3 rounded-control px-3.5 py-3 transition-colors',
               checked

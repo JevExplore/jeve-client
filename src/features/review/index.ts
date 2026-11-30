@@ -9,7 +9,7 @@ export {
 } from './hooks/useReviewQueue'
 export type * from './types'
 export { reviewKey } from './utils'
-export { toDecision, toReviewItem } from './adapter'
+export { toReviewItem } from './adapter'
 export {
   isDecisionTimeout,
   useDecideReview,

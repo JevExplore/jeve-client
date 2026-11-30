@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
+import type { ReviewDecision } from '@/api/reviews'
 import { Button } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -12,12 +13,10 @@ import {
   ReviewToolbar,
   REVIEW_PAGE_SIZE,
   reviewKey,
-  toDecision,
   isDecisionTimeout,
   useDecideReview,
   useOpenReviews,
   useReviewQueue,
-  type PieceChoice,
   type ReviewItem,
 } from '@/features/review'
 
@@ -98,13 +97,14 @@ function ReviewQueue({
   // 보내는 중이거나 처리한 행이 접히는 동안은 어느 카드도 못 보냄 (접히는 사이 연 다음 카드 중복 전송 막기)
   const submitting = decide.isPending || queue.leavingKey !== null
 
-  const resolve = (item: ReviewItem, choices: Record<number, PieceChoice>, addAlias: boolean) => {
+  // 결정 값은 상세 패널이 만듦 (마스터에서 직접 고른 프로젝트처럼 패널에만 있는 값이 있어서)
+  const resolve = (item: ReviewItem, decision: ReviewDecision) => {
     if (submitting || decide.isDecided(item)) return
     setFailure(undefined)
     decide.mutate(
       {
         item,
-        decision: toDecision(item, choices, addAlias),
+        decision,
         sessionVersion: useAuthStore.getState().sessionVersion,
       },
       {

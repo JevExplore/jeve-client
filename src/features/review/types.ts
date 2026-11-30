@@ -9,6 +9,8 @@ export interface ReviewCandidate {
   reason?: string
   /** 0–100 */
   score: number
+  /** Jev 후보가 아니라 '목록에 없음'에서 마스터 전체를 찾아 고른 것 (확신도 없음) */
+  fromMaster?: boolean
 }
 
 /**
@@ -49,6 +51,8 @@ export interface ReviewItem {
   /** 원천 행 업무 설명 */
   rawNote?: string
   pieces: ReviewPiece[]
+  /** '목록에 없음'에서 마스터 프로젝트를 직접 골라 승인할 수 있음 (프로젝트 이슈가 있는 고객사·프로젝트 카드만) */
+  pickFromMaster: boolean
 }
 
 /** 상세 패널에서 조각마다 고른 값: 후보 코드(또는 이름), 해당 없음, 목록에 없음 */

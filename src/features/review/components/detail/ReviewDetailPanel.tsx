@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 
+import type { ReviewDecision } from '@/api/reviews'
 import { Badge, Button, Checkbox, Icon } from '@/common/components'
 import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
@@ -8,6 +9,7 @@ import { toDecision } from '../../adapter'
 import type { PieceChoice, ReviewItem } from '../../types'
 import { isPieceMode, versionKey } from '../../utils'
 import CandidateCards from './CandidateCards'
+import MasterPickerDialog, { type PickedMaster } from './MasterPickerDialog'
 import PieceResolver from './PieceResolver'
 import RawInfo from './RawInfo'
 
@@ -16,8 +18,8 @@ interface ReviewDetailPanelProps {
   /** 닫히는 중에는 단축키를 받지 않음 */
   active: boolean
   onClose: () => void
-  /** 승인 · 제출. 고른 값과 별칭 추가 여부를 넘김 */
-  onResolve: (choices: Record<number, PieceChoice>, addAlias: boolean) => void
+  /** 승인 · 제출 · 수정 요청 */
+  onResolve: (decision: ReviewDecision) => void
   /** 보내는 중이면 버튼을 막음 */
   submitting?: boolean
   /** 실패 안내 (버튼 위에 보임) */
@@ -38,7 +40,12 @@ function initialChoices(item: ReviewItem) {
   ) as Record<number, PieceChoice>
 }
 
-/** '서버 모니터링' · 'PL (R0003 …)' → 저장될 이름만 */
+/** 마스터에서 직접 고른 프로젝트를 후보 끝에 붙인 카드 (승인 값 · 후보 카드 표시를 Jev 후보와 같은 방식으로) */
+function withPicked(item: ReviewItem, picked: PickedMaster): ReviewItem {
+  const [piece] = item.pieces
+  const candidate = { code: picked.code, label: picked.name, score: 0, fromMaster: true }
+  return { ...item, pieces: [{ ...piece, candidates: [...(piece.candidates ?? []), candidate] }] }
+}
 
 /** Figma Detail Panel (232:3580 · 112:1369 · 112:1777) — 검토 패널 내용 (위치 · 열고 닫기는 ReviewDetailDrawer) */
 export default function ReviewDetailPanel({
@@ -53,20 +60,39 @@ export default function ReviewDetailPanel({
   const groupId = useId()
   const [choices, setChoices] = useState(() => initialChoices(item))
   const [addAlias, setAddAlias] = useState(true)
+  // '목록에 없음'에서 마스터 전체를 찾아 고른 프로젝트 (프로젝트 카드만)
+  const [picked, setPicked] = useState<PickedMaster | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const shownItem = picked ? withPicked(item, picked) : item
 
   const pieceMode = isPieceMode(item)
   // 조각이 여럿이면(여러 행으로 저장) 한 번에 제출, 하나면 승인 — Figma 역할 · 기술 패널과 같음
   const batch = item.pieces.length > 1
   // 목록에 없음이 있거나 고를 후보가 없으면 승인 대신 작성자에게 수정 요청
-  const requestsChanges = toDecision(item, choices, false).action === 'changes_requested'
+  const requestsChanges = toDecision(shownItem, choices, false).action === 'changes_requested'
   const submitLabel = requestsChanges ? '수정 요청' : batch ? '한 번에 제출' : '승인'
   const submit = () => {
-    if (!submitting) onResolve(choices, addAlias)
+    if (!submitting) onResolve(toDecision(shownItem, choices, addAlias))
+  }
+
+  /** 마스터 고르기에서 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
+  const pickMaster = (master: PickedMaster) => {
+    setPickerOpen(false)
+    const isCandidate = item.pieces[0]?.candidates?.some((c) => c.code === master.code)
+    setPicked(isCandidate ? null : master)
+    setChoices({ 0: master.code })
+  }
+
+  /** 마스터에도 없음 — 바로 작성자에게 수정 요청 */
+  const requestChangesFromPicker = () => {
+    setPickerOpen(false)
+    setChoices({ 0: 'not-listed' })
+    if (!submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
   }
 
   // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
   const onlyIndex = item.pieces.length === 1 ? 0 : -1
-  const chosenCandidate = item.pieces[onlyIndex]?.candidates?.find(
+  const chosenCandidate = shownItem.pieces[onlyIndex]?.candidates?.find(
     (c) => (c.code ?? c.label) === choices[onlyIndex],
   )
   // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만. 빈 표기도 안 넣음
@@ -84,7 +110,7 @@ export default function ReviewDetailPanel({
       if (candidate.code) namesById.set(candidate.code, candidate.label)
     }
   }
-  const savedNames = (toDecision(item, choices, false).itemIds ?? []).map(
+  const savedNames = (toDecision(shownItem, choices, false).itemIds ?? []).map(
     (id) => namesById.get(id) ?? id,
   )
 
@@ -96,6 +122,8 @@ export default function ReviewDetailPanel({
       // 입력칸 · 라디오(화살표로 후보 이동)에서는 원래 동작을 그대로 둠
       if (isFromTextInput(event)) return
       const target = event.target instanceof Element ? event.target : null
+      // 마스터 고르기 모달 안에서는 모달이 Esc · 화살표를 받음 (패널이 닫히거나 다음 항목으로 넘어가지 않게)
+      if (target?.closest('dialog')) return
       // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없거나(body) 사이드바에 있을 때
       // A 한 번으로 승인(+별칭 등록)이 나가지 않게. 처리한 행이 사라지면 다음 행으로 포커스를 옮겨서 연속 검토는 됨
       if (!target?.closest('[data-review-shortcuts]')) return
@@ -156,9 +184,15 @@ export default function ReviewDetailPanel({
           ) : (
             <CandidateCards
               name={groupId}
-              candidates={item.pieces[0]?.candidates ?? []}
+              candidates={shownItem.pieces[0]?.candidates ?? []}
               value={choices[0]}
-              onChange={(value) => setChoices({ 0: value })}
+              // 프로젝트 카드는 '목록에 없음'을 누르면 바로 고르지 않고 마스터 고르기를 엶
+              onChange={(value) =>
+                value === 'not-listed' && item.pickFromMaster
+                  ? setPickerOpen(true)
+                  : setChoices({ 0: value })
+              }
+              pickFromMaster={item.pickFromMaster}
             />
           )}
 
@@ -170,6 +204,16 @@ export default function ReviewDetailPanel({
             </Checkbox>
           )}
         </fieldset>
+
+        {item.pickFromMaster && (
+          <MasterPickerDialog
+            open={pickerOpen}
+            item={item}
+            onClose={() => setPickerOpen(false)}
+            onPick={pickMaster}
+            onRequestChanges={requestChangesFromPicker}
+          />
+        )}
 
         {!requestsChanges && pieceMode && item.pieces.length > 1 && savedNames.length > 0 && (
           <p className="flex gap-2.5 rounded-control bg-page px-3 py-2.5 text-small text-primary">

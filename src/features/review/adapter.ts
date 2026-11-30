@@ -62,6 +62,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
   let source: string
   let context: string
   let pieces: ReviewPiece[]
+  // 서버 결정 API가 후보 밖 마스터 코드를 받는 건 projectId(·clientId)뿐. 역할·기술(itemIds)은 후보 안에서만
+  let pickFromMaster = false
   const raw: ReviewItem['raw'] = []
 
   if (type === 'project') {
@@ -74,6 +76,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
     const pieceText = !projectIssue && clientIssue ? client || clientIssue.target || source : source
     pieces = [{ text: pieceText, candidates: projectIssue ? toCandidates(projectIssue) : [] }]
+    // 고객사만 못 정한 카드는 고를 프로젝트가 없어서 지금처럼 수정 요청
+    pickFromMaster = projectIssue !== undefined
     raw.push(
       { label: '프로젝트명', value: source },
       { label: '고객사', value: client },
@@ -127,6 +131,7 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     raw: raw.filter((r) => r.value),
     rawNote: text(row.achievement) || undefined,
     pieces,
+    pickFromMaster,
   }
 }
 
