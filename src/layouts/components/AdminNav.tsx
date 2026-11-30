@@ -9,7 +9,6 @@ interface NavItem {
   icon: IconName
   label: string
   end?: boolean
-  count?: number
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -38,7 +37,7 @@ export default function AdminNav() {
   return (
     <nav aria-label="관리자 메뉴" className="flex flex-col gap-0.5">
       {NAV_ITEMS.map((item) => (
-        <SidebarItem key={item.to} {...item} count={counts[item.to] ?? item.count} />
+        <SidebarItem key={item.to} {...item} count={counts[item.to]} />
       ))}
     </nav>
   )
