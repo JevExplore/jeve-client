@@ -85,7 +85,10 @@ function PickerBody({
   })
   const entries = list.data?.entries ?? []
   // 검색어를 바꿔 고른 줄이 안 보이면 고르지 않은 것으로 봄 (안 보이는 항목으로 승인되지 않게)
-  const pickable = selected && entries.some((e) => e.code === selected.code) ? selected : null
+  // 지금 검색어의 응답이 와야 고를 수 있음. 검색어를 치는 0.3초 · 새 응답을 받는 동안 남아 있는 이전 결과로 확정되지 않게
+  const resultsAreCurrent = query.trim() === debouncedQuery && !list.isPlaceholderData
+  const pickable =
+    resultsAreCurrent && selected && entries.some((e) => e.code === selected.code) ? selected : null
 
   let message: string | null = null
   if (list.isPending) message = `마스터 ${label} 목록을 불러오는 중이에요.`
@@ -157,7 +160,7 @@ function PickerBody({
             )}
           >
             {entries.map((entry) => {
-              const checked = pickable?.code === entry.code
+              const checked = selected?.code === entry.code
               return (
                 <li key={entry.code} className="border-b border-subtle last:border-b-0">
                   <button
