@@ -18,9 +18,6 @@ const NO_ITEMS: ChangeRequestItem[] = []
  */
 export default function ChangeRequestPage() {
   const requests = useChangeRequests()
-  const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
-  const loading = requests.isPending
-  const list = useChangeRequestList(requests.data ?? NO_ITEMS, pageSize)
 
   // 이미 받은 목록이 있으면 갱신이 실패해도 표를 그대로 둠 (전체 오류 화면은 처음 불러오기 실패만)
   if (requests.isError && requests.data === undefined) {
@@ -37,6 +34,18 @@ export default function ChangeRequestPage() {
   if (requests.data === null) {
     return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
   }
+
+  return <ChangeRequestList items={requests.data ?? NO_ITEMS} loading={requests.isPending} />
+}
+
+/**
+ * 머리 · 표. 행 수는 목록을 그리는 이 컴포넌트에서 잼 (오류 화면 뒤 다시 불러와 목록이 새로 생겨도 새 목록을 잼)
+ * @param loading 처음 불러오는 중. 목록이 와야 아는 숫자는 숨기고 표 줄은 스켈레톤
+ */
+function ChangeRequestList({ items, loading }: { items: ChangeRequestItem[]; loading: boolean }) {
+  // 큰 화면에서는 표 높이에 맞춰 한 페이지에 더 많이 보여줌
+  const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
+  const list = useChangeRequestList(items, pageSize)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pt-7 pb-6">
