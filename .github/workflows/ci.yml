@@ -1,10 +1,13 @@
 name: CI
 
 on:
+  # PR에서만 돎. main push는 뺌: PR에서 같은 검사를 이미 했고, 머지 뒤엔 deploy가 Docker 안에서 pnpm build를 다시 함
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    # 문서만 바뀐 PR은 안 돎 (Actions 시간 절약)
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 concurrency:
   group: ci-${{ github.ref }}
