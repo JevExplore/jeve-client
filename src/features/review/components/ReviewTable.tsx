@@ -67,9 +67,10 @@ export default function ReviewTable({
         <span className="w-23 shrink-0">확신도</span>
       </div>
 
-      {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden) */}
+      {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden).
+          처음 불러올 때는 이 요소가 새로 생기므로 빈 채로 그렸다가 스켈레톤이 보일 때 글자를 넣음 */}
       <p role="status" className="sr-only">
-        {loading ? '검토 대기 목록을 불러오는 중이에요.' : ''}
+        {showSkeleton ? '검토 대기 목록을 불러오는 중이에요.' : ''}
       </p>
 
       <ul
