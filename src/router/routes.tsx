@@ -45,6 +45,10 @@ export const router = createBrowserRouter([
           { path: PATHS.ADMIN_HOME, lazy: lazyPage(() => import('@/pages/admin/AdminHomePage')) },
           { path: PATHS.ADMIN_REVIEW, lazy: lazyPage(() => import('@/pages/admin/ReviewPage')) },
           {
+            path: PATHS.ADMIN_CHANGE_REQUESTS,
+            lazy: lazyPage(() => import('@/pages/admin/ChangeRequestPage')),
+          },
+          {
             path: PATHS.ADMIN_ALIAS_DICTIONARY,
             lazy: lazyPage(() => import('@/pages/admin/AliasDictionaryPage')),
           },

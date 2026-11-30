@@ -55,3 +55,19 @@ export interface ReviewItem {
 
 /** 상세 패널에서 조각마다 고른 값: 후보 코드(또는 이름), 해당 없음, 목록에 없음 */
 export type PieceChoice = string | 'none' | 'not-listed'
+
+/** 수정 요청을 보내 둔 카드 한 줄 (읽기 전용) */
+export interface ChangeRequestItem {
+  taskId: number
+  rowCode: string
+  type: ReviewType
+  person: string
+  /** 원천 표기 */
+  source: string
+  /** 표기 아래 회색 설명 (고객사 · 기간 또는 프로젝트명) */
+  context: string
+  /** 수정 요청과 같이 보낸 메모. 없으면 빈 문자열 */
+  note: string
+  /** 보낸 사람. 모르면 빈 문자열 */
+  actor: string
+}

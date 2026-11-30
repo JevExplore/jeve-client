@@ -1,0 +1,74 @@
+import { Button } from '@/common/components'
+import { useFitRowCount } from '@/common/hooks/useFitRowCount'
+import {
+  ChangeRequestTable,
+  REVIEW_PAGE_SIZE,
+  ReviewHeader,
+  useChangeRequestList,
+  useChangeRequests,
+  type ChangeRequestItem,
+} from '@/features/review'
+
+/** 처음 불러오는 중에 넘기는 빈 목록 (그릴 때마다 새 배열이 되지 않게) */
+const NO_ITEMS: ChangeRequestItem[] = []
+
+/**
+ * Figma User2 / 수정 요청 (511:6744) — 작성자에게 수정을 요청해 둔 카드 (읽기 전용).
+ * 작성자가 원천을 고치면 정규화 서버가 새 카드로 검토 대기에 다시 올림
+ */
+export default function ChangeRequestPage() {
+  const requests = useChangeRequests()
+  const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
+  const loading = requests.isPending
+  const list = useChangeRequestList(requests.data ?? NO_ITEMS, pageSize)
+
+  // 이미 받은 목록이 있으면 갱신이 실패해도 표를 그대로 둠 (전체 오류 화면은 처음 불러오기 실패만)
+  if (requests.isError && requests.data === undefined) {
+    return (
+      <PageMessage>
+        수정 요청 목록을 불러오지 못했어요.
+        <Button variant="secondary" onClick={() => void requests.refetch()}>
+          다시 불러오기
+        </Button>
+      </PageMessage>
+    )
+  }
+
+  if (requests.data === null) {
+    return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pt-7 pb-6">
+      <ReviewHeader
+        title="수정 요청"
+        description="작성자에게 수정을 요청한 표기예요. 작성자가 원천을 고치면 검토 대기에 다시 올라와요."
+        total={loading ? null : list.counts.all}
+        query={list.query}
+        onQueryChange={list.setQuery}
+        searchDisabled={loading}
+      />
+      <ChangeRequestTable
+        loading={loading}
+        listRef={listRef}
+        tab={list.tab}
+        onTabChange={list.setTab}
+        counts={list.counts}
+        items={list.pageItems}
+        total={list.filteredCount}
+        pageStart={list.pageStart}
+        page={list.page}
+        totalPages={list.totalPages}
+        onPageChange={list.setPage}
+      />
+    </div>
+  )
+}
+
+function PageMessage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-body-lead text-placeholder">
+      {children}
+    </div>
+  )
+}

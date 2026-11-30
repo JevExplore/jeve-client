@@ -8,6 +8,7 @@ export const PATHS = {
   // User2 · 정규화 관리
   ADMIN_HOME: '/admin',
   ADMIN_REVIEW: '/admin/review',
+  ADMIN_CHANGE_REQUESTS: '/admin/change-requests',
   ADMIN_ALIAS_DICTIONARY: '/admin/alias-dictionary',
   ADMIN_MASTER: '/admin/master',
   ADMIN_CHANGE_LOG: '/admin/change-log',

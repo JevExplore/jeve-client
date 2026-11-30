@@ -8,12 +8,17 @@ import {
 import { isAxiosError } from 'axios'
 
 import { getQuerySession, isDenied, reviewQueries } from '@/api/query-keys'
-import { decideReview, type ReviewCard, type ReviewDecision } from '@/api/reviews'
+import {
+  decideReview,
+  type ReviewCard,
+  type ReviewDecision,
+  type ReviewStatus,
+} from '@/api/reviews'
 import { getApiErrorCode } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
 
-import { toReviewItem } from '../adapter'
+import { toChangeRequestItem, toReviewItem } from '../adapter'
 import { ROW_EXIT_MS } from './useReviewQueue'
 import type { ReviewItem } from '../types'
 
@@ -21,13 +26,13 @@ import type { ReviewItem } from '../types'
 export const isDecisionTimeout = (error: unknown) =>
   isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
 
-/** 열린 검토 카드 (키 · 조회 함수 · 권한 없음 처리는 reviewQueries.open) */
-function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
+/** 그 상태의 검토 카드 (키 · 조회 함수 · 권한 없음 처리는 reviewQueries.byStatus) */
+function useReviewCards<T>(status: ReviewStatus, select: (cards: ReviewCard[] | null) => T) {
   const session = useQuerySession()
   return useQuery({
-    ...reviewQueries.open(session),
+    ...reviewQueries.byStatus(session, status),
     select,
-    // 앱 기본값은 꺼져 있지만 검토 대기는 다른 관리자·정규화 서버가 계속 바꿔서, 탭으로 돌아오면 다시 받음
+    // 앱 기본값은 꺼져 있지만 검토 목록은 다른 관리자·정규화 서버가 계속 바꿔서, 탭으로 돌아오면 다시 받음
     // (빈 목록을 열어 둔 채 기다려도 새 카드가 들어오게)
     refetchOnWindowFocus: true,
   })
@@ -35,12 +40,20 @@ function useOpenReviewCards<T>(select: (cards: ReviewCard[] | null) => T) {
 
 /** null: 접근 권한 없음 */
 const toItems = (cards: ReviewCard[] | null) => cards?.map((card) => toReviewItem(card)) ?? null
+const toChangeRequests = (cards: ReviewCard[] | null) =>
+  cards?.map((card) => toChangeRequestItem(card)) ?? null
 const toCount = (cards: ReviewCard[] | null) => cards?.length ?? null
 
-export const useOpenReviews = () => useOpenReviewCards(toItems)
+export const useOpenReviews = () => useReviewCards('open', toItems)
 
 /** 사이드바 개수용. 같은 캐시를 쓰고 카드 변환은 안 함 */
-export const useOpenReviewCount = () => useOpenReviewCards(toCount)
+export const useOpenReviewCount = () => useReviewCards('open', toCount)
+
+/** 수정 요청을 보내 둔 카드 (읽기 전용) */
+export const useChangeRequests = () => useReviewCards('changes_requested', toChangeRequests)
+
+/** 사이드바 수정 요청 개수. 수정 요청 화면과 같은 캐시 */
+export const useChangeRequestCount = () => useReviewCards('changes_requested', toCount)
 
 /**
  * 결정 보내기. 화면을 떠나도 훅 수준 콜백이라 실행됨 (사이드바 개수가 같이 맞춰짐)
@@ -84,10 +97,18 @@ export function useDecideReview() {
     },
     // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림).
     // 계정은 보내는 지금 값, 세션 번호는 누른 때 값(input.sessionVersion)으로 덮어씀
-    onMutate: ({ sessionVersion }) => ({
-      key: reviewQueries.open({ ...getQuerySession(), version: sessionVersion }).queryKey,
-    }),
-    onSuccess: (_result, { item }, context) => {
+    onMutate: ({ sessionVersion }) => {
+      const session = { ...getQuerySession(), version: sessionVersion }
+      return {
+        key: reviewQueries.open(session).queryKey,
+        changesRequestedKey: reviewQueries.changesRequested(session).queryKey,
+      }
+    },
+    onSuccess: (_result, { item, decision }, context) => {
+      // 수정 요청을 보냈으면 수정 요청 목록 · 사이드바 개수도 다시 받음
+      if (decision.action === 'changes_requested') {
+        void queryClient.invalidateQueries({ queryKey: context.changesRequestedKey, exact: true })
+      }
       setTimeout(() => {
         queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
           cards?.filter(

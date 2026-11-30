@@ -1,7 +1,7 @@
 import type { ReviewCard, ReviewDecision } from '@/api/reviews'
 import type { ReviewType } from '@/common/types/review'
 
-import type { PieceChoice, ReviewItem, ReviewPiece } from './types'
+import type { ChangeRequestItem, PieceChoice, ReviewItem, ReviewPiece } from './types'
 
 const TYPE_OF: Record<ReviewCard['branch'], ReviewType> = {
   client_project: 'project',
@@ -134,6 +134,21 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     rawNote: text(row.achievement) || undefined,
     pieces,
     pickFromMaster,
+  }
+}
+
+/** 수정 요청을 보내 둔 카드 → 수정 요청 표 한 줄. 표기 · 설명은 검토 대기 표와 같게 */
+export function toChangeRequestItem(review: ReviewCard): ChangeRequestItem {
+  const { rowCode, taskId, type, person, source, context } = toReviewItem(review)
+  return {
+    taskId,
+    rowCode,
+    type,
+    person,
+    source,
+    context,
+    note: review.lastDecision?.note?.trim() ?? '',
+    actor: review.lastDecision?.actor?.trim() ?? '',
   }
 }
 
