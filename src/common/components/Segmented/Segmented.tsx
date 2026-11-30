@@ -12,6 +12,8 @@ interface SegmentedProps<T extends string> {
   onChange: (value: T) => void
   /** Small = User1 필터 패널용 (탭이 폭을 나눠 가짐) */
   size?: 'default' | 'small'
+  /** 탭이 폭을 나눠 갖고 글자는 가운데 (Small은 늘 이렇게). 예: 결과 화면 오른쪽 패널의 필터 · 결과 인물 */
+  stretch?: boolean
   'aria-label'?: string
   className?: string
 }
@@ -25,6 +27,7 @@ export default function Segmented<T extends string>({
   value,
   onChange,
   size = 'default',
+  stretch = false,
   className,
   ...rest
 }: SegmentedProps<T>) {
@@ -46,7 +49,7 @@ export default function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               'group flex items-center gap-1.25 overflow-hidden rounded-md px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-focus',
-              isSmall && 'flex-1 justify-center',
+              (isSmall || stretch) && 'flex-1 justify-center',
               selected ? 'bg-surface shadow-raised' : 'hover:bg-surface/60',
             )}
           >
