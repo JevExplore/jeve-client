@@ -1,16 +1,23 @@
 import type { ReactNode, Ref } from 'react'
 
 import { Pagination } from '@/common/components'
+import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { cn } from '@/common/utils/cn'
 
 import { ROW_EXIT_MS } from '../hooks/useReviewQueue'
 import type { ReviewItem } from '../types'
 import { reviewKey, versionKey } from '../utils'
 import ReviewRow from './ReviewRow'
+import ReviewSkeletonRows from './ReviewSkeletonRows'
+
+/** 이만큼(ms) 넘게 걸릴 때만 스켈레톤을 보임 (MasterTable과 같음) */
+const SKELETON_DELAY_MS = 200
 
 interface ReviewTableProps {
   /** 표 위 탭 · 필터 줄 */
   toolbar: ReactNode
+  /** 목록을 처음 불러오는 중. 행 자리에 스켈레톤, 아래 개수 · 페이지 이동은 숨김 */
+  loading?: boolean
   /** 표 높이에 맞는 행 수를 재는 목록 */
   listRef: Ref<HTMLUListElement>
   items: ReviewItem[]
@@ -29,6 +36,7 @@ interface ReviewTableProps {
 /** 검토 대기 표 — 열 이름 · 행 · 아래 페이지 이동 */
 export default function ReviewTable({
   toolbar,
+  loading = false,
   listRef,
   items,
   selectedKey,
@@ -42,6 +50,8 @@ export default function ReviewTable({
   onPageChange,
 }: ReviewTableProps) {
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
+  // 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
+  const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
 
   return (
     <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
@@ -57,7 +67,17 @@ export default function ReviewTable({
         <span className="w-23 shrink-0">확신도</span>
       </div>
 
-      <ul ref={listRef} className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
+      {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden) */}
+      <p role="status" className="sr-only">
+        {loading ? '검토 대기 목록을 불러오는 중이에요.' : ''}
+      </p>
+
+      <ul
+        ref={listRef}
+        aria-busy={loading}
+        className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto"
+      >
+        {showSkeleton && <ReviewSkeletonRows />}
         {items.map((item) => {
           const key = reviewKey(item)
           const leaving = versionKey(item) === leavingKey
@@ -85,15 +105,17 @@ export default function ReviewTable({
             </li>
           )
         })}
-        {items.length === 0 && (
+        {!loading && items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">검토할 항목이 없어요.</li>
         )}
       </ul>
 
-      <footer className="flex items-center justify-between pt-3">
-        <span className="text-small text-placeholder">{range}</span>
-        <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
-      </footer>
+      {!loading && (
+        <footer className="flex items-center justify-between pt-3">
+          <span className="text-small text-placeholder">{range}</span>
+          <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
+        </footer>
+      )}
     </section>
   )
 }
