@@ -28,7 +28,7 @@ const MOTION = 'duration-300 ease-out motion-reduce:transition-none'
 
 /**
  * User1 · User2 공용 레이아웃 (Figma User1 / Home 67:77, Top Bar 88:433)
- * - 위쪽 60px 줄은 항상 유지 → 접고 펼칠 때 화면은 좌우로만 움직임
+ * - 위쪽 60px 줄(접기 버튼 · 로고 자리)은 사이드바 · 레일 안에만 둠. 본문은 맨 위부터 씀
  * - 접기 버튼 · 로고는 한 자리에 고정, 사이드바는 폭만 260px ↔ 68px로 부드럽게 바뀜
  * - 접으면 아이콘만 있는 레일이 남음 (ChatGPT, Claude처럼). 로고는 숨기고 프로필은 아바타만
  */
@@ -163,9 +163,9 @@ export default function SidebarLayout({
       {overlay && <div aria-hidden className="w-17 shrink-0" />}
 
       {/* 덮는 사이드바가 열린 동안 뒤 본문은 누르거나 키보드로 갈 수 없게 */}
+      {/* 접기 버튼 · 로고는 늘 레일(68px)이나 사이드바(260px) 폭 안에 있어서 본문은 맨 위부터 씀.
+          위 여백은 화면마다 줌 (User2 머리 28px, 결과 화면 16px) */}
       <div inert={covering} className="flex min-w-0 flex-1 flex-col">
-        {/* 위쪽 60px 줄 (접기 버튼 자리). 본문만 스크롤되므로 이 줄은 늘 위에 남음 */}
-        <div aria-hidden className="h-15 shrink-0" />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <Outlet />
         </main>
