@@ -8,8 +8,8 @@ import GraphLegend from './GraphLegend'
 interface GraphPanelProps {
   /** 머리 (질문 · 결과 수 · 검색 기준) */
   header: ReactNode
-  /** 필터를 닫았을 때 오른쪽 위에 둘 필터 버튼 */
-  filterButton?: ReactNode
+  /** 오른쪽 패널을 접었을 때 오른쪽 위에 둘 필터 · 결과 인물 버튼 */
+  panelButtons?: ReactNode
   /** 관계 그래프 (패널을 꽉 채움) */
   canvas: ReactNode
   /** 왼쪽 아래 배치 (자유 · 열) */
@@ -24,7 +24,7 @@ interface GraphPanelProps {
 /** Figma Graph Panel (82:223) — 머리 · 범례 · 그래프 · 확대 버튼 · 후속 질문 */
 export default function GraphPanel({
   header,
-  filterButton,
+  panelButtons,
   canvas,
   toolbar,
   inputAction,
@@ -53,11 +53,11 @@ export default function GraphPanel({
         <div
           className={cn(
             'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
-            !filterButton && '@4xl:pt-1.5',
+            !panelButtons && '@4xl:pt-1.5',
           )}
         >
           <GraphLegend />
-          {filterButton}
+          {panelButtons}
         </div>
       </div>
       {/* 넓으면 도구 모음은 왼쪽 아래, 질문 입력은 가운데. 좁으면(사이드바 레일 + 필터가 열린 1024px 등)

@@ -1,0 +1,80 @@
+import { useEffect, useRef } from 'react'
+
+import type { Person } from '../../types'
+import PersonRow from './PersonRow'
+
+interface PeopleListProps {
+  people: Person[]
+  businessName: string
+  selectedId: string | null
+  /** 줄을 누름 — 고르고 상세 모달을 엶 */
+  onOpen: (id: string) => void
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+  /** 질의 중이면 답에 든 사람 (나머지 줄은 흐리게) */
+  matchedIds?: Set<string> | null
+}
+
+/**
+ * 줄이 보이게 목록만 세로로 옮김. scrollIntoView는 바깥 본문까지 스크롤해서
+ * (좁은 창에서 패널이 그래프 아래로 내려가면) 고를 때마다 화면이 튐
+ */
+function revealInList(list: HTMLElement | null, selector: string) {
+  const row = list?.querySelector(selector)
+  if (!list || !row) return
+  const box = list.getBoundingClientRect()
+  const target = row.getBoundingClientRect()
+  if (target.top < box.top) list.scrollBy({ top: target.top - box.top, behavior: 'smooth' })
+  else if (target.bottom > box.bottom)
+    list.scrollBy({ top: target.bottom - box.bottom, behavior: 'smooth' })
+}
+
+/** Figma 오른쪽 패널 · 결과 인물 (480:6915) — 한 줄씩. 그래프에서 고른 사람 · 질의 답과 같이 움직임 */
+export default function PeopleList({
+  people,
+  businessName,
+  selectedId,
+  onOpen,
+  onHover,
+  onUnhover,
+  matchedIds = null,
+}: PeopleListProps) {
+  const listRef = useRef<HTMLUListElement>(null)
+
+  // 고른 사람, 질의하면 답에 든 첫 사람이 보이게 옮김
+  useEffect(() => {
+    revealInList(listRef.current, '[aria-current]')
+  }, [selectedId])
+  useEffect(() => {
+    revealInList(listRef.current, '[data-matched]')
+  }, [matchedIds])
+
+  if (people.length === 0) {
+    return (
+      <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
+        조건에 맞는 사람이 없어요. 필터를 바꿔 보세요.
+      </p>
+    )
+  }
+
+  return (
+    <ul
+      ref={listRef}
+      aria-label="결과 인물"
+      className="flex min-h-0 flex-col gap-1.5 overflow-y-auto"
+    >
+      {people.map((person) => (
+        <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
+          <PersonRow
+            person={person}
+            businessName={businessName}
+            selected={person.id === selectedId}
+            dimmed={matchedIds !== null && !matchedIds.has(person.id)}
+            onOpen={() => onOpen(person.id)}
+            onHoverChange={(hovered) => (hovered ? onHover(person.id) : onUnhover(person.id))}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}

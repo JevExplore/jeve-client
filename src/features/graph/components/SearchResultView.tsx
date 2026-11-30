@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { useLayoutStore } from '@/common/stores/layout-store'
 
@@ -9,14 +9,15 @@ import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
-import FilterPanel from './filter/FilterPanel'
-import FilterButton from './filter/FilterButton'
+import FilterContent from './filter/FilterContent'
 import GraphPanel from './panel/GraphPanel'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
-import PersonCarousel from './people/PersonCarousel'
+import PeopleList from './people/PeopleList'
 import QueryMatchPicker from './query/QueryMatchPicker'
+import PanelOpenButton from './side/PanelOpenButton'
+import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/ResultSidePanel'
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -26,9 +27,9 @@ interface SearchResultViewProps {
 }
 
 /**
- * Figma User1 / Main – 필터 열림 (82:203) · 필터 닫힘 (88:432)
- * 위: 관계 그래프(Cytoscape + 카드 탐색) + 필터, 아래: 결과 인물 카드 줄
- * 그래프와 카드는 고른 사람을 함께 표시
+ * Figma User1 / Main – 오른쪽 패널 토글 · 필터 (480:6732) · 결과 인물 (480:6915) · 접힘 (483:6993)
+ * 관계 그래프(Cytoscape + 카드 탐색)가 화면을 채우고, 오른쪽 패널에서 필터 ↔ 결과 인물을 바꿔 봄
+ * 그래프와 결과 인물 목록은 고른 사람을 함께 표시
  */
 export default function SearchResultView({
   question,
@@ -37,9 +38,10 @@ export default function SearchResultView({
 }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
-  const [filterOpen, setFilterOpen] = useState(true)
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [panelTab, setPanelTab] = useState<SideTab>('filter')
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
-  const [filterToggled, setFilterToggled] = useState(false)
+  const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
@@ -60,15 +62,23 @@ export default function SearchResultView({
     setDetailId(id)
   }
 
-  const toggleFilter = (open: boolean) => {
-    setFilterOpen(open)
-    setFilterToggled(true)
+  /** 접힌 버튼으로 그 탭을 바로 열거나, 접기 버튼으로 접음 */
+  const togglePanel = (open: boolean, tab = panelTab) => {
+    setPanelOpen(open)
+    setPanelTab(tab)
+    setPanelToggled(true)
   }
+
+  // 결과 인물 목록에 없는 질의 답 (그래프 전체에서 찾은 사람) — 키보드로는 QueryMatchPicker로만 고를 수 있음
+  const outsideMatches = useMemo(() => {
+    const listed = new Set(people.map((person) => person.id))
+    return explorer.query?.items.filter((item) => !listed.has(item.id)) ?? []
+  }, [people, explorer.query])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
       {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
-          창이 60rem보다 좁으면 필터를 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 필터) */}
+          창이 60rem보다 좁으면 오른쪽 패널을 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 패널) */}
       <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
@@ -80,8 +90,28 @@ export default function SearchResultView({
               scope={`${result.client} · 사업 ${result.business.code}`}
             />
           }
-          filterButton={
-            !filterOpen && <FilterButton count={activeCount} onClick={() => toggleFilter(true)} />
+          panelButtons={
+            !panelOpen && (
+              <div className="flex items-center gap-2">
+                <PanelOpenButton
+                  icon="sliders"
+                  label="필터"
+                  count={activeCount}
+                  controls={RESULT_SIDE_PANEL_ID}
+                  // 접기 직전에 보던 탭의 버튼이 포커스를 이어받음
+                  autoFocus={panelTab === 'filter'}
+                  onClick={() => togglePanel(true, 'filter')}
+                />
+                <PanelOpenButton
+                  icon="user"
+                  label="결과 인물"
+                  count={people.length}
+                  controls={RESULT_SIDE_PANEL_ID}
+                  autoFocus={panelTab === 'people'}
+                  onClick={() => togglePanel(true, 'people')}
+                />
+              </div>
+            )
           }
           canvas={
             <ResultGraphCanvas
@@ -104,43 +134,52 @@ export default function SearchResultView({
           inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
           onAsk={explorer.runQuery}
         />
-        {filterOpen && (
-          <FilterPanel
+        {/* 결과 인물 목록에 없는 질의 답을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 오른쪽 패널 순서 사이 */}
+        {outsideMatches.length > 0 && (
+          <QueryMatchPicker
+            matches={outsideMatches}
+            selectedId={explorer.selectedId}
+            // 좁은 창에서 패널을 지나며 본문이 내려가 있으면 그래프 패널도 화면 안으로
+            onSelect={(id) => {
+              explorer.select(id, true)
+              document
+                .querySelector('section[aria-label="관계 그래프"]')
+                ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+            }}
+          />
+        )}
+        {panelOpen && (
+          <ResultSidePanel
             className="w-70 shrink-0 max-[60rem]:w-full"
-            filters={filters}
-            onChange={setFilters}
-            onReset={resetFilters}
-            onClose={() => toggleFilter(false)}
-            clientOptions={clientOptions}
-            focusOnOpen={filterToggled}
+            tab={panelTab}
+            onTabChange={setPanelTab}
+            onCollapse={() => togglePanel(false)}
+            filterCount={activeCount}
+            peopleCount={people.length}
+            focusOnOpen={panelToggled}
+            filter={
+              <FilterContent
+                filters={filters}
+                onChange={setFilters}
+                onReset={resetFilters}
+                activeCount={activeCount}
+                clientOptions={clientOptions}
+              />
+            }
+            people={
+              <PeopleList
+                people={people}
+                businessName={result.business.name}
+                selectedId={explorer.selectedId}
+                matchedIds={explorer.matchedIds}
+                onOpen={openDetail}
+                onHover={hovered.hover}
+                onUnhover={hovered.unhover}
+              />
+            }
           />
         )}
       </div>
-      {/* 질의 답에 든 사람을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 인물 카드 순서 사이 */}
-      {explorer.query && explorer.query.items.length > 0 && (
-        <QueryMatchPicker
-          matches={explorer.query.items}
-          selectedId={explorer.selectedId}
-          // 인물 카드에 없는 사람도 있어서 고르면 그래프를 그 사람 쪽으로 옮김.
-          // 좁은 창에서 필터를 지나며 본문이 내려가 있으면 그래프 패널도 화면 안으로
-          onSelect={(id) => {
-            explorer.select(id, true)
-            document
-              .querySelector('section[aria-label="관계 그래프"]')
-              ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-          }}
-        />
-      )}
-      <PersonCarousel
-        className="h-40 shrink-0"
-        people={people}
-        businessName={result.business.name}
-        selectedId={explorer.selectedId}
-        matchedIds={explorer.matchedIds}
-        onOpen={openDetail}
-        onHover={hovered.hover}
-        onUnhover={hovered.unhover}
-      />
       <PersonDetailModal
         personId={detailId}
         businessCode={result.business.code}

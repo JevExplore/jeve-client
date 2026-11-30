@@ -9,7 +9,3 @@ export const careerLabel = (person: Person) => `${levelLabel(person)} · ${perso
 /** KEPLA 역할 · AA, 개발자 */
 export const roleLabel = (person: Person, businessName: string) =>
   `${businessName} 역할 · ${person.roles.join(', ')}`
-
-/** 프로젝트 30 · 함께 일한 75명 */
-export const historyLabel = (person: Person) =>
-  `프로젝트 ${person.projectCount} · 함께 일한 ${person.colleagueCount}명`
