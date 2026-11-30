@@ -119,13 +119,20 @@ export function useDecideReview() {
         void queryClient.invalidateQueries({ queryKey: context.key })
       }, ROW_EXIT_MS)
     },
-    onError: async (error, { item }, context) => {
+    onError: async (error, { item, decision }, context) => {
       if (!context) return
       const denied = isDenied(error)
       // 제한 시간 초과: 저장됐는지 모르니 목록을 다시 받아서 화면이 서버 상태를 따라가게.
+      // 수정 요청이었으면 저장됐을 수 있어서 수정 요청 목록 · 사이드바 개수도 다시 받음.
       // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {
         void queryClient.invalidateQueries({ queryKey: context.key, exact: true })
+        if (decision.action === 'changes_requested') {
+          void queryClient.invalidateQueries({
+            queryKey: context.changesRequestedKey,
+            exact: true,
+          })
+        }
         return
       }
       if (!denied && getApiErrorCode(error) !== 'REVIEW4091') return
