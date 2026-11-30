@@ -26,7 +26,7 @@ export default function AdminHomePage() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 px-8 pb-4">
+      <div className="flex flex-col gap-4 px-8 pt-7 pb-4">
         <HomeHeader adminName={adminName} />
         <NormalizationProgressCard progress={MOCK_PROGRESS} />
         <div className="flex items-stretch gap-4">

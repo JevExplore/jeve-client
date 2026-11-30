@@ -8,7 +8,7 @@ export default function MasterPage() {
   const master = useMasterData()
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pt-7 pb-6">
       <MasterHeader query={master.query} onQueryChange={master.setQuery} />
 
       <MasterTable

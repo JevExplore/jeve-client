@@ -28,7 +28,7 @@ export default function ChangeLogPage() {
     // 오른쪽 패널(360px)이 열리면 그만큼 비워 둠 (패널과 같은 속도로)
     <div
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-3 px-7 pb-6 transition-[padding] duration-300 ease-out motion-reduce:transition-none',
+        'flex min-h-0 flex-1 flex-col gap-3 px-7 pt-7 pb-6 transition-[padding] duration-300 ease-out motion-reduce:transition-none',
         selected && 'pr-97',
       )}
     >
