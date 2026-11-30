@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef } from 'react'
+import { useMemo, useReducer, useRef, useState } from 'react'
 
 import { questionTextSchema } from '@/features/search'
 
@@ -26,6 +26,8 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  */
 export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
+  // 처음 검색 결과를 본 시각 (질문 기록 첫 줄)
+  const [startedAt] = useState(() => new Date())
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
@@ -101,6 +103,14 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
     }
   }
 
+  const reset = () => {
+    generationRef.current++
+    queryTicketRef.current++
+    dispatch({ type: 'reset', graph: result.graph })
+  }
+  const canReset =
+    state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null
+
   return {
     nodes,
     edges,
@@ -134,20 +144,30 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
       if (!parsed.success) return false
       const ticket = ++queryTicketRef.current
       const people = result.people.map((p) => p.id).filter((id) => !hidden.has(id))
+      const askedAt = new Date()
       void request(
         queryGraph(parsed.data, people, [...hidden]),
-        (answer) => dispatch({ type: 'queried', result: answer }),
+        (answer) => dispatch({ type: 'queried', result: answer, askedAt }),
         '질의 결과를 불러오지 못했어요.',
         () => ticket === queryTicketRef.current,
       )
       return true
     },
-    reset: () => {
-      generationRef.current++
-      queryTicketRef.current++
-      dispatch({ type: 'reset', graph: result.graph })
-    },
+    reset,
     /** 펼치거나 고르거나 질의한 게 있을 때만 '처음으로'를 켬 */
-    canReset: state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null,
+    canReset,
+    /** 처음 검색 결과를 본 시각 */
+    startedAt,
+    /** 답을 받은 후속 질문 (오래된 것부터) */
+    history: state.history,
+    /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */
+    currentTurn: query ? query.turn : canReset ? null : 0,
+    /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
+    restore: (turn: number) => {
+      if (turn === 0) return reset()
+      // 아직 안 온 질의 응답이 고른 기록을 덮지 않게
+      queryTicketRef.current++
+      dispatch({ type: 'restore', turn })
+    },
   }
 }
