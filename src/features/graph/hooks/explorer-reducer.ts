@@ -16,6 +16,8 @@ export interface ActiveQuery {
 export interface HistoryTurn {
   result: QueryResult
   askedAt: Date
+  /** 답을 받았을 때 펼쳐 둔 그래프. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
+  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible'>
 }
 
 /** 마지막 동작 — 화면 읽기 도구 안내 문구는 그릴 때 지금 필터로 만듦 */
@@ -82,12 +84,10 @@ function merge(state: ExplorerState, graph: Subgraph) {
   }
 }
 
-/** 질의 답을 펼치고 강조함 (새로 받은 답 · 기록에서 고른 답 같이 씀) */
+/** 질의 답을 강조함 (새로 받은 답 · 기록에서 고른 답 같이 씀). 펼친 그래프는 부르는 쪽이 state에 넣어 줌 */
 function showQuery(state: ExplorerState, result: QueryResult, turn: number): ExplorerState {
-  const { merged } = merge(state, result.graph)
   return {
     ...state,
-    ...merged,
     selectedId: null,
     query: {
       question: result.question,
@@ -117,12 +117,13 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return { ...state, ...merged, last: { type: 'expanded', id: action.id, added } }
     }
     case 'queried': {
-      const history = [...state.history, { result: action.result, askedAt: action.askedAt }]
-      return showQuery({ ...state, history }, action.result, history.length)
+      const { merged: graph } = merge(state, action.result.graph)
+      const history = [...state.history, { result: action.result, askedAt: action.askedAt, graph }]
+      return showQuery({ ...state, ...graph, history }, action.result, history.length)
     }
     case 'restore': {
       const turn = state.history[action.turn - 1]
-      return turn ? showQuery(state, turn.result, action.turn) : state
+      return turn ? showQuery({ ...state, ...turn.graph }, turn.result, action.turn) : state
     }
     case 'failed':
       return { ...state, last: { type: 'failed', message: action.message } }
