@@ -71,8 +71,9 @@ export default function GraphPanel({
       <div
         aria-hidden
         className={cn(
-          'absolute inset-0 z-10 bg-surface/40 backdrop-blur-backdrop transition-opacity duration-240 motion-reduce:transition-none',
-          historyOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+          // 닫히는 0.24초 동안은 막이 아직 클릭을 받음 (사라지는 기록 줄을 또 누르면 뒤 그래프 노드가 눌려서 방금 되돌린 강조가 풀리지 않게)
+          'absolute inset-0 z-10 bg-surface/40 backdrop-blur-backdrop transition-[opacity,visibility] duration-240 motion-reduce:transition-none',
+          historyOpen ? 'visible opacity-100' : 'invisible opacity-0',
         )}
       />
       {/* 넓으면 도구 모음은 왼쪽 아래, 질문 입력은 가운데. 좁으면(사이드바 레일 + 필터가 열린 1024px 등)
