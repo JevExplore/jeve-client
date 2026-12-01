@@ -23,3 +23,19 @@ export function countActiveFilters(filters: Filters) {
     Number(filters.clients.length > 0)
   )
 }
+
+/** 여러 개 고르는 조건이 같은지 (고른 순서는 안 봄) */
+const sameSelection = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value) => b.includes(value))
+
+/** 두 필터가 같은 조건인지. 필터를 고칠 때마다 새 객체가 생겨서 값으로 비교함 (켰다 끈 필터도 같게) */
+export function sameFilters(a: Filters, b: Filters) {
+  return (
+    a.criteria === b.criteria &&
+    a.period.from === b.period.from &&
+    a.period.to === b.period.to &&
+    sameSelection(a.roles, b.roles) &&
+    sameSelection(a.levels, b.levels) &&
+    sameSelection(a.clients, b.clients)
+  )
+}

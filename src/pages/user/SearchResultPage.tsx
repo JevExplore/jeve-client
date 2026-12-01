@@ -22,6 +22,7 @@ export default function SearchResultPage() {
     <SearchResultView
       key={record.id}
       question={record.question}
+      askedAt={record.askedAt}
       result={MOCK_SEARCH_RESULT}
       clientOptions={MOCK_CLIENT_OPTIONS}
     />
