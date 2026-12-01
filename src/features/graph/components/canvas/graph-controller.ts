@@ -1,5 +1,5 @@
 import type { GraphLayout } from '@/common/stores/layout-store'
-import cytoscape, { type Core, type Layouts } from 'cytoscape'
+import cytoscape, { type Core, type Layouts, type NodeSingular } from 'cytoscape'
 
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -32,6 +32,8 @@ const ZOOM_STEP = 1.25
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 200px보다 넉넉히) */
 const RING_RADIUS = 260
+/** 끄는 카드와 다른 카드 사이에 두는 틈 */
+const PUSH_GAP = 14
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
 export const CARD_ID_ATTR = 'data-node-id'
 
@@ -76,6 +78,9 @@ export class GraphController {
   /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 다시 배치하면 맞지 않아서 비움 */
   private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
+  private pushRaf = 0
+  /** 지금 끌고 있는 노드 — 한 프레임에 한 번 겹치는 카드를 밀어냄 */
+  private dragged: NodeSingular | null = null
   private resizeRaf = 0
   /** 질의 경로 점선 애니메이션 멈추기 */
   private stopDashes: () => void
@@ -257,6 +262,7 @@ export class GraphController {
     this.layoutToken++
     this.layout?.stop()
     cancelAnimationFrame(this.placeRaf)
+    cancelAnimationFrame(this.pushRaf)
     cancelAnimationFrame(this.resizeRaf)
     this.stopDashes()
     this.container.removeEventListener('mouseleave', this.onLeave)
@@ -285,6 +291,8 @@ export class GraphController {
     // 사용자가 직접 움직인 것 (배경 끌기 · 휠 · 두 손가락 확대 · 노드 끌기)
     cy.on('dragpan scrollzoom pinchzoom', () => (this.userMoved = true))
     cy.on('dragfree', 'node', () => (this.userMoved = true))
+    // 카드를 끌면 겹치는 카드가 비켜남
+    cy.on('drag', 'node', (event) => this.schedulePush(event.target as NodeSingular))
     cy.on('mouseover', 'node', (event) => {
       this.container.style.cursor = 'pointer'
       this.hovered = event.target.id()
@@ -357,6 +365,37 @@ export class GraphController {
     }
     const extent = cy.extent()
     return { x: (extent.x1 + extent.x2) / 2, y: (extent.y1 + extent.y2) / 2 }
+  }
+
+  private schedulePush(node: NodeSingular) {
+    this.dragged = node
+    if (this.pushRaf) return
+    this.pushRaf = requestAnimationFrame(() => {
+      this.pushRaf = 0
+      if (this.dragged && !this.cy.destroyed()) this.pushAway(this.dragged)
+    })
+  }
+
+  /** 끄는 카드와 겹치는 카드를 덜 겹친 쪽으로, 겹치지 않을 만큼 부드럽게 밀어냄 */
+  private pushAway(dragged: NodeSingular) {
+    const p = dragged.position()
+    const [w, h] = CARD_SIZE[dragged.data('kind') as NodeKind]
+    this.cy.nodes().forEach((other) => {
+      if (other.same(dragged)) return
+      const q = other.position()
+      const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
+      const dx = q.x - p.x
+      const dy = q.y - p.y
+      const overlapX = (w + ow) / 2 + PUSH_GAP - Math.abs(dx)
+      const overlapY = (h + oh) / 2 + PUSH_GAP - Math.abs(dy)
+      if (overlapX <= 0 || overlapY <= 0) return
+      const position =
+        overlapX < overlapY
+          ? { x: q.x + (dx < 0 ? -1 : 1) * overlapX, y: q.y }
+          : { x: q.x, y: q.y + (dy < 0 ? -1 : 1) * overlapY }
+      other.stop()
+      other.animate({ position }, { duration: 180, easing: 'ease-out' })
+    })
   }
 
   /** 이동 · 확대 · 노드 이동이 한 프레임에 여러 번 와도 카드는 한 번만 옮김 */
