@@ -60,6 +60,8 @@ export default function QueryHistory({
       id={id}
       role="region"
       aria-label="질문 기록"
+      // 닫히는 0.24초 동안 아직 보이는 줄을 눌러도 그래프가 안 바뀌게 바로 막음
+      inert={!open}
       // 상자를 눌러도 입력창 포커스를 뺏지 않음 (그대로 이어서 입력 · Esc로 닫기)
       onMouseDown={(event) => event.preventDefault()}
       className={cn(
