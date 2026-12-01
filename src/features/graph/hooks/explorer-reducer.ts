@@ -170,7 +170,8 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return {
         ...state,
         selectedId: action.id,
-        query: null,
+        // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
+        query: state.pathOnly ? state.query : null,
         revealVersion: state.revealVersion + 1,
         opened: openFor(state, action.id),
         back: pushBack(state),
