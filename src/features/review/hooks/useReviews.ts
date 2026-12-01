@@ -68,6 +68,12 @@ export interface DecideReviewInput {
   sessionVersion: number
 }
 
+/** 결정을 보낼 때의 계정 · 세션 기준 목록 키 */
+interface DecideContext {
+  key: ReturnType<typeof reviewQueries.open>['queryKey']
+  changesRequestedKey: ReturnType<typeof reviewQueries.changesRequested>['queryKey']
+}
+
 export function useDecideReview() {
   const queryClient = useQueryClient()
   // 화면을 떠났다 돌아오면 새 useMutation은 isPending false로 시작함. 같은 세션의 결정 요청이 어디서든
@@ -83,6 +89,12 @@ export function useDecideReview() {
       return input ? `${input.item.taskId}:${input.item.decisionRevision}` : ''
     },
   })
+  /**
+   * 수정 요청 목록 · 사이드바 개수를 다시 받음. 기다리지 않음.
+   * invalidate는 진행 중인 조회를 취소하고 새로 받아서(cancelRefetch 기본값) 결정 전에 보낸 조회 결과가 남지 않음
+   */
+  const refreshChangesRequested = (queryKey: DecideContext['changesRequestedKey']) =>
+    void queryClient.invalidateQueries({ queryKey, exact: true })
   const mutation = useMutation({
     mutationKey,
     // 오프라인이면 기다렸다 나중에 보내지 않고 바로 실패 (그사이 세션이 바뀔 수 있어서)
@@ -97,7 +109,7 @@ export function useDecideReview() {
     },
     // 보낼 때의 계정 키 (응답 오기 전에 계정이 바뀌어도 그 계정 캐시만 건드림).
     // 계정은 보내는 지금 값, 세션 번호는 누른 때 값(input.sessionVersion)으로 덮어씀
-    onMutate: ({ sessionVersion }) => {
+    onMutate: ({ sessionVersion }): DecideContext => {
       const session = { ...getQuerySession(), version: sessionVersion }
       return {
         key: reviewQueries.open(session).queryKey,
@@ -106,9 +118,8 @@ export function useDecideReview() {
     },
     onSuccess: (_result, { item, decision }, context) => {
       // 수정 요청을 보냈으면 수정 요청 목록 · 사이드바 개수도 다시 받음
-      if (decision.action === 'changes_requested') {
-        void queryClient.invalidateQueries({ queryKey: context.changesRequestedKey, exact: true })
-      }
+      if (decision.action === 'changes_requested')
+        refreshChangesRequested(context.changesRequestedKey)
       setTimeout(() => {
         queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
           cards?.filter(
@@ -127,16 +138,20 @@ export function useDecideReview() {
       // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {
         void queryClient.invalidateQueries({ queryKey: context.key, exact: true })
-        if (decision.action === 'changes_requested') {
-          void queryClient.invalidateQueries({
-            queryKey: context.changesRequestedKey,
-            exact: true,
-          })
-        }
+        if (decision.action === 'changes_requested')
+          refreshChangesRequested(context.changesRequestedKey)
         return
       }
       if (!denied && getApiErrorCode(error) !== 'REVIEW4091') return
       await queryClient.cancelQueries({ queryKey: context.key, exact: true })
+      if (denied) {
+        // 수정 요청 목록도 권한 없음으로 (앞 카드 · 개수가 남지 않게)
+        await queryClient.cancelQueries({ queryKey: context.changesRequestedKey, exact: true })
+        queryClient.setQueryData(context.changesRequestedKey, null)
+      } else {
+        // 409: 다른 관리자가 먼저 처리함. 수정 요청을 보냈을 수 있어서 수정 요청 목록도 다시 받음
+        refreshChangesRequested(context.changesRequestedKey)
+      }
       // 권한 없음: 이 계정 목록을 비움 (null → 접근 안내). 409: 충돌한 버전만 빼고 최신 목록을 다시 받음
       queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>
         denied
