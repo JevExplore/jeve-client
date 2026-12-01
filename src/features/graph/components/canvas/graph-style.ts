@@ -13,7 +13,7 @@ const EDGE = {
   near: 2.2,
   path: 2,
   dimOpacity: 0.14,
-  quietOpacity: 0.35,
+  quietOpacity: 0.6,
   label: 11,
 }
 
@@ -106,6 +106,7 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
     },
     // 관계 이름은 마우스를 올리거나 고른 노드의 선에만 (경로 선까지 다 쓰면 이름끼리 겹쳐 읽히지 않음)
     { selector: 'edge.near.labeled', style: edgeLabel(color.near, 400) },
+    { selector: 'edge.path.labeled', style: edgeLabel(color.path, 600) },
   ]
 }
 
@@ -118,11 +119,13 @@ const MAX_LABELED_EDGES = 12
  */
 export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
   const looks = new Map(edges.map((e) => [e.id, e.look]))
-  const labeled = edges.filter((e) => e.look === 'near').length <= MAX_LABELED_EDGES
+  const isNear = (look: CanvasEdge['look']) => look === 'near' || look === 'near-path'
+  const labeled = edges.filter((e) => isNear(e.look)).length <= MAX_LABELED_EDGES
   cy.edges().forEach((edge) => {
     const look = looks.get(edge.id()) ?? 'normal'
-    edge.removeClass('near path quiet dim labeled').addClass(look)
-    if (look === 'near' && labeled) edge.addClass('labeled')
+    // 고른 노드의 근거 선은 빨간 점선(path)으로 그리고 이름을 붙임
+    edge.removeClass('near path quiet dim labeled').addClass(look === 'near-path' ? 'path' : look)
+    if (isNear(look) && labeled) edge.addClass('labeled')
   })
 }
 
