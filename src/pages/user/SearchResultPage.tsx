@@ -2,7 +2,7 @@ import { useParams } from 'react-router'
 
 import { SearchResultView } from '@/features/graph'
 import { useHistoryStore } from '@/features/history'
-import { MOCK_CLIENT_OPTIONS, MOCK_SEARCH_RESULT } from '@/mocks/search-result'
+import { MOCK_SEARCH_RESULT } from '@/mocks/search-result'
 
 /** User1 검색 결과 — 관계 그래프 · 필터 · 결과 인물 (Figma User1 / Main) */
 export default function SearchResultPage() {
@@ -24,7 +24,6 @@ export default function SearchResultPage() {
       question={record.question}
       askedAt={record.askedAt}
       result={MOCK_SEARCH_RESULT}
-      clientOptions={MOCK_CLIENT_OPTIONS}
     />
   )
 }

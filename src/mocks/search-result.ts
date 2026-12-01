@@ -116,11 +116,8 @@ const PATH_NODES = new Set([
 export const MOCK_SEARCH_RESULT: SearchResult = searchResultSchema.parse({
   business: { name: 'KEPLA', code: 'B0012' },
   client: 'SK하이닉스',
-  filters: {
+  condition: {
     criteria: 'business',
-    roles: [],
-    levels: [],
-    clients: ['SK하이닉스'],
     period: { from: '2022.01', to: '2026.06' },
   },
   people: PEOPLE,
@@ -131,12 +128,3 @@ export const MOCK_SEARCH_RESULT: SearchResult = searchResultSchema.parse({
     ),
   },
 })
-
-/** 고객사 필터 '+ 추가'에서 고를 수 있는 곳 */
-export const MOCK_CLIENT_OPTIONS = [
-  'SK하이닉스',
-  'SK텔레콤',
-  'SK이노베이션',
-  'SK에너지',
-  'SK브로드밴드',
-]

@@ -7,6 +7,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
+import { countOff } from '../utils/graph-filter'
 import { summarizeAnswer } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
@@ -27,7 +28,6 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
-  clientOptions: string[]
 }
 
 /**
@@ -35,12 +35,7 @@ interface SearchResultViewProps {
  * 관계 그래프(Cytoscape + 카드 탐색)가 화면을 채우고, 오른쪽 패널에서 필터 ↔ 결과 인물을 바꿔 봄
  * 그래프와 결과 인물 목록은 고른 사람을 함께 표시
  */
-export default function SearchResultView({
-  question,
-  askedAt,
-  result,
-  clientOptions,
-}: SearchResultViewProps) {
+export default function SearchResultView({ question, askedAt, result }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -51,15 +46,13 @@ export default function SearchResultView({
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
 
-  const {
-    filters,
-    setFilters,
-    reset: resetFilters,
-    hidden,
-    people,
-    activeCount,
-  } = useResultFilters(result)
-  const explorer = useGraphExplorer(result, hidden, filters)
+  const { filter, setFilter, reset: resetFilter } = useResultFilters(result)
+  const explorer = useGraphExplorer(result, filter)
+  // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
+  const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
+  // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
+  const { people } = result
+  const criteria = CRITERIA_SUMMARY[result.condition.criteria]
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -85,7 +78,7 @@ export default function SearchResultView({
     () => [
       {
         question,
-        summary: `${people.length}명 · ${CRITERIA_SUMMARY[filters.criteria]}`,
+        summary: `${people.length}명 · ${criteria}`,
         empty: people.length === 0,
         at: new Date(askedAt),
       },
@@ -96,7 +89,7 @@ export default function SearchResultView({
         at,
       })),
     ],
-    [question, askedAt, people.length, filters.criteria, explorer.history],
+    [question, askedAt, people.length, criteria, explorer.history],
   )
 
   return (
@@ -110,7 +103,7 @@ export default function SearchResultView({
             <ResultHeader
               title={question}
               count={people.length}
-              criteria={CRITERIA_SUMMARY[filters.criteria]}
+              criteria={criteria}
               scope={`${result.client} · 사업 ${result.business.code}`}
             />
           }
@@ -120,7 +113,7 @@ export default function SearchResultView({
                 <PanelOpenButton
                   icon="sliders"
                   label="필터"
-                  count={activeCount}
+                  count={offCount}
                   controls={RESULT_SIDE_PANEL_ID}
                   // 접기 직전에 보던 탭의 버튼이 포커스를 이어받음
                   autoFocus={panelTab === 'filter'}
@@ -163,7 +156,7 @@ export default function SearchResultView({
             // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
             onPick: (turn) => {
               const asked = explorer.history[turn - 1]
-              if (asked) setFilters(asked.filters)
+              if (asked) setFilter(asked.filter)
               explorer.restore(turn)
             },
           }}
@@ -188,16 +181,16 @@ export default function SearchResultView({
             tab={panelTab}
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}
-            filterCount={activeCount}
+            filterCount={offCount}
             peopleCount={people.length}
             focusOnOpen={panelToggled}
             filter={
               <FilterContent
-                filters={filters}
-                onChange={setFilters}
-                onReset={resetFilters}
-                activeCount={activeCount}
-                clientOptions={clientOptions}
+                filter={filter}
+                onChange={setFilter}
+                onReset={resetFilter}
+                offCount={offCount}
+                facets={explorer.facets}
               />
             }
             people={

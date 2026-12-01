@@ -69,6 +69,8 @@ export class GraphController {
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
   private zoomedOut = false
+  /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 배치 방식이 바뀌면 맞지 않아서 비움 */
+  private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
   private resizeRaf = 0
   /** 질의 경로 점선 애니메이션 멈추기 */
@@ -118,18 +120,27 @@ export class GraphController {
     const removed = cy.elements().filter((el) => !want.has(el.id()))
     // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
     if (this.hovered && !want.has(this.hovered)) this.onLeave()
+    // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
+    removed.nodes().forEach((node) => {
+      this.lastPositions.set(node.id(), { ...node.position() })
+    })
     removed.remove()
 
+    // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드 수
     let added = 0
+    // 기억해 둔 자리로 돌아온 노드가 있는지 (열 제목을 다시 맞춤)
+    let restored = false
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
+        const remembered = this.lastPositions.get(node.id)
         cy.add({
           group: 'nodes',
           data: { id: node.id, kind: node.kind },
-          position: this.spawnPoint(node.id, edges),
+          position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        added++
+        if (remembered) restored = true
+        else added++
       }
       for (const edge of edges) {
         if (cy.getElementById(edge.id).nonempty()) continue
@@ -145,8 +156,17 @@ export class GraphController {
 
     const modeChanged = this.mode !== mode
     this.mode = mode
-    if (modeChanged) this.runLayout(Infinity)
-    else if (added > 0 || removed.nonempty()) this.runLayout(added)
+    // 빠지기만 했거나 기억해 둔 자리로 돌아온 것뿐이면 (필터 끄고 켜기 · 처음으로) 다시 배치하지 않음 — 보던 그림이 그대로
+    if (modeChanged) {
+      // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
+      this.lastPositions.clear()
+      this.runLayout(Infinity)
+    } else if (added > 0) {
+      this.runLayout(added)
+    } else if (this.hasColumns && (removed.nodes().nonempty() || restored)) {
+      // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
+      this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+    }
   }
 
   /**
@@ -263,6 +283,10 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
+        if (this.hasColumns) {
+          this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+        }
         this.laidOut = true
         this.fit(animate)
       })
@@ -273,8 +297,19 @@ export class GraphController {
       elkPositions(cy)
         .then((positions) => {
           if (token !== this.layoutToken || cy.destroyed()) return
-          this.setColumns(positions)
-          run(presetLayout(cy, positions, animate))
+          // 계산하는 사이 필터로 빠진 노드는 계산한 자리를 기억해 두고 (다시 켜면 그 자리로), 지금 있는 노드만 놓음
+          for (const [id, point] of positions) {
+            if (this.lastPositions.has(id) && cy.getElementById(id).empty()) {
+              this.lastPositions.set(id, point)
+            }
+          }
+          const current = new Map(
+            cy
+              .nodes()
+              .map((node) => [node.id(), positions.get(node.id()) ?? node.position()] as const),
+          )
+          this.setColumns(current)
+          run(presetLayout(cy, current, animate))
         })
         .catch((error: unknown) => {
           // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
