@@ -79,6 +79,8 @@ export class GraphController {
   private layout: Layouts | null = null
   /** 늦게 끝난 옛 배치(ELK 계산)를 버리기 위한 번호 */
   private layoutToken = 0
+  /** 지금 움직이는 배치가 카드를 놓을 자리 — 움직이는 도중 돌아온 카드는 이 자리 기준으로 비켜 놓음. 다 놓이면 비움 */
+  private layoutTargets: Map<string, Point> | null = null
   private hasColumns = false
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
@@ -197,6 +199,12 @@ export class GraphController {
       if (restored.length > 0) {
         const positions = currentPositions(cy)
         for (const id of fresh) positions.delete(id)
+        // 정렬 · 배치로 카드가 아직 움직이는 중이면 지금 좌표가 아니라 도착할 자리 기준으로 (끝난 뒤 겹치지 않게)
+        if (fresh.length === 0) {
+          for (const [id, target] of this.layoutTargets ?? []) {
+            if (positions.has(id) && !restored.includes(id)) positions.set(id, target)
+          }
+        }
         const settled = separated(cy, positions, new Set(restored))
         cy.batch(() => {
           for (const id of restored) {
@@ -380,6 +388,7 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        this.layoutTargets = null
         // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
         if (this.hasColumns) {
           this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
@@ -397,6 +406,7 @@ export class GraphController {
     const moveTo = (positions: Map<string, Point>, columns = false) => {
       const settled = separated(cy, positions, movable)
       if (columns) this.setColumns(settled)
+      this.layoutTargets = settled
       run(presetLayout(cy, settled, animate))
     }
     /**
