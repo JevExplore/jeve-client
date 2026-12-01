@@ -128,6 +128,8 @@ export class GraphController {
 
     // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드 수
     let added = 0
+    // 기억해 둔 자리로 돌아온 노드가 있는지 (열 제목을 다시 맞춤)
+    let restored = false
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
@@ -137,7 +139,8 @@ export class GraphController {
           data: { id: node.id, kind: node.kind },
           position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        if (!remembered) added++
+        if (remembered) restored = true
+        else added++
       }
       for (const edge of edges) {
         if (cy.getElementById(edge.id).nonempty()) continue
@@ -158,7 +161,12 @@ export class GraphController {
       // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
       this.lastPositions.clear()
       this.runLayout(Infinity)
-    } else if (added > 0) this.runLayout(added)
+    } else if (added > 0) {
+      this.runLayout(added)
+    } else if (this.hasColumns && (removed.nodes().nonempty() || restored)) {
+      // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
+      this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+    }
   }
 
   /**
@@ -285,7 +293,12 @@ export class GraphController {
       elkPositions(cy)
         .then((positions) => {
           if (token !== this.layoutToken || cy.destroyed()) return
-          // 계산하는 사이 필터로 빠진 노드는 빼고 (없는 노드의 종류를 읽다가 멈추지 않게)
+          // 계산하는 사이 필터로 빠진 노드는 계산한 자리를 기억해 두고 (다시 켜면 그 자리로), 지금 있는 노드만 놓음
+          for (const [id, point] of positions) {
+            if (this.lastPositions.has(id) && cy.getElementById(id).empty()) {
+              this.lastPositions.set(id, point)
+            }
+          }
           const current = new Map(
             cy
               .nodes()
