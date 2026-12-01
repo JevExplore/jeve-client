@@ -153,6 +153,8 @@ export class GraphController {
     const fresh: string[] = []
     // 기억해 둔 자리로 돌아온 노드가 있는지 (열 제목을 다시 맞춤)
     let restored = false
+    // 고른 노드에 선만 새로 붙었는지 (이미 있던 카드가 이웃이 됨 — 새 노드가 없어 배치는 안 하지만 화면은 다시 맞춤)
+    let anchorGainedEdge = false
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
@@ -172,6 +174,7 @@ export class GraphController {
           if (existing.data('label') !== edge.label) existing.data('label', edge.label)
           continue
         }
+        if (edge.source === this.anchorId || edge.target === this.anchorId) anchorGainedEdge = true
         cy.add({
           group: 'edges',
           data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
@@ -202,6 +205,7 @@ export class GraphController {
       // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
       this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
     }
+    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
   }
 
   /** 새 노드를 고른 노드 둘레에 부채꼴로 놓음 — 그래프 바깥쪽을 향하게 (배치가 겹침만 다듬음) */
