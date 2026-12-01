@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { SearchResult } from '../types'
-import { countOff, emptyGraphFilter } from '../utils/graph-filter'
+import { emptyGraphFilter } from '../utils/graph-filter'
 
 /**
  * 결과 화면 필터 — 처음엔 다 켜짐 (기간은 검색에 쓴 기간). 초기화하면 다시 다 켬
@@ -15,7 +15,5 @@ export function useResultFilters(result: SearchResult) {
     filter,
     setFilter,
     reset: () => setFilter(initial),
-    /** 꺼 둔 값 수 */
-    offCount: countOff(filter),
   }
 }
