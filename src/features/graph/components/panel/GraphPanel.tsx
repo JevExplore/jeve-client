@@ -69,7 +69,8 @@ export default function GraphPanel({
         <div className="flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-30rem)] @4xl:-translate-x-1/2">
           <div className="relative flex w-full items-center gap-2">
             <FollowUpInput onAsk={onAsk} className="min-w-0 flex-1" />
-            <div className="shrink-0 @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-2">
+            {/* 처음으로(36px)는 입력창(52px)보다 낮아서 세로 가운데에 맞춤 */}
+            <div className="shrink-0 @4xl:absolute @4xl:top-1/2 @4xl:left-full @4xl:ml-2 @4xl:-translate-y-1/2">
               {inputAction}
             </div>
           </div>
