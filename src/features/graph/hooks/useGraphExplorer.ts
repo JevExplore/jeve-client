@@ -161,8 +161,8 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
-      // 아직 안 온 질의 응답이 고른 기록을 덮지 않게
-      queryTicketRef.current++
+      // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
+      generationRef.current++
       dispatch({ type: 'restore', turn })
     },
   }
