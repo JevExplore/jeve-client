@@ -3,14 +3,13 @@ import { useId } from 'react'
 import { Dialog, Icon } from '@/common/components'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
-import AiReason from './AiReason'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 
 interface PersonDetailModalProps {
   /** 상세를 볼 사람 (null이면 닫힘) */
   personId: string | null
-  /** 검색 결과를 묶은 사업 — 추천 이유 · 프로젝트 상세가 이 사업 기준 */
+  /** 검색 결과를 묶은 사업 — '프로젝트 상세'가 이 사업 기준 */
   businessCode: string
   onClose: () => void
 }
@@ -57,7 +56,6 @@ export default function PersonDetailModal({
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
-            {state.detail.reason && <AiReason reason={state.detail.reason} />}
             {/* 사람이 바뀌면 탭을 처음(프로젝트 상세)으로 */}
             <ProjectHistorySection
               key={state.detail.id}

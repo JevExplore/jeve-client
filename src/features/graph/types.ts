@@ -146,8 +146,6 @@ export const personDetailSchema = z.object({
   clients: z.array(z.string()),
   certificates: z.array(z.string()),
   skills: z.array(z.string()),
-  /** 이 검색 결과에 든 까닭 (AI 추천 이유). 이 사업 프로젝트가 없으면 비움 */
-  reason: z.string().optional(),
   /** 검색한 사업에서 한 프로젝트 (최근 순) */
   businessProjects: z.array(projectHistorySchema),
   /** 전체 프로젝트 이력 (최근 순) */
