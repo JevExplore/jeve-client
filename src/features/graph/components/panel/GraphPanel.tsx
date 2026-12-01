@@ -92,11 +92,12 @@ export default function GraphPanel({
               onHistoryOpenChange={setHistoryOpen}
               className="min-w-0 flex-1"
             />
-            {/* 입력창과 같은 층이라 막에 안 가려서, 열렸을 때 직접 흐리고 못 누르게 함 */}
+            {/* 입력창과 같은 층이라 막에 안 가려서, 열렸을 때 직접 흐리고 못 누르게 함.
+                처음으로(36px)는 입력창(52px)보다 낮아서 세로 가운데에 맞춤 */}
             <div
               inert={historyOpen}
               className={cn(
-                'shrink-0 transition-[opacity,filter] duration-240 motion-reduce:transition-none @4xl:absolute @4xl:top-0 @4xl:left-full @4xl:ml-2',
+                'shrink-0 transition-[opacity,filter] duration-240 motion-reduce:transition-none @4xl:absolute @4xl:top-1/2 @4xl:left-full @4xl:ml-2 @4xl:-translate-y-1/2',
                 historyOpen && 'opacity-60 blur-backdrop',
               )}
             >
