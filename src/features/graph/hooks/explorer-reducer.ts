@@ -40,10 +40,12 @@ export interface ExplorerState {
   query: ActiveQuery | null
   /** 답을 받은 후속 질문 (오래된 것부터). 처음으로를 눌러도 남음 */
   history: HistoryTurn[]
-  /** 질의를 하거나 지울 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
+  /** 질의를 하거나 지울 때 · 검색 근거만 보기를 바꿀 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
   queryVersion: number
-  /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때) */
+  /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때 · 그래프에서 노드를 누를 때) */
   revealVersion: number
+  /** 검색 근거(질의 중이면 그 답)만 보기 */
+  pathOnly: boolean
   last: LastAction
 }
 
@@ -58,6 +60,8 @@ type ExplorerAction =
   | { type: 'restore'; turn: number }
   | { type: 'failed'; message: string }
   | { type: 'reset'; graph: Subgraph }
+  /** 검색 근거만 보기 켜고 끄기 — 화면을 다시 맞춤 */
+  | { type: 'pathOnly'; on: boolean }
 
 export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   nodes: new Map(graph.nodes.map((n) => [n.id, n])),
@@ -68,6 +72,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   history: [],
   queryVersion: 0,
   revealVersion: 0,
+  pathOnly: false,
   last: { type: 'none' },
 })
 
@@ -113,7 +118,13 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
       }
     case 'pick':
-      return { ...state, selectedId: action.id, query: null }
+      // 누른 노드와 이웃이 가운데 오게 화면을 맞춤
+      return {
+        ...state,
+        selectedId: action.id,
+        query: null,
+        revealVersion: state.revealVersion + 1,
+      }
     case 'expanded': {
       const { merged, added } = merge(state, action.neighbors)
       return { ...state, ...merged, last: { type: 'expanded', id: action.id, added } }
@@ -138,7 +149,10 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         // 끌어 둔 화면이 처음 그래프로 안 돌아옴
         queryVersion: state.queryVersion + 1,
         revealVersion: state.revealVersion,
+        pathOnly: state.pathOnly,
         last: { type: 'reset' },
       }
+    case 'pathOnly':
+      return { ...state, pathOnly: action.on, queryVersion: state.queryVersion + 1 }
   }
 }

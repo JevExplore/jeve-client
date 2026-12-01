@@ -141,6 +141,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             <GraphToolbar
               mode={mode}
               onModeChange={setMode}
+              pathOnly={explorer.pathOnly}
+              onPathOnlyChange={explorer.setPathOnly}
               status={explorer.status}
               showStatus={explorer.query?.items.length === 0}
             />

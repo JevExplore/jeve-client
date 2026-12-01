@@ -56,34 +56,54 @@ export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
     [expanded, filter, resultIds],
   )
   const { hiddenNodes, hiddenEdges, dimmed } = applied
-  // 필터로 뺀 노드를 골라 둔 상태였다면 고른 것도 풂
-  const selected = state.selectedId && !hiddenNodes.has(state.selectedId) ? state.selectedId : null
+
+  // 필터, 그리고 검색 근거만 보기(질의 중이면 그 답)까지 거친 노드 · 선
+  const shown = useMemo(() => {
+    const only = state.pathOnly ? (query ?? path) : null
+    const nodes = expanded.nodes.filter(
+      (node) => !hiddenNodes.has(node.id) && (!only || only.nodes.has(node.id)),
+    )
+    const ids = new Set(nodes.map((node) => node.id))
+    const edges = expanded.edges.filter(
+      (edge) =>
+        !hiddenEdges.has(edge.id) &&
+        ids.has(edge.source) &&
+        ids.has(edge.target) &&
+        (!only || only.edges.has(edge.id)),
+    )
+    return { nodes, edges, ids }
+  }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
+  // 필터 · 근거만 보기로 빠진 노드를 골라 둔 상태였다면 고른 것도 풂
+  const selected = state.selectedId && shown.ids.has(state.selectedId) ? state.selectedId : null
+  // 고른 노드와 바로 이어진 노드 (고른 노드 포함) — 나머지는 흐리게, 화면은 이걸 가운데로
+  const near = useMemo(() => {
+    if (!selected) return null
+    const ids = new Set([selected])
+    for (const edge of shown.edges) {
+      if (edge.source === selected) ids.add(edge.target)
+      if (edge.target === selected) ids.add(edge.source)
+    }
+    return ids
+  }, [selected, shown])
 
   const nodes = useMemo<CanvasNode[]>(() => {
-    const highlight: Highlight = { selected, query, path }
-    return expanded.nodes
-      .filter((node) => !hiddenNodes.has(node.id))
-      .map((node) => {
-        const card: CardKind =
-          node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
-        // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
-        const look = nodeLook(node.id, highlight)
-        return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
-      })
-  }, [expanded, hiddenNodes, dimmed, selected, query, path, resultIds])
+    const highlight: Highlight = { selected, near, query, path }
+    return shown.nodes.map((node) => {
+      const card: CardKind = node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
+      // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
+      const look = nodeLook(node.id, highlight)
+      return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
+    })
+  }, [shown, dimmed, selected, near, query, path, resultIds])
 
   const edges = useMemo<CanvasEdge[]>(() => {
-    const highlight: Highlight = { selected, query, path }
-    const shown = new Set(nodes.map((n) => n.id))
-    return expanded.edges
-      .filter((e) => !hiddenEdges.has(e.id) && shown.has(e.source) && shown.has(e.target))
-      .map((edge) => ({
-        ...edge,
-        label: relationLabel(edge),
-        look:
-          dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
-      }))
-  }, [nodes, expanded, hiddenEdges, dimmed, selected, query, path])
+    const highlight: Highlight = { selected, near, query, path }
+    return shown.edges.map((edge) => ({
+      ...edge,
+      label: relationLabel(edge),
+      look: dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
+    }))
+  }, [shown, dimmed, selected, near, query, path])
 
   const visibleQuery = useMemo(
     () => query && { question: query.question, scope: query.scope, items: query.items },
@@ -94,12 +114,12 @@ export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
     () => (visibleQuery ? new Set(visibleQuery.items.map((item) => item.id)) : null),
     [visibleQuery],
   )
-  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드, 질의 답, 아니면 (숨기지 않은) 결과 인물 전부
+  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물 전부
   const focusIds = useMemo(() => {
-    if (selected) return [selected]
+    if (near) return [...near]
     if (visibleQuery) return visibleQuery.items.map((item) => item.id)
     return result.people.map((p) => p.id)
-  }, [selected, visibleQuery, result])
+  }, [near, visibleQuery, result])
 
   /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
   const request = async <T>(
@@ -188,6 +208,9 @@ export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
       return true
     },
     reset,
+    /** 검색 근거(질의 중이면 그 답)만 보기 */
+    pathOnly: state.pathOnly,
+    setPathOnly: (on: boolean) => dispatch({ type: 'pathOnly', on }),
     /** 펼치거나 고르거나 질의한 게 있을 때만 '처음으로'를 켬 */
     canReset,
     /** 답을 받은 후속 질문 (오래된 것부터) */

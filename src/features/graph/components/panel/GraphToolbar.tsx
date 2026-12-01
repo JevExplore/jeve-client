@@ -3,10 +3,14 @@ import { Segmented } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { LAYOUT_OPTIONS } from '../../constants'
+import ToggleChip from '../shared/ToggleChip'
 
 interface GraphToolbarProps {
   mode: GraphLayout
   onModeChange: (mode: GraphLayout) => void
+  /** 검색 근거(빨간 점선)만 보기 */
+  pathOnly: boolean
+  onPathOnlyChange: (on: boolean) => void
   /** 마지막 동작 (화면 읽기 도구에 알림) */
   status: string
   /** 후속 질문 결과가 0건일 때 상태 문구를 화면에도 보여줌 (질의 결과 패널이 없어서 모두 흐려지기만 하면 이유를 모름) */
@@ -14,10 +18,12 @@ interface GraphToolbarProps {
   className?: string
 }
 
-/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열). 처음으로는 입력창 오른쪽 (GraphResetButton) */
+/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열) · 근거만 보기. 처음으로는 입력창 오른쪽 (GraphResetButton) */
 export default function GraphToolbar({
   mode,
   onModeChange,
+  pathOnly,
+  onPathOnlyChange,
   status,
   showStatus = false,
   className,
@@ -32,6 +38,9 @@ export default function GraphToolbar({
         onChange={onModeChange}
         className="w-30 shadow-float"
       />
+      <ToggleChip size="small" selected={pathOnly} onClick={() => onPathOnlyChange(!pathOnly)}>
+        근거만 보기
+      </ToggleChip>
       <p role="status" className="sr-only">
         {status}
       </p>
