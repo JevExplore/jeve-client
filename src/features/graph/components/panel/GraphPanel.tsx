@@ -51,16 +51,16 @@ export default function GraphPanel({
       {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 범례가 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-38 bg-surface mask-b-from-60% @4xl:h-28"
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-surface mask-b-from-60% @6xl:h-34"
       />
-      {/* 넓으면 질문 · 범례가 한 줄 양끝. 좁으면(@4xl 미만, 사이드바 레일 + 필터가 열린 1280px 등) 범례가 제목과 겹쳐서
-          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas NARROW_TOP) */}
-      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @4xl:flex-row @4xl:justify-between @4xl:gap-6">
+      {/* 아주 넓으면(@6xl 이상) 질문 · 범례가 한 줄 양끝. 그보다 좁으면 범례가 제목과 겹쳐서
+          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
+      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6">
         {header}
         <div
           className={cn(
             'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
-            !panelButtons && '@4xl:pt-1.5',
+            !panelButtons && '@6xl:pt-2',
           )}
         >
           <GraphLegend />
@@ -81,9 +81,9 @@ export default function GraphPanel({
       <div className="pointer-events-none absolute inset-x-6 bottom-5 flex flex-col items-start gap-3 pr-14 @4xl:block @4xl:pr-0">
         <div className="pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-0">{toolbar}</div>
         {/* 넓으면 입력창이 패널 가운데에 오고 처음으로는 그 오른쪽에 붙음 (둘을 묶어 가운데 두면 왼쪽으로 쏠려 보임).
-            양옆 15rem은 왼쪽 도구 모음, 오른쪽 처음으로 · 확대 버튼 자리 */}
+            양옆 18rem은 왼쪽 도구 모음(배치 · 정렬 · 근거만 보기), 오른쪽 뒤로 · 처음으로 · 확대 버튼 자리 */}
         {/* 질문 기록이 열려도 흐림 막(z-10) 위에 있게 z-20 */}
-        <div className="relative z-20 flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-30rem)] @4xl:-translate-x-1/2">
+        <div className="relative z-20 flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @4xl:absolute @4xl:bottom-0 @4xl:left-1/2 @4xl:w-140 @4xl:max-w-[calc(100%-36rem)] @4xl:-translate-x-1/2">
           <div className="relative flex w-full items-center gap-2">
             <FollowUpInput
               onAsk={onAsk}

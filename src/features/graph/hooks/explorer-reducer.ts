@@ -1,4 +1,4 @@
-import type { Filters, GraphEdge, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
+import type { GraphEdge, GraphFilter, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
 
 /** 지금 강조 중인 질의 (결과에서 다시 물은 것) */
 export interface ActiveQuery {
@@ -16,10 +16,10 @@ export interface ActiveQuery {
 export interface HistoryTurn {
   result: QueryResult
   askedAt: Date
-  /** 답을 받았을 때 펼쳐 둔 그래프. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
-  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible'>
-  /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록의 인원과 그래프가 달라짐) */
-  filters: Filters
+  /** 답을 받았을 때 펼쳐 둔 그래프 · 열어 둔 사업. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
+  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible' | 'opened'>
+  /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록과 그래프가 달라짐) */
+  filter: GraphFilter
 }
 
 /** 마지막 동작 — 화면 읽기 도구 안내 문구는 그릴 때 지금 필터로 만듦 */
@@ -40,24 +40,45 @@ export interface ExplorerState {
   query: ActiveQuery | null
   /** 답을 받은 후속 질문 (오래된 것부터). 처음으로를 눌러도 남음 */
   history: HistoryTurn[]
-  /** 질의를 하거나 지울 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
+  /** 질의를 하거나 지울 때 · 검색 근거만 보기를 바꿀 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
   queryVersion: number
-  /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때) */
+  /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때 · 그래프에서 노드를 누를 때) */
   revealVersion: number
+  /** 검색 근거(질의 중이면 그 답)만 보기 */
+  pathOnly: boolean
+  /** 눌러서 연 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 (사업이나 그 프로젝트를 누르면 엶) */
+  opened: Set<string>
+  /** 뒤로 가기 — 노드를 펼치거나 질의하기 직전 모습 (최근 것이 끝) */
+  back: Snapshot[]
   last: LastAction
 }
+
+/** 뒤로 가기로 돌아갈 모습 */
+// nodes · edges도 함께 — 질문 기록으로 돌아간 뒤에는 받아 둔 노드가 그 기록 것으로 바뀌어서, visible만 되돌리면 없는 노드를 가리킴
+// 필터도 함께 — 질문 기록으로 돌아가면 필터가 그때 것으로 바뀌어서, 되돌릴 때 필터도 되돌려야 그래프와 맞음
+type Snapshot = Pick<
+  ExplorerState,
+  'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened'
+> & { filter: GraphFilter }
+/** 뒤로 가기를 몇 단계까지 기억할지 */
+const BACK_LIMIT = 30
 
 type ExplorerAction =
   /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김 */
   | { type: 'select'; id: string | null; reveal?: boolean }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  | { type: 'pick'; id: string }
+  /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
+  | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
-  | { type: 'queried'; result: QueryResult; askedAt: Date; filters: Filters }
+  | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
-  | { type: 'restore'; turn: number }
+  | { type: 'restore'; turn: number; filter: GraphFilter }
   | { type: 'failed'; message: string }
   | { type: 'reset'; graph: Subgraph }
+  /** 검색 근거만 보기 켜고 끄기 — 화면을 다시 맞춤 */
+  | { type: 'pathOnly'; on: boolean }
+  /** 직전 펼치기 · 질의 전으로 되돌림 */
+  | { type: 'back' }
 
 export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   nodes: new Map(graph.nodes.map((n) => [n.id, n])),
@@ -68,6 +89,9 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   history: [],
   queryVersion: 0,
   revealVersion: 0,
+  pathOnly: false,
+  opened: new Set(),
+  back: [],
   last: { type: 'none' },
 })
 
@@ -84,6 +108,34 @@ function merge(state: ExplorerState, graph: Subgraph) {
     },
     added,
   }
+}
+
+/** 지금 모습을 뒤로 가기에 쌓음 (filter: 지금 필터) */
+const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
+  [
+    ...state.back,
+    {
+      nodes: state.nodes,
+      edges: state.edges,
+      visible: state.visible,
+      selectedId: state.selectedId,
+      query: state.query,
+      opened: state.opened,
+      filter,
+    },
+  ].slice(-BACK_LIMIT)
+
+/** 누른 노드가 사업이면 그 사업, 프로젝트면 그 프로젝트의 사업을 엶 (묶어 두면 누른 프로젝트가 사업 안으로 사라짐) */
+function openFor(state: ExplorerState, id: string) {
+  const kind = state.nodes.get(id)?.kind
+  const opened = new Set(state.opened)
+  if (kind === 'program') opened.add(id)
+  if (kind === 'project') {
+    for (const edge of state.edges.values()) {
+      if (edge.type === 'IN_PROGRAM' && edge.source === id) opened.add(edge.target)
+    }
+  }
+  return opened
 }
 
 /** 질의 답을 강조함 (새로 받은 답 · 기록에서 고른 답 같이 씀). 펼친 그래프는 부르는 쪽이 state에 넣어 줌 */
@@ -113,20 +165,55 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
       }
     case 'pick':
-      return { ...state, selectedId: action.id, query: null }
+      // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
+      // 목록에서 고른 사람을 그래프에서 처음 누른 건 펼치기라 단계로 남김
+      if (
+        action.repeated &&
+        action.id === state.selectedId &&
+        (state.query === null || state.pathOnly)
+      ) {
+        return { ...state, revealVersion: state.revealVersion + 1 }
+      }
+      // 누른 노드와 이웃이 가운데 오게 화면을 맞춤. 앞에서 펼친 건 그대로 둠 (뒤로 가기로 되돌림)
+      return {
+        ...state,
+        selectedId: action.id,
+        // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
+        query: state.pathOnly ? state.query : null,
+        revealVersion: state.revealVersion + 1,
+        opened: openFor(state, action.id),
+        back: pushBack(state, action.filter),
+      }
     case 'expanded': {
       const { merged, added } = merge(state, action.neighbors)
-      return { ...state, ...merged, last: { type: 'expanded', id: action.id, added } }
+      const next = { ...state, ...merged }
+      // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
+      return {
+        ...next,
+        opened: openFor(next, action.id),
+        last: { type: 'expanded', id: action.id, added },
+      }
     }
     case 'queried': {
-      const { merged: graph } = merge(state, action.result.graph)
-      const { result, askedAt, filters } = action
-      const history = [...state.history, { result, askedAt, graph, filters }]
-      return showQuery({ ...state, ...graph, history }, action.result, history.length)
+      const { merged } = merge(state, action.result.graph)
+      const graph = { ...merged, opened: state.opened }
+      const { result, askedAt, filter } = action
+      const history = [...state.history, { result, askedAt, graph, filter }]
+      return showQuery(
+        { ...state, ...graph, history, back: pushBack(state, filter) },
+        action.result,
+        history.length,
+      )
     }
     case 'restore': {
       const turn = state.history[action.turn - 1]
-      return turn ? showQuery({ ...state, ...turn.graph }, turn.result, action.turn) : state
+      return turn
+        ? showQuery(
+            { ...state, ...turn.graph, back: pushBack(state, action.filter) },
+            turn.result,
+            action.turn,
+          )
+        : state
     }
     case 'failed':
       return { ...state, last: { type: 'failed', message: action.message } }
@@ -138,7 +225,28 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         // 끌어 둔 화면이 처음 그래프로 안 돌아옴
         queryVersion: state.queryVersion + 1,
         revealVersion: state.revealVersion,
+        pathOnly: state.pathOnly,
         last: { type: 'reset' },
       }
+    case 'pathOnly':
+      return { ...state, pathOnly: action.on, queryVersion: state.queryVersion + 1 }
+    case 'back': {
+      const previous = state.back.at(-1)
+      if (!previous) return state
+      // 화면을 다시 맞춤 (되돌린 모습이 보이게)
+      // 필터는 SearchResultView가 되돌림 (useGraphExplorer의 back이 돌려줌)
+      return {
+        ...state,
+        nodes: previous.nodes,
+        edges: previous.edges,
+        visible: previous.visible,
+        selectedId: previous.selectedId,
+        query: previous.query,
+        opened: previous.opened,
+        back: state.back.slice(0, -1),
+        queryVersion: state.queryVersion + 1,
+        last: { type: 'none' },
+      }
+    }
   }
 }

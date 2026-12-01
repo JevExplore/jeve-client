@@ -15,7 +15,7 @@ const SIZE_CLASS = {
 
 /**
  * Figma Filter Chip (81:49 선택 · 81:47 기본) — 누르면 켜고 끄는 둥근 칩
- * 필터 패널 (역할 · 연차 · 고객사) 과 그래프 도구 모음이 함께 씀
+ * 필터 패널과 그래프 도구 모음이 함께 씀
  */
 export default function ToggleChip({
   selected = false,

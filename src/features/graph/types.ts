@@ -83,16 +83,27 @@ export const yearMonthSchema = z
   .trim()
   .regex(/^\d{4}\.(0[1-9]|1[0-2])$/, 'YYYY.MM 형식으로 입력해 주세요.')
 
-export const filtersSchema = z.object({
+export const periodSchema = z.object({ from: yearMonthSchema, to: yearMonthSchema })
+export type Period = z.infer<typeof periodSchema>
+
+/** 검색에 쓴 조건 — 제목 아래 검색 기준 · 기간 필터 처음 값 */
+export const searchConditionSchema = z.object({
   criteria: criteriaSchema,
-  /** 비어 있으면 전체 */
-  roles: z.array(roleSchema),
-  /** 비어 있으면 전체 */
-  levels: z.array(levelSchema),
-  clients: z.array(z.string()),
-  period: z.object({ from: yearMonthSchema, to: yearMonthSchema }),
+  period: periodSchema,
 })
-export type Filters = z.infer<typeof filtersSchema>
+export type SearchCondition = z.infer<typeof searchConditionSchema>
+
+/** 필터 섹션 — 역할(참여 선) · 기술 · 프로젝트 · 사업 · 고객사(노드) */
+export type FilterFacet = 'role' | 'skill' | 'project' | 'business' | 'client'
+
+/**
+ * 결과 화면 필터 — 처음엔 다 켜져 있고 끈 값만 기억함 (펼쳐서 새로 생긴 값은 켜진 채로 들어옴)
+ * off: 섹션마다 끈 값 (역할은 역할 이름, 나머지는 노드 id)
+ */
+export interface GraphFilter {
+  off: Record<FilterFacet, string[]>
+  period: Period
+}
 
 /** 다시 묻기 범위 — 결과 인물 안에서 좁히기(result) · 그래프 전체에서 찾기(all) */
 export const queryScopeSchema = z.enum(['result', 'all'])
@@ -114,8 +125,8 @@ export const searchResultSchema = z.object({
   /** 결과를 묶은 사업 (master.program, 예: KEPLA · B0012) */
   program: z.object({ name: z.string(), code: z.string() }),
   client: z.string(),
-  /** 검색에 쓴 조건 (필터 초기값) */
-  filters: filtersSchema,
+  /** 검색에 쓴 조건 */
+  condition: searchConditionSchema,
   people: z.array(personSchema),
   /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
   graph: subgraphSchema,

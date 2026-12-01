@@ -2,9 +2,7 @@ import { useId, useState } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
-import { yearMonthSchema, type Filters } from '../../types'
-
-type Period = Filters['period']
+import { yearMonthSchema, type Period } from '../../types'
 
 interface PeriodRangeProps {
   value: Period

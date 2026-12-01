@@ -13,6 +13,8 @@ interface GraphCanvasProps {
   mode: GraphLayout
   /** 화면을 맞출 때 꼭 보이게 할 노드 */
   focusIds: string[]
+  /** 고른 노드 — 펼친 이웃을 이 둘레에 놓고 화면을 focusIds 가운데로 맞춤 */
+  anchorId: string | null
   /** 말풍선을 띄울 노드 (그래프나 아래 카드에 마우스를 올린 사람) */
   hoveredId: string | null
   onHover: (id: string) => void
@@ -22,6 +24,8 @@ interface GraphCanvasProps {
   insets: Insets
   /** 바뀌면 (질의할 때마다) 화면을 다시 맞춤 */
   fitKey: number
+  /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
+  tidyKey: number
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
   /** 화면 읽기 도구용 그래프 요약 */
@@ -38,6 +42,7 @@ export default function GraphCanvas({
   edges,
   mode,
   focusIds,
+  anchorId,
   hoveredId,
   onHover,
   onUnhover,
@@ -45,6 +50,7 @@ export default function GraphCanvas({
   onBackgroundTap,
   insets,
   fitKey,
+  tidyKey,
   renderTooltip,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
@@ -67,8 +73,9 @@ export default function GraphCanvas({
       handlers: { onHover, onUnhover, onNodeTap, onBackgroundTap, onColumns: setColumns },
       insets,
       focusIds,
+      anchorId,
     })
-  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds])
+  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds, anchorId])
 
   // 비울 자리가 바뀌면(좁은 화면에서 도구 모음이 위로 쌓임 등) 다시 맞춤. 사용자가 옮긴 뒤면 그대로 둠
   // 아래 여백만 봄 (좁은 화면에서 도구 모음이 위로 쌓이면 바뀜)
@@ -86,6 +93,11 @@ export default function GraphCanvas({
   useLayoutEffect(() => {
     if (fitKey > 0) controller?.fit()
   }, [controller, fitKey])
+
+  // 정렬 버튼 — 지금 보이는 노드를 처음부터 다시 배치
+  useLayoutEffect(() => {
+    if (tidyKey > 0) controller?.tidy()
+  }, [controller, tidyKey])
 
   // 패널 크기가 바뀌면 (필터 · 사이드바 열고 닫기) 다시 맞춤
   useEffect(() => {
@@ -130,7 +142,7 @@ export default function GraphCanvas({
       <ZoomControls
         onZoomIn={() => controller?.zoomBy(1)}
         onZoomOut={() => controller?.zoomBy(-1)}
-        onFit={() => controller?.fit()}
+        onFit={() => controller?.fit(true, 'all')}
         className="absolute right-6 bottom-5"
       />
     </div>

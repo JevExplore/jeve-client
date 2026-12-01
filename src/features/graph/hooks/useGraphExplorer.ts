@@ -4,9 +4,10 @@ import { questionTextSchema } from '@/features/search'
 
 import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
-import type { Filters, SearchResult } from '../types'
+import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction } from '../utils/explorer-status'
-import { sameFilters } from '../utils/filter'
+import { collapsePhases } from '../utils/collapse-phases'
+import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
 import {
   edgeLook,
   nodeLook,
@@ -18,15 +19,19 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
- * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조
- * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의) · 빈 곳을 누르면 다시 경로 강조
+ * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조. 같은 사업의 단계 프로젝트는 사업 하나로 묶음 (사업을 누르면 펼침)
+ * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의). 펼친 건 쌓이고, 뒤로 가기로 한 단계씩 되돌림
  * - 결과에서 다시 물으면 (관계 질의) 답만 강조하고 나머지는 흐리게
  * - 처음으로: 결과 그래프만 남김
- * 필터(hidden)는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
- * @param hidden 필터로 숨길 결과 인물
- * @param filters 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
+ * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
+ * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
+ * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
  */
-export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filters: Filters) {
+export function useGraphExplorer(
+  result: SearchResult,
+  filter: GraphFilter,
+  hoveredId: string | null,
+) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
@@ -41,50 +46,125 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
     [result],
   )
   const resultIds = useMemo(() => new Set(result.people.map((p) => p.id)), [result])
-  // 필터로 숨긴 사람을 골라 둔 상태였다면 고른 것도 풂
-  const selected = state.selectedId && !hidden.has(state.selectedId) ? state.selectedId : null
   const { query } = state
 
-  const nodes = useMemo<CanvasNode[]>(() => {
-    const highlight: Highlight = { selected, query, path }
-    return [...state.visible]
-      .filter((id) => !hidden.has(id))
-      .map((id) => {
-        const node = state.nodes.get(id)!
-        const card: CardKind = node.kind === 'person' && resultIds.has(id) ? 'result' : node.kind
-        return { ...node, card, look: nodeLook(id, highlight) }
-      })
-  }, [state.visible, state.nodes, hidden, selected, query, path, resultIds])
+  // 펼쳐 둔 그래프 (필터 전) — 필터 칩 항목은 여기서 만듦 (끈 값도 칩으로 남게)
+  const expanded = useMemo(() => {
+    const nodes = [...state.visible].map((id) => state.nodes.get(id)!)
+    const edges = [...state.edges.values()].filter(
+      (e) => state.visible.has(e.source) && state.visible.has(e.target),
+    )
+    return { nodes, edges }
+  }, [state.visible, state.nodes, state.edges])
+  const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
+  const applied = useMemo(
+    () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
+    [expanded, filter, resultIds],
+  )
+  const { hiddenNodes, hiddenEdges, dimmed } = applied
 
-  const edges = useMemo<CanvasEdge[]>(() => {
-    const highlight: Highlight = { selected, query, path }
-    const shown = new Set(nodes.map((n) => n.id))
-    return [...state.edges.values()]
-      .filter((e) => shown.has(e.source) && shown.has(e.target))
-      .map((edge) => ({ ...edge, label: relationLabel(edge), look: edgeLook(edge, highlight) }))
-  }, [nodes, state.edges, selected, query, path])
+  // 필터, 그리고 검색 근거만 보기(질의 중이면 그 답)까지 거친 노드 · 선
+  const shown = useMemo(() => {
+    const only = state.pathOnly ? (query ?? path) : null
+    const nodes = expanded.nodes.filter(
+      (node) => !hiddenNodes.has(node.id) && (!only || only.nodes.has(node.id)),
+    )
+    const ids = new Set(nodes.map((node) => node.id))
+    const edges = expanded.edges.filter(
+      (edge) =>
+        !hiddenEdges.has(edge.id) &&
+        ids.has(edge.source) &&
+        ids.has(edge.target) &&
+        (!only || only.edges.has(edge.id)),
+    )
+    return { nodes, edges, ids }
+  }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
+  // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
+  const collapsed = useMemo(
+    () => collapsePhases(shown.nodes, shown.edges, state.opened, (query ?? path).edges),
+    [shown, state.opened, query, path],
+  )
+  const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
+  const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
+  const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
 
-  // 답 목록은 필터로 숨긴 사람을 뺌
-  const visibleQuery = useMemo(
+  // 필터 · 근거만 보기 · 묶기로 안 보이는 노드를 골라 둔 상태였다면 고른 것도 풂
+  const selected = state.selectedId && drawnIds.has(state.selectedId) ? state.selectedId : null
+  const hovered = hoveredId && drawnIds.has(hoveredId) ? hoveredId : null
+  /** 그 노드와 바로 이어진 노드 (그 노드 포함) */
+  const nearOf = useMemo(
+    () => (id: string) => {
+      const ids = new Set([id])
+      for (const edge of collapsed.edges) {
+        if (edge.source === id) ids.add(edge.target)
+        if (edge.target === id) ids.add(edge.source)
+      }
+      return ids
+    },
+    [collapsed],
+  )
+  // 고른 노드와 이웃 — 화면은 이걸 가운데로
+  const near = useMemo(() => (selected ? nearOf(selected) : null), [selected, nearOf])
+  // 마우스를 올린 노드가 있으면 그 노드, 없으면 고른 노드와 이어진 것만 또렷하게
+  const highlight = useMemo<Highlight>(() => {
+    const focus = hovered ?? selected
+    return {
+      selected,
+      focus,
+      near: hovered ? nearOf(hovered) : near,
+      query: drawnQuery,
+      path: drawnPath,
+      showPath: state.pathOnly,
+    }
+  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath, state.pathOnly])
+
+  const nodes = useMemo<CanvasNode[]>(
     () =>
-      query && {
-        question: query.question,
-        scope: query.scope,
-        items: query.items.filter((item) => !hidden.has(item.id)),
-      },
-    [query, hidden],
+      collapsed.nodes.map((node) => {
+        const card: CardKind =
+          node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
+        // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
+        const look = nodeLook(node.id, highlight)
+        // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
+        // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
+        const dimByFilter =
+          !highlight.showPath && dimmed.has(node.id) && !highlight.near?.has(node.id)
+        return { ...node, card, look: dimByFilter && look !== 'sel' ? 'dim' : look }
+      }),
+    [collapsed, dimmed, highlight, resultIds],
+  )
+
+  const edges = useMemo<CanvasEdge[]>(
+    () =>
+      collapsed.edges.map((edge) => {
+        const look = edgeLook(edge, highlight)
+        const focused = look === 'near' || look === 'near-path'
+        const dimByFilter =
+          !highlight.showPath && (dimmed.has(edge.source) || dimmed.has(edge.target))
+        return {
+          ...edge,
+          label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
+          look: dimByFilter && !focused ? 'dim' : look,
+        }
+      }),
+    [collapsed, dimmed, highlight],
+  )
+
+  const visibleQuery = useMemo(
+    () => query && { question: query.question, scope: query.scope, items: query.items },
+    [query],
   )
   // 질의 답에 든 사람 — 아래 카드 줄에서 나머지를 흐리게
   const matchedIds = useMemo(
     () => (visibleQuery ? new Set(visibleQuery.items.map((item) => item.id)) : null),
     [visibleQuery],
   )
-  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드, 질의 답, 아니면 (숨기지 않은) 결과 인물 전부
+  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물 전부
   const focusIds = useMemo(() => {
-    if (selected) return [selected]
+    if (near) return [...near]
     if (visibleQuery) return visibleQuery.items.map((item) => item.id)
-    return result.people.map((p) => p.id).filter((id) => !hidden.has(id))
-  }, [selected, visibleQuery, result, hidden])
+    return result.people.map((p) => p.id)
+  }, [near, visibleQuery, result])
 
   /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
   const request = async <T>(
@@ -113,7 +193,9 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
     state.visible.size !== path.nodes.size ||
     state.edges.size !== path.edges.size ||
     state.selectedId !== null ||
-    query !== null
+    query !== null ||
+    // 사업을 열어 단계 프로젝트를 펼친 것도 처음 그래프와 다름
+    state.opened.size > 0
   // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나, 답을 받은 뒤 노드가 더 펼쳐졌거나,
   // 필터가 그때와 다르면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible은
   // 기록에 남긴 그 객체 그대로라 같은지만 보고, 필터는 값으로 비교)
@@ -121,18 +203,21 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
   const showingRecorded =
     state.selectedId === null &&
     recorded !== undefined &&
-    sameFilters(recorded.filters, filters) &&
+    sameGraphFilter(recorded.filter, filter) &&
     recorded.graph.nodes === state.nodes &&
     recorded.graph.edges === state.edges &&
-    recorded.graph.visible === state.visible
+    recorded.graph.visible === state.visible &&
+    recorded.graph.opened === state.opened
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
 
   return {
     nodes,
     edges,
+    /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
+    facets,
     selectedId: selected,
-    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden }),
-    /** 지금 강조 중인 질의 (답 목록은 필터로 숨긴 사람을 뺌) */
+    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden: hiddenNodes }),
+    /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
     matchedIds,
@@ -141,9 +226,9 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
     /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
     fitKey: state.queryVersion + state.revealVersion,
     /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
-    pick: (id: string) => {
+    pick: (id: string, repeated = false) => {
       queryTicketRef.current++
-      dispatch({ type: 'pick', id })
+      dispatch({ type: 'pick', id, repeated, filter })
       const name = state.nodes.get(id)?.name ?? ''
       void request(
         getNeighbors(id),
@@ -159,30 +244,45 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
       const ticket = ++queryTicketRef.current
-      const people = result.people.map((p) => p.id).filter((id) => !hidden.has(id))
+      const people = result.people.map((p) => p.id)
       const askedAt = new Date()
-      const askedFilters = filters
+      const askedFilter = filter
       void request(
-        queryGraph(parsed.data, people, [...hidden]),
-        (answer) => dispatch({ type: 'queried', result: answer, askedAt, filters: askedFilters }),
+        queryGraph(parsed.data, people, []),
+        (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
         '질의 결과를 불러오지 못했어요.',
         () => ticket === queryTicketRef.current,
       )
       return true
     },
     reset,
+    /** 검색 근거(질의 중이면 그 답)만 보기 */
+    pathOnly: state.pathOnly,
+    setPathOnly: (on: boolean) => dispatch({ type: 'pathOnly', on }),
     /** 펼치거나 고르거나 질의한 게 있을 때만 '처음으로'를 켬 */
     canReset,
     /** 답을 받은 후속 질문 (오래된 것부터) */
     history: state.history,
     /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */
     currentTurn,
+    /** 직전 펼치기 · 질의 전으로 되돌림 */
+    /** 되돌릴 때 필터도 그때 것으로 — 돌려준 필터를 SearchResultView가 적용 (없으면 되돌릴 단계 없음) */
+    back: () => {
+      const previous = state.back.at(-1)
+      // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
+      generationRef.current++
+      queryTicketRef.current++
+      dispatch({ type: 'back' })
+      return previous?.filter ?? null
+    },
+    /** 되돌릴 단계가 있는지 */
+    canGoBack: state.back.length > 0,
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
       generationRef.current++
-      dispatch({ type: 'restore', turn })
+      dispatch({ type: 'restore', turn, filter })
     },
   }
 }

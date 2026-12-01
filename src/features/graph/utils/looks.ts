@@ -1,10 +1,11 @@
 import type { CardKind } from '../constants'
 import type { GraphEdge, GraphNode } from '../types'
+import type { IdSets } from './collapse-phases'
 
 /** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 흐리게(dim) · 보통 */
 export type NodeLook = 'normal' | 'sel' | 'hit' | 'dim'
-/** 선 표시 — 강조 경로(path) · 고른 노드의 선(near) · 흐리게(dim) · 보통 */
-export type EdgeLook = 'normal' | 'path' | 'near' | 'dim'
+/** 선 표시 — 강조 경로(path) · 고른 노드의 선(near, 경로면 near-path) · 흐리게(dim) · 보통 */
+export type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 
 /** 그래프에 그릴 노드 — 카드 종류 · 표시까지 정해 둔 것 */
 export interface CanvasNode extends GraphNode {
@@ -18,27 +19,38 @@ export interface CanvasEdge extends GraphEdge {
   look: EdgeLook
 }
 
-interface IdSets {
-  nodes: Set<string>
-  edges: Set<string>
-}
-
-/** 무엇을 강조할지 — 질의 중이면 답, 고른 노드가 있으면 그 노드, 아니면 검색 결과 경로 */
+/**
+ * 무엇을 강조할지 — 질의 중이면 답, 마우스를 올리거나 고른 노드가 있으면 그 노드와 바로 이어진 것,
+ * 아무것도 없으면 선은 다 옅은 회색 (근거만 보기면 검색 결과 경로를 빨간 점선), 노드는 흐리지 않음
+ */
 export interface Highlight {
   selected: string | null
+  /** 마우스를 올린 노드, 없으면 고른 노드 */
+  focus: string | null
+  /** focus와 바로 이어진 노드 (focus 포함). focus가 없으면 null */
+  near: Set<string> | null
   query: IdSets | null
   path: IdSets
+  /** 근거만 보기 — 아무것도 안 골라도 검색 결과 경로를 빨간 점선으로 */
+  showPath: boolean
 }
 
-export function nodeLook(id: string, { selected, query, path }: Highlight): NodeLook {
+export function nodeLook(id: string, { selected, near, query }: Highlight): NodeLook {
   if (id === selected) return 'sel'
-  if (query) return query.nodes.has(id) ? 'hit' : 'dim'
-  if (selected) return 'normal'
-  return path.nodes.has(id) ? 'normal' : 'dim'
+  // 마우스를 올리거나 고른 노드가 있으면 그 노드와 이어진 것만 또렷 (후속 질문 중에도)
+  if (near && !near.has(id)) return 'dim'
+  if (query?.nodes.has(id)) return 'hit'
+  return near || !query ? 'normal' : 'dim'
 }
 
-export function edgeLook(edge: GraphEdge, { selected, query, path }: Highlight): EdgeLook {
-  if (query) return query.edges.has(edge.id) ? 'path' : 'dim'
-  if (selected) return edge.source === selected || edge.target === selected ? 'near' : 'normal'
-  return path.edges.has(edge.id) ? 'path' : 'dim'
+export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: Highlight): EdgeLook {
+  // 근거 선 — 후속 질문 중이면 그 답, 아니면 검색 결과
+  const isEvidence = (query ?? path).edges.has(edge.id)
+  if (focus) {
+    if (edge.source !== focus && edge.target !== focus) return 'dim'
+    // 근거 선이면 빨간 점선 그대로, 아니면 진한 회색 — 둘 다 관계 이름
+    return isEvidence ? 'near-path' : 'near'
+  }
+  // 처음엔 선을 다 옅은 회색으로 (점선까지 진하게 그리면 선이 많을 때 지저분함). 후속 질문 중이거나 근거만 보기면 근거 선을 빨간 점선
+  return (query || showPath) && isEvidence ? 'path' : 'dim'
 }

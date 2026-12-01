@@ -15,7 +15,7 @@ interface ExplorerView {
   selectedId: string | null
   focusIds: string[]
   fitKey: number
-  pick: (id: string) => void
+  pick: (id: string, repeated?: boolean) => void
   select: (id: string | null) => void
 }
 
@@ -29,6 +29,8 @@ interface ResultGraphCanvasProps {
   explorer: ExplorerView
   hover: HoverView
   mode: GraphLayout
+  /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
+  tidyKey: number
   /** 필터에 맞는 결과 인물 (말풍선 내용) */
   people: Person[]
   businessName: string
@@ -37,13 +39,15 @@ interface ResultGraphCanvasProps {
 }
 
 /** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 */
-const INSETS: Insets = { top: 96, right: 76, bottom: 84, left: 40 }
+const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
 /**
- * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로, 범례를 제목 아래로 쌓음 (GraphPanel의 @4xl = 56rem).
+ * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem)
+ * 범례는 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
  * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 56
-const NARROW_TOP = 140
+const STACKED_HEAD_REM = 72
+const STACKED_TOP = 170
 const NARROW_BOTTOM = 140
 
 /** 검색 결과 화면의 관계 그래프 — 탐색 상태 · 말풍선을 GraphCanvas에 이어 줌 */
@@ -51,6 +55,7 @@ export default function ResultGraphCanvas({
   explorer,
   hover,
   mode,
+  tidyKey,
   people,
   businessName,
   onOpenDetail,
@@ -65,21 +70,28 @@ export default function ResultGraphCanvas({
 
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
+  const [stacked, setStacked] = useState(false)
   // ResizeObserver는 observe하자마자 한 번 부르므로 첫 크기도 여기서 잡힘
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current
     if (!wrapper) return
-    // @4xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
+    // @4xl · @6xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
     const observer = new ResizeObserver(() => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       setNarrow(wrapper.clientWidth < NARROW_WIDTH_REM * rem)
+      setStacked(wrapper.clientWidth < STACKED_HEAD_REM * rem)
     })
     observer.observe(wrapper)
     return () => observer.disconnect()
   }, [])
-  const insets = useMemo(() => {
-    return narrow ? { ...INSETS, top: NARROW_TOP, bottom: NARROW_BOTTOM } : INSETS
-  }, [narrow])
+  const insets = useMemo(
+    () => ({
+      ...INSETS,
+      top: stacked ? STACKED_TOP : INSETS.top,
+      bottom: narrow ? NARROW_BOTTOM : INSETS.bottom,
+    }),
+    [narrow, stacked],
+  )
 
   return (
     // isolate: Cytoscape 층(z-index 1~3)이 GraphPanel의 머리 · 범례 · 입력창 위로 올라오지 않게 이 안에 가둠
@@ -89,6 +101,7 @@ export default function ResultGraphCanvas({
         edges={explorer.edges}
         mode={mode}
         focusIds={explorer.focusIds}
+        anchorId={explorer.selectedId}
         hoveredId={hover.hoveredId}
         onHover={hover.hover}
         onUnhover={hover.unhover}
@@ -97,13 +110,16 @@ export default function ResultGraphCanvas({
           if (opensDetail(id)) {
             onOpenDetail(id)
           } else {
+            // 그래프에서 방금 누른 노드를 또 누른 건지 (목록에서 고른 사람을 그래프에서 처음 누른 것과 구분)
+            const repeated = tappedId === id
             setTappedId(id)
-            explorer.pick(id)
+            explorer.pick(id, repeated)
           }
         }}
         onBackgroundTap={() => explorer.select(null)}
         insets={insets}
         fitKey={explorer.fitKey}
+        tidyKey={tidyKey}
         aria-label={`결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`}
         renderTooltip={(id) => {
           const person = people.find((p) => p.id === id)

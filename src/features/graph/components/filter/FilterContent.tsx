@@ -1,38 +1,59 @@
-import { Segmented } from '@/common/components'
-
-import { CRITERIA_HINT, CRITERIA_OPTIONS, LEVEL_OPTIONS, ROLE_OPTIONS } from '../../constants'
-import type { Filters } from '../../types'
-import ChipGroup from './ChipGroup'
-import ClientChips from './ClientChips'
+import type { CardKind } from '../../constants'
+import type { FilterFacet, GraphFilter } from '../../types'
+import type { FacetOptions } from '../../utils/graph-filter'
+import FacetSection from './FacetSection'
 import FilterSection from './FilterSection'
 import PeriodRange from './PeriodRange'
 
 interface FilterContentProps {
-  filters: Filters
+  filter: GraphFilter
   /** 최신 값을 받아 바꾸는 함수로 넘김 (연달아 눌러도 앞의 변경을 덮어쓰지 않게) */
-  onChange: (update: (prev: Filters) => Filters) => void
-  /** 처음 검색한 조건으로 되돌림 */
+  onChange: (update: (prev: GraphFilter) => GraphFilter) => void
+  /** 다 켬 */
   onReset: () => void
-  /** 걸려 있는 조건 수 */
-  activeCount: number
-  clientOptions: string[]
+  /** 꺼 둔 값 수 */
+  offCount: number
+  /** 지금 그래프에서 만든 칩 항목 */
+  facets: FacetOptions
 }
 
-/** Figma Filter Panel (82:375) 내용 — 적용한 조건 · 검색 기준 · 역할 · 연차 · 고객사 · 기간 (머리는 ResultSidePanel) */
+const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: string }[] = [
+  { facet: 'role', title: '역할', kind: 'result', emptyHint: '프로젝트 참여가 보이면 생겨요' },
+  { facet: 'skill', title: '기술', kind: 'skill', emptyHint: '사람을 누르면 보유 기술이 생겨요' },
+  {
+    facet: 'project',
+    title: '프로젝트',
+    kind: 'project',
+    emptyHint: '사람을 누르면 참여한 프로젝트가 생겨요',
+  },
+  {
+    facet: 'business',
+    title: '사업',
+    kind: 'program',
+    emptyHint: '프로젝트를 누르면 사업이 생겨요',
+  },
+  {
+    facet: 'client',
+    title: '고객사',
+    kind: 'client',
+    emptyHint: '프로젝트를 누르면 고객사가 생겨요',
+  },
+]
+
+/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩과 기간 (머리는 ResultSidePanel) */
 export default function FilterContent({
-  filters,
+  filter,
   onChange,
   onReset,
-  activeCount,
-  clientOptions,
+  offCount,
+  facets,
 }: FilterContentProps) {
-  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
-    onChange((prev) => ({ ...prev, [key]: value }))
-
   return (
     <div className="flex flex-col gap-5.5">
       <div className="flex items-center justify-between">
-        <p className="text-small text-placeholder">적용한 조건 {activeCount}개</p>
+        <p className="text-small text-placeholder">
+          {offCount > 0 ? `꺼 둔 항목 ${offCount}개` : '모두 보는 중'}
+        </p>
         <button
           type="button"
           onClick={onReset}
@@ -42,46 +63,22 @@ export default function FilterContent({
         </button>
       </div>
 
-      <FilterSection title="검색 기준">
-        <Segmented
-          size="small"
-          aria-label="검색 기준"
-          options={CRITERIA_OPTIONS}
-          value={filters.criteria}
-          onChange={(criteria) => set('criteria', criteria)}
-          className="w-full"
+      {SECTIONS.map(({ facet, ...section }) => (
+        <FacetSection
+          key={facet}
+          {...section}
+          options={facets[facet]}
+          off={filter.off[facet]}
+          onChange={(off) => onChange((prev) => ({ ...prev, off: { ...prev.off, [facet]: off } }))}
         />
-        <p className="truncate text-caption text-placeholder">{CRITERIA_HINT[filters.criteria]}</p>
-      </FilterSection>
+      ))}
 
-      <FilterSection title="역할">
-        <ChipGroup
-          aria-label="역할"
-          options={ROLE_OPTIONS}
-          selected={filters.roles}
-          onChange={(roles) => set('roles', roles)}
-        />
-      </FilterSection>
-
-      <FilterSection title="연차">
-        <ChipGroup
-          aria-label="연차"
-          options={LEVEL_OPTIONS}
-          selected={filters.levels}
-          onChange={(levels) => set('levels', levels)}
-        />
-      </FilterSection>
-
-      <FilterSection title="고객사">
-        <ClientChips
-          selected={filters.clients}
-          options={clientOptions}
-          onChange={(clients) => set('clients', clients)}
-        />
-      </FilterSection>
-
+      {/* TODO: 그래프 데이터에 프로젝트 · 참여 기간이 오면 (#91) 그 기간으로 거름 */}
       <FilterSection title="기간">
-        <PeriodRange value={filters.period} onChange={(period) => set('period', period)} />
+        <PeriodRange
+          value={filter.period}
+          onChange={(period) => onChange((prev) => ({ ...prev, period }))}
+        />
       </FilterSection>
     </div>
   )

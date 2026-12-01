@@ -1,5 +1,10 @@
 import type { GraphLayout } from '@/common/stores/layout-store'
-import cytoscape, { type Core, type Layouts } from 'cytoscape'
+import cytoscape, {
+  type Core,
+  type Layouts,
+  type NodeCollection,
+  type NodeSingular,
+} from 'cytoscape'
 
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -8,9 +13,12 @@ import { applyEdgeLooks, buildGraphStyle, startDashAnimation } from './graph-sty
 import {
   COLUMN_HEAD_SPACE,
   columnHeads,
+  currentPositions,
   elkPositions,
   fcoseLayout,
   presetLayout,
+  radialPositions,
+  separated,
   type ColumnHead,
   type Point,
 } from './layouts'
@@ -30,6 +38,12 @@ interface GraphHandlers {
 const ZOOM_STEP = 1.25
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
+/** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 200px보다 넉넉히) */
+const RING_RADIUS = 260
+/** 끄는 카드와 다른 카드 사이에 두는 틈 */
+const PUSH_GAP = 14
+/** 놓은 뒤 겹친 카드가 비켜나는 시간 */
+const SETTLE_MS = 180
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
 export const CARD_ID_ATTR = 'data-node-id'
 
@@ -54,8 +68,10 @@ export class GraphController {
 
   private handlers = NOOP_HANDLERS
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
-  /** 화면을 맞출 때 꼭 보이게 할 노드 (고른 노드 · 결과 인물) */
+  /** 화면을 맞출 때 꼭 보이게 할 노드 (고른 노드와 이웃 · 질의 답 · 결과 인물) */
   private focusIds: string[] = []
+  /** 고른 노드 — 새로 펼친 이웃을 이 노드 둘레에 놓고, 화면도 focusIds를 가운데 둠 */
+  private anchorId: string | null = null
   private mode: GraphLayout | null = null
   /** 마우스를 올려 둔 노드 */
   private hovered: string | null = null
@@ -65,11 +81,20 @@ export class GraphController {
   private layout: Layouts | null = null
   /** 늦게 끝난 옛 배치(ELK 계산)를 버리기 위한 번호 */
   private layoutToken = 0
+  /** 지금 움직이는 배치가 카드를 놓을 자리 — 움직이는 도중 돌아온 카드는 이 자리 기준으로 비켜 놓음. 다 놓이면 비움 */
+  private layoutTargets: Map<string, Point> | null = null
   private hasColumns = false
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
   private zoomedOut = false
+  /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 배치 방식이 바뀌면 맞지 않아서 비움 */
+  private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
+  private pushRaf = 0
+  /** 놓은 뒤 비켜나는 움직임이 끝나면 도착 자리를 비우는 타이머 */
+  private settleTimer = 0
+  /** 지금 끌고 있는 노드 — 한 프레임에 한 번 겹치는 카드를 밀어냄 */
+  private dragged: NodeSingular | null = null
   private resizeRaf = 0
   /** 질의 경로 점선 애니메이션 멈추기 */
   private stopDashes: () => void
@@ -96,10 +121,16 @@ export class GraphController {
   }
 
   /** React 쪽 최신 콜백 · 맞춤 조건 */
-  configure(options: { handlers: GraphHandlers; insets: Insets; focusIds: string[] }) {
+  configure(options: {
+    handlers: GraphHandlers
+    insets: Insets
+    focusIds: string[]
+    anchorId: string | null
+  }) {
     this.handlers = options.handlers
     this.insets = options.insets
     this.focusIds = options.focusIds
+    this.anchorId = options.anchorId
   }
 
   subscribe = (listener: () => void) => {
@@ -118,53 +149,146 @@ export class GraphController {
     const removed = cy.elements().filter((el) => !want.has(el.id()))
     // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
     if (this.hovered && !want.has(this.hovered)) this.onLeave()
+    // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
+    removed.nodes().forEach((node) => {
+      this.lastPositions.set(node.id(), { ...node.position() })
+      // 움직이는 도중 빠진 카드는 도착 자리도 지움 (다시 들어오면 그 자리로 움직이지 않으니까)
+      this.layoutTargets?.delete(node.id())
+    })
     removed.remove()
 
-    let added = 0
+    // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드
+    const fresh: string[] = []
+    // 기억해 둔 자리로 돌아온 노드 (그 사이 다른 카드가 그 자리에 왔으면 비켜 놓고, 열 제목을 다시 맞춤)
+    const restored: string[] = []
+    // 고른 노드에 선만 새로 붙었는지 (이미 있던 카드가 이웃이 됨 — 새 노드가 없어 배치는 안 하지만 화면은 다시 맞춤)
+    let anchorGainedEdge = false
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
+        const remembered = this.lastPositions.get(node.id)
         cy.add({
           group: 'nodes',
           data: { id: node.id, kind: node.kind },
-          position: this.spawnPoint(node.id, edges),
+          position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        added++
+        if (remembered) restored.push(node.id)
+        else fresh.push(node.id)
       }
       for (const edge of edges) {
-        if (cy.getElementById(edge.id).nonempty()) continue
+        const existing = cy.getElementById(edge.id)
+        if (existing.nonempty()) {
+          // 묶은 선은 id는 그대로인데 이름이 바뀜 (예: 2차를 끄면 '1·2·3차' → '1·3차')
+          if (existing.data('label') !== edge.label) existing.data('label', edge.label)
+          continue
+        }
+        if (edge.source === this.anchorId || edge.target === this.anchorId) anchorGainedEdge = true
         cy.add({
           group: 'edges',
           data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
         })
       }
-      applyEdgeLooks(cy, edges, mode)
+      applyEdgeLooks(cy, edges)
     })
     // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
     this.placeCards()
 
     const modeChanged = this.mode !== mode
     this.mode = mode
-    if (modeChanged) this.runLayout(Infinity)
-    else if (added > 0 || removed.nonempty()) this.runLayout(added)
+    // 빠지기만 했거나 기억해 둔 자리로 돌아온 것뿐이면 (필터 끄고 켜기 · 처음으로) 다시 배치하지 않음 — 보던 그림이 그대로
+    if (modeChanged) {
+      // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
+      this.lastPositions.clear()
+      this.runLayout(Infinity)
+    } else {
+      // 돌아온 카드를 먼저 비켜 놓음 — 숨긴 사이 정렬 · 배치로 다른 카드가 그 자리에 왔을 수 있음 (새 카드는 아직 자리가 없어서 빼고)
+      if (restored.length > 0) {
+        const positions = currentPositions(cy)
+        for (const id of fresh) positions.delete(id)
+        // 정렬 · 배치로 카드가 아직 움직이는 중이면 지금 좌표가 아니라 도착할 자리 기준으로 (끝난 뒤 겹치지 않게)
+        if (fresh.length === 0) {
+          for (const [id, target] of this.layoutTargets ?? []) {
+            if (positions.has(id) && !restored.includes(id)) positions.set(id, target)
+          }
+        }
+        const settled = separated(cy, positions, new Set(restored))
+        cy.batch(() => {
+          for (const id of restored) {
+            const point = settled.get(id)
+            if (point) cy.getElementById(id).position(point)
+          }
+        })
+      }
+      if (fresh.length > 0) {
+        if (mode === 'fcose') {
+          // 이미 있던 카드는 그 자리 그대로 두고 새 카드만 놓음 (필터를 다시 켜 처음 나온 카드 때문에 전체가 움직이지 않게)
+          // 고른 노드를 펼친 거면 새 이웃을 그 둘레에서 시작
+          const anchor = this.anchorId ? cy.getElementById(this.anchorId) : cy.collection()
+          if (anchor.nonempty() && !fresh.includes(anchor.id())) {
+            this.ringAround(anchor.position(), fresh)
+          }
+          this.runLayout(fresh.length, new Set(fresh))
+        } else {
+          this.runLayout(fresh.length)
+        }
+      }
+    }
+    if (
+      !modeChanged &&
+      fresh.length === 0 &&
+      this.hasColumns &&
+      (removed.nodes().nonempty() || restored.length > 0)
+    ) {
+      // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
+      this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+    }
+    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
+  }
+
+  /** 새 노드를 고른 노드 둘레에 부채꼴로 놓음 — 그래프 바깥쪽을 향하게 (배치가 겹침만 다듬음) */
+  private ringAround(center: Point, ids: string[]) {
+    const cy = this.cy
+    const rest = cy.nodes().filter((n) => !ids.includes(n.id()))
+    const box = rest.boundingBox()
+    const outward = Math.atan2(center.y - (box.y1 + box.y2) / 2, center.x - (box.x1 + box.x2) / 2)
+    const spread = Math.min(Math.PI * 2, ids.length * 0.55)
+    ids.forEach((id, i) => {
+      const angle =
+        ids.length === 1
+          ? outward
+          : outward - spread / 2 + (spread * i) / Math.max(ids.length - 1, 1)
+      cy.getElementById(id).position({
+        x: center.x + Math.cos(angle) * RING_RADIUS,
+        y: center.y + Math.sin(angle) * RING_RADIUS,
+      })
+    })
   }
 
   /**
    * 전체가 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
    * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 보이게 옮김 (나머지는 끌어서 봄)
    */
-  fit(animate = true) {
+  /** @param scope all: 그래프 전체 보기 버튼 — 노드를 골라 둬도 전체를 맞춤 (auto는 고른 노드와 이웃 기준) */
+  fit(animate = true, scope: 'auto' | 'all' = 'auto') {
     const cy = this.cy
     if (cy.nodes().empty()) return
+    const anchorId = scope === 'all' ? null : this.anchorId
     const viewport = fittedViewport(cy, {
       insets: this.insets,
-      focusIds: this.focusIds,
+      focusIds: scope === 'all' ? [] : this.focusIds,
+      centerOnFocus: anchorId !== null,
+      anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     })
     cy.stop(true)
     this.userMoved = false
     if (animate) cy.animate(viewport, { duration: 300 })
     else cy.viewport(viewport)
+  }
+
+  /** 지금 보이는 노드를 처음부터 다시 배치 (끌거나 여러 번 펼쳐서 흐트러졌을 때) */
+  tidy() {
+    if (this.cy.nodes().nonempty()) this.runLayout(Infinity, undefined, true)
   }
 
   zoomBy(direction: 1 | -1) {
@@ -208,6 +332,8 @@ export class GraphController {
     this.layoutToken++
     this.layout?.stop()
     cancelAnimationFrame(this.placeRaf)
+    cancelAnimationFrame(this.pushRaf)
+    window.clearTimeout(this.settleTimer)
     cancelAnimationFrame(this.resizeRaf)
     this.stopDashes()
     this.container.removeEventListener('mouseleave', this.onLeave)
@@ -235,7 +361,13 @@ export class GraphController {
     })
     // 사용자가 직접 움직인 것 (배경 끌기 · 휠 · 두 손가락 확대 · 노드 끌기)
     cy.on('dragpan scrollzoom pinchzoom', () => (this.userMoved = true))
-    cy.on('dragfree', 'node', () => (this.userMoved = true))
+    cy.on('dragfree', 'node', (event) => {
+      this.userMoved = true
+      this.dragged = null
+      this.settleAfterDrag(event.target as NodeSingular)
+    })
+    // 카드를 끌면 겹치는 카드가 비켜남
+    cy.on('drag', 'node', (event) => this.schedulePush(event.target as NodeSingular))
     cy.on('mouseover', 'node', (event) => {
       this.container.style.cursor = 'pointer'
       this.hovered = event.target.id()
@@ -250,7 +382,9 @@ export class GraphController {
   }
 
   /** 자유(fcose) 또는 열(ELK)로 배치 */
-  private runLayout(addedCount: number) {
+  /** @param movable 주면 이 노드만 움직이고 나머지는 그 자리에 고정 (자유 배치) */
+  /** @param tidy 정렬 버튼 — 자유 배치면 동심원으로 (가운데 사업, 바깥 사람) */
+  private runLayout(addedCount: number, movable?: Set<string>, tidy = false) {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
@@ -263,8 +397,40 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        this.layoutTargets = null
+        // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
+        if (this.hasColumns) {
+          this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+        }
         this.laidOut = true
         this.fit(animate)
+      })
+      layout.run()
+    }
+
+    /**
+     * 계산한 자리에서 겹친 카드를 벌린 뒤, 지금 자리에서 그 자리로 움직임
+     * @param columns 열 배치 — 열 제목도 벌린 뒤 자리로 (카드와 제목 사이가 어긋나지 않게)
+     */
+    const moveTo = (positions: Map<string, Point>, columns = false) => {
+      const settled = separated(cy, positions, movable)
+      if (columns) this.setColumns(settled)
+      this.layoutTargets = settled
+      run(presetLayout(cy, settled, animate))
+    }
+    /**
+     * 자유 배치 — 움직임 없이 먼저 계산해서 자리만 얻고, 원래 자리로 되돌린 다음 moveTo로 움직임
+     * (fcose는 카드끼리 겹치지 않게 막지 못해서, 같은 사람들과 이어진 프로젝트끼리 한 자리에 모이기도 함)
+     */
+    const free = (count: number, fixed?: NodeCollection) => {
+      const before = currentPositions(cy)
+      const layout = fcoseLayout(cy, count, false, fixed)
+      this.layout = layout
+      layout.one('layoutstop', () => {
+        if (this.layout !== layout || token !== this.layoutToken || cy.destroyed()) return
+        const after = currentPositions(cy)
+        cy.batch(() => before.forEach((p, id) => cy.getElementById(id).position(p)))
+        moveTo(after)
       })
       layout.run()
     }
@@ -273,19 +439,30 @@ export class GraphController {
       elkPositions(cy)
         .then((positions) => {
           if (token !== this.layoutToken || cy.destroyed()) return
-          this.setColumns(positions)
-          run(presetLayout(cy, positions, animate))
+          // 계산하는 사이 필터로 빠진 노드는 계산한 자리를 기억해 두고 (다시 켜면 그 자리로), 지금 있는 노드만 놓음
+          for (const [id, point] of positions) {
+            if (this.lastPositions.has(id) && cy.getElementById(id).empty()) {
+              this.lastPositions.set(id, point)
+            }
+          }
+          const current = new Map(
+            cy
+              .nodes()
+              .map((node) => [node.id(), positions.get(node.id()) ?? node.position()] as const),
+          )
+          moveTo(current, true)
         })
         .catch((error: unknown) => {
           // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
           console.error('ELK 배치 실패 — 자유 배치로 대신 놓음', error)
           if (token !== this.layoutToken || cy.destroyed()) return
           this.setColumns(null)
-          run(fcoseLayout(cy, Infinity, animate))
+          free(Infinity)
         })
     } else {
       this.setColumns(null)
-      run(fcoseLayout(cy, addedCount, animate))
+      if (tidy) moveTo(radialPositions(cy))
+      else free(addedCount, movable && cy.nodes().filter((n) => !movable.has(n.id())))
     }
   }
 
@@ -305,6 +482,59 @@ export class GraphController {
     }
     const extent = cy.extent()
     return { x: (extent.x1 + extent.x2) / 2, y: (extent.y1 + extent.y2) / 2 }
+  }
+
+  private schedulePush(node: NodeSingular) {
+    this.dragged = node
+    if (this.pushRaf) return
+    this.pushRaf = requestAnimationFrame(() => {
+      this.pushRaf = 0
+      if (this.dragged && !this.cy.destroyed()) this.pushAway(this.dragged)
+    })
+  }
+
+  /** 놓은 카드는 그대로 두고, 밀려난 카드가 다른 카드와 겹친 채 남지 않게 한 번 정리 */
+  private settleAfterDrag(dropped: NodeSingular) {
+    const cy = this.cy
+    cy.nodes().stop(true)
+    const movable = new Set(cy.nodes().map((node) => node.id()))
+    movable.delete(dropped.id())
+    const settled = separated(cy, currentPositions(cy), movable)
+    // 비켜나는 동안 다른 카드가 돌아오면 도착 자리 기준으로 놓게 (sync의 돌아온 카드 보정)
+    this.layoutTargets = settled
+    window.clearTimeout(this.settleTimer)
+    this.settleTimer = window.setTimeout(() => {
+      if (this.layoutTargets === settled) this.layoutTargets = null
+    }, SETTLE_MS + 20)
+    cy.nodes().forEach((node) => {
+      const point = settled.get(node.id())
+      const { x, y } = node.position()
+      if (point && (point.x !== x || point.y !== y)) {
+        node.animate({ position: point }, { duration: SETTLE_MS, easing: 'ease-out' })
+      }
+    })
+  }
+
+  /** 끄는 카드와 겹치는 카드를 덜 겹친 쪽으로, 겹치지 않을 만큼 부드럽게 밀어냄 */
+  private pushAway(dragged: NodeSingular) {
+    const p = dragged.position()
+    const [w, h] = CARD_SIZE[dragged.data('kind') as NodeKind]
+    this.cy.nodes().forEach((other) => {
+      if (other.same(dragged)) return
+      const q = other.position()
+      const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
+      const dx = q.x - p.x
+      const dy = q.y - p.y
+      const overlapX = (w + ow) / 2 + PUSH_GAP - Math.abs(dx)
+      const overlapY = (h + oh) / 2 + PUSH_GAP - Math.abs(dy)
+      if (overlapX <= 0 || overlapY <= 0) return
+      const position =
+        overlapX < overlapY
+          ? { x: q.x + (dx < 0 ? -1 : 1) * overlapX, y: q.y }
+          : { x: q.x, y: q.y + (dy < 0 ? -1 : 1) * overlapY }
+      other.stop()
+      other.animate({ position }, { duration: 180, easing: 'ease-out' })
+    })
   }
 
   /** 이동 · 확대 · 노드 이동이 한 프레임에 여러 번 와도 카드는 한 번만 옮김 */

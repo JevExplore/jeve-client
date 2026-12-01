@@ -17,17 +17,17 @@ const LOOK: Record<NodeLook, string> = {
 }
 
 const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
-  result: 'rounded-full border-graph-person/45 bg-surface pr-4 pl-1.5',
-  person: 'rounded-full border-graph-participant bg-surface pr-4 pl-1.5',
+  result: 'rounded-full border-graph-person/45 bg-surface px-4.5',
+  person: 'rounded-full border-graph-participant bg-surface px-4.5',
   project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
   program: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
-  client: 'rounded-lg border-graph-client bg-graph-client-subtle pr-3.5 pl-2',
+  client: 'rounded-lg border-graph-client bg-graph-client-subtle px-3.5',
   domain: 'rounded-md border-border-strong bg-surface px-3.5',
 }
 
 /**
  * 그래프 노드 자리에 겹쳐 그리는 카드 (graph-lab "Cytoscape + 카드")
- * 사람은 알약 + 머리글자, 프로젝트는 각진 카드, 사업은 둥근 카드, 고객사는 머리글자 상자, 기술은 육각형
+ * 사람은 알약, 프로젝트는 각진 카드, 사업은 둥근 카드, 고객사는 둥근 상자, 기술은 육각형
  * 누르기 · 끌기는 아래 Cytoscape 노드가 받음 (카드는 보이기만 함)
  * 자리는 GraphController가 잡음 — 잡기 전에는 숨겨 둠
  */
