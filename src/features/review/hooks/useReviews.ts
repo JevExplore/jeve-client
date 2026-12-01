@@ -91,10 +91,13 @@ export function useDecideReview() {
   })
   /**
    * 수정 요청 목록 · 사이드바 개수를 다시 받음. 기다리지 않음.
-   * invalidate는 진행 중인 조회를 취소하고 새로 받아서(cancelRefetch 기본값) 결정 전에 보낸 조회 결과가 남지 않음
+   * 진행 중인 조회는 먼저 취소함. 받아 둔 목록이 없는 첫 조회는 invalidate가 취소하지 않고 그 요청을 그대로 써서
+   * 결정 전에 보낸 조회 결과(방금 보낸 카드가 빠진 목록)가 남음
    */
-  const refreshChangesRequested = (queryKey: DecideContext['changesRequestedKey']) =>
-    void queryClient.invalidateQueries({ queryKey, exact: true })
+  const refreshChangesRequested = (queryKey: DecideContext['changesRequestedKey']) => {
+    const filters = { queryKey, exact: true }
+    void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters))
+  }
   const mutation = useMutation({
     mutationKey,
     // 오프라인이면 기다렸다 나중에 보내지 않고 바로 실패 (그사이 세션이 바뀔 수 있어서)
