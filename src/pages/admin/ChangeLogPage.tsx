@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { SidePanel } from '@/common/components'
+import { Button, SidePanel } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { cn } from '@/common/utils/cn'
 import {
@@ -8,16 +8,15 @@ import {
   ChangeLogDetail,
   ChangeLogHeader,
   ChangeLogTable,
-  useChangeLog,
+  useChangesData,
   type ChangeLogEntry,
 } from '@/features/change-log'
-import { MOCK_CHANGE_LOG } from '@/mocks/change-log'
 
 /** Figma User2 / 처리 내역 (236:3710) */
 export default function ChangeLogPage() {
   // 큰 화면에서는 표 높이에 맞춰 한 페이지에 더 많이 보여줌
   const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(CHANGE_LOG_PAGE_SIZE)
-  const log = useChangeLog(MOCK_CHANGE_LOG, pageSize)
+  const log = useChangesData(pageSize)
   const { selected } = log
 
   // 닫히는 동안에도 마지막 기록을 보여줘야 해서 기억해 둠
@@ -33,6 +32,21 @@ export default function ChangeLogPage() {
       )}
     >
       <ChangeLogHeader query={log.query} onQueryChange={log.setQuery} />
+
+      {log.isDenied && (
+        <div className="rounded-lg border border-subtle bg-surface px-5 py-4 text-body text-secondary">
+          처리 내역을 볼 권한이 없어요.
+        </div>
+      )}
+
+      {log.isError && !log.isDenied && (
+        <div className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-5 py-3.5 text-body text-secondary">
+          <span>처리 내역을 불러오지 못했어요.</span>
+          <Button size="small" variant="secondary" disabled={log.isRetrying} onClick={log.retry}>
+            다시 불러오기
+          </Button>
+        </div>
+      )}
 
       <ChangeLogTable
         tab={log.tab}
@@ -55,7 +69,7 @@ export default function ChangeLogPage() {
             key={shown.id}
             entry={shown}
             active={selected !== null}
-            onRevert={() => log.revert(shown.id)}
+            onRevert={() => {}}
             onClose={log.clearSelection}
           />
         )}

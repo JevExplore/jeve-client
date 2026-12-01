@@ -3,6 +3,13 @@ import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 
+import {
+  getChanges,
+  getDashboardSummary,
+  type ChangesList,
+  type ChangesListParams,
+  type DashboardSummary,
+} from './dashboard'
 import { getMasters, type MasterList, type MasterListParams } from './masters'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
 
@@ -92,6 +99,37 @@ export const masterQueries = {
         }
       },
       // 오프라인이면 기다리며 멈추지 않고 바로 실패 (다시 불러오기 버튼이 나오게)
+      networkMode: 'always',
+    }),
+}
+
+export const dashboardQueries = {
+  all: (session: QuerySession) =>
+    ['admin', 'dashboard', session.accountId, session.version] as const,
+  summary: (session: QuerySession, top = 10) =>
+    queryOptions({
+      queryKey: [...dashboardQueries.all(session), 'summary', top] as const,
+      queryFn: async ({ signal }): Promise<DashboardSummary | null> => {
+        try {
+          return await getDashboardSummary(top, signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
+      networkMode: 'always',
+    }),
+  changes: (session: QuerySession, params: ChangesListParams = { limit: 100 }) =>
+    queryOptions({
+      queryKey: [...dashboardQueries.all(session), 'changes', params] as const,
+      queryFn: async ({ signal }): Promise<ChangesList | null> => {
+        try {
+          return await getChanges(params, signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
       networkMode: 'always',
     }),
 }

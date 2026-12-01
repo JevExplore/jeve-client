@@ -4,5 +4,6 @@ export { default as NormalizationProgressCard } from './components/Normalization
 export { default as PendingByTypeCard } from './components/PendingByTypeCard'
 export { default as ProcessingTrendCard } from './components/ProcessingTrendCard'
 export { default as RepeatedUnmatchedCard } from './components/RepeatedUnmatchedCard'
+export { useDashboardSummary } from './hooks/useDashboardSummary'
 export { useShowOnce } from './hooks/useShowOnce'
 export type * from './types'

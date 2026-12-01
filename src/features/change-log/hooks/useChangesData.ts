@@ -1,0 +1,203 @@
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+
+import type { ChangeItem } from '@/api/dashboard'
+import { dashboardQueries } from '@/api/query-keys'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
+import type { ReviewType } from '@/common/types/review'
+
+import type { ChangeAction, ChangeCode, ChangeLogEntry, ChangeSource } from '../types'
+import { DEFAULT_PAGE_SIZE, type ChangeLogTab } from './useChangeLog'
+
+const BRANCH_TO_TYPE: Record<string, ReviewType> = {
+  client_project: 'project',
+  tech: 'tech',
+  role: 'role',
+}
+
+const BRANCH_LABEL: Record<string, string> = {
+  client_project: '고객사·프로젝트',
+  tech: '기술',
+  role: '역할',
+}
+
+function formatKstParts(iso?: string | null): { time: string; date: string; full: string } {
+  if (!iso) return { time: '-', date: '-', full: '-' }
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return { time: '-', date: '-', full: iso }
+  const kst = new Date(parsed.getTime() + 9 * 60 * 60 * 1000)
+  const year = kst.getUTCFullYear()
+  const month = kst.getUTCMonth() + 1
+  const day = kst.getUTCDate()
+  const hour = String(kst.getUTCHours()).padStart(2, '0')
+  const minute = String(kst.getUTCMinutes()).padStart(2, '0')
+  return {
+    time: `${hour}:${minute}`,
+    date: `${month}월 ${day}일`,
+    full: `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')} ${hour}:${minute}`,
+  }
+}
+
+function mapSource(source: string): ChangeSource {
+  if (source === 'dictionary') return 'alias'
+  if (source === 'master') return 'master'
+  return 'review'
+}
+
+function mapAction(action: string): ChangeAction {
+  if (action === 'alias_add') return 'add'
+  if (action === 'alias_block') return 'delete'
+  if (action === 'changes_requested') return 'edit'
+  return 'approve'
+}
+
+function mapChangeItem(item: ChangeItem): ChangeLogEntry {
+  const { time, date, full } = formatKstParts(item.at)
+  const type: ReviewType = BRANCH_TO_TYPE[item.branch] ?? 'project'
+  const source = mapSource(item.source)
+  const action = mapAction(item.action)
+
+  const prefix =
+    item.action === 'alias_add'
+      ? '별칭 추가'
+      : item.action === 'alias_block'
+        ? '별칭 차단'
+        : item.action === 'changes_requested'
+          ? '수정 요청'
+          : item.source === 'auto'
+            ? '자동 확정'
+            : undefined
+
+  const target = item.target?.trim() || item.rowId || item.id
+  const resultNames = item.results.map((r) => (r.name ? `${r.id} ${r.name}` : r.id))
+  const result = resultNames.length > 0 ? `→ ${resultNames.join(' · ')}` : '처리 완료'
+
+  const actor =
+    item.actorName?.trim() ||
+    (item.source === 'auto' ? '자동 확정' : item.actor?.trim() || '시스템')
+
+  const after: ChangeCode[] =
+    item.results.length > 0
+      ? item.results.map((r) => ({
+          code: r.id,
+          label: r.name ?? r.id,
+          note:
+            item.source === 'auto'
+              ? '자동 확정'
+              : item.source === 'dictionary'
+                ? '별칭 사전 반영'
+                : '관리자 검토 반영',
+        }))
+      : [{ label: result, note: prefix ?? '처리 완료' }]
+
+  const info: { label: string; value: string }[] = []
+  if (item.rowId) {
+    info.push({
+      label: '이력 행',
+      value: item.personName ? `${item.rowId} · ${item.personName}` : item.rowId,
+    })
+  }
+  info.push({
+    label: '갈래',
+    value: BRANCH_LABEL[item.branch] ?? item.branch,
+  })
+  info.push({ label: '처리자', value: actor })
+  info.push({ label: '처리 시각', value: full })
+  if (item.note) {
+    info.push({ label: '메모', value: item.note })
+  }
+
+  return {
+    id: item.id,
+    time,
+    date,
+    type,
+    source,
+    action,
+    prefix,
+    target,
+    result,
+    tag: item.source === 'auto' ? { label: '자동', tone: 'neutral' } : undefined,
+    actor,
+    detail: {
+      sourceLabel: item.source === 'dictionary' ? '별칭' : '원천 표기',
+      after,
+      info,
+    },
+  }
+}
+
+const inTab = (entry: ChangeLogEntry, tab: ChangeLogTab) => {
+  if (tab === 'all') return true
+  if (tab === 'reverted') return entry.action === 'revert'
+  if (tab === 'review') return entry.source === 'review' && entry.action !== 'revert'
+  return entry.source === tab
+}
+
+/** 관리자 처리 내역 — GET /api/v1/admin/changes 연동 */
+export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
+  const session = useQuerySession()
+  const result = useQuery(dashboardQueries.changes(session, { limit }))
+
+  const entries = useMemo(
+    () => (result.data?.changes ?? []).map(mapChangeItem),
+    [result.data],
+  )
+
+  const [tab, setTab] = useState<ChangeLogTab>('all')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        (['all', 'review', 'alias', 'master', 'reverted'] as const).map((t) => [
+          t,
+          entries.filter((e) => inTab(e, t)).length,
+        ]),
+      ) as Record<ChangeLogTab, number>,
+    [entries],
+  )
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return entries.filter(
+      (e) =>
+        inTab(e, tab) &&
+        (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
+    )
+  }, [entries, tab, query])
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pageStart = (currentPage - 1) * pageSize
+
+  return {
+    counts,
+    tab,
+    setTab: (t: ChangeLogTab) => {
+      setTab(t)
+      setPage(1)
+    },
+    query,
+    setQuery: (q: string) => {
+      setQuery(q)
+      setPage(1)
+    },
+    page: currentPage,
+    setPage,
+    totalPages,
+    pageStart,
+    pageItems: filtered.slice(pageStart, pageStart + pageSize),
+    filteredCount: filtered.length,
+    selected: entries.find((e) => e.id === selectedId) ?? null,
+    select: setSelectedId,
+    clearSelection: () => setSelectedId(null),
+    isPending: result.isPending,
+    isError: result.isError,
+    isDenied: result.data === null,
+    isRetrying: result.isFetching,
+    retry: () => void result.refetch({ cancelRefetch: false }),
+  }
+}
