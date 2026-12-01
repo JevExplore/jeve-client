@@ -15,7 +15,7 @@ interface ExplorerView {
   selectedId: string | null
   focusIds: string[]
   fitKey: number
-  pick: (id: string) => void
+  pick: (id: string, repeated?: boolean) => void
   select: (id: string | null) => void
 }
 
@@ -110,8 +110,10 @@ export default function ResultGraphCanvas({
           if (opensDetail(id)) {
             onOpenDetail(id)
           } else {
+            // 그래프에서 방금 누른 노드를 또 누른 건지 (목록에서 고른 사람을 그래프에서 처음 누른 것과 구분)
+            const repeated = tappedId === id
             setTappedId(id)
-            explorer.pick(id)
+            explorer.pick(id, repeated)
           }
         }}
         onBackgroundTap={() => explorer.select(null)}

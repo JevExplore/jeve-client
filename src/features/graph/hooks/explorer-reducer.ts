@@ -66,7 +66,8 @@ type ExplorerAction =
   /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김 */
   | { type: 'select'; id: string | null; reveal?: boolean }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  | { type: 'pick'; id: string }
+  /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
+  | { type: 'pick'; id: string; repeated?: boolean }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
@@ -162,8 +163,13 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
       }
     case 'pick':
-      // 이미 고른 노드를 다시 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
-      if (action.id === state.selectedId && state.query === null) {
+      // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
+      // 목록에서 고른 사람을 그래프에서 처음 누른 건 펼치기라 단계로 남김
+      if (
+        action.repeated &&
+        action.id === state.selectedId &&
+        (state.query === null || state.pathOnly)
+      ) {
         return { ...state, revealVersion: state.revealVersion + 1 }
       }
       // 누른 노드와 이웃이 가운데 오게 화면을 맞춤. 앞에서 펼친 건 그대로 둠 (뒤로 가기로 되돌림)

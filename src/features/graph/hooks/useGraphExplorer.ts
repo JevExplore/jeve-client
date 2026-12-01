@@ -216,9 +216,9 @@ export function useGraphExplorer(
     /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
     fitKey: state.queryVersion + state.revealVersion,
     /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
-    pick: (id: string) => {
+    pick: (id: string, repeated = false) => {
       queryTicketRef.current++
-      dispatch({ type: 'pick', id })
+      dispatch({ type: 'pick', id, repeated })
       const name = state.nodes.get(id)?.name ?? ''
       void request(
         getNeighbors(id),
