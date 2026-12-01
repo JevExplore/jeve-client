@@ -42,6 +42,8 @@ const SPAWN_SPREAD = 120
 const RING_RADIUS = 260
 /** 끄는 카드와 다른 카드 사이에 두는 틈 */
 const PUSH_GAP = 14
+/** 놓은 뒤 겹친 카드가 비켜나는 시간 */
+const SETTLE_MS = 180
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
 export const CARD_ID_ATTR = 'data-node-id'
 
@@ -89,6 +91,8 @@ export class GraphController {
   private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
   private pushRaf = 0
+  /** 놓은 뒤 비켜나는 움직임이 끝나면 도착 자리를 비우는 타이머 */
+  private settleTimer = 0
   /** 지금 끌고 있는 노드 — 한 프레임에 한 번 겹치는 카드를 밀어냄 */
   private dragged: NodeSingular | null = null
   private resizeRaf = 0
@@ -327,6 +331,7 @@ export class GraphController {
     this.layout?.stop()
     cancelAnimationFrame(this.placeRaf)
     cancelAnimationFrame(this.pushRaf)
+    window.clearTimeout(this.settleTimer)
     cancelAnimationFrame(this.resizeRaf)
     this.stopDashes()
     this.container.removeEventListener('mouseleave', this.onLeave)
@@ -493,11 +498,17 @@ export class GraphController {
     const movable = new Set(cy.nodes().map((node) => node.id()))
     movable.delete(dropped.id())
     const settled = separated(cy, currentPositions(cy), movable)
+    // 비켜나는 동안 다른 카드가 돌아오면 도착 자리 기준으로 놓게 (sync의 돌아온 카드 보정)
+    this.layoutTargets = settled
+    window.clearTimeout(this.settleTimer)
+    this.settleTimer = window.setTimeout(() => {
+      if (this.layoutTargets === settled) this.layoutTargets = null
+    }, SETTLE_MS + 20)
     cy.nodes().forEach((node) => {
       const point = settled.get(node.id())
       const { x, y } = node.position()
       if (point && (point.x !== x || point.y !== y)) {
-        node.animate({ position: point }, { duration: 180, easing: 'ease-out' })
+        node.animate({ position: point }, { duration: SETTLE_MS, easing: 'ease-out' })
       }
     })
   }
