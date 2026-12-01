@@ -115,6 +115,61 @@ export function radialPositions(cy: Core): Map<string, Point> {
   return positions
 }
 
+/** 지금 노드 자리 (가운데 좌표) */
+export function currentPositions(cy: Core): Map<string, Point> {
+  return new Map(cy.nodes().map((node) => [node.id(), { ...node.position() }]))
+}
+
+/** 카드 사이 최소 틈 */
+const CARD_GAP = 16
+
+/**
+ * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
+ * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
+ */
+export function separated(
+  cy: Core,
+  positions: Map<string, Point>,
+  movable?: Set<string>,
+): Map<string, Point> {
+  const cards = [...positions].map(([id, p]) => {
+    const [w, h] = CARD_SIZE[kindOf(cy, id)]
+    return { id, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
+  })
+  for (let round = 0; round < 50; round++) {
+    let moved = false
+    for (let i = 0; i < cards.length; i++) {
+      for (let j = i + 1; j < cards.length; j++) {
+        const a = cards[i]!
+        const b = cards[j]!
+        if (!a.move && !b.move) continue
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
+        const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
+        if (overX <= 0 || overY <= 0) continue
+        // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
+        const push =
+          overX < overY
+            ? { x: (dx < 0 ? -1 : 1) * overX, y: 0 }
+            : { x: 0, y: (dy < 0 ? -1 : 1) * overY }
+        const share = a.move && b.move ? 0.5 : 1
+        if (a.move) {
+          a.x -= push.x * share
+          a.y -= push.y * share
+        }
+        if (b.move) {
+          b.x += push.x * share
+          b.y += push.y * share
+        }
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+  return new Map(cards.map((card) => [card.id, { x: card.x, y: card.y }]))
+}
+
 let elkInstance: Promise<ELK> | null = null
 /** elkjs는 무거워서 (gzip 450KB) 처음 열 배치를 고를 때 한 번만 불러옴 */
 const loadElk = () =>

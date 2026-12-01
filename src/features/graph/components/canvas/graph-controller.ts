@@ -1,5 +1,10 @@
 import type { GraphLayout } from '@/common/stores/layout-store'
-import cytoscape, { type Core, type Layouts, type NodeSingular } from 'cytoscape'
+import cytoscape, {
+  type Core,
+  type Layouts,
+  type NodeCollection,
+  type NodeSingular,
+} from 'cytoscape'
 
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -8,10 +13,12 @@ import { applyEdgeLooks, buildGraphStyle, startDashAnimation } from './graph-sty
 import {
   COLUMN_HEAD_SPACE,
   columnHeads,
+  currentPositions,
   elkPositions,
   fcoseLayout,
   presetLayout,
   radialPositions,
+  separated,
   type ColumnHead,
   type Point,
 } from './layouts'
@@ -335,28 +342,44 @@ export class GraphController {
       layout.run()
     }
 
+    /** 계산한 자리에서 겹친 카드를 벌린 뒤, 지금 자리에서 그 자리로 움직임 */
+    const moveTo = (positions: Map<string, Point>) =>
+      run(presetLayout(cy, separated(cy, positions, movable), animate))
+    /**
+     * 자유 배치 — 움직임 없이 먼저 계산해서 자리만 얻고, 원래 자리로 되돌린 다음 moveTo로 움직임
+     * (fcose는 카드끼리 겹치지 않게 막지 못해서, 같은 사람들과 이어진 프로젝트끼리 한 자리에 모이기도 함)
+     */
+    const free = (count: number, fixed?: NodeCollection) => {
+      const before = currentPositions(cy)
+      const layout = fcoseLayout(cy, count, false, fixed)
+      this.layout = layout
+      layout.one('layoutstop', () => {
+        if (this.layout !== layout || token !== this.layoutToken || cy.destroyed()) return
+        const after = currentPositions(cy)
+        cy.batch(() => before.forEach((p, id) => cy.getElementById(id).position(p)))
+        moveTo(after)
+      })
+      layout.run()
+    }
+
     if (this.mode === 'elk') {
       elkPositions(cy)
         .then((positions) => {
           if (token !== this.layoutToken || cy.destroyed()) return
           this.setColumns(positions)
-          run(presetLayout(cy, positions, animate))
+          moveTo(positions)
         })
         .catch((error: unknown) => {
           // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
           console.error('ELK 배치 실패 — 자유 배치로 대신 놓음', error)
           if (token !== this.layoutToken || cy.destroyed()) return
           this.setColumns(null)
-          run(fcoseLayout(cy, Infinity, animate))
+          free(Infinity)
         })
     } else {
       this.setColumns(null)
-      const fixed = movable && cy.nodes().filter((n) => !movable.has(n.id()))
-      run(
-        tidy
-          ? presetLayout(cy, radialPositions(cy), animate)
-          : fcoseLayout(cy, addedCount, animate, fixed),
-      )
+      if (tidy) moveTo(radialPositions(cy))
+      else free(addedCount, movable && cy.nodes().filter((n) => !movable.has(n.id())))
     }
   }
 
