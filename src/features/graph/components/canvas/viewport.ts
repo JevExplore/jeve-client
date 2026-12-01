@@ -19,6 +19,8 @@ interface FitOptions {
   focusIds: string[]
   /** true면 전체가 아니라 focusIds를 가운데 두고 맞춤 (고른 노드와 이웃) */
   centerOnFocus?: boolean
+  /** 고른 노드 — 고른 노드와 이웃이 다 안 들어오면 이 노드를 가운데 둠 (가장자리에 걸려 가려지지 않게) */
+  anchorId?: string | null
   /** 열 배치의 열 이름 자리 (그래프 위쪽) */
   headSpace: number
 }
@@ -29,7 +31,7 @@ interface FitOptions {
  */
 export function fittedViewport(
   cy: Core,
-  { insets, focusIds, centerOnFocus = false, headSpace }: FitOptions,
+  { insets, focusIds, centerOnFocus = false, anchorId = null, headSpace }: FitOptions,
 ) {
   const { top, right, bottom, left } = insets
   const focus = cy.collection()
@@ -44,6 +46,14 @@ export function fittedViewport(
   const pan = {
     x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
     y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,
+  }
+
+  const anchor = anchorId ? cy.getElementById(anchorId) : cy.collection()
+  if (centerOnFocus && anchor.nonempty()) {
+    const { x, y } = anchor.position()
+    if (box.w * zoom > width) pan.x = left + width / 2 - x * zoom
+    if ((box.h + headSpace) * zoom > height) pan.y = top + height / 2 - y * zoom
+    return { zoom, pan }
   }
 
   if (focus.nonempty()) {

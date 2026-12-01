@@ -228,6 +228,7 @@ export class GraphController {
       insets: this.insets,
       focusIds: this.focusIds,
       centerOnFocus: this.anchorId !== null,
+      anchorId: this.anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     })
     cy.stop(true)
