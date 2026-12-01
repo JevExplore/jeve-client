@@ -136,6 +136,7 @@ export function separated(
     const [w, h] = CARD_SIZE[kindOf(cy, id)]
     return { id, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
   })
+  let settledAll = false
   for (let round = 0; round < 50; round++) {
     let moved = false
     for (let i = 0; i < cards.length; i++) {
@@ -165,7 +166,23 @@ export function separated(
         moved = true
       }
     }
-    if (!moved) break
+    if (!moved) {
+      settledAll = true
+      break
+    }
+  }
+  // 고정 카드 사이에 끼어 위아래로 번갈아 밀리기만 했으면, 아직 겹치는 카드는 같은 줄 카드들 오른쪽 빈자리로
+  if (!settledAll) {
+    for (const card of cards) {
+      if (!card.move) continue
+      const sameRow = cards.filter(
+        (other) => other !== card && Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP,
+      )
+      const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
+      if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other))) {
+        card.x = sameRow.reduce((x, other) => Math.max(x, other.x + clearance(other)), card.x)
+      }
+    }
   }
   return new Map(cards.map((card) => [card.id, { x: card.x, y: card.y }]))
 }
