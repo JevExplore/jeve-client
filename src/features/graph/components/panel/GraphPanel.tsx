@@ -51,16 +51,16 @@ export default function GraphPanel({
       {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 범례가 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-38 bg-surface mask-b-from-60% @4xl:h-28"
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-surface mask-b-from-60% @6xl:h-34"
       />
-      {/* 넓으면 질문 · 범례가 한 줄 양끝. 좁으면(@4xl 미만, 사이드바 레일 + 필터가 열린 1280px 등) 범례가 제목과 겹쳐서
-          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas NARROW_TOP) */}
-      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @4xl:flex-row @4xl:justify-between @4xl:gap-6">
+      {/* 아주 넓으면(@6xl 이상) 질문 · 범례가 한 줄 양끝. 그보다 좁으면 범례가 제목과 겹쳐서
+          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
+      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6">
         {header}
         <div
           className={cn(
             'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
-            !panelButtons && '@4xl:pt-1.5',
+            !panelButtons && '@6xl:pt-2',
           )}
         >
           <GraphLegend />

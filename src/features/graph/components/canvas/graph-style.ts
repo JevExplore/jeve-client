@@ -14,7 +14,7 @@ const EDGE = {
   path: 2,
   dimOpacity: 0.14,
   quietOpacity: 0.6,
-  label: 11,
+  label: 13,
 }
 
 /** 노드 모양 — 카드 테두리와 비슷하게 두어야 선이 카드 가장자리에서 끝남 */
