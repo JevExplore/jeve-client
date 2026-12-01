@@ -41,17 +41,24 @@ export const reviewQueries = {
    * 그 뒤 재조회가 네트워크 오류나 500으로 끝나도 앞 목록이 다시 보이지 않음 (다시 성공해야 보임)
    */
   open: (session: QuerySession) => reviewQueries.byStatus(session, 'open'),
-  /** 수정 요청을 보내 둔 카드 (수정 요청 화면, 사이드바 개수). 권한 없음 처리는 open과 같음 */
+  /** 수정 요청을 보내 둔 카드 (수정 요청 화면, 사이드바 개수). 권한 없음 처리는 open과 같음 (한쪽이 권한 없음이면 둘 다 null) */
   changesRequested: (session: QuerySession) => reviewQueries.byStatus(session, 'changes_requested'),
   byStatus: (session: QuerySession, status: ReviewStatus) =>
     queryOptions({
       queryKey: [...reviewQueries.all(session), status] as const,
-      queryFn: async ({ signal }): Promise<ReviewCard[] | null> => {
+      queryFn: async ({ signal, client }): Promise<ReviewCard[] | null> => {
         try {
           return await getReviews(status, signal)
         } catch (error) {
-          if (isDenied(error)) return null
-          throw error
+          if (signal.aborted || !isDenied(error)) throw error
+          // 사이드바가 두 상태 목록을 다 들고 있어서, 다른 상태 캐시도 비움 (아직 신선해도 앞 카드가 안 보이게)
+          const other = reviewQueries.byStatus(
+            session,
+            status === 'open' ? 'changes_requested' : 'open',
+          )
+          await client.cancelQueries({ queryKey: other.queryKey, exact: true })
+          client.setQueryData(other.queryKey, null)
+          return null
         }
       },
     }),
