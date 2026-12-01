@@ -110,23 +110,18 @@ export function applyGraphFilter(
       .map((edge) => edge.id),
   )
 
-  // 남은 선으로 결과 인물에서 닿는 노드를 찾음 — 못 닿으면 흐리게
-  const neighbors = new Map<string, string[]>()
-  for (const edge of edges) {
-    if (hiddenEdges.has(edge.id)) continue
-    neighbors.set(edge.source, [...(neighbors.get(edge.source) ?? []), edge.target])
-    neighbors.set(edge.target, [...(neighbors.get(edge.target) ?? []), edge.source])
-  }
   const shown = nodes.map((node) => node.id).filter((id) => !hiddenNodes.has(id))
-  const reached = new Set(shown.filter((id) => roots.has(id)))
-  const queue = [...reached]
-  while (queue.length > 0) {
-    for (const next of neighbors.get(queue.pop()!) ?? []) {
-      if (reached.has(next)) continue
-      reached.add(next)
-      queue.push(next)
-    }
-  }
+  // 남은 선으로 결과 인물에서 닿는 노드. 필터 전에도 안 닿던 노드(후속 질문 답 등)는 흐리지 않음 — 필터가 끊은 것만 흐리게
+  const { neighbors, reached } = reachable(shown, edges, hiddenEdges, roots)
+  const reachedBefore =
+    hiddenEdges.size > 0
+      ? reachable(
+          nodes.map((node) => node.id),
+          edges,
+          new Set(),
+          roots,
+        ).reached
+      : reached
 
   // 필터 때문에 선이 하나도 안 남은 노드 — 결과 인물은 흐리게 남기고 (결과 인물 목록과 인원이 맞게), 나머지는 뺌
   const hadEdge = new Set(edges.flatMap((edge) => [edge.source, edge.target]))
@@ -134,8 +129,33 @@ export function applyGraphFilter(
   for (const id of shown) {
     const isolated = hadEdge.has(id) && !neighbors.has(id)
     if (isolated && !roots.has(id)) hiddenNodes.add(id)
-    else if (isolated || !reached.has(id)) dimmed.add(id)
+    else if (isolated || (reachedBefore.has(id) && !reached.has(id))) dimmed.add(id)
   }
 
   return { hiddenNodes, hiddenEdges, dimmed }
+}
+
+/** 숨기지 않은 선을 따라 결과 인물(roots)에서 닿는 노드, 그리고 노드마다 이웃 */
+function reachable(nodeIds: string[], edges: GraphEdge[], skip: Set<string>, roots: Set<string>) {
+  const neighbors = new Map<string, string[]>()
+  const link = (from: string, to: string) => {
+    const list = neighbors.get(from)
+    if (list) list.push(to)
+    else neighbors.set(from, [to])
+  }
+  for (const edge of edges) {
+    if (skip.has(edge.id)) continue
+    link(edge.source, edge.target)
+    link(edge.target, edge.source)
+  }
+  const reached = new Set(nodeIds.filter((id) => roots.has(id)))
+  const stack = [...reached]
+  while (stack.length > 0) {
+    for (const next of neighbors.get(stack.pop()!) ?? []) {
+      if (reached.has(next)) continue
+      reached.add(next)
+      stack.push(next)
+    }
+  }
+  return { neighbors, reached }
 }
