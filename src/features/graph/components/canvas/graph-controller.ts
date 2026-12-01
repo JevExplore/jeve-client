@@ -69,6 +69,8 @@ export class GraphController {
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
   private zoomedOut = false
+  /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 다시 배치하면 맞지 않아서 비움 */
+  private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
   private resizeRaf = 0
   /** 질의 경로 점선 애니메이션 멈추기 */
@@ -118,18 +120,24 @@ export class GraphController {
     const removed = cy.elements().filter((el) => !want.has(el.id()))
     // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
     if (this.hovered && !want.has(this.hovered)) this.onLeave()
+    // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
+    removed.nodes().forEach((node) => {
+      this.lastPositions.set(node.id(), { ...node.position() })
+    })
     removed.remove()
 
+    // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드 수
     let added = 0
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
+        const remembered = this.lastPositions.get(node.id)
         cy.add({
           group: 'nodes',
           data: { id: node.id, kind: node.kind },
-          position: this.spawnPoint(node.id, edges),
+          position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        added++
+        if (!remembered) added++
       }
       for (const edge of edges) {
         if (cy.getElementById(edge.id).nonempty()) continue
@@ -145,8 +153,9 @@ export class GraphController {
 
     const modeChanged = this.mode !== mode
     this.mode = mode
+    // 빠지기만 했거나 기억해 둔 자리로 돌아온 것뿐이면 (필터 끄고 켜기 · 처음으로) 다시 배치하지 않음 — 보던 그림이 그대로
     if (modeChanged) this.runLayout(Infinity)
-    else if (added > 0 || removed.nonempty()) this.runLayout(added)
+    else if (added > 0) this.runLayout(added)
   }
 
   /**
@@ -254,6 +263,7 @@ export class GraphController {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
+    this.lastPositions.clear()
     const token = ++this.layoutToken
     if (cy.nodes().empty()) return
 
