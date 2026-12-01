@@ -7,6 +7,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
+import { summarizeAnswer } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
@@ -15,6 +16,7 @@ import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PeopleList from './people/PeopleList'
+import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
 import PanelOpenButton from './side/PanelOpenButton'
 import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/ResultSidePanel'
@@ -22,6 +24,8 @@ import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/Resu
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
   question: string
+  /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
+  askedAt: string
   result: SearchResult
   clientOptions: string[]
 }
@@ -33,6 +37,7 @@ interface SearchResultViewProps {
  */
 export default function SearchResultView({
   question,
+  askedAt,
   result,
   clientOptions,
 }: SearchResultViewProps) {
@@ -54,7 +59,7 @@ export default function SearchResultView({
     people,
     activeCount,
   } = useResultFilters(result)
-  const explorer = useGraphExplorer(result, hidden)
+  const explorer = useGraphExplorer(result, hidden, filters)
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -74,6 +79,25 @@ export default function SearchResultView({
     const listed = new Set(people.map((person) => person.id))
     return explorer.query?.items.filter((item) => !listed.has(item.id)) ?? []
   }, [people, explorer.query])
+
+  // 질문 기록: 처음 검색 (지금 필터 기준 몇 명 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  const historyEntries = useMemo<HistoryEntry[]>(
+    () => [
+      {
+        question,
+        summary: `${people.length}명 · ${CRITERIA_SUMMARY[filters.criteria]}`,
+        empty: people.length === 0,
+        at: new Date(askedAt),
+      },
+      ...explorer.history.map(({ result: answer, askedAt: at }) => ({
+        question: answer.question,
+        summary: summarizeAnswer(answer),
+        empty: answer.items.length === 0,
+        at,
+      })),
+    ],
+    [question, askedAt, people.length, filters.criteria, explorer.history],
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
@@ -133,6 +157,16 @@ export default function SearchResultView({
           }
           inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
           onAsk={explorer.runQuery}
+          history={{
+            entries: historyEntries,
+            current: explorer.currentTurn,
+            // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
+            onPick: (turn) => {
+              const asked = explorer.history[turn - 1]
+              if (asked) setFilters(asked.filters)
+              explorer.restore(turn)
+            },
+          }}
         />
         {/* 결과 인물 목록에 없는 질의 답을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 오른쪽 패널 순서 사이 */}
         {outsideMatches.length > 0 && (

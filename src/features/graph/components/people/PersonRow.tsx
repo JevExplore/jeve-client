@@ -1,4 +1,3 @@
-import { Avatar } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import type { Person } from '../../types'
@@ -39,14 +38,13 @@ export default function PersonRow({
       onBlur={() => onHoverChange(false)}
       // 마우스를 올리면 고른 줄보다 옅은 빨강
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-tile border px-2.5 py-2.25 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        'flex w-full items-center rounded-tile border px-2.5 py-2.25 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
         dimmed && 'opacity-40',
         selected
           ? 'border-brand bg-brand-subtle'
           : 'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
       )}
     >
-      <Avatar name={person.name} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-1.5">
           <span className="shrink-0 text-label-strong text-primary">{person.name}</span>
