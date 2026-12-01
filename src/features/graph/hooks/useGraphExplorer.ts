@@ -125,19 +125,25 @@ export function useGraphExplorer(
           node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node.id, highlight)
-        return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
+        // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
+        const dimByFilter = dimmed.has(node.id) && !highlight.near?.has(node.id)
+        return { ...node, card, look: dimByFilter && look !== 'sel' ? 'dim' : look }
       }),
     [collapsed, dimmed, highlight, resultIds],
   )
 
   const edges = useMemo<CanvasEdge[]>(
     () =>
-      collapsed.edges.map((edge) => ({
-        ...edge,
-        label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
-        look:
-          dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
-      })),
+      collapsed.edges.map((edge) => {
+        const look = edgeLook(edge, highlight)
+        const focused = look === 'near' || look === 'near-path'
+        const dimByFilter = dimmed.has(edge.source) || dimmed.has(edge.target)
+        return {
+          ...edge,
+          label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
+          look: dimByFilter && !focused ? 'dim' : look,
+        }
+      }),
     [collapsed, dimmed, highlight],
   )
 
