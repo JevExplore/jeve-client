@@ -148,6 +148,8 @@ export class GraphController {
     // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
     removed.nodes().forEach((node) => {
       this.lastPositions.set(node.id(), { ...node.position() })
+      // 움직이는 도중 빠진 카드는 도착 자리도 지움 (다시 들어오면 그 자리로 움직이지 않으니까)
+      this.layoutTargets?.delete(node.id())
     })
     removed.remove()
 
