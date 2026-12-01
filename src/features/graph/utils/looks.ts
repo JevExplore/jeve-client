@@ -37,22 +37,20 @@ export interface Highlight {
 
 export function nodeLook(id: string, { selected, near, query }: Highlight): NodeLook {
   if (id === selected) return 'sel'
-  if (query) return query.nodes.has(id) ? 'hit' : 'dim'
+  // 마우스를 올리거나 고른 노드가 있으면 그 노드와 이어진 것만 또렷 (후속 질문 중에도)
   if (near && !near.has(id)) return 'dim'
-  return 'normal'
+  if (query?.nodes.has(id)) return 'hit'
+  return near || !query ? 'normal' : 'dim'
 }
 
 export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: Highlight): EdgeLook {
-  if (query) {
-    if (!query.edges.has(edge.id)) return 'dim'
-    // 질의 중에도 마우스를 올린 노드의 답 선에는 관계 이름
-    return edge.source === focus || edge.target === focus ? 'near-path' : 'path'
-  }
+  // 근거 선 — 후속 질문 중이면 그 답, 아니면 검색 결과
+  const isEvidence = (query ?? path).edges.has(edge.id)
   if (focus) {
     if (edge.source !== focus && edge.target !== focus) return 'dim'
-    // 검색 근거 선이면 빨간 점선 그대로
-    return path.edges.has(edge.id) ? 'near-path' : 'near'
+    // 근거 선이면 빨간 점선 그대로, 아니면 진한 회색 — 둘 다 관계 이름
+    return isEvidence ? 'near-path' : 'near'
   }
-  // 처음엔 선을 다 옅은 회색으로 (점선까지 진하게 그리면 선이 많을 때 지저분함) — 마우스를 올리거나 고르면 그 노드 선만 진하게
-  return showPath && path.edges.has(edge.id) ? 'path' : 'dim'
+  // 처음엔 선을 다 옅은 회색으로 (점선까지 진하게 그리면 선이 많을 때 지저분함). 후속 질문 중이거나 근거만 보기면 근거 선을 빨간 점선
+  return (query || showPath) && isEvidence ? 'path' : 'dim'
 }
