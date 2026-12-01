@@ -44,12 +44,13 @@ export default function FollowUpInput({
   const refocusingRef = useRef(false)
   const historyId = useId()
   // 처음 검색 한 줄뿐이면 기록이 없는 것과 같음 (원래 입력창)
-  const hasHistory = (history?.entries.length ?? 0) > 1
+  const shownHistory = history && history.entries.length > 1 ? history : null
+  const hasHistory = shownHistory !== null
   const open = hasHistory && historyOpen
 
-  const close = (refocus = false) => {
+  /** 기록을 닫고 입력창으로 포커스를 돌려줌 (Esc · 칩 · 기록 고르기 · Esc 닫기 버튼) */
+  const closeAndRefocus = () => {
     onHistoryOpenChange(false)
-    if (!refocus) return
     refocusingRef.current = true
     inputRef.current?.focus()
     refocusingRef.current = false
@@ -76,7 +77,7 @@ export default function FollowUpInput({
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !open) return
     event.preventDefault()
-    close(true)
+    closeAndRefocus()
   }
 
   const openHistory = () => {
@@ -123,16 +124,16 @@ export default function FollowUpInput({
           }
           className="min-w-0 flex-1 bg-transparent text-body-large text-primary outline-none placeholder:text-placeholder"
         />
-        {history && hasHistory && (
+        {shownHistory && (
           <button
             type="button"
             aria-expanded={open}
             aria-controls={historyId}
-            aria-label={`질문 기록 ${history.entries.length}개 ${open ? '닫기' : '열기'}`}
-            onClick={() => (open ? close(true) : onHistoryOpenChange(true))}
+            aria-label={`질문 기록 ${shownHistory.entries.length}개 ${open ? '닫기' : '열기'}`}
+            onClick={() => (open ? closeAndRefocus() : onHistoryOpenChange(true))}
             className="flex shrink-0 items-center gap-1 rounded-full bg-subtle py-1.5 pr-2 pl-2.5 text-small-medium text-secondary transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            기록 {history.entries.length}
+            기록 {shownHistory.entries.length}
             {/* 닫힘 ⌃ (위로 열림) / 열림 ⌄ */}
             <Icon name="chevron-down" size={14} className={cn(!open && 'rotate-180')} />
           </button>
@@ -140,17 +141,17 @@ export default function FollowUpInput({
         <SendButton enabled={questionTextSchema.safeParse(value).success} />
       </form>
       {/* 입력창 뒤에 둬서 Tab이 보내기 다음 기록으로 감 (화면에는 위로 뜸) */}
-      {history && hasHistory && (
+      {shownHistory && (
         <QueryHistory
           id={historyId}
           open={open}
-          entries={history.entries}
-          current={history.current}
+          entries={shownHistory.entries}
+          current={shownHistory.current}
           onPick={(index) => {
-            history.onPick(index)
-            close(true)
+            shownHistory.onPick(index)
+            closeAndRefocus()
           }}
-          onClose={() => close(true)}
+          onClose={closeAndRefocus}
           className="absolute inset-x-0 bottom-full mb-3 @4xl:-inset-x-7.5"
         />
       )}
