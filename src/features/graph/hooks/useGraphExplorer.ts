@@ -126,7 +126,9 @@ export function useGraphExplorer(
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node.id, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
-        const dimByFilter = dimmed.has(node.id) && !highlight.near?.has(node.id)
+        // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
+        const dimByFilter =
+          !highlight.showPath && dimmed.has(node.id) && !highlight.near?.has(node.id)
         return { ...node, card, look: dimByFilter && look !== 'sel' ? 'dim' : look }
       }),
     [collapsed, dimmed, highlight, resultIds],
@@ -137,7 +139,8 @@ export function useGraphExplorer(
       collapsed.edges.map((edge) => {
         const look = edgeLook(edge, highlight)
         const focused = look === 'near' || look === 'near-path'
-        const dimByFilter = dimmed.has(edge.source) || dimmed.has(edge.target)
+        const dimByFilter =
+          !highlight.showPath && (dimmed.has(edge.source) || dimmed.has(edge.target))
         return {
           ...edge,
           label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
