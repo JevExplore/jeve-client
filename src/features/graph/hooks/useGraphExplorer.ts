@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from 'react'
+import { useMemo, useReducer, useRef } from 'react'
 
 import { questionTextSchema } from '@/features/search'
 
@@ -26,8 +26,6 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  */
 export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
-  // 처음 검색 결과를 본 시각 (질문 기록 첫 줄)
-  const [startedAt] = useState(() => new Date())
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
@@ -156,8 +154,6 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
     reset,
     /** 펼치거나 고르거나 질의한 게 있을 때만 '처음으로'를 켬 */
     canReset,
-    /** 처음 검색 결과를 본 시각 */
-    startedAt,
     /** 답을 받은 후속 질문 (오래된 것부터) */
     history: state.history,
     /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */

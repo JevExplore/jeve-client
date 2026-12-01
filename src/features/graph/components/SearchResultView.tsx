@@ -24,6 +24,8 @@ import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/Resu
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
   question: string
+  /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
+  askedAt: string
   result: SearchResult
   clientOptions: string[]
 }
@@ -35,6 +37,7 @@ interface SearchResultViewProps {
  */
 export default function SearchResultView({
   question,
+  askedAt,
   result,
   clientOptions,
 }: SearchResultViewProps) {
@@ -84,16 +87,16 @@ export default function SearchResultView({
         question,
         summary: `${people.length}명 · ${CRITERIA_SUMMARY[filters.criteria]}`,
         empty: people.length === 0,
-        at: explorer.startedAt,
+        at: new Date(askedAt),
       },
-      ...explorer.history.map(({ result: answer, askedAt }) => ({
+      ...explorer.history.map(({ result: answer, askedAt: at }) => ({
         question: answer.question,
         summary: summarizeAnswer(answer),
         empty: answer.items.length === 0,
-        at: askedAt,
+        at,
       })),
     ],
-    [question, people.length, filters.criteria, explorer.startedAt, explorer.history],
+    [question, askedAt, people.length, filters.criteria, explorer.history],
   )
 
   return (
