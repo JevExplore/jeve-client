@@ -40,7 +40,10 @@ export default function PersonRow({
       className={cn(
         'flex w-full items-center gap-2.5 rounded-tile border px-2.5 py-2.25 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
         dimmed && 'opacity-40',
-        selected ? 'border-brand bg-brand-subtle' : 'border-subtle bg-surface hover:border-strong',
+        selected
+          ? 'border-brand bg-brand-subtle'
+          : // 마우스를 올리면 고른 줄보다 옅은 빨강
+            'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
       )}
     >
       <Avatar name={person.name} />
