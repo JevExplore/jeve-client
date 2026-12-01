@@ -172,6 +172,13 @@
   --shadow-selected: 0 6px 8px 0 rgb(122 16 32 / 0.1); /* 고른 인물 카드 (Figma shadow/selected) */
   --shadow-modal:
     0 2px 3px 0 rgb(14 48 109 / 0.08), 0 24px 30px 0 rgb(14 48 109 / 0.22); /* 인물 상세 모달 (Figma shadow/modal) */
+  --shadow-hologram:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 2px 6px 0 rgb(13 48 110 / 0.1),
+    0 8px 32px 0 rgb(235 46 69 / 0.14); /* 질문 기록 상자 (Figma glow/hologram) */
+
+  /* ── Blur (Figma 효과 스타일 반경 ÷ 2 = CSS blur) ─────────────── */
+  --blur-backdrop: 4px; /* 질문 기록이 열렸을 때 뒤 그래프 (Figma blur/backdrop 8) */
+  --blur-hologram: 10px; /* 질문 기록 상자 뒤 (Figma glow/hologram 20) */
 
   /* ── Typography (Figma 글자 스타일 22개, rem = px / 16) ──────── */
   --text-title-display: 2.25rem; /* 36px · 로그인 환영 문구 */

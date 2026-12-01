@@ -12,3 +12,10 @@ export function formatDateWithWeekday(date: Date) {
 export function formatMonthDay(date: Date) {
   return `${date.getMonth() + 1}월 ${date.getDate()}일`
 }
+
+/** 10:21 (24시간) */
+export function formatTime(date: Date) {
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
