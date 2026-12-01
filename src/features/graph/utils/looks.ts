@@ -23,22 +23,21 @@ interface IdSets {
   edges: Set<string>
 }
 
-/** 무엇을 강조할지 — 질의 중이면 답, 고른 노드가 있으면 그 노드, 아니면 검색 결과 경로 */
+/** 무엇을 강조할지 — 질의 중이면 답, 고른 노드가 있으면 그 노드, 아니면 검색 결과 경로 (선만 점선, 노드는 흐리지 않음) */
 export interface Highlight {
   selected: string | null
   query: IdSets | null
   path: IdSets
 }
 
-export function nodeLook(id: string, { selected, query, path }: Highlight): NodeLook {
+export function nodeLook(id: string, { selected, query }: Highlight): NodeLook {
   if (id === selected) return 'sel'
   if (query) return query.nodes.has(id) ? 'hit' : 'dim'
-  if (selected) return 'normal'
-  return path.nodes.has(id) ? 'normal' : 'dim'
+  return 'normal'
 }
 
 export function edgeLook(edge: GraphEdge, { selected, query, path }: Highlight): EdgeLook {
   if (query) return query.edges.has(edge.id) ? 'path' : 'dim'
   if (selected) return edge.source === selected || edge.target === selected ? 'near' : 'normal'
-  return path.edges.has(edge.id) ? 'path' : 'dim'
+  return path.edges.has(edge.id) ? 'path' : 'normal'
 }
