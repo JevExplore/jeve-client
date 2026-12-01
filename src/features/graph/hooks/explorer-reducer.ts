@@ -16,8 +16,8 @@ export interface ActiveQuery {
 export interface HistoryTurn {
   result: QueryResult
   askedAt: Date
-  /** 답을 받았을 때 펼쳐 둔 그래프. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
-  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible'>
+  /** 답을 받았을 때 펼쳐 둔 그래프 · 열어 둔 사업. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
+  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible' | 'opened'>
   /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록과 그래프가 달라짐) */
   filter: GraphFilter
 }
@@ -55,10 +55,11 @@ export interface ExplorerState {
 
 /** 뒤로 가기로 돌아갈 모습 */
 // nodes · edges도 함께 — 질문 기록으로 돌아간 뒤에는 받아 둔 노드가 그 기록 것으로 바뀌어서, visible만 되돌리면 없는 노드를 가리킴
+// 필터도 함께 — 질문 기록으로 돌아가면 필터가 그때 것으로 바뀌어서, 되돌릴 때 필터도 되돌려야 그래프와 맞음
 type Snapshot = Pick<
   ExplorerState,
   'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened'
->
+> & { filter: GraphFilter }
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
 
@@ -67,11 +68,11 @@ type ExplorerAction =
   | { type: 'select'; id: string | null; reveal?: boolean }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
-  | { type: 'pick'; id: string; repeated?: boolean }
+  | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
-  | { type: 'restore'; turn: number }
+  | { type: 'restore'; turn: number; filter: GraphFilter }
   | { type: 'failed'; message: string }
   | { type: 'reset'; graph: Subgraph }
   /** 검색 근거만 보기 켜고 끄기 — 화면을 다시 맞춤 */
@@ -109,8 +110,8 @@ function merge(state: ExplorerState, graph: Subgraph) {
   }
 }
 
-/** 지금 모습을 뒤로 가기에 쌓음 */
-const pushBack = (state: ExplorerState): Snapshot[] =>
+/** 지금 모습을 뒤로 가기에 쌓음 (filter: 지금 필터) */
+const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
   [
     ...state.back,
     {
@@ -120,6 +121,7 @@ const pushBack = (state: ExplorerState): Snapshot[] =>
       selectedId: state.selectedId,
       query: state.query,
       opened: state.opened,
+      filter,
     },
   ].slice(-BACK_LIMIT)
 
@@ -180,7 +182,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         query: state.pathOnly ? state.query : null,
         revealVersion: state.revealVersion + 1,
         opened: openFor(state, action.id),
-        back: pushBack(state),
+        back: pushBack(state, action.filter),
       }
     case 'expanded': {
       const { merged, added } = merge(state, action.neighbors)
@@ -193,11 +195,12 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       }
     }
     case 'queried': {
-      const { merged: graph } = merge(state, action.result.graph)
+      const { merged } = merge(state, action.result.graph)
+      const graph = { ...merged, opened: state.opened }
       const { result, askedAt, filter } = action
       const history = [...state.history, { result, askedAt, graph, filter }]
       return showQuery(
-        { ...state, ...graph, history, back: pushBack(state) },
+        { ...state, ...graph, history, back: pushBack(state, filter) },
         action.result,
         history.length,
       )
@@ -205,7 +208,11 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     case 'restore': {
       const turn = state.history[action.turn - 1]
       return turn
-        ? showQuery({ ...state, ...turn.graph, back: pushBack(state) }, turn.result, action.turn)
+        ? showQuery(
+            { ...state, ...turn.graph, back: pushBack(state, action.filter) },
+            turn.result,
+            action.turn,
+          )
         : state
     }
     case 'failed':
@@ -227,9 +234,15 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       const previous = state.back.at(-1)
       if (!previous) return state
       // 화면을 다시 맞춤 (되돌린 모습이 보이게)
+      // 필터는 SearchResultView가 되돌림 (useGraphExplorer의 back이 돌려줌)
       return {
         ...state,
-        ...previous,
+        nodes: previous.nodes,
+        edges: previous.edges,
+        visible: previous.visible,
+        selectedId: previous.selectedId,
+        query: previous.query,
+        opened: previous.opened,
         back: state.back.slice(0, -1),
         queryVersion: state.queryVersion + 1,
         last: { type: 'none' },

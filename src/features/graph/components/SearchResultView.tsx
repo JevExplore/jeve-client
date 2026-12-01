@@ -154,7 +154,13 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
           }
           inputAction={
             <div className="flex items-center gap-2">
-              <GraphBackButton canGoBack={explorer.canGoBack} onBack={explorer.back} />
+              <GraphBackButton
+                canGoBack={explorer.canGoBack}
+                onBack={() => {
+                  const filter = explorer.back()
+                  if (filter) setFilter(filter)
+                }}
+              />
               <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
             </div>
           }
