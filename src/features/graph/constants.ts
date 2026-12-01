@@ -1,13 +1,7 @@
 import type { SegmentedOption } from '@/common/components'
 import type { GraphLayout } from '@/common/stores/layout-store'
 
-import type { Criteria, GraphEdge, Level, NodeKind, Role } from './types'
-
-export const CRITERIA_OPTIONS: SegmentedOption<Criteria>[] = [
-  { value: 'collab', label: '실제 협업' },
-  { value: 'contract', label: '같은 계약' },
-  { value: 'business', label: '같은 사업' },
-]
+import type { Criteria, GraphEdge, NodeKind } from './types'
 
 /** 결과 머리의 '검색 기준 · …' 글자 */
 export const CRITERIA_SUMMARY: Record<Criteria, string> = {
@@ -15,16 +9,6 @@ export const CRITERIA_SUMMARY: Record<Criteria, string> = {
   contract: '같은 계약 (한 단계)',
   business: '같은 사업 (모든 단계)',
 }
-
-/** 필터 패널의 검색 기준 설명 */
-export const CRITERIA_HINT: Record<Criteria, string> = {
-  collab: '같은 프로젝트에서 실제로 함께 일한 사람을 찾아요.',
-  contract: '같은 계약(한 단계)에 참여한 사람을 찾아요.',
-  business: '같은 사업의 1·2·3차를 하나로 묶어서 찾아요.',
-}
-
-export const ROLE_OPTIONS: Role[] = ['PM', 'PL', '개발자', 'AA', 'BA', '컨설턴트']
-export const LEVEL_OPTIONS: Level[] = ['주니어', '미들', '시니어', '전문가']
 
 /** 카드 종류 — 사람은 결과에 든 사람(result)과 다른 참여자(person)로 나눠 보임 */
 export type CardKind = 'result' | NodeKind

@@ -1,0 +1,130 @@
+import type { FilterFacet, GraphEdge, GraphFilter, GraphNode, Period } from '../types'
+
+export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'client', 'business']
+
+/** 필터 칩 하나 — 값(역할 이름 또는 노드 id)과 보이는 이름 */
+export interface FacetOption {
+  value: string
+  label: string
+}
+
+export type FacetOptions = Record<FilterFacet, FacetOption[]>
+
+/** 아무것도 끄지 않은 필터 */
+export const emptyGraphFilter = (period: Period): GraphFilter => ({
+  off: { role: [], skill: [], client: [], business: [] },
+  period,
+})
+
+/** 꺼 둔 값 수 (필터 버튼의 숫자) */
+export const countOff = (filter: GraphFilter) =>
+  FILTER_FACETS.reduce((sum, facet) => sum + filter.off[facet].length, 0)
+
+/** 여러 개 고르는 값이 같은지 (고른 순서는 안 봄) */
+const sameSelection = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value) => b.includes(value))
+
+/** 두 필터가 같은지. 고칠 때마다 새 객체가 생겨서 값으로 비교함 (껐다 켠 필터도 같게) */
+export const sameGraphFilter = (a: GraphFilter, b: GraphFilter) =>
+  a.period.from === b.period.from &&
+  a.period.to === b.period.to &&
+  FILTER_FACETS.every((facet) => sameSelection(a.off[facet], b.off[facet]))
+
+/** 많이 나온 값이 앞, 같으면 이름 순 */
+function ranked(counts: Map<string, { label: string; count: number }>): FacetOption[] {
+  return [...counts]
+    .sort(([, a], [, b]) => b.count - a.count || a.label.localeCompare(b.label, 'ko'))
+    .map(([value, { label }]) => ({ value, label }))
+}
+
+/**
+ * 지금 그래프에 보이는 노드 · 선에서 필터 칩을 만듦 (펼치면 하나씩 늘어남)
+ * 역할은 참여 선의 역할, 기술 · 고객사 · 사업은 그 노드. 이어진 선이 많은 순
+ */
+export function facetOptions(nodes: GraphNode[], edges: GraphEdge[]): FacetOptions {
+  const degree = new Map<string, number>()
+  const roles = new Map<string, { label: string; count: number }>()
+  for (const edge of edges) {
+    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
+    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
+    if (edge.type === 'PARTICIPATED' && edge.role) {
+      roles.set(edge.role, { label: edge.role, count: (roles.get(edge.role)?.count ?? 0) + 1 })
+    }
+  }
+  const byKind = (kind: GraphNode['kind']) =>
+    ranked(
+      new Map(
+        nodes
+          .filter((node) => node.kind === kind)
+          .map((node) => [node.id, { label: node.name, count: degree.get(node.id) ?? 0 }]),
+      ),
+    )
+
+  return {
+    role: ranked(roles),
+    skill: byKind('skill'),
+    client: byKind('client'),
+    business: byKind('business'),
+  }
+}
+
+/** 필터를 적용한 결과 — 뺄 노드 · 선, 결과 인물과 끊겨서 흐리게 둘 노드 */
+export interface AppliedFilter {
+  hiddenNodes: Set<string>
+  hiddenEdges: Set<string>
+  dimmed: Set<string>
+}
+
+/**
+ * 끈 값에 걸리는 노드 · 선을 빼고, 그래서 결과 인물과 이어지지 않게 된 노드는 흐리게 남김
+ * - 기술 · 사업 · 고객사를 끄면 그 노드. 고객사를 끄면 그 고객사의 사업, 사업을 끄면 그 사업의 프로젝트도
+ * - 역할을 끄면 그 역할로 참여한 선 (사람 · 프로젝트는 다른 선으로 이어져 있으면 그대로)
+ * @param roots 결과 인물 id — 여기서 이어지는지 봄
+ */
+export function applyGraphFilter(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  filter: GraphFilter,
+  roots: Set<string>,
+): AppliedFilter {
+  const { off } = filter
+  const hiddenNodes = new Set([...off.skill, ...off.client, ...off.business])
+  for (const edge of edges) {
+    if (edge.type === 'ORDERED_BY' && hiddenNodes.has(edge.target)) hiddenNodes.add(edge.source)
+  }
+  for (const edge of edges) {
+    if (edge.type === 'PHASE_OF' && hiddenNodes.has(edge.target)) hiddenNodes.add(edge.source)
+  }
+
+  const offRoles = new Set(off.role)
+  const hiddenEdges = new Set(
+    edges
+      .filter(
+        (edge) =>
+          hiddenNodes.has(edge.source) ||
+          hiddenNodes.has(edge.target) ||
+          (edge.type === 'PARTICIPATED' && edge.role !== undefined && offRoles.has(edge.role)),
+      )
+      .map((edge) => edge.id),
+  )
+
+  // 남은 선으로 결과 인물에서 닿는 노드를 찾음 — 못 닿으면 흐리게
+  const neighbors = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (hiddenEdges.has(edge.id)) continue
+    neighbors.set(edge.source, [...(neighbors.get(edge.source) ?? []), edge.target])
+    neighbors.set(edge.target, [...(neighbors.get(edge.target) ?? []), edge.source])
+  }
+  const shown = nodes.map((node) => node.id).filter((id) => !hiddenNodes.has(id))
+  const reached = new Set(shown.filter((id) => roots.has(id)))
+  const queue = [...reached]
+  while (queue.length > 0) {
+    for (const next of neighbors.get(queue.pop()!) ?? []) {
+      if (reached.has(next)) continue
+      reached.add(next)
+      queue.push(next)
+    }
+  }
+
+  return { hiddenNodes, hiddenEdges, dimmed: new Set(shown.filter((id) => !reached.has(id))) }
+}

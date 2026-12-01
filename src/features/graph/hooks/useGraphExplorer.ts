@@ -4,9 +4,9 @@ import { questionTextSchema } from '@/features/search'
 
 import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
-import type { Filters, SearchResult } from '../types'
+import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction } from '../utils/explorer-status'
-import { sameFilters } from '../utils/filter'
+import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
 import {
   edgeLook,
   nodeLook,
@@ -22,11 +22,10 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의) · 빈 곳을 누르면 다시 경로 강조
  * - 결과에서 다시 물으면 (관계 질의) 답만 강조하고 나머지는 흐리게
  * - 처음으로: 결과 그래프만 남김
- * 필터(hidden)는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
- * @param hidden 필터로 숨길 결과 인물
- * @param filters 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
+ * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
+ * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  */
-export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filters: Filters) {
+export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
@@ -41,38 +40,54 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
     [result],
   )
   const resultIds = useMemo(() => new Set(result.people.map((p) => p.id)), [result])
-  // 필터로 숨긴 사람을 골라 둔 상태였다면 고른 것도 풂
-  const selected = state.selectedId && !hidden.has(state.selectedId) ? state.selectedId : null
   const { query } = state
+
+  // 펼쳐 둔 그래프 (필터 전) — 필터 칩 항목은 여기서 만듦 (끈 값도 칩으로 남게)
+  const expanded = useMemo(() => {
+    const nodes = [...state.visible].map((id) => state.nodes.get(id)!)
+    const edges = [...state.edges.values()].filter(
+      (e) => state.visible.has(e.source) && state.visible.has(e.target),
+    )
+    return { nodes, edges }
+  }, [state.visible, state.nodes, state.edges])
+  const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
+  const applied = useMemo(
+    () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
+    [expanded, filter, resultIds],
+  )
+  const { hiddenNodes, hiddenEdges, dimmed } = applied
+  // 필터로 뺀 노드를 골라 둔 상태였다면 고른 것도 풂
+  const selected = state.selectedId && !hiddenNodes.has(state.selectedId) ? state.selectedId : null
 
   const nodes = useMemo<CanvasNode[]>(() => {
     const highlight: Highlight = { selected, query, path }
-    return [...state.visible]
-      .filter((id) => !hidden.has(id))
-      .map((id) => {
-        const node = state.nodes.get(id)!
-        const card: CardKind = node.kind === 'person' && resultIds.has(id) ? 'result' : node.kind
-        return { ...node, card, look: nodeLook(id, highlight) }
+    return expanded.nodes
+      .filter((node) => !hiddenNodes.has(node.id))
+      .map((node) => {
+        const card: CardKind =
+          node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
+        // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
+        const look = nodeLook(node.id, highlight)
+        return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
       })
-  }, [state.visible, state.nodes, hidden, selected, query, path, resultIds])
+  }, [expanded, hiddenNodes, dimmed, selected, query, path, resultIds])
 
   const edges = useMemo<CanvasEdge[]>(() => {
     const highlight: Highlight = { selected, query, path }
     const shown = new Set(nodes.map((n) => n.id))
-    return [...state.edges.values()]
-      .filter((e) => shown.has(e.source) && shown.has(e.target))
-      .map((edge) => ({ ...edge, label: relationLabel(edge), look: edgeLook(edge, highlight) }))
-  }, [nodes, state.edges, selected, query, path])
+    return expanded.edges
+      .filter((e) => !hiddenEdges.has(e.id) && shown.has(e.source) && shown.has(e.target))
+      .map((edge) => ({
+        ...edge,
+        label: relationLabel(edge),
+        look:
+          dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
+      }))
+  }, [nodes, expanded, hiddenEdges, dimmed, selected, query, path])
 
-  // 답 목록은 필터로 숨긴 사람을 뺌
   const visibleQuery = useMemo(
-    () =>
-      query && {
-        question: query.question,
-        scope: query.scope,
-        items: query.items.filter((item) => !hidden.has(item.id)),
-      },
-    [query, hidden],
+    () => query && { question: query.question, scope: query.scope, items: query.items },
+    [query],
   )
   // 질의 답에 든 사람 — 아래 카드 줄에서 나머지를 흐리게
   const matchedIds = useMemo(
@@ -83,8 +98,8 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
   const focusIds = useMemo(() => {
     if (selected) return [selected]
     if (visibleQuery) return visibleQuery.items.map((item) => item.id)
-    return result.people.map((p) => p.id).filter((id) => !hidden.has(id))
-  }, [selected, visibleQuery, result, hidden])
+    return result.people.map((p) => p.id)
+  }, [selected, visibleQuery, result])
 
   /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
   const request = async <T>(
@@ -121,7 +136,7 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
   const showingRecorded =
     state.selectedId === null &&
     recorded !== undefined &&
-    sameFilters(recorded.filters, filters) &&
+    sameGraphFilter(recorded.filter, filter) &&
     recorded.graph.nodes === state.nodes &&
     recorded.graph.edges === state.edges &&
     recorded.graph.visible === state.visible
@@ -130,9 +145,11 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
   return {
     nodes,
     edges,
+    /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 고객사 · 사업 */
+    facets,
     selectedId: selected,
-    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden }),
-    /** 지금 강조 중인 질의 (답 목록은 필터로 숨긴 사람을 뺌) */
+    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden: hiddenNodes }),
+    /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
     matchedIds,
@@ -159,12 +176,12 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
       const ticket = ++queryTicketRef.current
-      const people = result.people.map((p) => p.id).filter((id) => !hidden.has(id))
+      const people = result.people.map((p) => p.id)
       const askedAt = new Date()
-      const askedFilters = filters
+      const askedFilter = filter
       void request(
-        queryGraph(parsed.data, people, [...hidden]),
-        (answer) => dispatch({ type: 'queried', result: answer, askedAt, filters: askedFilters }),
+        queryGraph(parsed.data, people, []),
+        (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
         '질의 결과를 불러오지 못했어요.',
         () => ticket === queryTicketRef.current,
       )
