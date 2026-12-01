@@ -40,8 +40,8 @@ export async function queryGraph(
 }
 
 /**
- * 결과 인물 한 명의 상세 — 인사 정보 · AI 추천 이유 · 검색한 사업의 프로젝트 · 전체 이력
- * @param businessCode 검색 결과를 묶은 사업 (추천 이유와 '프로젝트 상세'가 이 사업 기준)
+ * 결과 인물 한 명의 상세 — 인사 정보 · 검색한 사업의 프로젝트 · 전체 이력
+ * @param businessCode 검색 결과를 묶은 사업 ('프로젝트 상세'가 이 사업 기준)
  * TODO: 인물 API가 나오면 서버 질의로 교체 — 응답은 personDetailSchema로 검사
  */
 export async function getPersonDetail(id: string, businessCode: string): Promise<PersonDetail> {
