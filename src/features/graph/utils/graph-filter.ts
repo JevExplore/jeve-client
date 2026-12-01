@@ -16,9 +16,15 @@ export const emptyGraphFilter = (period: Period): GraphFilter => ({
   period,
 })
 
-/** 꺼 둔 값 수 (필터 버튼의 숫자) */
-export const countOff = (filter: GraphFilter) =>
-  FILTER_FACETS.reduce((sum, facet) => sum + filter.off[facet].length, 0)
+/**
+ * 꺼 둔 값 중 지금 패널에 칩이 있는 것의 수 (필터 버튼의 숫자)
+ * 처음으로 등으로 칩이 사라진 값은 끈 상태는 기억하되 (다시 펼치면 꺼진 채로) 개수에서는 뺌
+ */
+export const countOff = (filter: GraphFilter, facets: FacetOptions) =>
+  FILTER_FACETS.reduce((sum, facet) => {
+    const off = new Set(filter.off[facet])
+    return sum + facets[facet].filter((option) => off.has(option.value)).length
+  }, 0)
 
 /** 여러 개 고르는 값이 같은지 (고른 순서는 안 봄) */
 const sameSelection = (a: readonly string[], b: readonly string[]) =>
