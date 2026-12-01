@@ -355,9 +355,15 @@ export class GraphController {
       layout.run()
     }
 
-    /** 계산한 자리에서 겹친 카드를 벌린 뒤, 지금 자리에서 그 자리로 움직임 */
-    const moveTo = (positions: Map<string, Point>) =>
-      run(presetLayout(cy, separated(cy, positions, movable), animate))
+    /**
+     * 계산한 자리에서 겹친 카드를 벌린 뒤, 지금 자리에서 그 자리로 움직임
+     * @param columns 열 배치 — 열 제목도 벌린 뒤 자리로 (카드와 제목 사이가 어긋나지 않게)
+     */
+    const moveTo = (positions: Map<string, Point>, columns = false) => {
+      const settled = separated(cy, positions, movable)
+      if (columns) this.setColumns(settled)
+      run(presetLayout(cy, settled, animate))
+    }
     /**
      * 자유 배치 — 움직임 없이 먼저 계산해서 자리만 얻고, 원래 자리로 되돌린 다음 moveTo로 움직임
      * (fcose는 카드끼리 겹치지 않게 막지 못해서, 같은 사람들과 이어진 프로젝트끼리 한 자리에 모이기도 함)
@@ -390,8 +396,7 @@ export class GraphController {
               .nodes()
               .map((node) => [node.id(), positions.get(node.id()) ?? node.position()] as const),
           )
-          this.setColumns(current)
-          moveTo(current)
+          moveTo(current, true)
         })
         .catch((error: unknown) => {
           // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
