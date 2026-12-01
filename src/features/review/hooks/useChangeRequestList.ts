@@ -6,12 +6,12 @@ import { DEFAULT_PAGE_SIZE, type ReviewTab } from './useReviewQueue'
 
 /**
  * 검색어가 사람 · 코드 · 표기 · 보낸 메모 · 보낸 사람 중 하나에 들어 있는지.
- * 보낸 사람은 화면에 보이는 이름과 원래 값(계정 id) 둘 다 찾음
+ * 보낸 사람은 화면에 보이는 이름으로 찾음 (계정 id를 같이 찾으면 'a', '1' 같은 짧은 검색어에 안 보이는 글자로 걸림)
  */
 function matches(item: ChangeRequestItem, query: string, actorLabel: (actor: string) => string) {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  return [item.person, item.rowCode, item.source, item.note, item.actor, actorLabel(item.actor)]
+  return [item.person, item.rowCode, item.source, item.note, actorLabel(item.actor)]
     .join(' ')
     .toLowerCase()
     .includes(q)
