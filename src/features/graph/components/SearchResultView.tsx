@@ -173,6 +173,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             current: explorer.currentTurn,
             // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
             onPick: (turn) => {
+              // 지금 보는 후속 질문을 다시 고르면 그대로 (뒤로 가기에 같은 단계가 쌓이지 않게)
+              if (turn > 0 && turn === explorer.currentTurn) return
               const asked = explorer.history[turn - 1]
               if (asked) setFilter(asked.filter)
               explorer.restore(turn)
