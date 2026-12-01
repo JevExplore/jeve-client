@@ -24,6 +24,8 @@ interface GraphCanvasProps {
   insets: Insets
   /** 바뀌면 (질의할 때마다) 화면을 다시 맞춤 */
   fitKey: number
+  /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
+  tidyKey: number
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
   /** 화면 읽기 도구용 그래프 요약 */
@@ -48,6 +50,7 @@ export default function GraphCanvas({
   onBackgroundTap,
   insets,
   fitKey,
+  tidyKey,
   renderTooltip,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
@@ -90,6 +93,11 @@ export default function GraphCanvas({
   useLayoutEffect(() => {
     if (fitKey > 0) controller?.fit()
   }, [controller, fitKey])
+
+  // 정렬 버튼 — 지금 보이는 노드를 처음부터 다시 배치
+  useLayoutEffect(() => {
+    if (tidyKey > 0) controller?.tidy()
+  }, [controller, tidyKey])
 
   // 패널 크기가 바뀌면 (필터 · 사이드바 열고 닫기) 다시 맞춤
   useEffect(() => {

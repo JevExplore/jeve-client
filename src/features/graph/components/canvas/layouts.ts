@@ -43,6 +43,78 @@ export function fcoseLayout(
   } as cytoscape.LayoutOptions)
 }
 
+/** 정렬 버튼의 원 순서 — 0이 가운데 (고객사 · 사업 → 프로젝트 → 사람 → 기술) */
+const RING: Record<NodeKind, number> = {
+  client: 0,
+  business: 0,
+  project: 1,
+  person: 2,
+  skill: 3,
+}
+/** 원 하나에 놓을 때 카드 사이 둘레 길이 (카드 폭 + 틈) */
+const RING_SLOT: Record<NodeKind, number> = {
+  client: 0,
+  business: 0,
+  project: 220,
+  person: 190,
+  skill: 150,
+}
+/** 원과 원 사이 최소 간격 */
+const RING_GAP = 110
+
+/**
+ * 정렬 (동심원) — 가운데에 고객사 · 사업, 바깥으로 프로젝트 · 사람 · 기술 원
+ * 원 크기는 그 원에 놓을 카드 수에 맞추고, 바깥 원 노드는 안쪽에서 이어진 노드 쪽 각도에 놓아 선이 덜 엇갈리게
+ * @returns 노드 가운데 좌표
+ */
+export function radialPositions(cy: Core): Map<string, Point> {
+  const rings: string[][] = [[], [], [], []]
+  cy.nodes().forEach((node) => {
+    rings[RING[kindOf(cy, node.id())]]!.push(node.id())
+  })
+  const positions = new Map<string, Point>()
+  const angles = new Map<string, number>()
+
+  // 가운데 — 사업 · 고객사를 가로로 나란히
+  const center = rings[0]!
+  center.forEach((id, i) => {
+    positions.set(id, { x: (i - (center.length - 1) / 2) * 260, y: 0 })
+    angles.set(id, i === 0 ? -Math.PI / 2 : Math.PI / 2)
+  })
+
+  let radius = center.length > 0 ? 120 : 0
+  for (let level = 1; level < rings.length; level++) {
+    const ids = rings[level]!
+    if (ids.length === 0) continue
+    const kind = kindOf(cy, ids[0]!)
+    radius = Math.max(radius + RING_GAP, (ids.length * RING_SLOT[kind]) / (2 * Math.PI))
+    // 이미 놓은 이웃의 평균 각도 순으로 (없으면 원래 순서)
+    const order = ids
+      .map((id, index) => {
+        const placed = cy
+          .getElementById(id)
+          .neighborhood('node')
+          .map((n) => angles.get(n.id()))
+          .filter((a): a is number => a !== undefined)
+        const mean =
+          placed.length > 0
+            ? Math.atan2(
+                placed.reduce((sum, a) => sum + Math.sin(a), 0),
+                placed.reduce((sum, a) => sum + Math.cos(a), 0),
+              )
+            : index
+        return { id, mean }
+      })
+      .sort((a, b) => a.mean - b.mean)
+    order.forEach(({ id }, i) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / order.length
+      angles.set(id, angle)
+      positions.set(id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })
+    })
+  }
+  return positions
+}
+
 let elkInstance: Promise<ELK> | null = null
 /** elkjs는 무거워서 (gzip 450KB) 처음 열 배치를 고를 때 한 번만 불러옴 */
 const loadElk = () =>

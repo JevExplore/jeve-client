@@ -29,6 +29,8 @@ interface ResultGraphCanvasProps {
   explorer: ExplorerView
   hover: HoverView
   mode: GraphLayout
+  /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
+  tidyKey: number
   /** 필터에 맞는 결과 인물 (말풍선 내용) */
   people: Person[]
   businessName: string
@@ -51,6 +53,7 @@ export default function ResultGraphCanvas({
   explorer,
   hover,
   mode,
+  tidyKey,
   people,
   businessName,
   onOpenDetail,
@@ -105,6 +108,7 @@ export default function ResultGraphCanvas({
         onBackgroundTap={() => explorer.select(null)}
         insets={insets}
         fitKey={explorer.fitKey}
+        tidyKey={tidyKey}
         aria-label={`결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`}
         renderTooltip={(id) => {
           const person = people.find((p) => p.id === id)

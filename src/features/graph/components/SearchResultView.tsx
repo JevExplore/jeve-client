@@ -39,6 +39,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState<SideTab>('filter')
+  // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
+  const [tidyKey, setTidyKey] = useState(0)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
@@ -132,6 +134,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               explorer={explorer}
               hover={hovered}
               mode={mode}
+              tidyKey={tidyKey}
               people={people}
               businessName={result.business.name}
               onOpenDetail={openDetail}
@@ -143,6 +146,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               onModeChange={setMode}
               pathOnly={explorer.pathOnly}
               onPathOnlyChange={explorer.setPathOnly}
+              onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               showStatus={explorer.query?.items.length === 0}
             />

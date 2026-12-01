@@ -11,6 +11,7 @@ import {
   elkPositions,
   fcoseLayout,
   presetLayout,
+  radialPositions,
   type ColumnHead,
   type Point,
 } from './layouts'
@@ -221,6 +222,11 @@ export class GraphController {
     else cy.viewport(viewport)
   }
 
+  /** 지금 보이는 노드를 처음부터 다시 배치 (끌거나 여러 번 펼쳐서 흐트러졌을 때) */
+  tidy() {
+    if (this.cy.nodes().nonempty()) this.runLayout(Infinity, undefined, true)
+  }
+
   zoomBy(direction: 1 | -1) {
     const cy = this.cy
     cy.stop(true)
@@ -308,7 +314,8 @@ export class GraphController {
 
   /** 자유(fcose) 또는 열(ELK)로 배치 */
   /** @param movable 주면 이 노드만 움직이고 나머지는 그 자리에 고정 (자유 배치) */
-  private runLayout(addedCount: number, movable?: Set<string>) {
+  /** @param tidy 정렬 버튼 — 자유 배치면 동심원으로 (가운데 사업, 바깥 사람) */
+  private runLayout(addedCount: number, movable?: Set<string>, tidy = false) {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
@@ -345,7 +352,11 @@ export class GraphController {
     } else {
       this.setColumns(null)
       const fixed = movable && cy.nodes().filter((n) => !movable.has(n.id()))
-      run(fcoseLayout(cy, addedCount, animate, fixed))
+      run(
+        tidy
+          ? presetLayout(cy, radialPositions(cy), animate)
+          : fcoseLayout(cy, addedCount, animate, fixed),
+      )
     }
   }
 
