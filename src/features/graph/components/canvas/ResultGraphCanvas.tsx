@@ -89,6 +89,7 @@ export default function ResultGraphCanvas({
         edges={explorer.edges}
         mode={mode}
         focusIds={explorer.focusIds}
+        anchorId={explorer.selectedId}
         hoveredId={hover.hoveredId}
         onHover={hover.hover}
         onUnhover={hover.unhover}

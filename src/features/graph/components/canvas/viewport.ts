@@ -17,17 +17,24 @@ interface FitOptions {
   insets: Insets
   /** 다 안 들어올 때 꼭 보이게 할 노드 (고른 노드 · 질의 답 · 결과 인물) */
   focusIds: string[]
+  /** true면 전체가 아니라 focusIds를 가운데 두고 맞춤 (고른 노드와 이웃) */
+  centerOnFocus?: boolean
   /** 열 배치의 열 이름 자리 (그래프 위쪽) */
   headSpace: number
 }
 
 /**
- * 전체가 비운 자리 안 가운데에 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
+ * 전체(centerOnFocus면 고른 노드와 이웃)가 비운 자리 안 가운데에 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
  * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 잘리지 않게 최소한만 옮김 (나머지는 끌어서 봄)
  */
-export function fittedViewport(cy: Core, { insets, focusIds, headSpace }: FitOptions) {
+export function fittedViewport(
+  cy: Core,
+  { insets, focusIds, centerOnFocus = false, headSpace }: FitOptions,
+) {
   const { top, right, bottom, left } = insets
-  const box = cy.nodes().boundingBox()
+  const focus = cy.collection()
+  for (const id of focusIds) focus.merge(cy.getElementById(id))
+  const box = (centerOnFocus && focus.nonempty() ? focus : cy.nodes()).boundingBox()
   const width = cy.width() - left - right
   const height = cy.height() - top - bottom
   const zoom = Math.max(
@@ -39,8 +46,6 @@ export function fittedViewport(cy: Core, { insets, focusIds, headSpace }: FitOpt
     y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,
   }
 
-  const focus = cy.collection()
-  for (const id of focusIds) focus.merge(cy.getElementById(id))
   if (focus.nonempty()) {
     const f = focus.boundingBox()
     const x1 = f.x1 * zoom + pan.x

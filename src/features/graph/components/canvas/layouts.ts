@@ -1,4 +1,4 @@
-import cytoscape, { type Core, type Layouts } from 'cytoscape'
+import cytoscape, { type Core, type Layouts, type NodeCollection } from 'cytoscape'
 import fcose from 'cytoscape-fcose'
 import type { ELK } from 'elkjs/lib/elk.bundled.js'
 
@@ -16,15 +16,23 @@ const kindOf = (cy: Core, id: string) => cy.getElementById(id).data('kind') as N
 
 /**
  * 자유 배치 (fcose) — 한꺼번에 많이 늘면 처음부터, 조금 늘면 지금 자리에서 이어서 배치
+ * fixed를 주면 그 노드는 그 자리에 두고 나머지(새로 펼친 이웃)만 다듬음
  * 카드가 커서(최대 216 × 52) 서로 밀어내는 힘 · 선 길이를 점보다 넉넉하게 둠
  */
-export function fcoseLayout(cy: Core, addedCount: number, animate: boolean): Layouts {
+export function fcoseLayout(
+  cy: Core,
+  addedCount: number,
+  animate: boolean,
+  fixed?: NodeCollection,
+): Layouts {
   return cy.layout({
     name: 'fcose',
     quality: 'proof',
     animate,
     animationDuration: 500,
-    randomize: addedCount > 4,
+    // 고정할 노드가 있으면 지금 자리에서 이어서 (처음부터 섞으면 고정이 무의미)
+    randomize: !fixed && addedCount > 4,
+    fixedNodeConstraint: fixed?.map((node) => ({ nodeId: node.id(), position: node.position() })),
     nodeRepulsion: () => 45000,
     idealEdgeLength: () => 140,
     edgeElasticity: () => 0.3,

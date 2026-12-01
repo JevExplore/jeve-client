@@ -13,6 +13,8 @@ interface GraphCanvasProps {
   mode: GraphLayout
   /** 화면을 맞출 때 꼭 보이게 할 노드 */
   focusIds: string[]
+  /** 고른 노드 — 펼친 이웃을 이 둘레에 놓고 화면을 focusIds 가운데로 맞춤 */
+  anchorId: string | null
   /** 말풍선을 띄울 노드 (그래프나 아래 카드에 마우스를 올린 사람) */
   hoveredId: string | null
   onHover: (id: string) => void
@@ -38,6 +40,7 @@ export default function GraphCanvas({
   edges,
   mode,
   focusIds,
+  anchorId,
   hoveredId,
   onHover,
   onUnhover,
@@ -67,8 +70,9 @@ export default function GraphCanvas({
       handlers: { onHover, onUnhover, onNodeTap, onBackgroundTap, onColumns: setColumns },
       insets,
       focusIds,
+      anchorId,
     })
-  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds])
+  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds, anchorId])
 
   // 비울 자리가 바뀌면(좁은 화면에서 도구 모음이 위로 쌓임 등) 다시 맞춤. 사용자가 옮긴 뒤면 그대로 둠
   // 아래 여백만 봄 (좁은 화면에서 도구 모음이 위로 쌓이면 바뀜)

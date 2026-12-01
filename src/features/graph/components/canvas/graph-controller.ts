@@ -30,6 +30,8 @@ interface GraphHandlers {
 const ZOOM_STEP = 1.25
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
+/** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 200px보다 넉넉히) */
+const RING_RADIUS = 260
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
 export const CARD_ID_ATTR = 'data-node-id'
 
@@ -54,8 +56,10 @@ export class GraphController {
 
   private handlers = NOOP_HANDLERS
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
-  /** 화면을 맞출 때 꼭 보이게 할 노드 (고른 노드 · 결과 인물) */
+  /** 화면을 맞출 때 꼭 보이게 할 노드 (고른 노드와 이웃 · 질의 답 · 결과 인물) */
   private focusIds: string[] = []
+  /** 고른 노드 — 새로 펼친 이웃을 이 노드 둘레에 놓고, 화면도 focusIds를 가운데 둠 */
+  private anchorId: string | null = null
   private mode: GraphLayout | null = null
   /** 마우스를 올려 둔 노드 */
   private hovered: string | null = null
@@ -98,10 +102,16 @@ export class GraphController {
   }
 
   /** React 쪽 최신 콜백 · 맞춤 조건 */
-  configure(options: { handlers: GraphHandlers; insets: Insets; focusIds: string[] }) {
+  configure(options: {
+    handlers: GraphHandlers
+    insets: Insets
+    focusIds: string[]
+    anchorId: string | null
+  }) {
     this.handlers = options.handlers
     this.insets = options.insets
     this.focusIds = options.focusIds
+    this.anchorId = options.anchorId
   }
 
   subscribe = (listener: () => void) => {
@@ -126,8 +136,8 @@ export class GraphController {
     })
     removed.remove()
 
-    // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드 수
-    let added = 0
+    // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드
+    const fresh: string[] = []
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
@@ -137,7 +147,7 @@ export class GraphController {
           data: { id: node.id, kind: node.kind },
           position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        if (!remembered) added++
+        if (!remembered) fresh.push(node.id)
       }
       for (const edge of edges) {
         if (cy.getElementById(edge.id).nonempty()) continue
@@ -154,8 +164,37 @@ export class GraphController {
     const modeChanged = this.mode !== mode
     this.mode = mode
     // 빠지기만 했거나 기억해 둔 자리로 돌아온 것뿐이면 (필터 끄고 켜기 · 처음으로) 다시 배치하지 않음 — 보던 그림이 그대로
-    if (modeChanged) this.runLayout(Infinity)
-    else if (added > 0) this.runLayout(added)
+    if (modeChanged) {
+      this.runLayout(Infinity)
+    } else if (fresh.length > 0) {
+      // 고른 노드를 펼친 거면 새 이웃만 그 둘레에 놓고 나머지는 그 자리 그대로 (자유 배치일 때)
+      const anchor = this.anchorId ? cy.getElementById(this.anchorId) : cy.collection()
+      if (mode === 'fcose' && anchor.nonempty() && !fresh.includes(anchor.id())) {
+        this.ringAround(anchor.position(), fresh)
+        this.runLayout(fresh.length, new Set(fresh))
+      } else {
+        this.runLayout(fresh.length)
+      }
+    }
+  }
+
+  /** 새 노드를 고른 노드 둘레에 부채꼴로 놓음 — 그래프 바깥쪽을 향하게 (배치가 겹침만 다듬음) */
+  private ringAround(center: Point, ids: string[]) {
+    const cy = this.cy
+    const rest = cy.nodes().filter((n) => !ids.includes(n.id()))
+    const box = rest.boundingBox()
+    const outward = Math.atan2(center.y - (box.y1 + box.y2) / 2, center.x - (box.x1 + box.x2) / 2)
+    const spread = Math.min(Math.PI * 2, ids.length * 0.55)
+    ids.forEach((id, i) => {
+      const angle =
+        ids.length === 1
+          ? outward
+          : outward - spread / 2 + (spread * i) / Math.max(ids.length - 1, 1)
+      cy.getElementById(id).position({
+        x: center.x + Math.cos(angle) * RING_RADIUS,
+        y: center.y + Math.sin(angle) * RING_RADIUS,
+      })
+    })
   }
 
   /**
@@ -168,6 +207,7 @@ export class GraphController {
     const viewport = fittedViewport(cy, {
       insets: this.insets,
       focusIds: this.focusIds,
+      centerOnFocus: this.anchorId !== null,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     })
     cy.stop(true)
@@ -259,7 +299,8 @@ export class GraphController {
   }
 
   /** 자유(fcose) 또는 열(ELK)로 배치 */
-  private runLayout(addedCount: number) {
+  /** @param movable 주면 이 노드만 움직이고 나머지는 그 자리에 고정 (자유 배치) */
+  private runLayout(addedCount: number, movable?: Set<string>) {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
@@ -295,7 +336,8 @@ export class GraphController {
         })
     } else {
       this.setColumns(null)
-      run(fcoseLayout(cy, addedCount, animate))
+      const fixed = movable && cy.nodes().filter((n) => !movable.has(n.id()))
+      run(fcoseLayout(cy, addedCount, animate, fixed))
     }
   }
 
