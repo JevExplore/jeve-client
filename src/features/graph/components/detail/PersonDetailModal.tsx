@@ -3,7 +3,6 @@ import { useId } from 'react'
 import { Dialog, Icon } from '@/common/components'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
-import AiReason from './AiReason'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 
@@ -57,7 +56,6 @@ export default function PersonDetailModal({
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
-            {state.detail.reason && <AiReason reason={state.detail.reason} />}
             {/* 사람이 바뀌면 탭을 처음(프로젝트 상세)으로 */}
             <ProjectHistorySection
               key={state.detail.id}

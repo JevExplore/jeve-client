@@ -148,29 +148,6 @@ function projectsOf(personId: string, skills: string[]): ProjectHistory[] {
     .map((project, index) => ({ ...project, skills: skillsAt(skills, index) }))
 }
 
-/** 같은 사업 결과에 든 까닭 — 단계 · 역할 · 원천 이름이 달라도 한 사업으로 묶었다는 설명 */
-function reasonOf(projects: ProjectHistory[], businessName: string, businessCode: string) {
-  if (projects.length === 0) return undefined
-  const phases = [...projects].reverse()
-  const roles = [...new Set(phases.map((p) => p.role))].join(', ')
-  const where = phases.map((p) => `${p.phase ?? p.name}(${p.period.from.slice(0, 4)})`).join(' · ')
-  const joined =
-    phases.length > 1
-      ? `${businessName} ${where}에 모두 참여해 ${roles} 역할을 맡았어요.`
-      : `${businessName} ${where}에 참여해 ${roles} 역할을 맡았어요.`
-
-  // 원천 이름이 정규화한 이름과 다른 것만 예로 듦
-  const renamed = [
-    ...new Set(phases.filter((p) => p.sourceName !== p.name).map((p) => p.sourceName)),
-  ]
-  if (renamed.length === 0) return joined
-  const examples = [renamed[0], renamed.at(-1)]
-    .filter((name, i, list) => name && list.indexOf(name) === i)
-    .map((name) => `'${name}'`)
-    .join(', ')
-  return `${joined} 원천 이력에는 ${examples}처럼 이름이 다르게 적혀 있지만, 같은 사업(${businessCode})으로 묶어서 찾았어요.`
-}
-
 /** 결과 인물 한 명의 상세 (없는 사람이면 null) */
 export function mockPersonDetail(personId: string, businessCode: string): PersonDetail | null {
   const node = nodeById.get(personId)
@@ -188,7 +165,6 @@ export function mockPersonDetail(personId: string, businessCode: string): Person
     name: node.name,
     employeeNo: node.code ?? '',
     ...profile,
-    reason: reasonOf(businessProjects, business.name, businessCode),
     businessProjects,
     history,
   }
