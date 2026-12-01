@@ -151,8 +151,8 @@ export class GraphController {
 
     // 자리를 기억해 둔 노드가 아닌, 처음 들어온 노드
     const fresh: string[] = []
-    // 기억해 둔 자리로 돌아온 노드가 있는지 (열 제목을 다시 맞춤)
-    let restored = false
+    // 기억해 둔 자리로 돌아온 노드 (그 사이 다른 카드가 그 자리에 왔으면 비켜 놓고, 열 제목을 다시 맞춤)
+    const restored: string[] = []
     // 고른 노드에 선만 새로 붙었는지 (이미 있던 카드가 이웃이 됨 — 새 노드가 없어 배치는 안 하지만 화면은 다시 맞춤)
     let anchorGainedEdge = false
     cy.batch(() => {
@@ -164,7 +164,7 @@ export class GraphController {
           data: { id: node.id, kind: node.kind },
           position: remembered ?? this.spawnPoint(node.id, edges),
         })
-        if (remembered) restored = true
+        if (remembered) restored.push(node.id)
         else fresh.push(node.id)
       }
       for (const edge of edges) {
@@ -201,7 +201,22 @@ export class GraphController {
       } else {
         this.runLayout(fresh.length)
       }
-    } else if (this.hasColumns && (removed.nodes().nonempty() || restored)) {
+    } else if (restored.length > 0) {
+      // 숨긴 사이 정렬 · 배치로 다른 카드가 그 자리에 왔을 수 있어서, 돌아온 카드만 겹치지 않게 비켜 놓음
+      const settled = separated(cy, currentPositions(cy), new Set(restored))
+      cy.batch(() => {
+        for (const id of restored) {
+          const point = settled.get(id)
+          if (point) cy.getElementById(id).position(point)
+        }
+      })
+    }
+    if (
+      !modeChanged &&
+      fresh.length === 0 &&
+      this.hasColumns &&
+      (removed.nodes().nonempty() || restored.length > 0)
+    ) {
       // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
       this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
     }
