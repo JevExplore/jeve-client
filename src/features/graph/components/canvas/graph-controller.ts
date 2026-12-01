@@ -163,7 +163,12 @@ export class GraphController {
         if (!remembered) fresh.push(node.id)
       }
       for (const edge of edges) {
-        if (cy.getElementById(edge.id).nonempty()) continue
+        const existing = cy.getElementById(edge.id)
+        if (existing.nonempty()) {
+          // 묶은 선은 id는 그대로인데 이름이 바뀜 (예: 2차를 끄면 '1·2·3차' → '1·3차')
+          if (existing.data('label') !== edge.label) existing.data('label', edge.label)
+          continue
+        }
         cy.add({
           group: 'edges',
           data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
