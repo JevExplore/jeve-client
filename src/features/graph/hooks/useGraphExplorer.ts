@@ -108,8 +108,12 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
     queryTicketRef.current++
     dispatch({ type: 'reset', graph: result.graph })
   }
+  // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
   const canReset =
-    state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null
+    state.visible.size !== path.nodes.size ||
+    state.edges.size !== path.edges.size ||
+    state.selectedId !== null ||
+    query !== null
   // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나, 답을 받은 뒤 노드가 더 펼쳐졌거나,
   // 필터가 그때와 다르면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible은
   // 기록에 남긴 그 객체 그대로라 같은지만 보고, 필터는 값으로 비교)
