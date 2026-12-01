@@ -114,8 +114,9 @@ export function useGraphExplorer(
       near: hovered ? nearOf(hovered) : near,
       query: drawnQuery,
       path: drawnPath,
+      showPath: state.pathOnly,
     }
-  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath])
+  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath, state.pathOnly])
 
   const nodes = useMemo<CanvasNode[]>(
     () =>
