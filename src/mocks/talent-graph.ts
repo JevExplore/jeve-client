@@ -15,11 +15,11 @@ const CLIENTS: GraphNode[] = [
   { id: 'c-nps', kind: 'client', name: '국민연금공단', code: 'C0031', caption: '공공' },
 ]
 
-const BUSINESSES: GraphNode[] = [
-  { id: 'b-kepla', kind: 'business', name: 'KEPLA 수요 공급 계획 고도화', code: 'B0012' },
-  { id: 'b-sofa', kind: 'business', name: 'SOFA 통합 전환', code: 'B0007' },
-  { id: 'b-billing', kind: 'business', name: '차세대 빌링', code: 'B0021' },
-  { id: 'b-pension', kind: 'business', name: '연금 급여 심사 고도화', code: 'B0030' },
+const PROGRAMS: GraphNode[] = [
+  { id: 'b-kepla', kind: 'program', name: 'KEPLA 수요 공급 계획 고도화', code: 'B0012' },
+  { id: 'b-sofa', kind: 'program', name: 'SOFA 통합 전환', code: 'B0007' },
+  { id: 'b-billing', kind: 'program', name: '차세대 빌링', code: 'B0021' },
+  { id: 'b-pension', kind: 'program', name: '연금 급여 심사 고도화', code: 'B0030' },
 ]
 
 const PROJECTS: GraphNode[] = [
@@ -188,7 +188,7 @@ const HAS_SKILL: Record<string, string[]> = {
 }
 
 /** 프로젝트 → 사업 */
-const PHASE_OF: Record<string, string> = {
+const IN_PROGRAM: Record<string, string> = {
   'p-0768': 'b-kepla',
   'p-0871': 'b-kepla',
   'p-0948': 'b-kepla',
@@ -197,18 +197,20 @@ const PHASE_OF: Record<string, string> = {
   'p-0412': 'b-pension',
 }
 
-/** 사업 → 고객사 */
-const ORDERED_BY: Record<string, string> = {
-  'b-kepla': 'c-skhynix',
-  'b-sofa': 'c-skhynix',
-  'b-billing': 'c-sktelecom',
-  'b-pension': 'c-nps',
+/** 프로젝트 → 고객사 (ERD master.project.client_id, Neo4j FOR_CLIENT) */
+const FOR_CLIENT: Record<string, string> = {
+  'p-0768': 'c-skhynix',
+  'p-0871': 'c-skhynix',
+  'p-0948': 'c-skhynix',
+  'p-0700': 'c-skhynix',
+  'p-0233': 'c-sktelecom',
+  'p-0412': 'c-nps',
 }
 
 const EDGES: GraphEdge[] = [
   ...PARTICIPATED.map(([source, target, role]) => ({
     id: `${source}>${target}`,
-    type: 'PARTICIPATED' as const,
+    type: 'PARTICIPATED_IN' as const,
     source,
     target,
     role,
@@ -221,21 +223,21 @@ const EDGES: GraphEdge[] = [
       target,
     })),
   ),
-  ...Object.entries(PHASE_OF).map(([source, target]) => ({
+  ...Object.entries(IN_PROGRAM).map(([source, target]) => ({
     id: `${source}>${target}`,
-    type: 'PHASE_OF' as const,
+    type: 'IN_PROGRAM' as const,
     source,
     target,
   })),
-  ...Object.entries(ORDERED_BY).map(([source, target]) => ({
+  ...Object.entries(FOR_CLIENT).map(([source, target]) => ({
     id: `${source}>${target}`,
-    type: 'ORDERED_BY' as const,
+    type: 'FOR_CLIENT' as const,
     source,
     target,
   })),
 ]
 
 export const MOCK_TALENT_GRAPH = subgraphSchema.parse({
-  nodes: [...CLIENTS, ...BUSINESSES, ...PROJECTS, ...PEOPLE, ...SKILLS],
+  nodes: [...CLIENTS, ...PROGRAMS, ...PROJECTS, ...PEOPLE, ...SKILLS],
   edges: EDGES,
 })

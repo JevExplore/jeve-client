@@ -53,7 +53,7 @@ export function facetOptions(nodes: GraphNode[], edges: GraphEdge[]): FacetOptio
   for (const edge of edges) {
     degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1)
     degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1)
-    if (edge.type === 'PARTICIPATED' && edge.role) {
+    if ((edge.type === 'PARTICIPATED_IN' || edge.type === 'PRE_HIRE_SERVED') && edge.role) {
       roles.set(edge.role, { label: edge.role, count: (roles.get(edge.role)?.count ?? 0) + 1 })
     }
   }
@@ -70,7 +70,7 @@ export function facetOptions(nodes: GraphNode[], edges: GraphEdge[]): FacetOptio
     role: ranked(roles),
     skill: byKind('skill'),
     project: byKind('project'),
-    business: byKind('business'),
+    business: byKind('program'),
     client: byKind('client'),
   }
 }
@@ -84,7 +84,7 @@ export interface AppliedFilter {
 
 /**
  * 끈 값에 걸리는 노드 · 선을 빼고, 그래서 결과 인물과 이어지지 않게 된 노드는 흐리게 남김
- * - 기술 · 프로젝트 · 사업 · 고객사를 끄면 그 노드. 고객사를 끄면 그 고객사의 사업, 사업을 끄면 그 사업의 프로젝트도
+ * - 기술 · 프로젝트 · 사업 · 고객사를 끄면 그 노드. 고객사(FOR_CLIENT)나 사업(IN_PROGRAM)을 끄면 연결된 프로젝트도 함께 숨김
  * - 역할을 끄면 그 역할로 참여한 선 (사람 · 프로젝트는 다른 선으로 이어져 있으면 그대로)
  * - 그래서 선이 하나도 안 남은 노드는 뺌. 결과 인물만 흐리게 남김
  * @param roots 결과 인물 id — 여기서 이어지는지 봄
@@ -98,10 +98,12 @@ export function applyGraphFilter(
   const { off } = filter
   const hiddenNodes = new Set([...off.skill, ...off.project, ...off.business, ...off.client])
   for (const edge of edges) {
-    if (edge.type === 'ORDERED_BY' && hiddenNodes.has(edge.target)) hiddenNodes.add(edge.source)
-  }
-  for (const edge of edges) {
-    if (edge.type === 'PHASE_OF' && hiddenNodes.has(edge.target)) hiddenNodes.add(edge.source)
+    if (
+      (edge.type === 'FOR_CLIENT' || edge.type === 'IN_PROGRAM') &&
+      hiddenNodes.has(edge.target)
+    ) {
+      hiddenNodes.add(edge.source)
+    }
   }
 
   const offRoles = new Set(off.role)
@@ -111,7 +113,9 @@ export function applyGraphFilter(
         (edge) =>
           hiddenNodes.has(edge.source) ||
           hiddenNodes.has(edge.target) ||
-          (edge.type === 'PARTICIPATED' && edge.role !== undefined && offRoles.has(edge.role)),
+          ((edge.type === 'PARTICIPATED_IN' || edge.type === 'PRE_HIRE_SERVED') &&
+            edge.role !== undefined &&
+            offRoles.has(edge.role)),
       )
       .map((edge) => edge.id),
   )

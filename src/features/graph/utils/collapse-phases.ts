@@ -44,7 +44,7 @@ export function collapsePhases(
   // 묶이는 프로젝트 → 그 사업
   const merged = new Map<string, string>()
   for (const edge of edges) {
-    if (edge.type === 'PHASE_OF' && ids.has(edge.target) && !open.has(edge.target)) {
+    if (edge.type === 'IN_PROGRAM' && ids.has(edge.target) && !open.has(edge.target)) {
       merged.set(edge.source, edge.target)
     }
   }
@@ -58,7 +58,7 @@ export function collapsePhases(
   const groups = new Map<string, { first: GraphEdge; members: GraphEdge[] }>()
   const kept: GraphEdge[] = []
   for (const edge of edges) {
-    if (edge.type === 'PHASE_OF' && merged.has(edge.source)) {
+    if (edge.type === 'IN_PROGRAM' && merged.has(edge.source)) {
       edgeOf.set(edge.id, null)
       continue
     }
@@ -77,7 +77,8 @@ export function collapsePhases(
   }
 
   const labels = new Map<string, string>()
-  for (const [id, { members }] of groups) {
+  for (const [id, { first, members }] of groups) {
+    if (first.type !== 'PARTICIPATED_IN') continue
     const projects = members
       .map((edge) => byId.get(merged.has(edge.target) ? edge.target : edge.source))
       .filter((node): node is GraphNode => node !== undefined)

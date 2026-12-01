@@ -46,7 +46,8 @@ export function fcoseLayout(
 /** 정렬 버튼의 원 순서 — 0이 가운데 (고객사 · 사업 → 프로젝트 → 사람 → 기술) */
 const RING: Record<NodeKind, number> = {
   client: 0,
-  business: 0,
+  domain: 0,
+  program: 0,
   project: 1,
   person: 2,
   skill: 3,
@@ -54,7 +55,8 @@ const RING: Record<NodeKind, number> = {
 /** 원 하나에 놓을 때 카드 사이 둘레 길이 (카드 폭 + 틈) */
 const RING_SLOT: Record<NodeKind, number> = {
   client: 0,
-  business: 0,
+  domain: 0,
+  program: 0,
   project: 220,
   person: 190,
   skill: 150,

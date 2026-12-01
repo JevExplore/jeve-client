@@ -9,10 +9,18 @@ export default function CardBody({ node }: { node: CanvasNode }) {
       return <CardLines title={node.name} sub={node.caption} />
     case 'project':
       return <CardLines title={node.name} sub={`${node.code} · 프로젝트`} subFirst />
-    case 'business':
+    case 'program':
       return <CardLines title={node.name} sub={`${node.code} · 사업`} subFirst />
     case 'client':
       return <CardLines title={node.name} sub={`고객사 · ${node.code}`} />
+    case 'domain':
+      return (
+        <CardLines
+          title={node.name}
+          sub={node.code ? `${node.code} · 도메인` : '도메인'}
+          subFirst
+        />
+      )
     case 'skill':
       return null
   }

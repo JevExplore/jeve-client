@@ -1,7 +1,7 @@
 import { CARD_KIND_LABEL, type CardKind } from '../../constants'
 import KindMark from '../shared/KindMark'
 
-const KINDS: CardKind[] = ['result', 'person', 'project', 'business', 'client', 'skill']
+const KINDS: CardKind[] = ['result', 'person', 'project', 'program', 'client', 'skill']
 
 /** Figma Legend (82:233) — 카드 종류 */
 export default function GraphLegend() {

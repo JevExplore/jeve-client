@@ -129,10 +129,10 @@ const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
 function openFor(state: ExplorerState, id: string) {
   const kind = state.nodes.get(id)?.kind
   const opened = new Set(state.opened)
-  if (kind === 'business') opened.add(id)
+  if (kind === 'program') opened.add(id)
   if (kind === 'project') {
     for (const edge of state.edges.values()) {
-      if (edge.type === 'PHASE_OF' && edge.source === id) opened.add(edge.target)
+      if (edge.type === 'IN_PROGRAM' && edge.source === id) opened.add(edge.target)
     }
   }
   return opened

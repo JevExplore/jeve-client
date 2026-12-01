@@ -29,10 +29,15 @@ const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: 
   {
     facet: 'business',
     title: '사업',
-    kind: 'business',
+    kind: 'program',
     emptyHint: '프로젝트를 누르면 사업이 생겨요',
   },
-  { facet: 'client', title: '고객사', kind: 'client', emptyHint: '사업을 누르면 고객사가 생겨요' },
+  {
+    facet: 'client',
+    title: '고객사',
+    kind: 'client',
+    emptyHint: '프로젝트를 누르면 고객사가 생겨요',
+  },
 ]
 
 /** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩과 기간 (머리는 ResultSidePanel) */
