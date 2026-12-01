@@ -142,7 +142,7 @@ export default function GraphCanvas({
       <ZoomControls
         onZoomIn={() => controller?.zoomBy(1)}
         onZoomOut={() => controller?.zoomBy(-1)}
-        onFit={() => controller?.fit()}
+        onFit={() => controller?.fit(true, 'all')}
         className="absolute right-6 bottom-5"
       />
     </div>

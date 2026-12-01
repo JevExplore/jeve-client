@@ -268,14 +268,16 @@ export class GraphController {
    * 전체가 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
    * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 보이게 옮김 (나머지는 끌어서 봄)
    */
-  fit(animate = true) {
+  /** @param scope all: 그래프 전체 보기 버튼 — 노드를 골라 둬도 전체를 맞춤 (auto는 고른 노드와 이웃 기준) */
+  fit(animate = true, scope: 'auto' | 'all' = 'auto') {
     const cy = this.cy
     if (cy.nodes().empty()) return
+    const anchorId = scope === 'all' ? null : this.anchorId
     const viewport = fittedViewport(cy, {
       insets: this.insets,
-      focusIds: this.focusIds,
-      centerOnFocus: this.anchorId !== null,
-      anchorId: this.anchorId,
+      focusIds: scope === 'all' ? [] : this.focusIds,
+      centerOnFocus: anchorId !== null,
+      anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     })
     cy.stop(true)
