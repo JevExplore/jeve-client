@@ -49,7 +49,6 @@ export const reviewCardSchema = z.object({
   /** 마지막 결정 (수정 요청 목록의 보낸 메모 · 보낸 사람). 결정 시각은 목록 응답에 없음 */
   lastDecision: z
     .looseObject({
-      action: z.string().nullish(),
       actor: z.string().nullish(),
       note: z.string().nullish(),
     })
@@ -85,7 +84,7 @@ async function fetchPage(status: ReviewStatus, offset: number, signal?: AbortSig
 }
 
 /**
- * 열린 카드 전부 (정규화 서버가 task_id 순으로 줌). 200건씩 받되 다음 페이지는 앞 페이지 마지막 카드부터 한 건 겹쳐 읽음.
+ * 그 상태의 카드 전부 (정규화 서버가 task_id 순으로 줌). 200건씩 받되 다음 페이지는 앞 페이지 마지막 카드부터 한 건 겹쳐 읽음.
  * 그 카드가 첫 줄이 아니면 그사이 앞쪽 카드가 처리돼서 offset이 밀린 것 → 처음부터 다시 (빠지는 카드가 없게)
  */
 async function fetchAllOnce(status: ReviewStatus, signal?: AbortSignal) {
