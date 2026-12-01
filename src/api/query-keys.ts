@@ -1,4 +1,4 @@
-import { hashKey, queryOptions } from '@tanstack/react-query'
+import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -130,6 +130,21 @@ export const dashboardQueries = {
           return null
         }
       },
+      networkMode: 'always',
+    }),
+  changesInfinite: (session: QuerySession, limit = 100) =>
+    infiniteQueryOptions({
+      queryKey: [...dashboardQueries.all(session), 'changes', 'infinite', limit] as const,
+      initialPageParam: undefined as string | undefined,
+      queryFn: async ({ pageParam, signal }): Promise<ChangesList | null> => {
+        try {
+          return await getChanges({ limit, before: pageParam }, signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
+      getNextPageParam: (lastPage) => lastPage?.nextBefore ?? undefined,
       networkMode: 'always',
     }),
 }

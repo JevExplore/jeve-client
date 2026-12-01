@@ -5,21 +5,23 @@ import type { ReviewType } from '@/common/types/review'
 export type ChangeSource = 'review' | 'alias' | 'master'
 
 /** 처리 결과 */
-export type ChangeAction = 'approve' | 'add' | 'edit' | 'delete' | 'revert'
+export type ChangeAction = 'approve' | 'add' | 'edit' | 'deactivate' | 'delete' | 'revert'
 
 export const CHANGE_ACTION_LABEL: Record<ChangeAction, string> = {
   approve: '승인',
   add: '추가',
   edit: '수정',
+  deactivate: '비활성',
   delete: '삭제',
   revert: '되돌림',
 }
 
-/** 처리 칩 색 — 승인 초록 · 추가 네이비 · 수정 노랑 · 삭제 빨강 · 되돌림 회색 */
+/** 처리 칩 색 — 승인 초록 · 추가 네이비 · 수정 노랑 · 비활성 회색 · 삭제 빨강 · 되돌림 회색 */
 export const CHANGE_ACTION_TONE: Record<ChangeAction, BadgeTone> = {
   approve: 'success',
   add: 'info',
   edit: 'warning',
+  deactivate: 'neutral',
   delete: 'danger',
   revert: 'neutral',
 }

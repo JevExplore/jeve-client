@@ -9,6 +9,7 @@ import type {
   DailyApproval,
   NormalizationProgress,
   PendingByType,
+  PendingOverview,
   RepeatedUnmatched,
   UnmatchedAction,
 } from '../types'
@@ -20,31 +21,19 @@ const EMPTY_PROGRESS: NormalizationProgress = {
   autoConfirmed: 0,
   reviewed: 0,
   pending: 0,
+  inProgress: 0,
 }
 
 const EMPTY_PENDING: PendingByType[] = [
-  {
-    type: 'project',
-    label: '고객사·프로젝트',
-    count: 0,
-    confidence: { high: 0, medium: 0, low: 0 },
-    oldestDays: 0,
-  },
-  {
-    type: 'role',
-    label: '역할',
-    count: 0,
-    confidence: { high: 0, medium: 0, low: 0 },
-    oldestDays: 0,
-  },
-  {
-    type: 'tech',
-    label: '기술',
-    count: 0,
-    confidence: { high: 0, medium: 0, low: 0 },
-    oldestDays: 0,
-  },
+  { type: 'project', label: '고객사·프로젝트', count: 0 },
+  { type: 'role', label: '역할', count: 0 },
+  { type: 'tech', label: '기술', count: 0 },
 ]
+
+const EMPTY_OVERVIEW: PendingOverview = {
+  confidence: { high: 0, medium: 0, low: 0 },
+  oldestDays: null,
+}
 
 function weekdayLabel(isoDate: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
@@ -77,48 +66,19 @@ function mapSummary(summary: DashboardSummary) {
     autoConfirmed: summary.rows.auto,
     reviewed: summary.rows.reviewed,
     pending: summary.rows.pending,
-  }
-
-  const oldest = summary.oldestWaitingDays ?? 0
-  const bands = summary.confidenceBands
-  const pendingTotal =
-    summary.pendingByBranch.clientProject +
-    summary.pendingByBranch.role +
-    summary.pendingByBranch.tech
-
-  const scaleBands = (count: number) => {
-    if (count === 0 || pendingTotal === 0) return { high: 0, medium: 0, low: 0 }
-    const ratio = count / pendingTotal
-    return {
-      high: Math.round(bands.high * ratio),
-      medium: Math.round(bands.medium * ratio),
-      low: Math.round(bands.low * ratio),
-    }
+    inProgress: summary.rows.inProgress,
   }
 
   const pendingByType: PendingByType[] = [
-    {
-      type: 'project',
-      label: '고객사·프로젝트',
-      count: summary.pendingByBranch.clientProject,
-      confidence: scaleBands(summary.pendingByBranch.clientProject),
-      oldestDays: summary.pendingByBranch.clientProject > 0 ? oldest : 0,
-    },
-    {
-      type: 'role',
-      label: '역할',
-      count: summary.pendingByBranch.role,
-      confidence: scaleBands(summary.pendingByBranch.role),
-      oldestDays: summary.pendingByBranch.role > 0 ? oldest : 0,
-    },
-    {
-      type: 'tech',
-      label: '기술',
-      count: summary.pendingByBranch.tech,
-      confidence: scaleBands(summary.pendingByBranch.tech),
-      oldestDays: summary.pendingByBranch.tech > 0 ? oldest : 0,
-    },
+    { type: 'project', label: '고객사·프로젝트', count: summary.pendingByBranch.clientProject },
+    { type: 'role', label: '역할', count: summary.pendingByBranch.role },
+    { type: 'tech', label: '기술', count: summary.pendingByBranch.tech },
   ]
+
+  const pendingOverview: PendingOverview = {
+    confidence: summary.confidenceBands,
+    oldestDays: summary.oldestWaitingDays,
+  }
 
   const dailyApprovals: DailyApproval[] = summary.dailyApprovals.map((d, index, list) => ({
     dayLabel: weekdayLabel(d.date),
@@ -137,7 +97,7 @@ function mapSummary(summary: DashboardSummary) {
     }
   })
 
-  return { progress, pendingByType, dailyApprovals, repeatedUnmatched }
+  return { progress, pendingByType, pendingOverview, dailyApprovals, repeatedUnmatched }
 }
 
 /** 관리자 홈 요약 — GET /api/v1/admin/dashboard/summary 연동 */
@@ -150,6 +110,7 @@ export function useDashboardSummary(top = 10) {
       return {
         progress: EMPTY_PROGRESS,
         pendingByType: EMPTY_PENDING,
+        pendingOverview: EMPTY_OVERVIEW,
         dailyApprovals: [] as DailyApproval[],
         repeatedUnmatched: [] as RepeatedUnmatched[],
       }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 
 import type { ChangeItem } from '@/api/dashboard'
 import { dashboardQueries } from '@/api/query-keys'
@@ -20,6 +20,8 @@ const BRANCH_LABEL: Record<string, string> = {
   tech: '기술',
   role: '역할',
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function formatKstParts(iso?: string | null): { time: string; date: string; full: string } {
   if (!iso) return { time: '-', date: '-', full: '-' }
@@ -46,9 +48,19 @@ function mapSource(source: string): ChangeSource {
 
 function mapAction(action: string): ChangeAction {
   if (action === 'alias_add') return 'add'
-  if (action === 'alias_block') return 'delete'
+  if (action === 'alias_deactivate' || action === 'alias_block') return 'deactivate'
   if (action === 'changes_requested') return 'edit'
   return 'approve'
+}
+
+function resolveActor(item: ChangeItem): string {
+  const named = item.actorName?.trim()
+  if (named) return named
+  if (item.source === 'auto') return '자동 확정'
+  const raw = item.actor?.trim()
+  if (!raw) return '시스템'
+  if (UUID_RE.test(raw)) return '알 수 없는 관리자'
+  return raw
 }
 
 function mapChangeItem(item: ChangeItem): ChangeLogEntry {
@@ -60,21 +72,21 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
   const prefix =
     item.action === 'alias_add'
       ? '별칭 추가'
-      : item.action === 'alias_block'
-        ? '별칭 차단'
-        : item.action === 'changes_requested'
-          ? '수정 요청'
-          : item.source === 'auto'
-            ? '자동 확정'
-            : undefined
+      : item.action === 'alias_deactivate'
+        ? '별칭 비활성화'
+        : item.action === 'alias_block'
+          ? '별칭 비활성'
+          : item.action === 'changes_requested'
+            ? '수정 요청'
+            : item.source === 'auto'
+              ? '자동 확정'
+              : undefined
 
   const target = item.target?.trim() || item.rowId || item.id
   const resultNames = item.results.map((r) => (r.name ? `${r.id} ${r.name}` : r.id))
   const result = resultNames.length > 0 ? `→ ${resultNames.join(' · ')}` : '처리 완료'
 
-  const actor =
-    item.actorName?.trim() ||
-    (item.source === 'auto' ? '자동 확정' : item.actor?.trim() || '시스템')
+  const actor = resolveActor(item)
 
   const after: ChangeCode[] =
     item.results.length > 0
@@ -134,15 +146,25 @@ const inTab = (entry: ChangeLogEntry, tab: ChangeLogTab) => {
   return entry.source === tab
 }
 
-/** 관리자 처리 내역 — GET /api/v1/admin/changes 연동 */
+/** 관리자 처리 내역 — GET /api/v1/admin/changes 커서 페이지네이션 연동 */
 export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const session = useQuerySession()
-  const result = useQuery(dashboardQueries.changes(session, { limit }))
+  const result = useInfiniteQuery(dashboardQueries.changesInfinite(session, limit))
 
-  const entries = useMemo(
-    () => (result.data?.changes ?? []).map(mapChangeItem),
-    [result.data],
-  )
+  const entries = useMemo(() => {
+    const seen = new Set<string>()
+    const merged: ChangeLogEntry[] = []
+    for (const page of result.data?.pages ?? []) {
+      for (const item of page?.changes ?? []) {
+        if (seen.has(item.id)) continue
+        seen.add(item.id)
+        merged.push(mapChangeItem(item))
+      }
+    }
+    return merged
+  }, [result.data])
+
+  const isDenied = Boolean(result.data?.pages.some((page) => page === null))
 
   const [tab, setTab] = useState<ChangeLogTab>('all')
   const [query, setQuery] = useState('')
@@ -194,9 +216,12 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     selected: entries.find((e) => e.id === selectedId) ?? null,
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
+    hasMore: Boolean(result.hasNextPage),
+    isLoadingMore: result.isFetchingNextPage,
+    loadMore: () => void result.fetchNextPage(),
     isPending: result.isPending,
     isError: result.isError,
-    isDenied: result.data === null,
+    isDenied,
     isRetrying: result.isFetching,
     retry: () => void result.refetch({ cancelRefetch: false }),
   }

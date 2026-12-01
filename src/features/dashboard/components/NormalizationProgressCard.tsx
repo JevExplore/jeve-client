@@ -11,13 +11,16 @@ export default function NormalizationProgressCard({
 }: {
   progress: NormalizationProgress
 }) {
-  const { total, autoConfirmed, reviewed, pending } = progress
+  const { total, autoConfirmed, reviewed, pending, inProgress = 0 } = progress
   const confirmed = autoConfirmed + reviewed
   const percent = total === 0 ? 0 : Math.floor((confirmed / total) * 1000) / 10
 
   const segments = [
     { key: 'auto', value: autoConfirmed, className: 'bg-data-positive' },
     { key: 'reviewed', value: reviewed, className: 'bg-data-negative' },
+    ...(inProgress > 0
+      ? [{ key: 'inProgress', value: inProgress, className: 'bg-data-caution' }]
+      : []),
     { key: 'pending', value: pending, className: 'bg-data-idle' },
   ]
 
@@ -28,6 +31,9 @@ export default function NormalizationProgressCard({
         <div className="flex gap-3.5">
           <LegendItem dotClassName="bg-data-positive">자동 확정 {format(autoConfirmed)}</LegendItem>
           <LegendItem dotClassName="bg-data-negative">검토 완료 {format(reviewed)}</LegendItem>
+          {inProgress > 0 && (
+            <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}</LegendItem>
+          )}
           <LegendItem dotClassName="bg-data-idle">대기 {format(pending)}</LegendItem>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { cn } from '@/common/utils/cn'
 
-import type { PendingByType } from '../types'
+import type { ConfidenceDistribution } from '../types'
 
 const SEGMENTS = [
   { key: 'high', className: 'bg-data-positive' },
@@ -9,7 +9,7 @@ const SEGMENTS = [
 ] as const
 
 /** 신뢰도 높음 · 중간 · 낮음 건수를 비율로 나눈 막대 */
-export default function ConfidenceBar({ confidence }: Pick<PendingByType, 'confidence'>) {
+export default function ConfidenceBar({ confidence }: { confidence: ConfidenceDistribution }) {
   const label = `신뢰도 높음 ${confidence.high}건, 중간 ${confidence.medium}건, 낮음 ${confidence.low}건`
 
   return (

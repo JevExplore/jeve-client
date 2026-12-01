@@ -35,7 +35,12 @@ export default function AdminHomePage() {
         {summary.isError && !summary.isDenied && (
           <div className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-5 py-3.5 text-body text-secondary">
             <span>관리자 홈 요약을 불러오지 못했어요.</span>
-            <Button size="small" variant="secondary" disabled={summary.isRetrying} onClick={summary.retry}>
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={summary.isRetrying}
+              onClick={summary.retry}
+            >
               다시 불러오기
             </Button>
           </div>
@@ -43,7 +48,7 @@ export default function AdminHomePage() {
 
         <NormalizationProgressCard progress={summary.progress} />
         <div className="flex items-stretch gap-4">
-          <PendingByTypeCard items={summary.pendingByType} />
+          <PendingByTypeCard items={summary.pendingByType} overview={summary.pendingOverview} />
           <ProcessingTrendCard data={summary.dailyApprovals} />
         </div>
         <RepeatedUnmatchedCard items={summary.repeatedUnmatched} />
