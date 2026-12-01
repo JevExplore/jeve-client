@@ -20,16 +20,22 @@ interface FilterContentProps {
 const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: string }[] = [
   { facet: 'role', title: '역할', kind: 'result', emptyHint: '프로젝트 참여가 보이면 생겨요' },
   { facet: 'skill', title: '기술', kind: 'skill', emptyHint: '사람을 누르면 보유 기술이 생겨요' },
-  { facet: 'client', title: '고객사', kind: 'client', emptyHint: '사업을 누르면 고객사가 생겨요' },
+  {
+    facet: 'project',
+    title: '프로젝트',
+    kind: 'project',
+    emptyHint: '사람을 누르면 참여한 프로젝트가 생겨요',
+  },
   {
     facet: 'business',
     title: '사업',
     kind: 'business',
     emptyHint: '프로젝트를 누르면 사업이 생겨요',
   },
+  { facet: 'client', title: '고객사', kind: 'client', emptyHint: '사업을 누르면 고객사가 생겨요' },
 ]
 
-/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 고객사 · 사업 칩과 기간 (머리는 ResultSidePanel) */
+/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩과 기간 (머리는 ResultSidePanel) */
 export default function FilterContent({
   filter,
   onChange,

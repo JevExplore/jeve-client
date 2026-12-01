@@ -1,6 +1,6 @@
 import type { FilterFacet, GraphEdge, GraphFilter, GraphNode, Period } from '../types'
 
-export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'client', 'business']
+export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'project', 'business', 'client']
 
 /** 필터 칩 하나 — 값(역할 이름 또는 노드 id)과 보이는 이름 */
 export interface FacetOption {
@@ -12,7 +12,7 @@ export type FacetOptions = Record<FilterFacet, FacetOption[]>
 
 /** 아무것도 끄지 않은 필터 */
 export const emptyGraphFilter = (period: Period): GraphFilter => ({
-  off: { role: [], skill: [], client: [], business: [] },
+  off: { role: [], skill: [], project: [], business: [], client: [] },
   period,
 })
 
@@ -39,7 +39,7 @@ function ranked(counts: Map<string, { label: string; count: number }>): FacetOpt
 
 /**
  * 지금 그래프에 보이는 노드 · 선에서 필터 칩을 만듦 (펼치면 하나씩 늘어남)
- * 역할은 참여 선의 역할, 기술 · 고객사 · 사업은 그 노드. 이어진 선이 많은 순
+ * 역할은 참여 선의 역할, 기술 · 프로젝트 · 사업 · 고객사는 그 노드. 이어진 선이 많은 순
  */
 export function facetOptions(nodes: GraphNode[], edges: GraphEdge[]): FacetOptions {
   const degree = new Map<string, number>()
@@ -63,8 +63,9 @@ export function facetOptions(nodes: GraphNode[], edges: GraphEdge[]): FacetOptio
   return {
     role: ranked(roles),
     skill: byKind('skill'),
-    client: byKind('client'),
+    project: byKind('project'),
     business: byKind('business'),
+    client: byKind('client'),
   }
 }
 
@@ -77,7 +78,7 @@ export interface AppliedFilter {
 
 /**
  * 끈 값에 걸리는 노드 · 선을 빼고, 그래서 결과 인물과 이어지지 않게 된 노드는 흐리게 남김
- * - 기술 · 사업 · 고객사를 끄면 그 노드. 고객사를 끄면 그 고객사의 사업, 사업을 끄면 그 사업의 프로젝트도
+ * - 기술 · 프로젝트 · 사업 · 고객사를 끄면 그 노드. 고객사를 끄면 그 고객사의 사업, 사업을 끄면 그 사업의 프로젝트도
  * - 역할을 끄면 그 역할로 참여한 선 (사람 · 프로젝트는 다른 선으로 이어져 있으면 그대로)
  * @param roots 결과 인물 id — 여기서 이어지는지 봄
  */
@@ -88,7 +89,7 @@ export function applyGraphFilter(
   roots: Set<string>,
 ): AppliedFilter {
   const { off } = filter
-  const hiddenNodes = new Set([...off.skill, ...off.client, ...off.business])
+  const hiddenNodes = new Set([...off.skill, ...off.project, ...off.business, ...off.client])
   for (const edge of edges) {
     if (edge.type === 'ORDERED_BY' && hiddenNodes.has(edge.target)) hiddenNodes.add(edge.source)
   }

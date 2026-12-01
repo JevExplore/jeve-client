@@ -145,7 +145,7 @@ export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
   return {
     nodes,
     edges,
-    /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 고객사 · 사업 */
+    /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     selectedId: selected,
     status: describeLastAction(state.last, { nodes: state.nodes, query, hidden: hiddenNodes }),
