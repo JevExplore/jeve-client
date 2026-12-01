@@ -108,6 +108,16 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
   }
   const canReset =
     state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null
+  // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나 답을 받은 뒤 노드가 더 펼쳐졌으면 어느 기록도 아님
+  // (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible이 기록에 남긴 그 객체 그대로라 같은지만 봄)
+  const recorded = query ? state.history[query.turn - 1]?.graph : undefined
+  const showingRecorded =
+    state.selectedId === null &&
+    recorded !== undefined &&
+    recorded.nodes === state.nodes &&
+    recorded.edges === state.edges &&
+    recorded.visible === state.visible
+  const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
 
   return {
     nodes,
@@ -157,7 +167,7 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
     /** 답을 받은 후속 질문 (오래된 것부터) */
     history: state.history,
     /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */
-    currentTurn: query ? query.turn : canReset ? null : 0,
+    currentTurn,
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
