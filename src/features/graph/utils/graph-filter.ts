@@ -80,6 +80,7 @@ export interface AppliedFilter {
  * 끈 값에 걸리는 노드 · 선을 빼고, 그래서 결과 인물과 이어지지 않게 된 노드는 흐리게 남김
  * - 기술 · 프로젝트 · 사업 · 고객사를 끄면 그 노드. 고객사를 끄면 그 고객사의 사업, 사업을 끄면 그 사업의 프로젝트도
  * - 역할을 끄면 그 역할로 참여한 선 (사람 · 프로젝트는 다른 선으로 이어져 있으면 그대로)
+ * - 그래서 선이 하나도 안 남은 노드는 뺌. 결과 인물만 흐리게 남김
  * @param roots 결과 인물 id — 여기서 이어지는지 봄
  */
 export function applyGraphFilter(
@@ -127,5 +128,14 @@ export function applyGraphFilter(
     }
   }
 
-  return { hiddenNodes, hiddenEdges, dimmed: new Set(shown.filter((id) => !reached.has(id))) }
+  // 필터 때문에 선이 하나도 안 남은 노드 — 결과 인물은 흐리게 남기고 (결과 인물 목록과 인원이 맞게), 나머지는 뺌
+  const hadEdge = new Set(edges.flatMap((edge) => [edge.source, edge.target]))
+  const dimmed = new Set<string>()
+  for (const id of shown) {
+    const isolated = hadEdge.has(id) && !neighbors.has(id)
+    if (isolated && !roots.has(id)) hiddenNodes.add(id)
+    else if (isolated || !reached.has(id)) dimmed.add(id)
+  }
+
+  return { hiddenNodes, hiddenEdges, dimmed }
 }
