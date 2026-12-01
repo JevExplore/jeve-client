@@ -6,6 +6,7 @@ import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { Filters, SearchResult } from '../types'
 import { describeLastAction } from '../utils/explorer-status'
+import { sameFilters } from '../utils/filter'
 import {
   edgeLook,
   nodeLook,
@@ -110,13 +111,13 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filt
   const canReset =
     state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null
   // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나, 답을 받은 뒤 노드가 더 펼쳐졌거나,
-  // 필터를 바꿨으면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible과 필터가
-  // 기록에 남긴 그 객체 그대로라 같은지만 봄)
+  // 필터가 그때와 다르면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible은
+  // 기록에 남긴 그 객체 그대로라 같은지만 보고, 필터는 값으로 비교)
   const recorded = query ? state.history[query.turn - 1] : undefined
   const showingRecorded =
     state.selectedId === null &&
     recorded !== undefined &&
-    recorded.filters === filters &&
+    sameFilters(recorded.filters, filters) &&
     recorded.graph.nodes === state.nodes &&
     recorded.graph.edges === state.edges &&
     recorded.graph.visible === state.visible
