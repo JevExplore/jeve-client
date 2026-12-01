@@ -1,23 +1,8 @@
 import { Avatar } from '@/common/components'
-import { useAuthStore } from '@/common/stores/auth-store'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
+import { useActorLabel } from '../../hooks/useActorLabel'
 import type { ChangeRequestItem } from '../../types'
-
-/** 관리자 계정 id (서버가 보낸 사람으로 JWT sub를 넣음) */
-const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * 보낸 사람 칸. 목록 응답에 이름이 없어서 내 계정이면 내 이름, 다른 계정 id면 '다른 관리자'.
- * 서버가 이름을 주면(계정 id 모양이 아니면) 그대로 씀
- */
-function useActorLabel(actor: string) {
-  const accountId = useAuthStore((state) => state.accountId)
-  const displayName = useAuthStore((state) => state.displayName)
-  if (!actor) return ''
-  if (actor === accountId) return displayName || '나'
-  return ACCOUNT_ID.test(actor) ? '다른 관리자' : actor
-}
 
 interface ChangeRequestRowProps {
   item: ChangeRequestItem
@@ -27,7 +12,8 @@ interface ChangeRequestRowProps {
 
 /** Figma User2 / 수정 요청 표의 한 줄 (511:7084) — 읽기 전용 */
 export default function ChangeRequestRow({ item, showType }: ChangeRequestRowProps) {
-  const actor = useActorLabel(item.actor)
+  const actorLabel = useActorLabel()
+  const actor = actorLabel(item.actor)
   const context = [showType && REVIEW_TYPE_LABEL[item.type], item.context]
     .filter(Boolean)
     .join(' · ')
