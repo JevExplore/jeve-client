@@ -81,8 +81,8 @@ export function useGraphExplorer(
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
   const collapsed = useMemo(
-    () => collapsePhases(shown.nodes, shown.edges, state.opened),
-    [shown, state.opened],
+    () => collapsePhases(shown.nodes, shown.edges, state.opened, (query ?? path).edges),
+    [shown, state.opened, query, path],
   )
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
   const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])

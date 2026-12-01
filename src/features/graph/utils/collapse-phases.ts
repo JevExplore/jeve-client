@@ -31,11 +31,14 @@ function bundleLabel(projects: GraphNode[], roles: string[]) {
 /**
  * 같은 사업의 단계 프로젝트를 사업 하나로 묶어서 그림 — 사람 → 1·2·3차 선 여러 개 대신 사람 → 사업 선 하나
  * 사업 노드가 보이고 아직 펼치지 않았으면 묶음. 사업을 누르면(open) 단계 프로젝트가 다시 보임
+ * @param evidence 근거 선 (질의 중이면 그 답, 아니면 검색 결과) — 근거와 아닌 선은 따로 묶음
+ *   (묶음 하나가 다 빨간 점선이 되어 근거 밖 단계 · 역할까지 근거처럼 보이지 않게)
  */
 export function collapsePhases(
   nodes: GraphNode[],
   edges: GraphEdge[],
   open: ReadonlySet<string>,
+  evidence: ReadonlySet<string>,
 ): CollapsedGraph {
   const ids = new Set(nodes.map((node) => node.id))
   // 묶이는 프로젝트 → 그 사업
@@ -65,7 +68,7 @@ export function collapsePhases(
       kept.push(edge)
       continue
     }
-    const id = `${source}~${edge.type}~${target}`
+    const id = `${source}~${edge.type}~${target}${evidence.has(edge.id) ? '~근거' : ''}`
     edgeOf.set(edge.id, id)
     const group = groups.get(id)
     if (group) group.members.push(edge)
