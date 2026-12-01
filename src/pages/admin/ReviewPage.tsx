@@ -7,6 +7,7 @@ import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { cn } from '@/common/utils/cn'
 import {
+  ReloadFailedAlert,
   ReviewDetailDrawer,
   ReviewHeader,
   ReviewTable,
@@ -144,17 +145,7 @@ function ReviewQueue({
         searchDisabled={loading}
       />
 
-      {reloadFailed && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-control bg-page px-4 py-2.5 text-small text-error"
-        >
-          최신 검토 목록을 불러오지 못했어요. 지금 보이는 목록은 오래됐을 수 있어요.
-          <Button variant="secondary" onClick={onReload}>
-            다시 불러오기
-          </Button>
-        </div>
-      )}
+      {reloadFailed && <ReloadFailedAlert listName="검토 목록" onReload={onReload} />}
 
       <ReviewTable
         toolbar={

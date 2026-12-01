@@ -2,6 +2,7 @@ import { Button } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import {
   ChangeRequestTable,
+  ReloadFailedAlert,
   REVIEW_PAGE_SIZE,
   ReviewHeader,
   useChangeRequestList,
@@ -35,14 +36,32 @@ export default function ChangeRequestPage() {
     return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
   }
 
-  return <ChangeRequestList items={requests.data ?? NO_ITEMS} loading={requests.isPending} />
+  return (
+    <ChangeRequestList
+      items={requests.data ?? NO_ITEMS}
+      loading={requests.isPending}
+      reloadFailed={requests.isRefetchError}
+      onReload={() => void requests.refetch()}
+    />
+  )
 }
 
 /**
  * 머리 · 표. 행 수는 목록을 그리는 이 컴포넌트에서 잼 (오류 화면 뒤 다시 불러와 목록이 새로 생겨도 새 목록을 잼)
  * @param loading 처음 불러오는 중. 목록이 와야 아는 숫자는 숨기고 표 줄은 스켈레톤
  */
-function ChangeRequestList({ items, loading }: { items: ChangeRequestItem[]; loading: boolean }) {
+function ChangeRequestList({
+  items,
+  loading,
+  reloadFailed,
+  onReload,
+}: {
+  items: ChangeRequestItem[]
+  loading: boolean
+  /** 이미 받은 목록이 있는데 다시 받기가 실패함 (수정 요청을 보낸 뒤 재조회 실패 등). 표는 그대로 둠 */
+  reloadFailed: boolean
+  onReload: () => void
+}) {
   // 큰 화면에서는 표 높이에 맞춰 한 페이지에 더 많이 보여줌
   const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
   const list = useChangeRequestList(items, pageSize)
@@ -57,6 +76,7 @@ function ChangeRequestList({ items, loading }: { items: ChangeRequestItem[]; loa
         onQueryChange={list.setQuery}
         searchDisabled={loading}
       />
+      {reloadFailed && <ReloadFailedAlert listName="수정 요청 목록" onReload={onReload} />}
       <ChangeRequestTable
         loading={loading}
         listRef={listRef}
