@@ -255,7 +255,6 @@ export function useGraphExplorer(
     history: state.history,
     /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */
     currentTurn,
-    /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     /** 직전 펼치기 · 질의 전으로 되돌림 */
     back: () => {
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
@@ -265,6 +264,7 @@ export function useGraphExplorer(
     },
     /** 되돌릴 단계가 있는지 */
     canGoBack: state.back.length > 0,
+    /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)

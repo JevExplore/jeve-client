@@ -54,7 +54,11 @@ export interface ExplorerState {
 }
 
 /** 뒤로 가기로 돌아갈 모습 */
-type Snapshot = Pick<ExplorerState, 'visible' | 'selectedId' | 'query' | 'opened'>
+// nodes · edges도 함께 — 질문 기록으로 돌아간 뒤에는 받아 둔 노드가 그 기록 것으로 바뀌어서, visible만 되돌리면 없는 노드를 가리킴
+type Snapshot = Pick<
+  ExplorerState,
+  'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened'
+>
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
 
@@ -109,6 +113,8 @@ const pushBack = (state: ExplorerState): Snapshot[] =>
   [
     ...state.back,
     {
+      nodes: state.nodes,
+      edges: state.edges,
       visible: state.visible,
       selectedId: state.selectedId,
       query: state.query,
@@ -156,6 +162,10 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
       }
     case 'pick':
+      // 이미 고른 노드를 다시 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
+      if (action.id === state.selectedId && state.query === null) {
+        return { ...state, revealVersion: state.revealVersion + 1 }
+      }
       // 누른 노드와 이웃이 가운데 오게 화면을 맞춤. 앞에서 펼친 건 그대로 둠 (뒤로 가기로 되돌림)
       return {
         ...state,
