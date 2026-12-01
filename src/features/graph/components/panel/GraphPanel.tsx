@@ -41,7 +41,8 @@ export default function GraphPanel({
     <section
       aria-label="관계 그래프"
       className={cn(
-        '@container relative min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
+        // 너비(@4xl 등)와 높이(질문 기록 상자 최대 높이 100cqh) 둘 다 이 패널 기준. 높이는 바깥 flex가 정함
+        '[container-type:size] relative min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
         className,
       )}
     >

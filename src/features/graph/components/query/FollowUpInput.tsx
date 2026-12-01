@@ -152,7 +152,9 @@ export default function FollowUpInput({
             closeAndRefocus()
           }}
           onClose={closeAndRefocus}
-          className="absolute inset-x-0 bottom-full mb-3 @4xl:-inset-x-7.5"
+          // 그래프 패널이 낮아도(400px) 상자 위가 패널 밖으로 잘리지 않게 패널 높이에 맞춤.
+          // 입력창 아래 여백(20px) + 입력창(52px) + 사이(12px) + 위 여백(12px) = 6rem. 넘치면 목록 안에서 스크롤
+          className="absolute inset-x-0 bottom-full mb-3 max-h-[calc(100cqh-6rem)] @4xl:-inset-x-7.5"
         />
       )}
     </div>

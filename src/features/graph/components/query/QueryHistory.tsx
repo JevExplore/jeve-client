@@ -68,7 +68,7 @@ export default function QueryHistory({
         className,
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <Icon name="sparkle" size={16} className="text-icon-brand" />
         <p className="text-small-strong text-brand">질문 기록</p>
         <p className="min-w-0 flex-1 text-small text-placeholder">
@@ -82,8 +82,11 @@ export default function QueryHistory({
           Esc 닫기
         </button>
       </div>
-      <hr className="border-ai" />
-      <ol ref={listRef} className="-mx-1 flex max-h-72 flex-col gap-2.5 overflow-y-auto px-1">
+      <hr className="shrink-0 border-ai" />
+      <ol
+        ref={listRef}
+        className="-mx-1 flex max-h-72 min-h-0 flex-col gap-2.5 overflow-y-auto px-1"
+      >
         {entries.map((entry, index) => {
           const isCurrent = index === current
           return (
@@ -138,7 +141,9 @@ export default function QueryHistory({
           )
         })}
       </ol>
-      <p className="text-caption text-placeholder">기록을 누르면 그래프가 그때 결과로 돌아가요</p>
+      <p className="shrink-0 text-caption text-placeholder">
+        기록을 누르면 그래프가 그때 결과로 돌아가요
+      </p>
     </div>
   )
 }
