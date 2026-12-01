@@ -77,7 +77,8 @@ export function collapsePhases(
   }
 
   const labels = new Map<string, string>()
-  for (const [id, { members }] of groups) {
+  for (const [id, { first, members }] of groups) {
+    if (first.type !== 'PARTICIPATED_IN') continue
     const projects = members
       .map((edge) => byId.get(merged.has(edge.target) ? edge.target : edge.source))
       .filter((node): node is GraphNode => node !== undefined)
