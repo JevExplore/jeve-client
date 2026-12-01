@@ -192,24 +192,32 @@ export class GraphController {
       // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
       this.lastPositions.clear()
       this.runLayout(Infinity)
-    } else if (fresh.length > 0) {
-      // 고른 노드를 펼친 거면 새 이웃만 그 둘레에 놓고 나머지는 그 자리 그대로 (자유 배치일 때)
-      const anchor = this.anchorId ? cy.getElementById(this.anchorId) : cy.collection()
-      if (mode === 'fcose' && anchor.nonempty() && !fresh.includes(anchor.id())) {
-        this.ringAround(anchor.position(), fresh)
-        this.runLayout(fresh.length, new Set(fresh))
-      } else {
-        this.runLayout(fresh.length)
+    } else {
+      // 돌아온 카드를 먼저 비켜 놓음 — 숨긴 사이 정렬 · 배치로 다른 카드가 그 자리에 왔을 수 있음 (새 카드는 아직 자리가 없어서 빼고)
+      if (restored.length > 0) {
+        const positions = currentPositions(cy)
+        for (const id of fresh) positions.delete(id)
+        const settled = separated(cy, positions, new Set(restored))
+        cy.batch(() => {
+          for (const id of restored) {
+            const point = settled.get(id)
+            if (point) cy.getElementById(id).position(point)
+          }
+        })
       }
-    } else if (restored.length > 0) {
-      // 숨긴 사이 정렬 · 배치로 다른 카드가 그 자리에 왔을 수 있어서, 돌아온 카드만 겹치지 않게 비켜 놓음
-      const settled = separated(cy, currentPositions(cy), new Set(restored))
-      cy.batch(() => {
-        for (const id of restored) {
-          const point = settled.get(id)
-          if (point) cy.getElementById(id).position(point)
+      if (fresh.length > 0) {
+        if (mode === 'fcose') {
+          // 이미 있던 카드는 그 자리 그대로 두고 새 카드만 놓음 (필터를 다시 켜 처음 나온 카드 때문에 전체가 움직이지 않게)
+          // 고른 노드를 펼친 거면 새 이웃을 그 둘레에서 시작
+          const anchor = this.anchorId ? cy.getElementById(this.anchorId) : cy.collection()
+          if (anchor.nonempty() && !fresh.includes(anchor.id())) {
+            this.ringAround(anchor.position(), fresh)
+          }
+          this.runLayout(fresh.length, new Set(fresh))
+        } else {
+          this.runLayout(fresh.length)
         }
-      })
+      }
     }
     if (
       !modeChanged &&
