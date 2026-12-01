@@ -46,8 +46,13 @@ export interface ExplorerState {
   revealVersion: number
   /** 검색 근거(질의 중이면 그 답)만 보기 */
   pathOnly: boolean
-  /** 눌러서 펼친 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 */
-  openBusinesses: Set<string>
+  /** 처음 검색 결과 그래프의 노드 — 펼친 걸 접어도 늘 남음 */
+  base: Set<string>
+  /**
+   * 지금 펼쳐 둔 노드 하나 — 한 번에 하나만 펼침 (다른 노드를 누르면 앞에서 펼친 건 접힘)
+   * 사업이면 묶어 둔 단계 프로젝트도 펼침
+   */
+  expandedId: string | null
   last: LastAction
 }
 
@@ -75,7 +80,8 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   queryVersion: 0,
   revealVersion: 0,
   pathOnly: false,
-  openBusinesses: new Set(),
+  base: new Set(graph.nodes.map((n) => n.id)),
+  expandedId: null,
   last: { type: 'none' },
 })
 
@@ -92,6 +98,16 @@ function merge(state: ExplorerState, graph: Subgraph) {
     },
     added,
   }
+}
+
+/** 처음 검색 결과 + 그 노드와 바로 이어진 노드 (지금까지 받아 온 것 중) */
+function focusVisible(state: Pick<ExplorerState, 'base' | 'edges'>, id: string) {
+  const visible = new Set([...state.base, id])
+  for (const edge of state.edges.values()) {
+    if (edge.source === id) visible.add(edge.target)
+    if (edge.target === id) visible.add(edge.source)
+  }
+  return visible
 }
 
 /** 질의 답을 강조함 (새로 받은 답 · 기록에서 고른 답 같이 씀). 펼친 그래프는 부르는 쪽이 state에 넣어 줌 */
@@ -127,15 +143,25 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         selectedId: action.id,
         query: null,
         revealVersion: state.revealVersion + 1,
-        // 사업을 누르면 묶어 둔 단계 프로젝트를 펼침
-        openBusinesses:
-          state.nodes.get(action.id)?.kind === 'business'
-            ? new Set([...state.openBusinesses, action.id])
-            : state.openBusinesses,
+        // 앞에서 펼친 건 접고 이 노드만 펼침 (이웃은 이미 받아 둔 만큼 바로, 나머지는 응답이 오면)
+        expandedId: action.id,
+        visible: focusVisible(state, action.id),
       }
     case 'expanded': {
-      const { merged, added } = merge(state, action.neighbors)
-      return { ...state, ...merged, last: { type: 'expanded', id: action.id, added } }
+      const { merged } = merge(state, action.neighbors)
+      // 그 사이 다른 노드를 눌렀으면 받아 두기만 하고 펼치지 않음
+      if (action.id !== state.expandedId) {
+        return { ...state, nodes: merged.nodes, edges: merged.edges }
+      }
+      const visible = focusVisible({ base: state.base, edges: merged.edges }, action.id)
+      const added = [...visible].filter((id) => !state.visible.has(id))
+      return {
+        ...state,
+        nodes: merged.nodes,
+        edges: merged.edges,
+        visible,
+        last: { type: 'expanded', id: action.id, added },
+      }
     }
     case 'queried': {
       const { merged: graph } = merge(state, action.result.graph)
@@ -145,7 +171,9 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     }
     case 'restore': {
       const turn = state.history[action.turn - 1]
-      return turn ? showQuery({ ...state, ...turn.graph }, turn.result, action.turn) : state
+      return turn
+        ? showQuery({ ...state, ...turn.graph, expandedId: null }, turn.result, action.turn)
+        : state
     }
     case 'failed':
       return { ...state, last: { type: 'failed', message: action.message } }

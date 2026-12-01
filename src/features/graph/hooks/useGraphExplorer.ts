@@ -20,7 +20,7 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
  * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조. 같은 사업의 단계 프로젝트는 사업 하나로 묶음 (사업을 누르면 펼침)
- * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의) · 빈 곳을 누르면 다시 경로 강조
+ * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의). 한 번에 하나만 — 다른 노드를 누르면 앞에서 펼친 건 접힘
  * - 결과에서 다시 물으면 (관계 질의) 답만 강조하고 나머지는 흐리게
  * - 처음으로: 결과 그래프만 남김
  * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
@@ -80,10 +80,13 @@ export function useGraphExplorer(
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
-  const collapsed = useMemo(
-    () => collapsePhases(shown.nodes, shown.edges, state.openBusinesses),
-    [shown, state.openBusinesses],
-  )
+  const collapsed = useMemo(() => {
+    const open =
+      state.expandedId && state.nodes.get(state.expandedId)?.kind === 'business'
+        ? new Set([state.expandedId])
+        : new Set<string>()
+    return collapsePhases(shown.nodes, shown.edges, open)
+  }, [shown, state.expandedId, state.nodes])
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
   const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
   const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
