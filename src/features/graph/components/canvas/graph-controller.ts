@@ -83,7 +83,7 @@ export class GraphController {
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
   private zoomedOut = false
-  /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 다시 배치하면 맞지 않아서 비움 */
+  /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 배치 방식이 바뀌면 맞지 않아서 비움 */
   private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
   private pushRaf = 0
@@ -178,6 +178,8 @@ export class GraphController {
     this.mode = mode
     // 빠지기만 했거나 기억해 둔 자리로 돌아온 것뿐이면 (필터 끄고 켜기 · 처음으로) 다시 배치하지 않음 — 보던 그림이 그대로
     if (modeChanged) {
+      // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
+      this.lastPositions.clear()
       this.runLayout(Infinity)
     } else if (fresh.length > 0) {
       // 고른 노드를 펼친 거면 새 이웃만 그 둘레에 놓고 나머지는 그 자리 그대로 (자유 배치일 때)
@@ -326,7 +328,6 @@ export class GraphController {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
-    this.lastPositions.clear()
     const token = ++this.layoutToken
     if (cy.nodes().empty()) return
 
@@ -366,8 +367,14 @@ export class GraphController {
       elkPositions(cy)
         .then((positions) => {
           if (token !== this.layoutToken || cy.destroyed()) return
-          this.setColumns(positions)
-          moveTo(positions)
+          // 계산하는 사이 필터로 빠진 노드는 빼고 (없는 노드의 종류를 읽다가 멈추지 않게)
+          const current = new Map(
+            cy
+              .nodes()
+              .map((node) => [node.id(), positions.get(node.id()) ?? node.position()] as const),
+          )
+          this.setColumns(current)
+          moveTo(current)
         })
         .catch((error: unknown) => {
           // elkjs를 못 불러오면 (네트워크 등) 자유 배치로 대신 놓아 그래프가 멈춰 있지 않게
