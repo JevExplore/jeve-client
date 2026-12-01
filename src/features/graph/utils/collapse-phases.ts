@@ -1,0 +1,98 @@
+import type { GraphEdge, GraphNode } from '../types'
+
+/** 노드 · 선 id 묶음 (강조할 것) */
+export interface IdSets {
+  nodes: Set<string>
+  edges: Set<string>
+}
+
+/** 사업으로 묶은 그래프 — 화면에 그릴 노드 · 선과, 원래 id를 묶은 id로 바꾸는 표 */
+export interface CollapsedGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  /** 묶은 선의 관계 이름 (예: 참여 · 1·2·3차 · PM) */
+  labels: Map<string, string>
+  /** 원래 id를 화면에 그리는 id로 (묶인 프로젝트 → 사업, 묶인 선 → 묶은 선) */
+  remap: (sets: IdSets) => IdSets
+}
+
+/** 프로젝트 이름의 단계 (예: 'KEPLA 고도화 1차' → '1') */
+const phaseOf = (name: string) => /(\d+)\s*차/.exec(name)?.[1]
+
+/** 묶은 참여 선 이름 — 단계를 알면 '1·2·3차', 모르면 '프로젝트 N개', 역할이 있으면 뒤에 */
+function bundleLabel(projects: GraphNode[], roles: string[]) {
+  const phases = projects.map((project) => phaseOf(project.name))
+  const where = phases.every((phase) => phase !== undefined)
+    ? `${[...new Set(phases)].sort((a, b) => Number(a) - Number(b)).join('·')}차`
+    : `프로젝트 ${projects.length}개`
+  return ['참여', where, ...(roles.length > 0 ? [roles.join(', ')] : [])].join(' · ')
+}
+
+/**
+ * 같은 사업의 단계 프로젝트를 사업 하나로 묶어서 그림 — 사람 → 1·2·3차 선 여러 개 대신 사람 → 사업 선 하나
+ * 사업 노드가 보이고 아직 펼치지 않았으면 묶음. 사업을 누르면(open) 단계 프로젝트가 다시 보임
+ */
+export function collapsePhases(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  open: ReadonlySet<string>,
+): CollapsedGraph {
+  const ids = new Set(nodes.map((node) => node.id))
+  // 묶이는 프로젝트 → 그 사업
+  const merged = new Map<string, string>()
+  for (const edge of edges) {
+    if (edge.type === 'PHASE_OF' && ids.has(edge.target) && !open.has(edge.target)) {
+      merged.set(edge.source, edge.target)
+    }
+  }
+  if (merged.size === 0) {
+    return { nodes, edges, labels: new Map(), remap: (sets) => sets }
+  }
+
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  // 원래 선 → 묶은 선 (단계 선은 사업 안으로 들어가서 null)
+  const edgeOf = new Map<string, string | null>()
+  const groups = new Map<string, { first: GraphEdge; members: GraphEdge[] }>()
+  const kept: GraphEdge[] = []
+  for (const edge of edges) {
+    if (edge.type === 'PHASE_OF' && merged.has(edge.source)) {
+      edgeOf.set(edge.id, null)
+      continue
+    }
+    const source = merged.get(edge.source) ?? edge.source
+    const target = merged.get(edge.target) ?? edge.target
+    if (source === edge.source && target === edge.target) {
+      kept.push(edge)
+      continue
+    }
+    const id = `${source}~${edge.type}~${target}`
+    edgeOf.set(edge.id, id)
+    const group = groups.get(id)
+    if (group) group.members.push(edge)
+    else
+      groups.set(id, { first: { ...edge, id, source, target, role: undefined }, members: [edge] })
+  }
+
+  const labels = new Map<string, string>()
+  for (const [id, { members }] of groups) {
+    const projects = members
+      .map((edge) => byId.get(merged.has(edge.target) ? edge.target : edge.source))
+      .filter((node): node is GraphNode => node !== undefined)
+    const roles = [...new Set(members.map((edge) => edge.role).filter((r) => r !== undefined))]
+    labels.set(id, bundleLabel(projects, roles))
+  }
+
+  return {
+    nodes: nodes.filter((node) => !merged.has(node.id)),
+    edges: [...kept, ...[...groups.values()].map(({ first }) => first)],
+    labels,
+    remap: ({ nodes: nodeIds, edges: edgeIds }) => ({
+      nodes: new Set([...nodeIds].map((id) => merged.get(id) ?? id)),
+      edges: new Set(
+        [...edgeIds]
+          .map((id) => (edgeOf.has(id) ? edgeOf.get(id) : id))
+          .filter((id): id is string => id !== null && id !== undefined),
+      ),
+    }),
+  }
+}

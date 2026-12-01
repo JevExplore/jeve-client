@@ -6,6 +6,7 @@ import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction } from '../utils/explorer-status'
+import { collapsePhases } from '../utils/collapse-phases'
 import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
 import {
   edgeLook,
@@ -18,14 +19,19 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
- * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조
+ * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조. 같은 사업의 단계 프로젝트는 사업 하나로 묶음 (사업을 누르면 펼침)
  * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의) · 빈 곳을 누르면 다시 경로 강조
  * - 결과에서 다시 물으면 (관계 질의) 답만 강조하고 나머지는 흐리게
  * - 처음으로: 결과 그래프만 남김
  * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
  * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
+ * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
  */
-export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
+export function useGraphExplorer(
+  result: SearchResult,
+  filter: GraphFilter,
+  hoveredId: string | null,
+) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
@@ -73,37 +79,66 @@ export function useGraphExplorer(result: SearchResult, filter: GraphFilter) {
     )
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
-  // 필터 · 근거만 보기로 빠진 노드를 골라 둔 상태였다면 고른 것도 풂
-  const selected = state.selectedId && shown.ids.has(state.selectedId) ? state.selectedId : null
-  // 고른 노드와 바로 이어진 노드 (고른 노드 포함) — 나머지는 흐리게, 화면은 이걸 가운데로
-  const near = useMemo(() => {
-    if (!selected) return null
-    const ids = new Set([selected])
-    for (const edge of shown.edges) {
-      if (edge.source === selected) ids.add(edge.target)
-      if (edge.target === selected) ids.add(edge.source)
+  // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
+  const collapsed = useMemo(
+    () => collapsePhases(shown.nodes, shown.edges, state.openBusinesses),
+    [shown, state.openBusinesses],
+  )
+  const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
+  const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
+  const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
+
+  // 필터 · 근거만 보기 · 묶기로 안 보이는 노드를 골라 둔 상태였다면 고른 것도 풂
+  const selected = state.selectedId && drawnIds.has(state.selectedId) ? state.selectedId : null
+  const hovered = hoveredId && drawnIds.has(hoveredId) ? hoveredId : null
+  /** 그 노드와 바로 이어진 노드 (그 노드 포함) */
+  const nearOf = useMemo(
+    () => (id: string) => {
+      const ids = new Set([id])
+      for (const edge of collapsed.edges) {
+        if (edge.source === id) ids.add(edge.target)
+        if (edge.target === id) ids.add(edge.source)
+      }
+      return ids
+    },
+    [collapsed],
+  )
+  // 고른 노드와 이웃 — 화면은 이걸 가운데로
+  const near = useMemo(() => (selected ? nearOf(selected) : null), [selected, nearOf])
+  // 마우스를 올린 노드가 있으면 그 노드, 없으면 고른 노드와 이어진 것만 또렷하게
+  const highlight = useMemo<Highlight>(() => {
+    const focus = hovered ?? selected
+    return {
+      selected,
+      focus,
+      near: hovered ? nearOf(hovered) : near,
+      query: drawnQuery,
+      path: drawnPath,
     }
-    return ids
-  }, [selected, shown])
+  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath])
 
-  const nodes = useMemo<CanvasNode[]>(() => {
-    const highlight: Highlight = { selected, near, query, path }
-    return shown.nodes.map((node) => {
-      const card: CardKind = node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
-      // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
-      const look = nodeLook(node.id, highlight)
-      return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
-    })
-  }, [shown, dimmed, selected, near, query, path, resultIds])
+  const nodes = useMemo<CanvasNode[]>(
+    () =>
+      collapsed.nodes.map((node) => {
+        const card: CardKind =
+          node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
+        // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
+        const look = nodeLook(node.id, highlight)
+        return { ...node, card, look: dimmed.has(node.id) && look !== 'sel' ? 'dim' : look }
+      }),
+    [collapsed, dimmed, highlight, resultIds],
+  )
 
-  const edges = useMemo<CanvasEdge[]>(() => {
-    const highlight: Highlight = { selected, near, query, path }
-    return shown.edges.map((edge) => ({
-      ...edge,
-      label: relationLabel(edge),
-      look: dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
-    }))
-  }, [shown, dimmed, selected, near, query, path])
+  const edges = useMemo<CanvasEdge[]>(
+    () =>
+      collapsed.edges.map((edge) => ({
+        ...edge,
+        label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
+        look:
+          dimmed.has(edge.source) || dimmed.has(edge.target) ? 'dim' : edgeLook(edge, highlight),
+      })),
+    [collapsed, dimmed, highlight],
+  )
 
   const visibleQuery = useMemo(
     () => query && { question: query.question, scope: query.scope, items: query.items },

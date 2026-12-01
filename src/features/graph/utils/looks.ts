@@ -1,5 +1,6 @@
 import type { CardKind } from '../constants'
 import type { GraphEdge, GraphNode } from '../types'
+import type { IdSets } from './collapse-phases'
 
 /** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 흐리게(dim) · 보통 */
 export type NodeLook = 'normal' | 'sel' | 'hit' | 'dim'
@@ -18,18 +19,15 @@ export interface CanvasEdge extends GraphEdge {
   look: EdgeLook
 }
 
-interface IdSets {
-  nodes: Set<string>
-  edges: Set<string>
-}
-
 /**
- * 무엇을 강조할지 — 질의 중이면 답, 고른 노드가 있으면 그 노드와 바로 이어진 것,
+ * 무엇을 강조할지 — 질의 중이면 답, 마우스를 올리거나 고른 노드가 있으면 그 노드와 바로 이어진 것,
  * 아니면 검색 결과 경로 (선만 점선, 노드는 흐리지 않음)
  */
 export interface Highlight {
   selected: string | null
-  /** 고른 노드와 바로 이어진 노드 (고른 노드 포함). 고른 게 없으면 null */
+  /** 마우스를 올린 노드, 없으면 고른 노드 */
+  focus: string | null
+  /** focus와 바로 이어진 노드 (focus 포함). focus가 없으면 null */
   near: Set<string> | null
   query: IdSets | null
   path: IdSets
@@ -42,8 +40,8 @@ export function nodeLook(id: string, { selected, near, query }: Highlight): Node
   return 'normal'
 }
 
-export function edgeLook(edge: GraphEdge, { selected, query, path }: Highlight): EdgeLook {
+export function edgeLook(edge: GraphEdge, { focus, query, path }: Highlight): EdgeLook {
   if (query) return query.edges.has(edge.id) ? 'path' : 'dim'
-  if (selected) return edge.source === selected || edge.target === selected ? 'near' : 'dim'
+  if (focus) return edge.source === focus || edge.target === focus ? 'near' : 'dim'
   return path.edges.has(edge.id) ? 'path' : 'normal'
 }

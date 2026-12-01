@@ -46,7 +46,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const [detailId, setDetailId] = useState<string | null>(null)
 
   const { filter, setFilter, reset: resetFilter, offCount } = useResultFilters(result)
-  const explorer = useGraphExplorer(result, filter)
+  const explorer = useGraphExplorer(result, filter, hovered.hoveredId)
   // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
   const { people } = result
   const criteria = CRITERIA_SUMMARY[result.condition.criteria]

@@ -46,6 +46,8 @@ export interface ExplorerState {
   revealVersion: number
   /** 검색 근거(질의 중이면 그 답)만 보기 */
   pathOnly: boolean
+  /** 눌러서 펼친 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 */
+  openBusinesses: Set<string>
   last: LastAction
 }
 
@@ -73,6 +75,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   queryVersion: 0,
   revealVersion: 0,
   pathOnly: false,
+  openBusinesses: new Set(),
   last: { type: 'none' },
 })
 
@@ -124,6 +127,11 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         selectedId: action.id,
         query: null,
         revealVersion: state.revealVersion + 1,
+        // 사업을 누르면 묶어 둔 단계 프로젝트를 펼침
+        openBusinesses:
+          state.nodes.get(action.id)?.kind === 'business'
+            ? new Set([...state.openBusinesses, action.id])
+            : state.openBusinesses,
       }
     case 'expanded': {
       const { merged, added } = merge(state, action.neighbors)
