@@ -16,6 +16,11 @@ export default function GraphLegend() {
           {CARD_KIND_LABEL[kind]}
         </li>
       ))}
+      {/* 빨간 점선 — 검색 결과(질의 중이면 그 답)의 근거가 된 연결 */}
+      <li className="flex items-center gap-1.5 text-small text-secondary">
+        <span aria-hidden className="w-3.5 shrink-0 border-t-2 border-dashed border-graph-person" />
+        검색 근거
+      </li>
     </ul>
   )
 }
