@@ -13,6 +13,7 @@ const EDGE = {
   near: 2.2,
   path: 2,
   dimOpacity: 0.14,
+  quietOpacity: 0.35,
   label: 11,
 }
 
@@ -83,6 +84,16 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
       },
     },
     { selector: 'edge.dim', style: { opacity: EDGE.dimOpacity } },
+    {
+      // 아무것도 안 고른 처음 화면의 검색 경로 — 옅은 점선 (흐르지 않음)
+      selector: 'edge.quiet',
+      style: {
+        'line-color': color.path,
+        'line-style': 'dashed',
+        'line-dash-pattern': [...DASH],
+        opacity: EDGE.quietOpacity,
+      },
+    },
     { selector: 'edge.near', style: { 'line-color': color.near, width: EDGE.near } },
     {
       selector: 'edge.path',
@@ -110,7 +121,7 @@ export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
   const labeled = edges.filter((e) => e.look === 'near').length <= MAX_LABELED_EDGES
   cy.edges().forEach((edge) => {
     const look = looks.get(edge.id()) ?? 'normal'
-    edge.removeClass('near path dim labeled').addClass(look)
+    edge.removeClass('near path quiet dim labeled').addClass(look)
     if (look === 'near' && labeled) edge.addClass('labeled')
   })
 }
