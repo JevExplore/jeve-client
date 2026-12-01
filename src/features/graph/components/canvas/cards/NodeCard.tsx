@@ -20,8 +20,9 @@ const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
   result: 'rounded-full border-graph-person/45 bg-surface pr-4 pl-1.5',
   person: 'rounded-full border-graph-participant bg-surface pr-4 pl-1.5',
   project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
-  business: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
+  program: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle pr-3.5 pl-2',
+  domain: 'rounded-md border-border-strong bg-surface px-3.5',
 }
 
 /**

@@ -21,8 +21,9 @@ const EDGE = {
 const SHAPE: Record<NodeKind, 'round-rectangle' | 'rectangle' | 'hexagon'> = {
   person: 'round-rectangle',
   project: 'rectangle',
-  business: 'round-rectangle',
+  program: 'round-rectangle',
   client: 'round-rectangle',
+  domain: 'round-rectangle',
   skill: 'hexagon',
 }
 

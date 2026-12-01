@@ -111,7 +111,7 @@ export default function SearchResultView({
               title={question}
               count={people.length}
               criteria={CRITERIA_SUMMARY[filters.criteria]}
-              scope={`${result.client} · 사업 ${result.business.code}`}
+              scope={`${result.client} · 사업 ${result.program.code}`}
             />
           }
           panelButtons={
@@ -143,7 +143,7 @@ export default function SearchResultView({
               hover={hovered}
               mode={mode}
               people={people}
-              businessName={result.business.name}
+              businessName={result.program.name}
               onOpenDetail={openDetail}
             />
           }
@@ -203,7 +203,7 @@ export default function SearchResultView({
             people={
               <PeopleList
                 people={people}
-                businessName={result.business.name}
+                businessName={result.program.name}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
                 onOpen={openDetail}
@@ -216,7 +216,7 @@ export default function SearchResultView({
       </div>
       <PersonDetailModal
         personId={detailId}
-        businessCode={result.business.code}
+        businessCode={result.program.code}
         onClose={() => setDetailId(null)}
       />
     </div>

@@ -114,10 +114,10 @@ const PATH_NODES = new Set([
 
 // TODO: 검색 API가 나오면 교체 (Figma User1 / Main – 필터 열림 82:203 예시)
 export const MOCK_SEARCH_RESULT: SearchResult = searchResultSchema.parse({
-  business: { name: 'KEPLA', code: 'B0012' },
+  program: { name: 'KEPLA', code: 'B0012' },
   client: 'SK하이닉스',
   filters: {
-    criteria: 'business',
+    criteria: 'program',
     roles: [],
     levels: [],
     clients: ['SK하이닉스'],

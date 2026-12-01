@@ -18,9 +18,9 @@ const { nodes, edges } = MOCK_TALENT_GRAPH
 const byId = new Map(nodes.map((n) => [n.id, n]))
 const nameOf = (id: string) => byId.get(id)?.name ?? id
 const projectsOf = (person: string) =>
-  edges.filter((e) => e.type === 'PARTICIPATED' && e.source === person)
-const phaseOf = (project: string) =>
-  edges.find((e) => e.type === 'PHASE_OF' && e.source === project)
+  edges.filter((e) => e.type === 'PARTICIPATED_IN' && e.source === person)
+const programOf = (project: string) =>
+  edges.find((e) => e.type === 'IN_PROGRAM' && e.source === project)
 
 /** 질문 속 낱말 하나(조건)에 맞는 사람 → 그 까닭을 보여 줄 노드 · 선 */
 type Condition = Map<string, Match>
@@ -52,16 +52,16 @@ function roleCondition(role: string, people: string[]): Condition {
   return matches
 }
 
-function businessCondition(businessId: string, people: string[]): Condition {
+function programCondition(programId: string, people: string[]): Condition {
   const matches: Condition = new Map()
   for (const person of people) {
-    const joined = projectsOf(person).filter((e) => phaseOf(e.target)?.target === businessId)
+    const joined = projectsOf(person).filter((e) => programOf(e.target)?.target === programId)
     if (joined.length === 0) continue
-    const phases = joined.map((e) => phaseOf(e.target)).filter((e): e is GraphEdge => !!e)
+    const phases = joined.map((e) => programOf(e.target)).filter((e): e is GraphEdge => !!e)
     matches.set(person, {
-      nodes: [person, businessId, ...joined.map((e) => e.target)],
+      nodes: [person, programId, ...joined.map((e) => e.target)],
       edges: [...joined.map((e) => e.id), ...phases.map((e) => e.id)],
-      reason: `${nameOf(businessId)} · ${joined.map((e) => e.role).join(', ')}`,
+      reason: `${nameOf(programId)} · ${joined.map((e) => e.role).join(', ')}`,
     })
   }
   return matches
@@ -104,8 +104,8 @@ export function mockQueryGraph(
     ...ROLES.filter((r) => mentions(text, r)).map((r) => roleCondition(r, people)),
     // 사업은 이름 첫 낱말로 알아들음 (예: SOFA, KEPLA, 차세대, 연금)
     ...nodes
-      .filter((n) => n.kind === 'business' && mentions(text, n.name.split(' ')[0]!))
-      .map((n) => businessCondition(n.id, people)),
+      .filter((n) => n.kind === 'program' && mentions(text, n.name.split(' ')[0]!))
+      .map((n) => programCondition(n.id, people)),
   ]
 
   // 결과 인물을 먼저, 그다음 다른 참여자

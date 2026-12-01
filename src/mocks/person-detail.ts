@@ -111,8 +111,8 @@ const nodeById = new Map(MOCK_TALENT_GRAPH.nodes.map((n) => [n.id, n]))
 const { edges } = MOCK_TALENT_GRAPH
 
 /** 프로젝트 → 사업 id */
-const businessOf = (projectId: string) =>
-  edges.find((e) => e.type === 'PHASE_OF' && e.source === projectId)?.target
+const programOf = (projectId: string) =>
+  edges.find((e) => e.type === 'IN_PROGRAM' && e.source === projectId)?.target
 
 /** 2022.01 – 2022.12 → { from, to } (형식이 다르면 null) */
 function periodOf(caption = '') {
@@ -126,7 +126,7 @@ const skillsAt = (skills: string[], index: number) =>
 
 function projectsOf(personId: string, skills: string[]): ProjectHistory[] {
   return edges
-    .filter((e) => e.type === 'PARTICIPATED' && e.source === personId)
+    .filter((e) => e.type === 'PARTICIPATED_IN' && e.source === personId)
     .flatMap((edge) => {
       const project = nodeById.get(edge.target)
       const period = periodOf(project?.caption)
@@ -149,16 +149,16 @@ function projectsOf(personId: string, skills: string[]): ProjectHistory[] {
 }
 
 /** 결과 인물 한 명의 상세 (없는 사람이면 null) */
-export function mockPersonDetail(personId: string, businessCode: string): PersonDetail | null {
+export function mockPersonDetail(personId: string, programCode: string): PersonDetail | null {
   const node = nodeById.get(personId)
   const profile = PROFILES[personId]
-  const business = MOCK_TALENT_GRAPH.nodes.find(
-    (n) => n.kind === 'business' && n.code === businessCode,
+  const program = MOCK_TALENT_GRAPH.nodes.find(
+    (n) => n.kind === 'program' && n.code === programCode,
   )
-  if (!node || !profile || !business) return null
+  if (!node || !profile || !program) return null
 
   const history = projectsOf(personId, profile.skills)
-  const businessProjects = history.filter((p) => businessOf(p.id) === business.id)
+  const businessProjects = history.filter((p) => programOf(p.id) === program.id)
 
   return {
     id: personId,

@@ -1,24 +1,33 @@
 import { z } from 'zod'
 
 /**
- * 인재 그래프 (GraphDB의 노드 · 관계를 그대로 옮긴 모양)
- * 사람 -참여→ 프로젝트 -단계→ 사업 -발주→ 고객사, 사람 -보유→ 기술
+ * 인재 그래프 (12/01 ERD · Neo4j 노드 · 관계 기준)
+ * 사람 -PARTICIPATED_IN→ 프로젝트 (-IN_PROGRAM→ 사업, -FOR_CLIENT→ 고객사, -IN_DOMAIN→ 도메인),
+ * 사람 -PRE_HIRE_SERVED→ 고객사, 사람 -HAS_SKILL→ 기술, 사람 -WORKED_WITH- 사람
  */
-export const nodeKindSchema = z.enum(['person', 'project', 'business', 'client', 'skill'])
+export const nodeKindSchema = z.enum(['person', 'project', 'program', 'client', 'domain', 'skill'])
 export type NodeKind = z.infer<typeof nodeKindSchema>
 
 export const graphNodeSchema = z.object({
   id: z.string(),
   kind: nodeKindSchema,
   name: z.string(),
-  /** 사번 · 프로젝트 코드 · 사업 코드 · 고객사 코드 · 기술 코드 */
+  /** 사번 · 프로젝트 코드 · 사업 코드 · 고객사 코드 · 도메인 코드 · 기술 코드 */
   code: z.string().optional(),
   /** 카드 둘째 줄 (예: 시니어 · 31년, 2022.01 – 2022.12, 제조 대내) */
   caption: z.string().optional(),
 })
 export type GraphNode = z.infer<typeof graphNodeSchema>
 
-export const relationTypeSchema = z.enum(['PARTICIPATED', 'HAS_SKILL', 'PHASE_OF', 'ORDERED_BY'])
+export const relationTypeSchema = z.enum([
+  'PARTICIPATED_IN',
+  'PRE_HIRE_SERVED',
+  'IN_PROGRAM',
+  'FOR_CLIENT',
+  'IN_DOMAIN',
+  'HAS_SKILL',
+  'WORKED_WITH',
+])
 export type RelationType = z.infer<typeof relationTypeSchema>
 
 export const graphEdgeSchema = z.object({
@@ -26,7 +35,7 @@ export const graphEdgeSchema = z.object({
   type: relationTypeSchema,
   source: z.string(),
   target: z.string(),
-  /** 참여 역할 (PARTICIPATED만) */
+  /** 참여 역할 (PARTICIPATED_IN · PRE_HIRE_SERVED만) */
   role: z.string().optional(),
 })
 export type GraphEdge = z.infer<typeof graphEdgeSchema>
@@ -37,8 +46,8 @@ export const subgraphSchema = z.object({
 })
 export type Subgraph = z.infer<typeof subgraphSchema>
 
-/** 검색 기준 — 실제 협업 · 같은 계약 · 같은 사업 */
-export const criteriaSchema = z.enum(['collab', 'contract', 'business'])
+/** 검색 기준 — 실제 협업(같은 프로젝트) · 같은 사업(master.program) */
+export const criteriaSchema = z.enum(['collab', 'program'])
 export type Criteria = z.infer<typeof criteriaSchema>
 
 export const roleSchema = z.enum(['PM', 'PL', '개발자', 'AA', 'BA', '컨설턴트'])
@@ -102,8 +111,8 @@ export type QueryResult = z.infer<typeof queryResultSchema>
 
 /** 검색 결과 — API가 나오면 응답을 이 스키마로 검사 */
 export const searchResultSchema = z.object({
-  /** 결과를 묶은 사업 (예: KEPLA · B0012) */
-  business: z.object({ name: z.string(), code: z.string() }),
+  /** 결과를 묶은 사업 (master.program, 예: KEPLA · B0012) */
+  program: z.object({ name: z.string(), code: z.string() }),
   client: z.string(),
   /** 검색에 쓴 조건 (필터 초기값) */
   filters: filtersSchema,
