@@ -1,4 +1,4 @@
-import type { GraphEdge, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
+import type { Filters, GraphEdge, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
 
 /** 지금 강조 중인 질의 (결과에서 다시 물은 것) */
 export interface ActiveQuery {
@@ -18,6 +18,8 @@ export interface HistoryTurn {
   askedAt: Date
   /** 답을 받았을 때 펼쳐 둔 그래프. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
   graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible'>
+  /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록의 인원과 그래프가 달라짐) */
+  filters: Filters
 }
 
 /** 마지막 동작 — 화면 읽기 도구 안내 문구는 그릴 때 지금 필터로 만듦 */
@@ -51,7 +53,7 @@ type ExplorerAction =
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   | { type: 'pick'; id: string }
   | { type: 'expanded'; id: string; neighbors: Subgraph }
-  | { type: 'queried'; result: QueryResult; askedAt: Date }
+  | { type: 'queried'; result: QueryResult; askedAt: Date; filters: Filters }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
   | { type: 'restore'; turn: number }
   | { type: 'failed'; message: string }
@@ -118,7 +120,8 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     }
     case 'queried': {
       const { merged: graph } = merge(state, action.result.graph)
-      const history = [...state.history, { result: action.result, askedAt: action.askedAt, graph }]
+      const { result, askedAt, filters } = action
+      const history = [...state.history, { result, askedAt, graph, filters }]
       return showQuery({ ...state, ...graph, history }, action.result, history.length)
     }
     case 'restore': {

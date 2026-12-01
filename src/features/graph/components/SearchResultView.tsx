@@ -59,7 +59,7 @@ export default function SearchResultView({
     people,
     activeCount,
   } = useResultFilters(result)
-  const explorer = useGraphExplorer(result, hidden)
+  const explorer = useGraphExplorer(result, hidden, filters)
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -160,7 +160,12 @@ export default function SearchResultView({
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,
-            onPick: explorer.restore,
+            // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
+            onPick: (turn) => {
+              const asked = explorer.history[turn - 1]
+              if (asked) setFilters(asked.filters)
+              explorer.restore(turn)
+            },
           }}
         />
         {/* 결과 인물 목록에 없는 질의 답을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 오른쪽 패널 순서 사이 */}

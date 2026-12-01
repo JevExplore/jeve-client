@@ -4,7 +4,7 @@ import { questionTextSchema } from '@/features/search'
 
 import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
-import type { SearchResult } from '../types'
+import type { Filters, SearchResult } from '../types'
 import { describeLastAction } from '../utils/explorer-status'
 import {
   edgeLook,
@@ -23,8 +23,9 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  * - 처음으로: 결과 그래프만 남김
  * 필터(hidden)는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
  * @param hidden 필터로 숨길 결과 인물
+ * @param filters 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  */
-export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
+export function useGraphExplorer(result: SearchResult, hidden: Set<string>, filters: Filters) {
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
@@ -108,15 +109,17 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
   }
   const canReset =
     state.visible.size !== path.nodes.size || state.selectedId !== null || query !== null
-  // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나 답을 받은 뒤 노드가 더 펼쳐졌으면 어느 기록도 아님
-  // (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible이 기록에 남긴 그 객체 그대로라 같은지만 봄)
-  const recorded = query ? state.history[query.turn - 1]?.graph : undefined
+  // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나, 답을 받은 뒤 노드가 더 펼쳐졌거나,
+  // 필터를 바꿨으면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible과 필터가
+  // 기록에 남긴 그 객체 그대로라 같은지만 봄)
+  const recorded = query ? state.history[query.turn - 1] : undefined
   const showingRecorded =
     state.selectedId === null &&
     recorded !== undefined &&
-    recorded.nodes === state.nodes &&
-    recorded.edges === state.edges &&
-    recorded.visible === state.visible
+    recorded.filters === filters &&
+    recorded.graph.nodes === state.nodes &&
+    recorded.graph.edges === state.edges &&
+    recorded.graph.visible === state.visible
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
 
   return {
@@ -153,9 +156,10 @@ export function useGraphExplorer(result: SearchResult, hidden: Set<string>) {
       const ticket = ++queryTicketRef.current
       const people = result.people.map((p) => p.id).filter((id) => !hidden.has(id))
       const askedAt = new Date()
+      const askedFilters = filters
       void request(
         queryGraph(parsed.data, people, [...hidden]),
-        (answer) => dispatch({ type: 'queried', result: answer, askedAt }),
+        (answer) => dispatch({ type: 'queried', result: answer, askedAt, filters: askedFilters }),
         '질의 결과를 불러오지 못했어요.',
         () => ticket === queryTicketRef.current,
       )
