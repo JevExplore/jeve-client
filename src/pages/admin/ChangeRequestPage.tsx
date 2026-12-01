@@ -73,6 +73,8 @@ function ChangeRequestList({
         description="작성자에게 수정을 요청한 표기예요. 작성자가 원천을 고치면 검토 대기에 다시 올라와요."
         total={loading ? null : list.counts.all}
         query={list.query}
+        searchLabel="이름 · 표기 · 코드 · 메모 · 보낸 사람 검색"
+        searchPlaceholder="이름 · 표기 · 메모 검색"
         onQueryChange={list.setQuery}
         searchDisabled={loading}
       />

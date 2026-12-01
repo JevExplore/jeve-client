@@ -7,6 +7,10 @@ interface ReviewHeaderProps {
   /** 남은 개수. 목록을 처음 불러오는 중이면 null (숫자를 안 보임) */
   total: number | null
   query: string
+  /** 검색창이 찾는 범위 (화면 읽기 도구용). 기본은 검토 대기 */
+  searchLabel?: string
+  /** 검색창 안 글자. 검색창 폭에서 안 잘리게 짧게. 없으면 searchLabel */
+  searchPlaceholder?: string
   onQueryChange: (query: string) => void
   /** 처음 불러오는 중이면 검색창을 잠금 (목록이 오면 화면을 새로 그려서 입력이 사라짐) */
   searchDisabled?: boolean
@@ -18,6 +22,8 @@ export default function ReviewHeader({
   description = 'Jev가 확정하지 못한 표기를 확인하고 승인해 주세요.',
   total,
   query,
+  searchLabel = '이름 · 표기 · 코드 검색',
+  searchPlaceholder = searchLabel,
   onQueryChange,
   searchDisabled,
 }: ReviewHeaderProps) {
@@ -35,8 +41,8 @@ export default function ReviewHeader({
         <p className="truncate text-body-large text-placeholder">{description}</p>
       </div>
       <SearchField
-        aria-label="이름 · 표기 · 코드 검색"
-        placeholder="이름 · 표기 · 코드 검색"
+        aria-label={searchLabel}
+        placeholder={searchPlaceholder}
         value={query}
         disabled={searchDisabled}
         onChange={(event) => onQueryChange(event.target.value)}
