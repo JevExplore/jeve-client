@@ -12,6 +12,7 @@ import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
 import GraphPanel from './panel/GraphPanel'
+import GraphBackButton from './panel/GraphBackButton'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
@@ -151,7 +152,12 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               showStatus={explorer.query?.items.length === 0}
             />
           }
-          inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
+          inputAction={
+            <div className="flex items-center gap-2">
+              <GraphBackButton canGoBack={explorer.canGoBack} onBack={explorer.back} />
+              <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
+            </div>
+          }
           onAsk={explorer.runQuery}
           history={{
             entries: historyEntries,

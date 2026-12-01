@@ -20,7 +20,7 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
  * - 처음엔 검색 결과 경로만 보이고, 경로 선을 강조. 같은 사업의 단계 프로젝트는 사업 하나로 묶음 (사업을 누르면 펼침)
- * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의). 한 번에 하나만 — 다른 노드를 누르면 앞에서 펼친 건 접힘
+ * - 노드를 누르면 고르고 이웃을 펼침 (서버에 이웃 질의). 펼친 건 쌓이고, 뒤로 가기로 한 단계씩 되돌림
  * - 결과에서 다시 물으면 (관계 질의) 답만 강조하고 나머지는 흐리게
  * - 처음으로: 결과 그래프만 남김
  * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
@@ -80,19 +80,10 @@ export function useGraphExplorer(
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
-  const collapsed = useMemo(() => {
-    // 펼친 사업, 또는 펼친 프로젝트의 사업은 묶지 않음 (묶으면 누른 프로젝트가 사업 안으로 들어가 사라짐)
-    const open = new Set<string>()
-    const id = state.expandedId
-    const kind = id ? state.nodes.get(id)?.kind : undefined
-    if (id && kind === 'business') open.add(id)
-    if (id && kind === 'project') {
-      for (const edge of state.edges.values()) {
-        if (edge.type === 'PHASE_OF' && edge.source === id) open.add(edge.target)
-      }
-    }
-    return collapsePhases(shown.nodes, shown.edges, open)
-  }, [shown, state.expandedId, state.nodes, state.edges])
+  const collapsed = useMemo(
+    () => collapsePhases(shown.nodes, shown.edges, state.opened),
+    [shown, state.opened],
+  )
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
   const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
   const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
@@ -262,6 +253,15 @@ export function useGraphExplorer(
     /** 지금 그래프가 보여 주는 기록 (0: 처음 검색, n: n번째 후속 질문). 그 뒤 노드를 펼치거나 골랐으면 null */
     currentTurn,
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
+    /** 직전 펼치기 · 질의 전으로 되돌림 */
+    back: () => {
+      // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
+      generationRef.current++
+      queryTicketRef.current++
+      dispatch({ type: 'back' })
+    },
+    /** 되돌릴 단계가 있는지 */
+    canGoBack: state.back.length > 0,
     restore: (turn: number) => {
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
