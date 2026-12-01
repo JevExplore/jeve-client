@@ -336,7 +336,11 @@ export class GraphController {
     })
     // 사용자가 직접 움직인 것 (배경 끌기 · 휠 · 두 손가락 확대 · 노드 끌기)
     cy.on('dragpan scrollzoom pinchzoom', () => (this.userMoved = true))
-    cy.on('dragfree', 'node', () => (this.userMoved = true))
+    cy.on('dragfree', 'node', (event) => {
+      this.userMoved = true
+      this.dragged = null
+      this.settleAfterDrag(event.target as NodeSingular)
+    })
     // 카드를 끌면 겹치는 카드가 비켜남
     cy.on('drag', 'node', (event) => this.schedulePush(event.target as NodeSingular))
     cy.on('mouseover', 'node', (event) => {
@@ -459,6 +463,22 @@ export class GraphController {
     this.pushRaf = requestAnimationFrame(() => {
       this.pushRaf = 0
       if (this.dragged && !this.cy.destroyed()) this.pushAway(this.dragged)
+    })
+  }
+
+  /** 놓은 카드는 그대로 두고, 밀려난 카드가 다른 카드와 겹친 채 남지 않게 한 번 정리 */
+  private settleAfterDrag(dropped: NodeSingular) {
+    const cy = this.cy
+    cy.nodes().stop(true)
+    const movable = new Set(cy.nodes().map((node) => node.id()))
+    movable.delete(dropped.id())
+    const settled = separated(cy, currentPositions(cy), movable)
+    cy.nodes().forEach((node) => {
+      const point = settled.get(node.id())
+      const { x, y } = node.position()
+      if (point && (point.x !== x || point.y !== y)) {
+        node.animate({ position: point }, { duration: 180, easing: 'ease-out' })
+      }
     })
   }
 
