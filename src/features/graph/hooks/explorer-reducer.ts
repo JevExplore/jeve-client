@@ -131,6 +131,10 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return {
         ...initialExplorerState(action.graph),
         history: state.history,
+        // 맞춤 번호는 계속 늘림. 0으로 돌리면 화면 맞춤이 생략돼서, 노드가 그대로인 채(답이 처음 그래프와 같을 때)
+        // 끌어 둔 화면이 처음 그래프로 안 돌아옴
+        queryVersion: state.queryVersion + 1,
+        revealVersion: state.revealVersion,
         last: { type: 'reset' },
       }
   }
