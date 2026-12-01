@@ -43,7 +43,11 @@ export function nodeLook(id: string, { selected, near, query }: Highlight): Node
 }
 
 export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: Highlight): EdgeLook {
-  if (query) return query.edges.has(edge.id) ? 'path' : 'dim'
+  if (query) {
+    if (!query.edges.has(edge.id)) return 'dim'
+    // 질의 중에도 마우스를 올린 노드의 답 선에는 관계 이름
+    return edge.source === focus || edge.target === focus ? 'near-path' : 'path'
+  }
   if (focus) {
     if (edge.source !== focus && edge.target !== focus) return 'dim'
     // 검색 근거 선이면 빨간 점선 그대로
