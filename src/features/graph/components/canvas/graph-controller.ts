@@ -283,6 +283,10 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
+        if (this.hasColumns) {
+          this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+        }
         this.laidOut = true
         this.fit(animate)
       })
