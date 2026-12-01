@@ -13,6 +13,7 @@ import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
 import GraphPanel from './panel/GraphPanel'
+import GraphBackButton from './panel/GraphBackButton'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
@@ -40,6 +41,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState<SideTab>('filter')
+  // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
+  const [tidyKey, setTidyKey] = useState(0)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
@@ -47,7 +50,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const [detailId, setDetailId] = useState<string | null>(null)
 
   const { filter, setFilter, reset: resetFilter } = useResultFilters(result)
-  const explorer = useGraphExplorer(result, filter)
+  const explorer = useGraphExplorer(result, filter, hovered.hoveredId)
   // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
   // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
@@ -135,6 +138,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               explorer={explorer}
               hover={hovered}
               mode={mode}
+              tidyKey={tidyKey}
               people={people}
               businessName={result.business.name}
               onOpenDetail={openDetail}
@@ -144,17 +148,33 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             <GraphToolbar
               mode={mode}
               onModeChange={setMode}
+              pathOnly={explorer.pathOnly}
+              onPathOnlyChange={explorer.setPathOnly}
+              onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               showStatus={explorer.query?.items.length === 0}
             />
           }
-          inputAction={<GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />}
+          inputAction={
+            <div className="flex items-center gap-2">
+              <GraphBackButton
+                canGoBack={explorer.canGoBack}
+                onBack={() => {
+                  const filter = explorer.back()
+                  if (filter) setFilter(filter)
+                }}
+              />
+              <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
+            </div>
+          }
           onAsk={explorer.runQuery}
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,
             // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
             onPick: (turn) => {
+              // 지금 보는 후속 질문을 다시 고르면 그대로 (뒤로 가기에 같은 단계가 쌓이지 않게)
+              if (turn > 0 && turn === explorer.currentTurn) return
               const asked = explorer.history[turn - 1]
               if (asked) setFilter(asked.filter)
               explorer.restore(turn)

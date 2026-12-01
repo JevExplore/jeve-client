@@ -3,10 +3,16 @@ import { Segmented } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { LAYOUT_OPTIONS } from '../../constants'
+import ToggleChip from '../shared/ToggleChip'
 
 interface GraphToolbarProps {
   mode: GraphLayout
   onModeChange: (mode: GraphLayout) => void
+  /** 검색 근거(빨간 점선)만 보기 */
+  pathOnly: boolean
+  onPathOnlyChange: (on: boolean) => void
+  /** 지금 보이는 노드를 처음부터 다시 배치 */
+  onTidy: () => void
   /** 마지막 동작 (화면 읽기 도구에 알림) */
   status: string
   /** 후속 질문 결과가 0건일 때 상태 문구를 화면에도 보여줌 (질의 결과 패널이 없어서 모두 흐려지기만 하면 이유를 모름) */
@@ -14,10 +20,13 @@ interface GraphToolbarProps {
   className?: string
 }
 
-/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열). 처음으로는 입력창 오른쪽 (GraphResetButton) */
+/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열) · 다시 정렬 · 근거만 보기. 처음으로는 입력창 오른쪽 (GraphResetButton) */
 export default function GraphToolbar({
   mode,
   onModeChange,
+  pathOnly,
+  onPathOnlyChange,
+  onTidy,
   status,
   showStatus = false,
   className,
@@ -32,6 +41,16 @@ export default function GraphToolbar({
         onChange={onModeChange}
         className="w-30 shadow-float"
       />
+      <button
+        type="button"
+        onClick={onTidy}
+        className="rounded-full border border-subtle bg-surface px-3 py-1.5 text-small-medium text-secondary shadow-float transition-colors hover:border-strong hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        정렬
+      </button>
+      <ToggleChip size="small" selected={pathOnly} onClick={() => onPathOnlyChange(!pathOnly)}>
+        근거만 보기
+      </ToggleChip>
       <p role="status" className="sr-only">
         {status}
       </p>

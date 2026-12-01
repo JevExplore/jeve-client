@@ -1,4 +1,4 @@
-import cytoscape, { type Core, type Layouts } from 'cytoscape'
+import cytoscape, { type Core, type Layouts, type NodeCollection } from 'cytoscape'
 import fcose from 'cytoscape-fcose'
 import type { ELK } from 'elkjs/lib/elk.bundled.js'
 
@@ -16,15 +16,23 @@ const kindOf = (cy: Core, id: string) => cy.getElementById(id).data('kind') as N
 
 /**
  * 자유 배치 (fcose) — 한꺼번에 많이 늘면 처음부터, 조금 늘면 지금 자리에서 이어서 배치
+ * fixed를 주면 그 노드는 그 자리에 두고 나머지(새로 펼친 이웃)만 다듬음
  * 카드가 커서(최대 216 × 52) 서로 밀어내는 힘 · 선 길이를 점보다 넉넉하게 둠
  */
-export function fcoseLayout(cy: Core, addedCount: number, animate: boolean): Layouts {
+export function fcoseLayout(
+  cy: Core,
+  addedCount: number,
+  animate: boolean,
+  fixed?: NodeCollection,
+): Layouts {
   return cy.layout({
     name: 'fcose',
     quality: 'proof',
     animate,
     animationDuration: 500,
-    randomize: addedCount > 4,
+    // 고정할 노드가 있으면 지금 자리에서 이어서 (처음부터 섞으면 고정이 무의미)
+    randomize: !fixed && addedCount > 4,
+    fixedNodeConstraint: fixed?.map((node) => ({ nodeId: node.id(), position: node.position() })),
     nodeRepulsion: () => 45000,
     idealEdgeLength: () => 140,
     edgeElasticity: () => 0.3,
@@ -33,6 +41,150 @@ export function fcoseLayout(cy: Core, addedCount: number, animate: boolean): Lay
     nodeDimensionsIncludeLabels: true,
     fit: false,
   } as cytoscape.LayoutOptions)
+}
+
+/** 정렬 버튼의 원 순서 — 0이 가운데 (고객사 · 사업 → 프로젝트 → 사람 → 기술) */
+const RING: Record<NodeKind, number> = {
+  client: 0,
+  business: 0,
+  project: 1,
+  person: 2,
+  skill: 3,
+}
+/** 원 하나에 놓을 때 카드 사이 둘레 길이 (카드 폭 + 틈) */
+const RING_SLOT: Record<NodeKind, number> = {
+  client: 0,
+  business: 0,
+  project: 220,
+  person: 190,
+  skill: 150,
+}
+/** 원과 원 사이 최소 간격 */
+const RING_GAP = 110
+
+/**
+ * 정렬 (동심원) — 가운데에 고객사 · 사업, 바깥으로 프로젝트 · 사람 · 기술 원
+ * 원 크기는 그 원에 놓을 카드 수에 맞추고, 바깥 원 노드는 안쪽에서 이어진 노드 쪽 각도에 놓아 선이 덜 엇갈리게
+ * @returns 노드 가운데 좌표
+ */
+export function radialPositions(cy: Core): Map<string, Point> {
+  const rings: string[][] = [[], [], [], []]
+  cy.nodes().forEach((node) => {
+    rings[RING[kindOf(cy, node.id())]]!.push(node.id())
+  })
+  const positions = new Map<string, Point>()
+  const angles = new Map<string, number>()
+
+  // 가운데 — 사업 · 고객사를 가로로 나란히
+  const center = rings[0]!
+  center.forEach((id, i) => {
+    positions.set(id, { x: (i - (center.length - 1) / 2) * 260, y: 0 })
+    angles.set(id, i === 0 ? -Math.PI / 2 : Math.PI / 2)
+  })
+
+  let radius = center.length > 0 ? 120 : 0
+  for (let level = 1; level < rings.length; level++) {
+    const ids = rings[level]!
+    if (ids.length === 0) continue
+    const kind = kindOf(cy, ids[0]!)
+    radius = Math.max(radius + RING_GAP, (ids.length * RING_SLOT[kind]) / (2 * Math.PI))
+    // 이미 놓은 이웃의 평균 각도 순으로 (없으면 원래 순서)
+    const order = ids
+      .map((id, index) => {
+        const placed = cy
+          .getElementById(id)
+          .neighborhood('node')
+          .map((n) => angles.get(n.id()))
+          .filter((a): a is number => a !== undefined)
+        const mean =
+          placed.length > 0
+            ? Math.atan2(
+                placed.reduce((sum, a) => sum + Math.sin(a), 0),
+                placed.reduce((sum, a) => sum + Math.cos(a), 0),
+              )
+            : index
+        return { id, mean }
+      })
+      .sort((a, b) => a.mean - b.mean)
+    order.forEach(({ id }, i) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / order.length
+      angles.set(id, angle)
+      positions.set(id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })
+    })
+  }
+  return positions
+}
+
+/** 지금 노드 자리 (가운데 좌표) */
+export function currentPositions(cy: Core): Map<string, Point> {
+  return new Map(cy.nodes().map((node) => [node.id(), { ...node.position() }]))
+}
+
+/** 카드 사이 최소 틈 */
+const CARD_GAP = 16
+
+/**
+ * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
+ * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
+ */
+export function separated(
+  cy: Core,
+  positions: Map<string, Point>,
+  movable?: Set<string>,
+): Map<string, Point> {
+  const cards = [...positions].map(([id, p]) => {
+    const [w, h] = CARD_SIZE[kindOf(cy, id)]
+    return { id, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
+  })
+  let settledAll = false
+  for (let round = 0; round < 50; round++) {
+    let moved = false
+    for (let i = 0; i < cards.length; i++) {
+      for (let j = i + 1; j < cards.length; j++) {
+        const a = cards[i]!
+        const b = cards[j]!
+        if (!a.move && !b.move) continue
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
+        const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
+        if (overX <= 0 || overY <= 0) continue
+        // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
+        const push =
+          overX < overY
+            ? { x: (dx < 0 ? -1 : 1) * overX, y: 0 }
+            : { x: 0, y: (dy < 0 ? -1 : 1) * overY }
+        const share = a.move && b.move ? 0.5 : 1
+        if (a.move) {
+          a.x -= push.x * share
+          a.y -= push.y * share
+        }
+        if (b.move) {
+          b.x += push.x * share
+          b.y += push.y * share
+        }
+        moved = true
+      }
+    }
+    if (!moved) {
+      settledAll = true
+      break
+    }
+  }
+  // 고정 카드 사이에 끼어 위아래로 번갈아 밀리기만 했으면, 아직 겹치는 카드는 같은 줄 카드들 오른쪽 빈자리로
+  if (!settledAll) {
+    for (const card of cards) {
+      if (!card.move) continue
+      const sameRow = cards.filter(
+        (other) => other !== card && Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP,
+      )
+      const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
+      if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other))) {
+        card.x = sameRow.reduce((x, other) => Math.max(x, other.x + clearance(other)), card.x)
+      }
+    }
+  }
+  return new Map(cards.map((card) => [card.id, { x: card.x, y: card.y }]))
 }
 
 let elkInstance: Promise<ELK> | null = null

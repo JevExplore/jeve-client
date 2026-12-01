@@ -1,4 +1,3 @@
-import type { GraphLayout } from '@/common/stores/layout-store'
 import type { Core, EdgeSingular, NodeSingular, StylesheetJson } from 'cytoscape'
 
 import { CARD_SIZE } from '../../constants'
@@ -14,7 +13,7 @@ const EDGE = {
   near: 2.2,
   path: 2,
   dimOpacity: 0.14,
-  label: 11,
+  label: 13,
 }
 
 /** 노드 모양 — 카드 테두리와 비슷하게 두어야 선이 카드 가장자리에서 끝남 */
@@ -94,40 +93,28 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
         'line-dash-pattern': [...DASH],
       },
     },
-    // 관계 이름은 고른 노드의 선이나 짧은 질의 경로에만 (선이 많으면 이름이 겹쳐 읽히지 않음)
+    // 관계 이름은 마우스를 올리거나 고른 노드의 선에만 (경로 선까지 다 쓰면 이름끼리 겹쳐 읽히지 않음)
     { selector: 'edge.near.labeled', style: edgeLabel(color.near, 400) },
     { selector: 'edge.path.labeled', style: edgeLabel(color.path, 600) },
-    {
-      // 열 배치에서는 선을 직각으로 꺾어 왼쪽 → 오른쪽 흐름이 보이게 (이름은 눕히지 않음)
-      selector: 'edge.taxi',
-      style: {
-        'curve-style': 'taxi',
-        'taxi-direction': 'horizontal',
-        'taxi-turn': '50%',
-        'text-rotation': 'none',
-      },
-    },
   ]
 }
 
 /** 이보다 선이 많으면 관계 이름을 숨김 (이름끼리 겹쳐 읽히지 않음) */
 const MAX_LABELED_EDGES = 12
 
-/** 선마다 표시 클래스 (경로 · 고른 노드의 선 · 흐리게 · 이름 · 열 배치의 꺾은 선) */
-export function applyEdgeLooks(cy: Core, edges: CanvasEdge[], mode: GraphLayout) {
+/**
+ * 선마다 표시 클래스 (경로 · 고른 노드의 선 · 흐리게 · 이름)
+ * 열 배치도 선을 꺾지 않고 곧게 — 직각으로 꺾으면 세로 구간을 여러 선이 같이 써서 어디로 가는지 안 보임
+ */
+export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
   const looks = new Map(edges.map((e) => [e.id, e.look]))
-  const count = (look: CanvasEdge['look']) => edges.filter((e) => e.look === look).length
-  const labeled = {
-    near: count('near') <= MAX_LABELED_EDGES,
-    path: count('path') <= MAX_LABELED_EDGES,
-  }
+  const isNear = (look: CanvasEdge['look']) => look === 'near' || look === 'near-path'
+  const labeled = edges.filter((e) => isNear(e.look)).length <= MAX_LABELED_EDGES
   cy.edges().forEach((edge) => {
     const look = looks.get(edge.id()) ?? 'normal'
-    edge.removeClass('near path dim labeled taxi').addClass(look)
-    if ((look === 'near' && labeled.near) || (look === 'path' && labeled.path)) {
-      edge.addClass('labeled')
-    }
-    if (mode === 'elk') edge.addClass('taxi')
+    // 고른 노드의 근거 선은 빨간 점선(path)으로 그리고 이름을 붙임
+    edge.removeClass('near path dim labeled').addClass(look === 'near-path' ? 'path' : look)
+    if (isNear(look) && labeled) edge.addClass('labeled')
   })
 }
 
