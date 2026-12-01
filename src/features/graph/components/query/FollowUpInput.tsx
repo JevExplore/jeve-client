@@ -18,7 +18,7 @@ export interface FollowUpHistory {
 interface FollowUpInputProps {
   /** 보냈으면 true (입력창을 비움) */
   onAsk: (question: string) => boolean
-  history?: FollowUpHistory
+  history: FollowUpHistory
   /** 질문 기록 상자가 열렸는지 (뒤 그래프를 흐리는 건 GraphPanel) */
   historyOpen: boolean
   onHistoryOpenChange: (open: boolean) => void
@@ -44,7 +44,7 @@ export default function FollowUpInput({
   const refocusingRef = useRef(false)
   const historyId = useId()
   // 처음 검색 한 줄뿐이면 기록이 없는 것과 같음 (원래 입력창)
-  const shownHistory = history && history.entries.length > 1 ? history : null
+  const shownHistory = history.entries.length > 1 ? history : null
   const hasHistory = shownHistory !== null
   const open = hasHistory && historyOpen
 

@@ -19,7 +19,7 @@ interface GraphPanelProps {
   /** 결과 안에서 다시 묻기 */
   onAsk: (question: string) => boolean
   /** 입력창 위 질문 기록 (후속 질문을 했을 때만 칩 · 상자가 생김) */
-  history?: FollowUpHistory
+  history: FollowUpHistory
   className?: string
 }
 
@@ -42,7 +42,7 @@ export default function GraphPanel({
       aria-label="관계 그래프"
       className={cn(
         // 너비(@4xl 등)와 높이(질문 기록 상자 최대 높이 100cqh) 둘 다 이 패널 기준. 높이는 바깥 flex가 정함
-        '[container-type:size] relative min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
+        '[container-type:size] relative isolate min-w-0 overflow-hidden rounded-lg border border-subtle bg-surface',
         className,
       )}
     >
