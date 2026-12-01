@@ -81,12 +81,18 @@ export function useGraphExplorer(
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
   const collapsed = useMemo(() => {
-    const open =
-      state.expandedId && state.nodes.get(state.expandedId)?.kind === 'business'
-        ? new Set([state.expandedId])
-        : new Set<string>()
+    // 펼친 사업, 또는 펼친 프로젝트의 사업은 묶지 않음 (묶으면 누른 프로젝트가 사업 안으로 들어가 사라짐)
+    const open = new Set<string>()
+    const id = state.expandedId
+    const kind = id ? state.nodes.get(id)?.kind : undefined
+    if (id && kind === 'business') open.add(id)
+    if (id && kind === 'project') {
+      for (const edge of state.edges.values()) {
+        if (edge.type === 'PHASE_OF' && edge.source === id) open.add(edge.target)
+      }
+    }
     return collapsePhases(shown.nodes, shown.edges, open)
-  }, [shown, state.expandedId, state.nodes])
+  }, [shown, state.expandedId, state.nodes, state.edges])
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
   const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
   const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
