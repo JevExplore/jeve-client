@@ -156,7 +156,7 @@ export class GraphController {
           data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
         })
       }
-      applyEdgeLooks(cy, edges, mode)
+      applyEdgeLooks(cy, edges)
     })
     // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
     this.placeCards()
