@@ -1,19 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
-import type { SearchResult } from '../types'
 import { emptyGraphFilter } from '../utils/graph-filter'
 
 /**
- * 결과 화면 필터 — 처음엔 다 켜짐 (기간은 검색에 쓴 기간). 초기화하면 다시 다 켬
+ * 결과 화면 필터 — 처음엔 다 켜짐. 초기화하면 다시 다 켬
  * 칩 항목은 그래프에서 만들고 (useGraphExplorer의 facets), 여기서는 끈 값만 들고 있음
  */
-export function useResultFilters(result: SearchResult) {
-  const initial = useMemo(() => emptyGraphFilter(result.condition.period), [result])
-  const [filter, setFilter] = useState(initial)
+export function useResultFilters() {
+  const [filter, setFilter] = useState(emptyGraphFilter)
 
   return {
     filter,
     setFilter,
-    reset: () => setFilter(initial),
+    reset: () => setFilter(emptyGraphFilter()),
   }
 }

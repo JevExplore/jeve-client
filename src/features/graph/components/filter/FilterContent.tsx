@@ -2,8 +2,6 @@ import type { CardKind } from '../../constants'
 import type { FilterFacet, GraphFilter } from '../../types'
 import type { FacetOptions } from '../../utils/graph-filter'
 import FacetSection from './FacetSection'
-import FilterSection from './FilterSection'
-import PeriodRange from './PeriodRange'
 
 interface FilterContentProps {
   filter: GraphFilter
@@ -40,7 +38,7 @@ const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: 
   },
 ]
 
-/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩과 기간 (머리는 ResultSidePanel) */
+/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩 (머리는 ResultSidePanel) */
 export default function FilterContent({
   filter,
   onChange,
@@ -72,14 +70,6 @@ export default function FilterContent({
           onChange={(off) => onChange((prev) => ({ ...prev, off: { ...prev.off, [facet]: off } }))}
         />
       ))}
-
-      {/* TODO: 그래프 데이터에 프로젝트 · 참여 기간이 오면 (#91) 그 기간으로 거름 */}
-      <FilterSection title="기간">
-        <PeriodRange
-          value={filter.period}
-          onChange={(period) => onChange((prev) => ({ ...prev, period }))}
-        />
-      </FilterSection>
     </div>
   )
 }

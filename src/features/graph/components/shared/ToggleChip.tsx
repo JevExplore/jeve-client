@@ -4,7 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 interface ToggleChipProps extends ComponentProps<'button'> {
   selected?: boolean
-  /** default: 필터 칩 (Body 13px) · small: 그래프 도구 모음 등 작은 칩 (Small 12px, 그림자) */
+  /** default: 필터 칩 (Body 13px) · small: 그래프 도구 모음 버튼 (Small 12px, 그림자 · 누르면 내려감) */
   size?: 'default' | 'small'
 }
 
@@ -28,14 +28,19 @@ export default function ToggleChip({
       type="button"
       aria-pressed={selected}
       className={cn(
-        'max-w-full truncate rounded-full border px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-focus',
-        size === 'small' && 'shadow-float',
+        'max-w-full truncate rounded-full border px-3 py-1.5 transition-[color,background-color,border-color,box-shadow,translate] focus-visible:outline-2 focus-visible:outline-focus',
         selected
           ? cn('border-transparent bg-brand-subtle text-brand', SIZE_CLASS[size].on)
           : cn(
               'border-subtle bg-surface text-secondary hover:border-strong hover:text-primary',
               SIZE_CLASS[size].off,
             ),
+        // 그래프 위에 떠 있는 버튼처럼 — 진한 테두리 · 그림자, 누르면 그림자가 줄며 살짝 내려감
+        size === 'small' &&
+          cn(
+            'shadow-floating active:translate-y-px active:shadow-float',
+            !selected && 'border-default text-primary',
+          ),
         className,
       )}
       {...props}
