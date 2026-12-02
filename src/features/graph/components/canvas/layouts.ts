@@ -122,8 +122,11 @@ export function currentPositions(cy: Core): Map<string, Point> {
   return new Map(cy.nodes().map((node) => [node.id(), { ...node.position() }]))
 }
 
-/** 카드 사이 최소 틈 */
+/** 카드 사이 최소 틈 (열 배치 ELK의 같은 열 카드 간격도 이 값 — 다르면 열 카드를 겹친 걸로 보고 밀어냄) */
 const CARD_GAP = 16
+
+/** 이만큼 덜 겹친 건 겹침으로 안 봄 px — 반씩 밀다 보면 0으로 딱 떨어지지 않아 끝없이 미는 걸 막음 */
+const OVERLAP_SLACK = 0.5
 
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
@@ -150,7 +153,7 @@ export function separated(
         const dy = b.y - a.y
         const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
         const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
-        if (overX <= 0 || overY <= 0) continue
+        if (overX <= OVERLAP_SLACK || overY <= OVERLAP_SLACK) continue
         // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
         const push =
           overX < overY
@@ -178,10 +181,12 @@ export function separated(
     for (const card of cards) {
       if (!card.move) continue
       const sameRow = cards.filter(
-        (other) => other !== card && Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP,
+        (other) =>
+          other !== card &&
+          Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP - OVERLAP_SLACK,
       )
       const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
-      if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other))) {
+      if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other) - OVERLAP_SLACK)) {
         card.x = sameRow.reduce((x, other) => Math.max(x, other.x + clearance(other)), card.x)
       }
     }
@@ -228,7 +233,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       'elk.direction': 'RIGHT',
       'elk.partitioning.activate': 'true',
       'elk.layered.spacing.nodeNodeBetweenLayers': '64',
-      'elk.spacing.nodeNode': '14',
+      'elk.spacing.nodeNode': String(CARD_GAP),
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
     },
