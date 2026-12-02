@@ -139,31 +139,31 @@ export function placeEdgeLabels(cy: Core, font: string) {
       const width =
         textWidth(edge.data('label') ?? '', `${weight} ${size}px ${font}`) + EDGE_LABEL.pad * 2
 
-      let at: number | null = null
-      // 이름이 선 구간 밖으로 나가면 카드에 걸침
-      if (span > width) {
-        const prefer = (focus === target.id() ? 1 - PREFER_AT : PREFER_AT) * span
+      const prefer = (focus === target.id() ? 1 - PREFER_AT : PREFER_AT) * span
+      /** 선을 따라 step px씩 놓아 보고 처음 빈자리 (그린 자리와 같게 정수 px) */
+      const findAlong = (step: number) => {
         const tries: number[] = []
-        for (let along = width / 2; along <= span - width / 2; along += STEP) tries.push(along)
+        for (let along = Math.ceil(width / 2); along <= span - width / 2; along += step) {
+          tries.push(along)
+        }
         tries.sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer))
         for (const along of tries) {
           const center = { x: s.x + ux * (start + along), y: s.y + uy * (start + along) }
           const box = rotated(center, ux, uy, width, height)
-          if (
-            cards.some((card) => overlaps(box, card)) ||
-            placed.some((other) => overlaps(box, other))
-          )
-            continue
+          if (cards.some((card) => overlaps(box, card))) continue
+          if (placed.some((other) => overlaps(box, other))) continue
           placed.push(box)
-          at = along
-          break
+          return along
         }
+        return null
       }
+      // 이름이 선 구간 밖으로 나가면 카드에 걸침. 10px씩으로 못 찾으면 좁은 틈일 수 있어 1px씩 한 번 더
+      const at = span > width ? (findAlong(STEP) ?? findAlong(1)) : null
       if (at === null) {
         edge.addClass('crowded')
       } else {
         edge.removeClass('crowded')
-        if (edge.data('labelAt') !== Math.round(at)) edge.data('labelAt', Math.round(at))
+        if (edge.data('labelAt') !== at) edge.data('labelAt', at)
       }
     }
   })
