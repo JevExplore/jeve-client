@@ -7,7 +7,11 @@ import { useQuerySession } from '@/common/hooks/useQuerySession'
 import type { ReviewType } from '@/common/types/review'
 
 import type { ChangeAction, ChangeCode, ChangeLogEntry, ChangeSource } from '../types'
-import { DEFAULT_PAGE_SIZE, type ChangeLogTab } from './useChangeLog'
+
+export type ChangeLogTab = 'all' | 'review' | 'alias' | 'master'
+
+/** 한 페이지 행 수 기본값 (Figma 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
+export const DEFAULT_PAGE_SIZE = 9
 
 const BRANCH_TO_TYPE: Record<string, ReviewType> = {
   client_project: 'project',
@@ -142,8 +146,6 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
 
 const inTab = (entry: ChangeLogEntry, tab: ChangeLogTab) => {
   if (tab === 'all') return true
-  if (tab === 'reverted') return entry.action === 'revert'
-  if (tab === 'review') return entry.source === 'review' && entry.action !== 'revert'
   return entry.source === tab
 }
 
@@ -175,7 +177,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const counts = useMemo(
     () =>
       Object.fromEntries(
-        (['all', 'review', 'alias', 'master', 'reverted'] as const).map((t) => [
+        (['all', 'review', 'alias', 'master'] as const).map((t) => [
           t,
           entries.filter((e) => inTab(e, t)).length,
         ]),

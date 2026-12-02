@@ -5,7 +5,7 @@ import type { ReviewType } from '@/common/types/review'
 export type ChangeSource = 'review' | 'alias' | 'master'
 
 /** 처리 결과 */
-export type ChangeAction = 'approve' | 'add' | 'edit' | 'deactivate' | 'block' | 'delete' | 'revert'
+export type ChangeAction = 'approve' | 'add' | 'edit' | 'deactivate' | 'block' | 'delete'
 
 export const CHANGE_ACTION_LABEL: Record<ChangeAction, string> = {
   approve: '승인',
@@ -14,10 +14,9 @@ export const CHANGE_ACTION_LABEL: Record<ChangeAction, string> = {
   deactivate: '끔',
   block: '막힘',
   delete: '삭제',
-  revert: '되돌림',
 }
 
-/** 처리 칩 색 — 승인 초록 · 추가 네이비 · 수정 노랑 · 끔 회색 · 막힘 빨강 · 삭제 빨강 · 되돌림 회색 */
+/** 처리 칩 색 — 승인 초록 · 추가 네이비 · 수정 노랑 · 끔 회색 · 막힘 빨강 · 삭제 빨강 */
 export const CHANGE_ACTION_TONE: Record<ChangeAction, BadgeTone> = {
   approve: 'success',
   add: 'info',
@@ -25,7 +24,6 @@ export const CHANGE_ACTION_TONE: Record<ChangeAction, BadgeTone> = {
   deactivate: 'neutral',
   block: 'danger',
   delete: 'danger',
-  revert: 'neutral',
 }
 
 /** 변경 전 · 후 카드 하나 */
@@ -60,7 +58,5 @@ export interface ChangeLogEntry {
     before?: ChangeCode
     after: ChangeCode[]
     info: { label: string; value: string }[]
-    /** 되돌리면 어떻게 되는지 (없으면 되돌릴 수 없음) */
-    revertNote?: string
   }
 }

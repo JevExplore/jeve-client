@@ -8,7 +8,7 @@ import {
   type SegmentedOption,
 } from '@/common/components'
 
-import type { ChangeLogTab } from '../hooks/useChangeLog'
+import type { ChangeLogTab } from '../hooks/useChangesData'
 import type { ChangeLogEntry } from '../types'
 import ChangeLogRow from './ChangeLogRow'
 
@@ -54,7 +54,6 @@ export default function ChangeLogTable({
     { value: 'review', label: '검토 승인', count: counts.review },
     { value: 'alias', label: '별칭 사전', count: counts.alias },
     { value: 'master', label: '마스터 데이터', count: counts.master },
-    { value: 'reverted', label: '되돌림', count: counts.reverted },
   ]
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
 

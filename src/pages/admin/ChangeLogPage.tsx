@@ -72,7 +72,6 @@ export default function ChangeLogPage() {
             key={shown.id}
             entry={shown}
             active={selected !== null}
-            onRevert={() => {}}
             onClose={log.clearSelection}
           />
         )}
