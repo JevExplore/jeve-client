@@ -1,14 +1,8 @@
 import type { Ref } from 'react'
 
-import {
-  Button,
-  DropdownButton,
-  Pagination,
-  Segmented,
-  type SegmentedOption,
-} from '@/common/components'
+import { DropdownButton, Pagination, Segmented, type SegmentedOption } from '@/common/components'
 
-import type { ChangeLogTab } from '../hooks/useChangeLog'
+import type { ChangeLogTab } from '../hooks/useChangesData'
 import type { ChangeLogEntry } from '../types'
 import ChangeLogRow from './ChangeLogRow'
 
@@ -26,9 +20,12 @@ interface ChangeLogTableProps {
   page: number
   totalPages: number
   onPageChange: (page: number) => void
+  /** 서버에 아직 안 불러온 내역이 있음 */
   hasMore?: boolean
+  /** 지금 다음 묶음을 부를 수 있음 (다른 조회 중이 아님) — 마지막 쪽 다음 버튼 */
+  canLoadMore?: boolean
+  /** 서버에서 다음 묶음을 불러오는 중 */
   isLoadingMore?: boolean
-  onLoadMore?: () => void
 }
 
 /** 처리 내역 표 — 출처 탭 · 필터 · 열 이름 · 행 · 페이지 */
@@ -46,15 +43,14 @@ export default function ChangeLogTable({
   totalPages,
   onPageChange,
   hasMore,
+  canLoadMore,
   isLoadingMore,
-  onLoadMore,
 }: ChangeLogTableProps) {
   const tabs: SegmentedOption<ChangeLogTab>[] = [
     { value: 'all', label: '전체', count: counts.all },
     { value: 'review', label: '검토 승인', count: counts.review },
     { value: 'alias', label: '별칭 사전', count: counts.alias },
     { value: 'master', label: '마스터 데이터', count: counts.master },
-    { value: 'reverted', label: '되돌림', count: counts.reverted },
   ]
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
 
@@ -91,23 +87,27 @@ export default function ChangeLogTable({
         ))}
         {items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">
-            {hasMore
-              ? "지금까지 불러온 내역에서 찾지 못했어요. 오래된 내역은 '이전 내역 더 보기'를 눌러 확인해 보세요."
-              : '처리한 기록이 없어요.'}
+            {isLoadingMore
+              ? '이전 내역을 불러오는 중…'
+              : hasMore
+                ? '지금까지 불러온 내역에 일치하는 기록이 없어요. 아래 다음 버튼을 누르면 더 오래된 내역에서 찾아요.'
+                : '처리한 기록이 없어요.'}
           </li>
         )}
       </ul>
 
       <footer className="flex items-center justify-between pt-3">
-        <div className="flex items-center gap-2.5">
-          <span className="text-small text-placeholder">{range}</span>
-          {hasMore && onLoadMore && (
-            <Button size="small" variant="secondary" disabled={isLoadingMore} onClick={onLoadMore}>
-              {isLoadingMore ? '불러오는 중…' : '이전 내역 더 보기'}
-            </Button>
-          )}
-        </div>
-        <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
+        <span className="text-small text-placeholder">
+          {range}
+          {isLoadingMore && items.length > 0 && ' · 이전 내역 불러오는 중…'}
+        </span>
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          hasMore={canLoadMore}
+          disabled={isLoadingMore}
+          onChange={onPageChange}
+        />
       </footer>
     </section>
   )

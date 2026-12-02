@@ -1,15 +1,13 @@
-import { Badge, Button, Icon, InfoRow } from '@/common/components'
+import { Badge, Icon, InfoRow } from '@/common/components'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 import { cn } from '@/common/utils/cn'
 
-import { canRevert } from '../hooks/useChangeLog'
 import { CHANGE_ACTION_LABEL, type ChangeCode, type ChangeLogEntry } from '../types'
 
 interface ChangeLogDetailProps {
   entry: ChangeLogEntry
   active: boolean
-  onRevert: () => void
   onClose: () => void
 }
 
@@ -46,15 +44,9 @@ function CodeCard({ code, emphasized }: { code: ChangeCode; emphasized: boolean 
   )
 }
 
-/** Figma 처리 내역 Side Panel (236:3826) — 원문 · 변경 내용 · 처리 정보 · 되돌리기 */
-export default function ChangeLogDetail({
-  entry,
-  active,
-  onRevert,
-  onClose,
-}: ChangeLogDetailProps) {
+/** Figma 처리 내역 Side Panel (236:3826) — 원문 · 변경 내용 · 처리 정보 */
+export default function ChangeLogDetail({ entry, active, onClose }: ChangeLogDetailProps) {
   const { detail } = entry
-  const revertible = canRevert(entry)
   const title = entry.prefix ? `${entry.prefix.split(' ')[0]} ${entry.target}` : entry.target
 
   useEscapeKey(active, onClose)
@@ -105,19 +97,6 @@ export default function ChangeLogDetail({
           </dl>
         </section>
       </div>
-
-      <footer className="flex flex-col items-center gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
-        <p className="text-small text-placeholder">
-          {revertible
-            ? detail.revertNote
-            : entry.action === 'revert'
-              ? '이미 되돌린 기록이에요.'
-              : '마스터 데이터 추가는 되돌릴 수 없어요.'}
-        </p>
-        <Button variant="secondary" className="w-full" disabled={!revertible} onClick={onRevert}>
-          되돌리기
-        </Button>
-      </footer>
     </div>
   )
 }

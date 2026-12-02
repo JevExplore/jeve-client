@@ -3,7 +3,7 @@ import { Button, Icon, SearchField } from '@/common/components'
 interface MasterHeaderProps {
   query: string
   onQueryChange: (query: string) => void
-  /** 없으면 '새 항목' 버튼을 막음 (서버에 추가 API가 아직 없음) */
+  /** 없으면 '새 항목' 버튼을 안 보여 줌 (서버에 추가 API가 아직 없음) */
   onAdd?: () => void
 }
 
@@ -24,15 +24,11 @@ export default function MasterHeader({ query, onQueryChange, onAdd }: MasterHead
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5">
-        <Button
-          size="pill"
-          onClick={onAdd}
-          disabled={!onAdd}
-          title={onAdd ? undefined : '추가 기능은 준비 중이에요'}
-        >
-          <Icon name="plus" size={16} />
-          {onAdd ? '새 항목' : '새 항목 (준비 중)'}
-        </Button>
+        {onAdd && (
+          <Button size="pill" onClick={onAdd}>
+            <Icon name="plus" size={16} />새 항목
+          </Button>
+        )}
         <SearchField
           aria-label="코드 · 이름 · 표기 검색"
           placeholder="코드 · 이름 · 표기"

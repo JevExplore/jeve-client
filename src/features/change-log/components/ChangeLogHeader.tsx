@@ -12,7 +12,7 @@ export default function ChangeLogHeader({ query, onQueryChange }: ChangeLogHeade
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className="text-title-page text-primary">처리 내역</h1>
         <p className="truncate text-body-large text-secondary">
-          검토 승인과 별칭 사전·마스터 데이터 변경 기록이에요. 잘못 처리한 건은 되돌릴 수 있어요.
+          검토 승인과 별칭 사전·마스터 데이터 변경 기록이에요.
         </p>
       </div>
       <SearchField
