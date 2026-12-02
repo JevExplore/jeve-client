@@ -185,14 +185,14 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     [entries],
   )
 
+  const q = query.trim().toLowerCase()
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
     return entries.filter(
       (e) =>
         inTab(e, tab) &&
         (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
     )
-  }, [entries, tab, query])
+  }, [entries, tab, q])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
@@ -206,7 +206,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
   const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
-  const autoKey = `${tab}\u0000${query}\u0000${filtered.length}`
+  const autoKey = `${tab}\u0000${q}\u0000${filtered.length}`
   const triedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!atLastPage || !hasNextPage || fetchStatus !== 'idle' || !isSuccess) return
