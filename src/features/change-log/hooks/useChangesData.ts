@@ -200,13 +200,15 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   // 마지막 쪽에 오면 서버 다음 묶음을 이어서 불러옴 (더 보기 버튼 대신).
   // 탭 · 검색으로 거른 결과가 한 쪽뿐이어도 불러와서 오래된 내역까지 찾음. 실패하면 다시 안 부름
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result
+  // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴)
+  const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
+    result
   const atLastPage = currentPage >= totalPages
   useEffect(() => {
-    if (atLastPage && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
-      void fetchNextPage()
+    if (atLastPage && hasNextPage && fetchStatus === 'idle' && !isFetchNextPageError) {
+      void fetchNextPage({ cancelRefetch: false })
     }
-  }, [atLastPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
+  }, [atLastPage, hasNextPage, fetchStatus, isFetchNextPageError, fetchNextPage])
 
   return {
     counts,
@@ -229,6 +231,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     selected: entries.find((e) => e.id === selectedId) ?? null,
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
+    hasMore: Boolean(hasNextPage),
     isLoadingMore: isFetchingNextPage,
     isPending: result.isPending,
     isError: result.isError,
