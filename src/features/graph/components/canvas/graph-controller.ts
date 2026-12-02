@@ -101,6 +101,8 @@ export class GraphController {
   private stopDashes: () => void
   /** 선 이름 글꼴 (이름 자리를 잡을 때 글자 폭을 잼) */
   private readonly labelFont: string
+  /** 선 이름 자리를 다시 잡아야 하는지 — 화면만 끌면 카드와 이름이 같이 움직여서 그대로 둠 */
+  private labelsDirty = true
 
   /** 이동 · 확대 · 노드 이동을 구독 (말풍선처럼 노드를 따라다니는 것) */
   private readonly listeners = new Set<() => void>()
@@ -195,6 +197,7 @@ export class GraphController {
       applyEdgeLooks(cy, edges)
     })
     // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
+    this.labelsDirty = true
     this.placeCards()
 
     const modeChanged = this.mode !== mode
@@ -355,9 +358,13 @@ export class GraphController {
   private bindEvents() {
     const cy = this.cy
     cy.on('viewport', () => this.schedulePlace())
-    cy.on('position', 'node', () => this.schedulePlace())
+    cy.on('position', 'node', () => {
+      this.labelsDirty = true
+      this.schedulePlace()
+    })
     // 1배 아래로 줄이면 선 이름 글자 크기를 다시 계산 (화면을 줄여도 이름이 작아지지 않게)
     cy.on('zoom', () => {
+      this.labelsDirty = true
       if (cy.zoom() < 1 || this.zoomedOut) {
         this.zoomedOut = cy.zoom() < 1
         cy.style().update()
@@ -563,8 +570,11 @@ export class GraphController {
       card.style.transform = `translate(${p.x - w / 2}px, ${p.y - h / 2}px)`
       card.style.visibility = 'visible'
     }
-    // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (이름 붙은 선은 많아야 12개)
-    placeEdgeLabels(cy, this.labelFont)
+    // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (화면만 끌었을 때는 그대로)
+    if (this.labelsDirty) {
+      this.labelsDirty = false
+      placeEdgeLabels(cy, this.labelFont)
+    }
     this.version++
     this.listeners.forEach((listener) => listener())
   }
