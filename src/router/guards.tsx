@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   matchPath,
   matchRoutes,
@@ -50,12 +50,17 @@ export function GuestOnly() {
   // 프로필 메뉴의 로그아웃: 랜딩으로 옮겨 온 뒤 여기서 로그아웃 (그 전 화면은 이미 내려가서 /login으로 안 보냄)
   // 비울 때까지는 첫 화면으로 되돌리지 않고 기다림. 서버 refresh token 폐기는 logout이 뒤에서 이어서 함
   const signingOut = (location.state as { signOut?: unknown } | null)?.signOut === true
-  // 로그아웃한 뒤 표시를 지움 (남아 있으면 다른 탭 로그인이 이 탭에 들어올 때 다시 로그아웃하게 됨)
+  // 이력 항목 하나당 한 번만 처리 (StrictMode가 effect를 다시 돌려도 로그아웃 요청이 두 번 안 나가게)
+  const handledSignOutKeyRef = useRef<string | null>(null)
+  // 복구가 끝나면 토큰이 있을 때만 로그아웃하고, 토큰 유무와 상관없이 표시를 지움
+  // (다른 탭 로그아웃 알림으로 토큰이 먼저 비워졌어도 표시가 남으면, 나중에 복구된 새 세션을 다시 로그아웃시킴)
   useEffect(() => {
-    if (!signingOut || !accessToken) return
-    void logout()
+    if (!signingOut || status === 'restoring' || handledSignOutKeyRef.current === location.key)
+      return
+    handledSignOutKeyRef.current = location.key
+    if (useAuthStore.getState().accessToken) void logout()
     void navigate(location.pathname, { replace: true, state: null })
-  }, [signingOut, accessToken, navigate, location.pathname])
+  }, [signingOut, status, location.key, location.pathname, navigate])
 
   if (status === 'restoring') return null
   if (accessToken && role && signingOut) return null
