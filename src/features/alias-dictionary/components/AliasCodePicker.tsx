@@ -31,7 +31,11 @@ export default function AliasCodePicker({
 }: AliasCodePickerProps) {
   const session = useQuerySession()
   const [query, setQuery] = useState('')
-  const trimmed = query.trim().slice(0, 100)
+  const trimmed = query
+    .trim()
+    .slice(0, 100)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
   const debouncedQuery = useDebouncedValue(trimmed, 250)
 
   const masterQuery = useQuery({

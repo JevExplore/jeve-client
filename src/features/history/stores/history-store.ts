@@ -59,7 +59,9 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       .then((updated) => {
         if (getQuerySession().version !== version) return
         set((state) => ({
-          records: state.records.map((r) => (r.id === id ? updated : r)),
+          records: state.records.map((r) =>
+            r.id === id ? { ...r, pinned: updated.pinned, updatedAt: updated.updatedAt } : r,
+          ),
         }))
       })
       .catch(() => {
@@ -83,7 +85,9 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       .then((updated) => {
         if (getQuerySession().version !== version) return
         set((state) => ({
-          records: state.records.map((r) => (r.id === id ? updated : r)),
+          records: state.records.map((r) =>
+            r.id === id ? { ...r, title: updated.title, updatedAt: updated.updatedAt } : r,
+          ),
         }))
       })
       .catch(() => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
@@ -60,6 +60,7 @@ export function useDictionaryData() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [pickingCode, setPickingCode] = useState(false)
   const [pickError, setPickError] = useState<string | null>(null)
+  const pickRequestRef = useRef(0)
 
   const listQuery = useQuery({
     ...dictionaryQueries.list(session, {
@@ -98,6 +99,8 @@ export function useDictionaryData() {
       : null
 
   const openEdit = (entry: DictionaryEntry) => {
+    pickRequestRef.current += 1
+    setPickingCode(false)
     setSaveError(null)
     setPickError(null)
     setPanel({ mode: 'edit', entry })
@@ -111,6 +114,7 @@ export function useDictionaryData() {
   const pickMasterForEdit = async (
     candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>,
   ) => {
+    const reqId = ++pickRequestRef.current
     setSaveError(null)
     setPickError(null)
     const inPage = entries.find((e) => e.type === candidate.type && e.code === candidate.code)
@@ -126,17 +130,21 @@ export function useDictionaryData() {
         page: 0,
         size: 20,
       })
+      if (pickRequestRef.current !== reqId) return
       const exact = res.entries.find((e) => e.type === candidate.type && e.code === candidate.code)
       setPanel({
         mode: 'edit',
         entry: exact ?? { ...candidate, aliases: [] },
       })
     } catch (error) {
+      if (pickRequestRef.current !== reqId) return
       setPickError(
         extractServerError(error, '기존 별칭 목록을 불러오지 못했어요. 다시 시도해 주세요.'),
       )
     } finally {
-      setPickingCode(false)
+      if (pickRequestRef.current === reqId) {
+        setPickingCode(false)
+      }
     }
   }
 
@@ -165,18 +173,30 @@ export function useDictionaryData() {
     setSaving(true)
     setSaveError(null)
     let succeeded = 0
+    let syncedAliases = [...entry.aliases]
     try {
       // 추가를 먼저 실행해 409 충돌 시 기존 별칭이 꺼진 채 남지 않도록 함
       for (const alias of toAdd) {
         await addDictionaryAlias({ type: entry.type, code: entry.code, alias })
         succeeded += 1
+        syncedAliases = [...syncedAliases, alias]
       }
       for (const alias of toDeactivate) {
         await deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias })
         succeeded += 1
+        const removedKey = aliasKey(alias)
+        syncedAliases = syncedAliases.filter((a) => aliasKey(a) !== removedKey)
       }
       setPanel(null)
     } catch (error) {
+      if (succeeded > 0) {
+        // 현재 목록 페이지에 없는 코드도 이미 반영된 별칭을 panel.entry에 동기화해 재저장 시 중복 요청 방지
+        setPanel((prev) =>
+          prev?.mode === 'edit' && prev.entry.type === entry.type && prev.entry.code === entry.code
+            ? { mode: 'edit', entry: { ...prev.entry, aliases: syncedAliases } }
+            : prev,
+        )
+      }
       const base = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
       setSaveError(
         succeeded > 0 ? `${base} (${totalOps}건 중 ${succeeded}건은 먼저 저장됐어요.)` : base,
@@ -197,6 +217,8 @@ export function useDictionaryData() {
     version: data?.version ?? null,
     tab,
     setTab: (next: DictionaryType) => {
+      pickRequestRef.current += 1
+      setPickingCode(false)
       setTab(next)
       setSaveError(null)
       setPickError(null)
@@ -215,11 +237,15 @@ export function useDictionaryData() {
     editing,
     openEdit: openEditByCode,
     openAdd: () => {
+      pickRequestRef.current += 1
+      setPickingCode(false)
       setSaveError(null)
       setPickError(null)
       setPanel({ mode: 'add' })
     },
     closePanel: () => {
+      pickRequestRef.current += 1
+      setPickingCode(false)
       setSaveError(null)
       setPickError(null)
       setPanel(null)
