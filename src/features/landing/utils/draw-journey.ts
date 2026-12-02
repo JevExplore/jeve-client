@@ -1,0 +1,692 @@
+import {
+  BURST,
+  CENTER_NODE_ID,
+  KEEP,
+  LANDING_EDGES,
+  LANDING_NODES,
+  NODE_R,
+  NODE_R_PRIMARY,
+  PAGE2_DOT,
+  PAGE2_EDGES,
+} from '../constants'
+import type { Box, Burst, ButterflyModel, LandingEdge, LandingNode, ScreenPoint } from '../types'
+import { burstTiming, fitBounds, makeBurst } from './butterfly'
+import { clamp01, lerp, smoothstep } from './math'
+
+/** 캔버스가 쓰는 토큰 값 (Canvas는 CSS 변수를 직접 못 써서 한 번 읽어 둠) */
+export interface CanvasTokens {
+  ink: string
+  inkMuted: string
+  paper: string
+  font: string
+}
+
+export function readCanvasTokens(el: HTMLElement): CanvasTokens {
+  const css = getComputedStyle(el)
+  const read = (name: string) => css.getPropertyValue(name).trim()
+  return {
+    ink: read('--text-color-primary'),
+    inkMuted: read('--text-color-secondary'),
+    paper: read('--background-color-page'),
+    font: read('--font-sans'),
+  }
+}
+
+/** 프레임마다 이어지는 장면 상태 (React 상태가 아니라 ref에 둠) */
+export interface JourneyScene {
+  model: ButterflyModel | null
+  projected: ScreenPoint[]
+  bursts: Burst[]
+  nextBurstId: number
+  nextAutoAt: number
+  width: number
+  height: number
+  /** 첫 장면 · 둘째 장면에서 나비가 들어갈 자리 (글이 없는 쪽) */
+  heroBox: Box | null
+  p2Box: Box | null
+}
+
+export const emptyScene = (): JourneyScene => ({
+  model: null,
+  projected: [],
+  bursts: [],
+  nextBurstId: 1,
+  nextAutoAt: 0,
+  width: 1440,
+  height: 900,
+  heroBox: null,
+  p2Box: null,
+})
+
+interface Frame {
+  ctx: CanvasRenderingContext2D
+  scene: JourneyScene
+  model: ButterflyModel
+  tokens: CanvasTokens
+  now: number
+  /** 시작부터 지난 초 */
+  t: number
+  /** 스크롤 진행도 0~1 */
+  p: number
+  selectedId: string
+}
+
+/** 진행도에 따른 장면별 진하기 */
+function stageAlphas(p: number) {
+  return {
+    migrate: smoothstep(0.02, 0.28, p),
+    migrateLin: clamp01((p - 0.02) / 0.26),
+    /** 셋째 장면으로 빨려 들어가는 정도 */
+    suction: Math.pow(smoothstep(0.64, 0.88, p), 2.05),
+    burst: 1 - smoothstep(0.06, 0.2, p),
+    page2: smoothstep(0.22, 0.34, p) * (1 - smoothstep(0.66, 0.78, p)),
+    page3: smoothstep(0.75, 0.9, p),
+  }
+}
+
+/** 나비 점 전부를 이 프레임 화면 자리로 (날갯짓 · 첫 장면 → 둘째 장면 비행 · 셋째 장면으로 빨려 듦) */
+function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof stageAlphas>) {
+  const { scene, model, t } = f
+  const { width: w, height: h } = scene
+  const { pts, spanUx: ux, spanUy: uy } = model
+  const suction = a.suction
+  const p3Scale = Math.min(w * 0.36, h * 0.36)
+
+  const yaw = -0.08 * (1 - suction) + Math.sin(t * 0.5) * 0.014
+  const pitch = 0.04 * (1 - suction) + Math.cos(t * 0.65) * 0.01
+  const cosY = Math.cos(yaw)
+  const sinY = Math.sin(yaw)
+  const cosX = Math.cos(pitch)
+  const sinX = Math.sin(pitch)
+  const focal = 6.2
+  const wobble = Math.sin(t * 1.1) * 4.5 * (1 - suction * 0.55)
+  // 날아가는 중 흩날리는 정도 (흩어지지 않고 날개 가루처럼)
+  const dustAmp = Math.min(w, h) * 0.035 * (1 - suction)
+  const STAGGER = 0.16
+  const FLAPS = 3
+  // 첫 장면 쉬는 동안 천천히 날갯짓 (빨리 접고 천천히 폄), 날기 시작하면 사라짐
+  const beatPh = (t / 3.4) % 1
+  const beatShape = beatPh < 0.35 ? smoothstep(0, 0.35, beatPh) : 1 - smoothstep(0.35, 1, beatPh)
+  const idleFold = 0.07 * beatShape * (1 - a.migrate) * (1 - suction)
+  // 첫 장면 자리에서 둘째 장면 자리로 위로 둥글게 날아감
+  const ctrlX = (heroFit.ox + p2Fit.ox) / 2
+  const ctrlY = Math.min(heroFit.oy, p2Fit.oy) - h * 0.3
+
+  for (let i = 0; i < pts.length; i++) {
+    const pt = pts[i]
+    const mi = smoothstep(0, 1, (a.migrateLin - pt.delay * STAGGER) / (1 - STAGGER))
+    const env = Math.sin(Math.PI * mi)
+    const fold = Math.max(
+      env * 0.62 * (0.5 - 0.5 * Math.cos(Math.PI * 2 * FLAPS * mi)),
+      idleFold * (1 - mi),
+    )
+    const along = pt.x * ux + pt.y * uy
+    const across = -pt.x * uy + pt.y * ux
+    const folded = along * (1 - fold)
+    let fx = folded * ux - across * uy
+    let fy = folded * uy + across * ux
+    const fz = pt.z + Math.abs(along) * fold * 0.9
+
+    // 오를 때 머리를 들고 내려올 때 숙임
+    const bank = 0.16 * Math.sin(Math.PI * 2 * mi) * (1 - suction)
+    if (bank !== 0) {
+      const cb = Math.cos(bank)
+      const sb = Math.sin(bank)
+      const rx = fx * cb - fy * sb
+      fy = fx * sb + fy * cb
+      fx = rx
+    }
+
+    const x1 = fx * cosY + fz * sinY
+    const z1 = -fx * sinY + fz * cosY
+    const y2 = fy * cosX - z1 * sinX
+    const z2 = fy * sinX + z1 * cosX
+    const persp = focal / (focal - z2)
+
+    const q = 1 - mi
+    const pathX = q * q * heroFit.ox + 2 * q * mi * ctrlX + mi * mi * p2Fit.ox
+    const pathY = q * q * heroFit.oy + 2 * q * mi * ctrlY + mi * mi * p2Fit.oy
+    const sci = lerp(lerp(heroFit.scale, p2Fit.scale, mi) * (1 - 0.22 * env), p3Scale, suction)
+    const oxi = lerp(pathX, w * 0.5, suction)
+    const oyi = lerp(pathY, h * 0.54, suction) + wobble
+    const dust = env * env * pt.amp * dustAmp
+    scene.projected[i] = {
+      sx: oxi + x1 * sci * persp + pt.dirX * dust,
+      sy: oyi - y2 * sci * persp - pt.dirY * dust,
+      z: z2,
+    }
+  }
+}
+
+type Fit = ReturnType<typeof fitBounds>
+
+/** 첫 장면: 쉬는 동안 저절로 뻗는 묶음을 만들고, 묶음 선을 그린 뒤 밝게 할 점을 돌려줌 */
+function drawBursts(f: Frame, burstAlpha: number) {
+  const { ctx, scene, model, now } = f
+  const { pts } = model
+  const projected = scene.projected
+  scene.bursts = scene.bursts.filter((b) => now - b.createdAt < burstTiming(b).total)
+
+  if (
+    burstAlpha > 0.99 &&
+    now >= scene.nextAutoAt &&
+    scene.bursts.filter((b) => b.slow).length < 2
+  ) {
+    const box = scene.heroBox
+    for (let tries = 0; tries < 24; tries++) {
+      const i = Math.floor(Math.random() * pts.length)
+      const pr = projected[i]
+      if (!pr || pts[i].keepRank > KEEP.hero) continue
+      if (
+        box &&
+        (pr.sx < box.left + 40 ||
+          pr.sx > box.right - 40 ||
+          pr.sy < box.top + 40 ||
+          pr.sy > box.bottom - 40)
+      )
+        continue
+      const burst = makeBurst(pts, projected, i, scene.nextBurstId++, true)
+      if (burst) scene.bursts.push(burst)
+      break
+    }
+    scene.nextAutoAt = now + BURST.autoEvery + (Math.random() - 0.5) * 1200
+  }
+
+  const lit = new Map<number, number>()
+  if (burstAlpha <= 0.01) return lit
+  for (const burst of scene.bursts) {
+    const tm = burstTiming(burst)
+    const age = now - burst.createdAt
+    const drawEnd = tm.draw + tm.stagger * Math.max(0, burst.targets.length - 1)
+    let alpha = 1
+    if (age > drawEnd + tm.hold) {
+      const fp = Math.min(1, (age - drawEnd - tm.hold) / tm.fade)
+      alpha = 1 - fp * fp
+    }
+    alpha *= burstAlpha
+    if (alpha <= 0.005) continue
+    const origin = projected[burst.originIdx]
+    const originPt = pts[burst.originIdx]
+    if (!origin || !originPt) continue
+    lit.set(burst.originIdx, Math.max(lit.get(burst.originIdx) ?? 0, alpha))
+
+    ctx.save()
+    burst.targets.forEach((tIdx, j) => {
+      const target = projected[tIdx]
+      const tPt = pts[tIdx]
+      if (!target || !tPt) return
+      const lineAge = age - j * tm.stagger
+      if (lineAge <= 0) return
+      const raw = Math.min(1, lineAge / tm.draw)
+      const eased = burst.slow ? raw * raw * (3 - 2 * raw) : 1 - Math.pow(1 - raw, 3)
+      const grad = ctx.createLinearGradient(origin.sx, origin.sy, target.sx, target.sy)
+      grad.addColorStop(0, `rgb(${originPt.r}, ${originPt.g}, ${originPt.b})`)
+      grad.addColorStop(1, `rgb(${tPt.r}, ${tPt.g}, ${tPt.b})`)
+      ctx.strokeStyle = grad
+      ctx.lineCap = 'round'
+      ctx.lineWidth = 1.9
+      ctx.globalAlpha = alpha * 0.94
+      ctx.beginPath()
+      ctx.moveTo(origin.sx, origin.sy)
+      ctx.lineTo(
+        origin.sx + (target.sx - origin.sx) * eased,
+        origin.sy + (target.sy - origin.sy) * eased,
+      )
+      ctx.stroke()
+      if (eased > 0.72) {
+        lit.set(tIdx, Math.max(lit.get(tIdx) ?? 0, alpha * smoothstep(0.72, 1, eased)))
+      }
+    })
+    ctx.restore()
+  }
+  return lit
+}
+
+/** 둘째 장면 관계는 가운데 인물에서 바깥으로 뻗게 (두 번째 고리는 바깥 노드 쪽에서) */
+const orient = (edge: LandingEdge) =>
+  edge.from === CENTER_NODE_ID ? [edge.from, edge.to] : [edge.to, edge.from]
+
+/** 둘째 장면 관계가 하나씩 차례로 자라는 정도 */
+const edgeGrow = (k: number, p: number) => smoothstep(0.215 + k * 0.032, 0.3 + k * 0.032, p)
+
+const dotGradient = (
+  ctx: CanvasRenderingContext2D,
+  a: ScreenPoint,
+  b: ScreenPoint,
+  pa: { r: number; g: number; b: number },
+  pb: { r: number; g: number; b: number },
+) => {
+  const grad = ctx.createLinearGradient(a.sx, a.sy, b.sx, b.sy)
+  grad.addColorStop(0, `rgba(${pa.r}, ${pa.g}, ${pa.b}, 0.85)`)
+  grad.addColorStop(1, `rgba(${pb.r}, ${pb.g}, ${pb.b}, 0.85)`)
+  return grad
+}
+
+/** 둘째 장면 관계선 — 두 점 색으로 자라나고, 다 자라면 작은 빛이 바깥으로 흘러감 */
+function drawPage2Edges(f: Frame, alpha: number) {
+  const { ctx, scene, model, t, p } = f
+  PAGE2_EDGES.forEach((edge, k) => {
+    const [rootId, tipId] = orient(edge)
+    const aIdx = model.nodePointP2[rootId]
+    const bIdx = model.nodePointP2[tipId]
+    const a = scene.projected[aIdx]
+    const b = scene.projected[bIdx]
+    const pa = model.pts[aIdx]
+    const pb = model.pts[bIdx]
+    if (!a || !b || !pa || !pb) return
+    const g = edgeGrow(k, p)
+    if (g <= 0.001) return
+    const at = (u: number) => ({ x: lerp(a.sx, b.sx, u), y: lerp(a.sy, b.sy, u) })
+
+    ctx.save()
+    ctx.strokeStyle = dotGradient(ctx, a, b, pa, pb)
+    ctx.lineWidth = 1.85
+    ctx.globalAlpha = alpha * 0.92
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(a.sx, a.sy)
+    const end = at(g)
+    ctx.lineTo(end.x, end.y)
+    ctx.stroke()
+    if (g > 0.98) {
+      const u = (t * 0.38 + k * 0.37) % 1
+      const sp = at(u)
+      const fade = Math.sin(Math.PI * u)
+      ctx.fillStyle = `rgb(${pb.r}, ${pb.g}, ${pb.b})`
+      ctx.globalAlpha = alpha * 0.22 * fade
+      ctx.beginPath()
+      ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = alpha * 0.95 * fade
+      ctx.beginPath()
+      ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  })
+}
+
+/** 셋째 장면 관계선 — 고른 노드와 이어진 선은 두 점 색, 나머지는 옅은 글자색 */
+function drawNetworkEdges(f: Frame, alpha: number) {
+  const { ctx, scene, model, tokens, selectedId } = f
+  const draw = (edge: LandingEdge, active: boolean) => {
+    const aIdx = model.nodePoint[edge.from]
+    const bIdx = model.nodePoint[edge.to]
+    const a = scene.projected[aIdx]
+    const b = scene.projected[bIdx]
+    const pa = model.pts[aIdx]
+    const pb = model.pts[bIdx]
+    if (!a || !b || !pa || !pb) return
+    ctx.save()
+    if (active) {
+      ctx.strokeStyle = dotGradient(ctx, a, b, pa, pb)
+      ctx.lineWidth = 1.85
+      ctx.globalAlpha = alpha * 0.92
+    } else {
+      ctx.strokeStyle = tokens.ink
+      ctx.lineWidth = 1
+      ctx.globalAlpha = alpha * 0.22 * 0.62
+    }
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(a.sx, a.sy)
+    ctx.lineTo(b.sx, b.sy)
+    ctx.stroke()
+    ctx.restore()
+  }
+  const isActive = (e: LandingEdge) => e.from === selectedId || e.to === selectedId
+  // 고른 노드의 선을 나중에 그려 위로
+  LANDING_EDGES.filter((e) => !isActive(e)).forEach((e) => draw(e, false))
+  LANDING_EDGES.filter(isActive).forEach((e) => draw(e, true))
+}
+
+interface DotLook {
+  baseR: number
+  baseAlpha: number
+  keep: number
+}
+
+/**
+ * 나비 점 전부 — 평범한 점은 이미 그린 선 뒤로(destination-over) 깔아서 빽빽한 점이 선을 가리지 않게,
+ * 밝힌 점 · 노드 점은 그 위에. 밝힌 점은 자기 색으로 옅은 테두리
+ */
+function drawDots(
+  f: Frame,
+  look: DotLook,
+  lit: Map<number, number>,
+  semantic: Map<number, { alpha: number; primary: boolean }>,
+) {
+  const { ctx, scene, model } = f
+  const { width: w, height: h, projected } = scene
+  const fadeEdge = 0.035
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.globalCompositeOperation = pass === 0 ? 'destination-over' : 'source-over'
+    for (let i = 0; i < model.pts.length; i++) {
+      const pt = model.pts[i]
+      const pr = projected[i]
+      const boosted = lit.has(i) || semantic.has(i)
+      if (boosted !== (pass === 1)) continue
+      if (pt.keepRank > look.keep + fadeEdge) continue
+      const rankFade = pt.keepRank <= look.keep ? 1 : 1 - (pt.keepRank - look.keep) / fadeEdge
+      const heroBoost = lit.get(i) ?? 0
+      const sem = semantic.get(i)
+
+      let a = look.baseAlpha * rankFade
+      let r = Math.max(1.6, look.baseR * (0.86 + (pr.z + 0.6) * 0.14))
+      if (heroBoost > 0) {
+        a = Math.max(a, heroBoost)
+        r += 2.4 * heroBoost
+      }
+      if (sem) {
+        a = Math.max(a, sem.alpha)
+        const nodeR = Math.max(r, sem.primary ? NODE_R_PRIMARY : NODE_R) + (sem.primary ? 3.8 : 1.8)
+        r = lerp(r, nodeR, sem.alpha)
+      }
+      if (a <= 0.01 || pr.sx < -24 || pr.sx > w + 24 || pr.sy < -24 || pr.sy > h + 24) continue
+
+      const ring = (alpha: number, extra: number) => {
+        ctx.fillStyle = `rgba(${pt.r}, ${pt.g}, ${pt.b}, ${alpha.toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(pr.sx, pr.sy, r + extra, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      if (heroBoost > 0.05) ring(heroBoost * 0.24, 5.5)
+      if (sem && sem.alpha > 0.05)
+        ring(sem.alpha * (sem.primary ? 0.24 : 0.16), sem.primary ? 8 : 5)
+      ring(a, 0)
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+/** 바탕색 테두리를 두른 글자 (선 · 점 위에서도 읽히게) */
+function haloText(
+  f: Frame,
+  text: string,
+  x: number,
+  y: number,
+  font: string,
+  color: string,
+  align: CanvasTextAlign = 'center',
+  baseline: CanvasTextBaseline = 'middle',
+) {
+  const { ctx, tokens } = f
+  ctx.font = font
+  ctx.textAlign = align
+  ctx.textBaseline = baseline
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = tokens.paper
+  ctx.lineWidth = 4.5
+  ctx.strokeText(text, x, y)
+  ctx.fillStyle = color
+  ctx.fillText(text, x, y)
+}
+
+/** 노드 이름 두 줄 (점 아래, above면 점 위) */
+function drawNodeLabel(
+  f: Frame,
+  node: LandingNode,
+  pointIdx: number | undefined,
+  alpha: number,
+  primary: boolean,
+  sub: string,
+  baseR: number,
+  above = false,
+) {
+  const pr = pointIdx === undefined ? undefined : f.scene.projected[pointIdx]
+  if (!pr) return
+  const dotR = Math.max(baseR, primary ? NODE_R_PRIMARY : NODE_R) + (primary ? 3.8 : 1.8)
+  const { ctx, tokens } = f
+  ctx.save()
+  ctx.globalAlpha = alpha
+  const nameY = above ? pr.sy - dotR - 53 : pr.sy + dotR + 8
+  const subY = above ? pr.sy - dotR - 29 : pr.sy + dotR + 32
+  haloText(
+    f,
+    node.label,
+    pr.sx,
+    nameY,
+    `700 ${primary ? 19 : 18}px ${tokens.font}`,
+    tokens.ink,
+    'center',
+    'top',
+  )
+  haloText(f, sub, pr.sx, subY, `500 14px ${tokens.font}`, tokens.inkMuted, 'center', 'top')
+  ctx.restore()
+}
+
+/** 둘째 장면 관계 근거 — 선을 가로지르거나 노드 이름에 겹치지 않게 방향마다 자리를 다르게 */
+function drawPage2Reasons(f: Frame, alpha: number, p2Scale: number) {
+  const { ctx, scene, model, p, tokens } = f
+  PAGE2_EDGES.forEach((edge, k) => {
+    const [rootId, tipId] = orient(edge)
+    const a = scene.projected[model.nodePointP2[rootId]]
+    const b = scene.projected[model.nodePointP2[tipId]]
+    if (!a || !b) return
+    const fromCenter = edge.from === CENTER_NODE_ID
+    const u = fromCenter ? 0.6 : 0.42
+    const pp = { x: lerp(a.sx, b.sx, u), y: lerp(a.sy, b.sy, u) }
+    const L = Math.hypot(b.sx - a.sx, b.sy - a.sy) || 1
+    const ux = (b.sx - a.sx) / L
+    const uy = (b.sy - a.sy) / L
+    const steep = Math.abs(b.sx - a.sx) / L < 0.6
+    const rim = 118 * Math.min(1, Math.max(0.68, p2Scale / 290))
+    // 가파른 선: 선 왼쪽 · 가운데에서 오른쪽으로: 돋보기 테 바로 밖에서 시작 ·
+    // 가운데에서 왼쪽으로: 왼쪽 아래 · 두 번째 고리: 선 위 가운데
+    let align: CanvasTextAlign = 'center'
+    let tx = pp.x
+    let ty = pp.y - 16
+    if (steep) {
+      align = 'right'
+      tx = pp.x - 10
+      ty = pp.y
+    } else if (fromCenter && ux > 0) {
+      align = 'left'
+      tx = a.sx + ux * rim
+      ty = a.sy + uy * rim - 20
+    } else if (fromCenter) {
+      align = 'right'
+      tx = pp.x - 6
+      ty = pp.y + 19
+    }
+    const ra = alpha * smoothstep(0.75, 1, edgeGrow(k, p))
+    if (ra <= 0.01) return
+    ctx.save()
+    ctx.globalAlpha = ra
+    haloText(f, edge.reason, tx, ty, `600 14.5px ${tokens.font}`, tokens.inkMuted, align)
+    ctx.restore()
+  })
+}
+
+/** 둘째 장면 노드 이름 — 위로 올라가는 선 끝의 바깥 노드는 이름을 점 위에 */
+function drawPage2Labels(f: Frame, alpha: number, baseR: number) {
+  const { scene, model } = f
+  for (const node of LANDING_NODES) {
+    if (!node.inPage2) continue
+    const parent = PAGE2_EDGES.find((e) => e.from !== CENTER_NODE_ID && e.from === node.id)
+    let above = false
+    if (parent) {
+      const me = scene.projected[model.nodePointP2[node.id]]
+      const up = scene.projected[model.nodePointP2[parent.to]]
+      above = !!me && !!up && up.sy > me.sy + 24
+    }
+    drawNodeLabel(
+      f,
+      node,
+      model.nodePointP2[node.id],
+      alpha,
+      node.id === CENTER_NODE_ID,
+      node.page2Sub ?? node.sub,
+      baseR,
+      above,
+    )
+  }
+}
+
+/** 셋째 장면 — 고른 노드와 이어진 관계 근거 · 노드 이름 (안 이어진 노드는 흐리게) */
+function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Set<string>) {
+  const { ctx, scene, model, tokens, selectedId } = f
+  for (const edge of LANDING_EDGES) {
+    if (edge.from !== selectedId && edge.to !== selectedId) continue
+    const a = scene.projected[model.nodePoint[edge.from]]
+    const b = scene.projected[model.nodePoint[edge.to]]
+    if (!a || !b) continue
+    ctx.save()
+    ctx.globalAlpha = alpha
+    haloText(
+      f,
+      edge.reason,
+      lerp(a.sx, b.sx, 0.5),
+      lerp(a.sy, b.sy, 0.5) + 14,
+      `600 14.5px ${tokens.font}`,
+      tokens.inkMuted,
+    )
+    ctx.restore()
+  }
+  for (const node of LANDING_NODES) {
+    drawNodeLabel(
+      f,
+      node,
+      model.nodePoint[node.id],
+      alpha * (connected.has(node.id) ? 1 : 0.34),
+      node.id === selectedId,
+      node.sub,
+      baseR,
+    )
+  }
+}
+
+/** 돋보기를 가운데 인물 점에 맞춘 위치 · 크기 (둘째 장면에 나타나 셋째 장면으로 빨려 듦) */
+function loupePlacement(f: Frame, p2Scale: number) {
+  const pr = f.scene.projected[f.model.nodePoint[CENTER_NODE_ID]]
+  if (!pr) return null
+  const p = f.p
+  const entry = smoothstep(0.38, 0.56, p)
+  const ease = 1 - Math.pow(1 - entry, 3)
+  const dive = Math.pow(smoothstep(0.64, 0.87, p), 2.25)
+  // 좁은 창에서는 나비와 같이 작게 (노드 이름을 덮지 않게)
+  const lensK = Math.min(1, Math.max(0.68, p2Scale / 290))
+  return {
+    opacity: smoothstep(0.37, 0.46, p) * (1 - smoothstep(0.81, 0.9, p)),
+    x: pr.sx + (1 - ease) * 235 - 120,
+    y: pr.sy + (1 - ease) * 145 - Math.sin(ease * Math.PI) * 32 - 120,
+    scale: (0.56 + 0.44 * ease) * lensK + dive * 8.4,
+    rotate: (1 - ease) * 26 - dive * 10,
+  }
+}
+
+export type LoupePlacement = NonNullable<ReturnType<typeof loupePlacement>>
+
+/** 한 프레임 그리기. 돋보기 자리를 돌려줌 (나비가 아직 안 불러졌으면 null) */
+export function drawJourney(
+  ctx: CanvasRenderingContext2D,
+  scene: JourneyScene,
+  opts: Omit<Frame, 'ctx' | 'scene' | 'model'>,
+): LoupePlacement | null {
+  const model = scene.model
+  const { width: w, height: h } = scene
+  ctx.clearRect(0, 0, w, h)
+  if (!model) return null
+  const f: Frame = { ctx, scene, model, ...opts }
+  const a = stageAlphas(opts.p)
+
+  // 첫 장면은 글 왼쪽, 둘째 장면은 글 오른쪽에 나비 전체가 들어가게
+  const heroFit = scene.heroBox
+    ? fitBounds(model.bounds, scene.heroBox)
+    : { scale: Math.min(w * 0.21, h * 0.34), ox: w * 0.275, oy: h * 0.5 }
+  const p2Fit = scene.p2Box
+    ? fitBounds(model.bounds, scene.p2Box)
+    : { scale: Math.min(w * 0.19, h * 0.37), ox: w * 0.72, oy: h * 0.54 }
+
+  const look: DotLook = {
+    keep: lerp(lerp(KEEP.hero, KEEP.page2, a.migrate), KEEP.page3, a.suction),
+    baseR: lerp(lerp(2.25, PAGE2_DOT.radius, a.migrate), 6.0, a.suction),
+    baseAlpha: lerp(lerp(0.92, PAGE2_DOT.alpha, a.migrate), 0.24, a.suction),
+  }
+
+  projectPoints(f, heroFit, p2Fit, a)
+
+  // 1. 선을 먼저 (점이 선 위에)
+  const lit = drawBursts(f, a.burst)
+  if (a.page2 > 0.01) drawPage2Edges(f, a.page2)
+  const connected = new Set<string>([opts.selectedId])
+  if (a.page3 > 0.01) {
+    for (const e of LANDING_EDGES) {
+      if (e.from === opts.selectedId || e.to === opts.selectedId) {
+        connected.add(e.from)
+        connected.add(e.to)
+      }
+    }
+    drawNetworkEdges(f, a.page3)
+  }
+
+  // 2. 점 — 장면에 나오는 노드 점은 크게
+  const semantic = new Map<number, { alpha: number; primary: boolean }>()
+  if (a.page2 > 0.01) {
+    for (const node of LANDING_NODES) {
+      const idx = model.nodePointP2[node.id]
+      if (node.inPage2 && idx !== undefined) {
+        semantic.set(idx, { alpha: a.page2, primary: node.id === CENTER_NODE_ID })
+      }
+    }
+  }
+  if (a.page3 > 0.01) {
+    for (const node of LANDING_NODES) {
+      const idx = model.nodePoint[node.id]
+      if (idx === undefined) continue
+      semantic.set(idx, {
+        alpha: a.page3 * (connected.has(node.id) ? 1 : 0.38),
+        primary: node.id === opts.selectedId,
+      })
+    }
+  }
+  drawDots(f, look, lit, semantic)
+
+  // 3. 글자
+  if (a.page2 > 0.01) {
+    drawPage2Reasons(f, a.page2, p2Fit.scale)
+    drawPage2Labels(f, a.page2, look.baseR)
+  }
+  if (a.page3 > 0.01) drawNetworkLabels(f, a.page3, look.baseR, connected)
+
+  return loupePlacement(f, p2Fit.scale)
+}
+
+/** 누른 자리에서 가장 가까운 노드 (셋째 장면) */
+export function nodeAt(scene: JourneyScene, x: number, y: number) {
+  const model = scene.model
+  if (!model) return null
+  let best: string | null = null
+  let bestD2 = 36 * 36
+  for (const node of LANDING_NODES) {
+    const pr = scene.projected[model.nodePoint[node.id]]
+    if (!pr) continue
+    const d2 = (pr.sx - x) ** 2 + (pr.sy - y) ** 2
+    if (d2 < bestD2) {
+      bestD2 = d2
+      best = node.id
+    }
+  }
+  return best
+}
+
+/** 누른 자리 가까이(56px)의 나비 점에서 묶음 선을 뻗음 (첫 장면). 저절로 뻗기는 잠깐 쉼 */
+export function burstAt(scene: JourneyScene, x: number, y: number) {
+  const model = scene.model
+  if (!model) return
+  let best = -1
+  let bestD2 = 56 * 56
+  scene.projected.forEach((pr, i) => {
+    if (model.pts[i].keepRank > KEEP.hero) return
+    const d2 = (pr.sx - x) ** 2 + (pr.sy - y) ** 2
+    if (d2 < bestD2) {
+      bestD2 = d2
+      best = i
+    }
+  })
+  if (best < 0) return
+  const burst = makeBurst(model.pts, scene.projected, best, scene.nextBurstId++, false)
+  if (!burst) return
+  scene.bursts = [burst]
+  scene.nextAutoAt = performance.now() + BURST.autoPauseAfterClick
+}
