@@ -17,13 +17,14 @@ export default function LoginPage() {
 
   return (
     <LoginBackground>
-      <section className="relative flex h-150 w-250 overflow-clip rounded-xl bg-surface shadow-card">
+      <section className="relative row-start-2 flex h-150 w-250 overflow-clip rounded-xl bg-surface shadow-card">
         <BrandPanel />
         <div className="flex-1 pt-21.25 pl-25">
           <LoginForm onSubmit={handleLogin} />
         </div>
       </section>
-      <FooterMark className="absolute bottom-16.25 left-1/2 -translate-x-1/2" />
+      {/* 아래 여백 줄 바닥에 — 창이 낮아도 카드와 겹치지 않음 */}
+      <FooterMark className="row-start-3 mb-16.25 self-end" />
     </LoginBackground>
   )
 }
