@@ -1,4 +1,4 @@
-import type { GraphEdge, QueryResult } from '@/features/graph/types'
+import { edgeRoles, type GraphEdge, type QueryResult } from '@/features/graph/types'
 
 import { MOCK_TALENT_GRAPH } from './talent-graph'
 
@@ -41,7 +41,7 @@ function skillCondition(skillId: string, people: string[]): Condition {
 function roleCondition(role: string, people: string[]): Condition {
   const matches: Condition = new Map()
   for (const person of people) {
-    const joined = projectsOf(person).filter((e) => e.role === role)
+    const joined = projectsOf(person).filter((e) => edgeRoles(e).includes(role))
     if (joined.length === 0) continue
     matches.set(person, {
       nodes: [person, ...joined.map((e) => e.target)],
@@ -61,7 +61,7 @@ function programCondition(programId: string, people: string[]): Condition {
     matches.set(person, {
       nodes: [person, programId, ...joined.map((e) => e.target)],
       edges: [...joined.map((e) => e.id), ...phases.map((e) => e.id)],
-      reason: `${nameOf(programId)} · ${joined.map((e) => e.role).join(', ')}`,
+      reason: `${nameOf(programId)} · ${[...new Set(joined.flatMap(edgeRoles))].join(', ')}`,
     })
   }
   return matches

@@ -4,7 +4,7 @@ import { MOCK_TALENT_GRAPH } from './talent-graph'
 
 const PEOPLE = [
   {
-    id: 'u-park-sj',
+    id: 'V0011',
     name: '박성진',
     level: '시니어',
     expert: true,
@@ -17,7 +17,7 @@ const PEOPLE = [
     colleagueCount: 75,
   },
   {
-    id: 'u-hong-jy',
+    id: 'V0024',
     name: '홍재영',
     level: '시니어',
     expert: true,
@@ -29,7 +29,7 @@ const PEOPLE = [
     colleagueCount: 89,
   },
   {
-    id: 'u-lee-sj',
+    id: 'V0031',
     name: '이성진',
     level: '시니어',
     expert: true,
@@ -41,7 +41,7 @@ const PEOPLE = [
     colleagueCount: 81,
   },
   {
-    id: 'u-heo-km',
+    id: 'V0047',
     name: '허경민',
     level: '시니어',
     expert: true,
@@ -53,7 +53,7 @@ const PEOPLE = [
     colleagueCount: 55,
   },
   {
-    id: 'u-kim-sm',
+    id: 'V0063',
     name: '김상민',
     level: '시니어',
     expert: false,
@@ -65,7 +65,7 @@ const PEOPLE = [
     colleagueCount: 80,
   },
   {
-    id: 'u-jin-th',
+    id: 'V0102',
     name: '진태현',
     level: '미들',
     expert: false,
@@ -77,7 +77,7 @@ const PEOPLE = [
     colleagueCount: 42,
   },
   {
-    id: 'u-lee-sh',
+    id: 'V0128',
     name: '이세훈',
     level: '미들',
     expert: false,
@@ -89,7 +89,7 @@ const PEOPLE = [
     colleagueCount: 37,
   },
   {
-    id: 'u-kim-hj',
+    id: 'V0177',
     name: '김현준',
     level: '주니어',
     expert: false,
@@ -104,11 +104,11 @@ const PEOPLE = [
 
 /** 질의에 맞은 경로: 고객사 → 사업 → 1·2·3차 프로젝트 → 결과 인물 */
 const PATH_NODES = new Set([
-  'c-skhynix',
-  'b-kepla',
-  'p-0768',
-  'p-0871',
-  'p-0948',
+  'C0007',
+  'B0012',
+  'P0768',
+  'P0871',
+  'P0948',
   ...PEOPLE.map((p) => p.id),
 ])
 

@@ -1,4 +1,9 @@
-import type { PersonDetail, ProjectHistory } from '@/features/graph/types'
+import {
+  edgeRoles,
+  type GraphNode,
+  type PersonDetail,
+  type ProjectHistory,
+} from '@/features/graph/types'
 
 import { MOCK_TALENT_GRAPH } from './talent-graph'
 
@@ -11,7 +16,7 @@ type Profile = Pick<
 >
 
 const PROFILES: Record<string, Profile> = {
-  'u-park-sj': {
+  V0011: {
     team: '반도체MES팀',
     job: 'PM',
     grade: 'Master',
@@ -22,7 +27,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['정보시스템감리사', 'ITIL Foundation'],
     skills: ['프로젝트 계획 수립', '프로젝트 관리 및 통제', '프로젝트 소통관리'],
   },
-  'u-hong-jy': {
+  V0024: {
     team: '반도체MES팀',
     job: 'PL',
     grade: 'Expert',
@@ -33,7 +38,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['정보처리기술사'],
     skills: ['Java', 'SQL 성능개선', 'Oracle'],
   },
-  'u-lee-sj': {
+  V0031: {
     team: '반도체MES팀',
     job: 'PL',
     grade: 'Expert',
@@ -44,7 +49,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['정보처리기사'],
     skills: ['React', 'GitLab', '화면 설계'],
   },
-  'u-heo-km': {
+  V0047: {
     team: '제조DT팀',
     job: '개발자',
     grade: 'Advanced',
@@ -55,7 +60,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['정보처리기사'],
     skills: ['TypeScript', 'Java', 'Node.js'],
   },
-  'u-kim-sm': {
+  V0063: {
     team: '제조DT팀',
     job: 'AA',
     years: 15,
@@ -65,7 +70,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['AWS Solutions Architect'],
     skills: ['Spring Boot', 'React', '아키텍처 설계'],
   },
-  'u-jin-th': {
+  V0102: {
     team: '데이터플랫폼팀',
     job: '개발자',
     years: 9,
@@ -75,7 +80,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['빅데이터분석기사'],
     skills: ['Python', 'Airflow', 'Spark'],
   },
-  'u-lee-sh': {
+  V0128: {
     team: '반도체MES팀',
     job: 'BA',
     years: 7,
@@ -85,7 +90,7 @@ const PROFILES: Record<string, Profile> = {
     certificates: ['SQLD'],
     skills: ['요구사항 분석', 'SQL', '업무 프로세스 설계'],
   },
-  'u-kim-hj': {
+  V0177: {
     team: '제조DT팀',
     job: '개발자',
     years: 4,
@@ -99,12 +104,12 @@ const PROFILES: Record<string, Profile> = {
 
 /** 원천 이력에 적힌 프로젝트 이름 (정규화 전) */
 const SOURCE_NAMES: Record<string, string> = {
-  'p-0768': 'SKHy 22년 KEPLA 수요 공급 계획 고도화 1차',
-  'p-0871': 'SK하이닉스 KEPLA 수요 공급 계획 고도화 2차',
-  'p-0948': 'KEPLA 프로젝트 3차',
-  'p-0700': 'SOFA 통합전환 프로젝트',
-  'p-0233': 'SKT 차세대 Billing 구축',
-  'p-0412': 'NPS 급여심사 고도화',
+  P0768: 'SKHy 22년 KEPLA 수요 공급 계획 고도화 1차',
+  P0871: 'SK하이닉스 KEPLA 수요 공급 계획 고도화 2차',
+  P0948: 'KEPLA 프로젝트 3차',
+  P0700: 'SOFA 통합전환 프로젝트',
+  P0233: 'SKT 차세대 Billing 구축',
+  P0412: 'NPS 급여심사 고도화',
 }
 
 const nodeById = new Map(MOCK_TALENT_GRAPH.nodes.map((n) => [n.id, n]))
@@ -114,10 +119,15 @@ const { edges } = MOCK_TALENT_GRAPH
 const programOf = (projectId: string) =>
   edges.find((e) => e.type === 'IN_PROGRAM' && e.source === projectId)?.target
 
-/** 2022.01 – 2022.12 → { from, to } (형식이 다르면 null) */
-function periodOf(caption = '') {
-  const match = caption.match(/^(\d{4}\.\d{2}) – (\d{4}\.\d{2})$/)
-  return match ? { from: match[1], to: match[2] } : null
+/** 그래프 연월(2022-01) → 화면 연월(2022.01) */
+const toYearMonth = (ym: string | null) => ym?.replace('-', '.') ?? null
+
+/** 프로젝트 기간 { from, to } (기간을 모르면 null) */
+function periodOf(project: GraphNode | undefined) {
+  if (project?.kind !== 'project') return null
+  const from = toYearMonth(project.attrs.start)
+  const to = toYearMonth(project.attrs.end)
+  return from && to ? { from, to } : null
 }
 
 /** 프로젝트마다 쓴 기술 — 보유 기술을 돌려 가며 두 개씩 (줄마다 같은 기술만 반복되지 않게) */
@@ -129,16 +139,19 @@ function projectsOf(personId: string, skills: string[]): ProjectHistory[] {
     .filter((e) => e.type === 'PARTICIPATED_IN' && e.source === personId)
     .flatMap((edge) => {
       const project = nodeById.get(edge.target)
-      const period = periodOf(project?.caption)
+      const period = periodOf(project)
       if (!project || !period) return []
       return [
         {
           id: project.id,
-          code: project.code ?? '',
+          code: project.id,
           name: project.name,
-          phase: project.name.match(/(\d+차)$/)?.[1],
+          phase:
+            project.kind === 'project' && project.attrs.phase !== null
+              ? `${project.attrs.phase}차`
+              : undefined,
           period,
-          role: edge.role ?? '',
+          role: edgeRoles(edge).join(', '),
           skills: [],
           sourceName: SOURCE_NAMES[project.id] ?? project.name,
         },
@@ -152,9 +165,7 @@ function projectsOf(personId: string, skills: string[]): ProjectHistory[] {
 export function mockPersonDetail(personId: string, programCode: string): PersonDetail | null {
   const node = nodeById.get(personId)
   const profile = PROFILES[personId]
-  const program = MOCK_TALENT_GRAPH.nodes.find(
-    (n) => n.kind === 'program' && n.code === programCode,
-  )
+  const program = MOCK_TALENT_GRAPH.nodes.find((n) => n.kind === 'program' && n.id === programCode)
   if (!node || !profile || !program) return null
 
   const history = projectsOf(personId, profile.skills)
@@ -163,7 +174,7 @@ export function mockPersonDetail(personId: string, programCode: string): PersonD
   return {
     id: personId,
     name: node.name,
-    employeeNo: node.code ?? '',
+    employeeNo: node.id,
     ...profile,
     businessProjects,
     history,

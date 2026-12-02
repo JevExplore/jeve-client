@@ -1,23 +1,76 @@
 import { z } from 'zod'
 
 /**
- * 인재 그래프 (12/01 ERD · Neo4j 노드 · 관계 기준)
+ * 인재 그래프 — jeve-graphdb#77 응답 형식 (Spring을 거친 camelCase)
  * 사람 -PARTICIPATED_IN→ 프로젝트 (-IN_PROGRAM→ 사업, -FOR_CLIENT→ 고객사, -IN_DOMAIN→ 도메인),
  * 사람 -PRE_HIRE_SERVED→ 고객사, 사람 -HAS_SKILL→ 기술, 사람 -WORKED_WITH- 사람
+ * 노드 id는 코드 (사람 V, 프로젝트 P, 사업 B, 고객사 C, 도메인 D, 기술 S), 선 id는 `{source}-{type}-{target}`
  */
 export const nodeKindSchema = z.enum(['person', 'project', 'program', 'client', 'domain', 'skill'])
 export type NodeKind = z.infer<typeof nodeKindSchema>
 
-export const graphNodeSchema = z.object({
-  id: z.string(),
-  kind: nodeKindSchema,
-  name: z.string(),
-  /** 사번 · 프로젝트 코드 · 사업 코드 · 고객사 코드 · 도메인 코드 · 기술 코드 */
-  code: z.string().optional(),
-  /** 카드 둘째 줄 (예: 시니어 · 31년, 2022.01 – 2022.12, 제조 대내) */
-  caption: z.string().optional(),
-})
+/** 코드에 이름을 붙인 값 (역할 · 기술 · 고객사 · 사업 · 도메인 · 프로젝트) */
+export const refSchema = z.object({ id: z.string(), name: z.string() })
+export type Ref = z.infer<typeof refSchema>
+
+/** 그래프 응답의 연월 (YYYY-MM) */
+const graphMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+
+const nodeBase = { id: z.string(), name: z.string() }
+
+export const graphNodeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...nodeBase,
+    kind: z.literal('person'),
+    attrs: z.object({
+      /** 첫 경력 시작 · 입사 */
+      startYm: graphMonthSchema.nullable(),
+      hireYm: graphMonthSchema.nullable(),
+      careerYears: z.number().int().nonnegative().nullable(),
+      /** 사내 참여 프로젝트 수 · 같이 일한 사람 수 */
+      projectCount: z.number().int().nonnegative(),
+      colleagueCount: z.number().int().nonnegative(),
+      /** 보유 기술 숙련 높은 순 5개 */
+      topSkills: z.array(refSchema),
+    }),
+  }),
+  z.object({
+    ...nodeBase,
+    kind: z.literal('project'),
+    attrs: z.object({
+      start: graphMonthSchema.nullable(),
+      end: graphMonthSchema.nullable(),
+      client: refSchema,
+      domain: refSchema,
+      /** 소속 사업 · 사업 안 차수 (사업 없으면 null) */
+      program: refSchema.nullable(),
+      phase: z.number().int().positive().nullable(),
+      /** 사내 참여 인원 */
+      headcount: z.number().int().nonnegative(),
+    }),
+  }),
+  z.object({
+    ...nodeBase,
+    kind: z.literal('program'),
+    attrs: z.object({
+      /** 사업 종류 (단계형, 연도별 운영, 연도별 용역, 대형, 일반) */
+      type: z.string(),
+      client: refSchema,
+      phaseCount: z.number().int().nonnegative(),
+      start: graphMonthSchema.nullable(),
+      end: graphMonthSchema.nullable(),
+    }),
+  }),
+  z.object({
+    ...nodeBase,
+    kind: z.literal('client'),
+    attrs: z.object({ displayName: z.string(), abbr: z.string().nullable(), domain: refSchema }),
+  }),
+  z.object({ ...nodeBase, kind: z.literal('domain'), attrs: z.object({}) }),
+  z.object({ ...nodeBase, kind: z.literal('skill'), attrs: z.object({ category: z.string() }) }),
+])
 export type GraphNode = z.infer<typeof graphNodeSchema>
+export type GraphNodeOf<K extends NodeKind> = Extract<GraphNode, { kind: K }>
 
 export const relationTypeSchema = z.enum([
   'PARTICIPATED_IN',
@@ -30,15 +83,73 @@ export const relationTypeSchema = z.enum([
 ])
 export type RelationType = z.infer<typeof relationTypeSchema>
 
-export const graphEdgeSchema = z.object({
-  id: z.string(),
-  type: relationTypeSchema,
-  source: z.string(),
-  target: z.string(),
-  /** 참여 역할 (PARTICIPATED_IN · PRE_HIRE_SERVED만) */
-  role: z.string().optional(),
-})
+/** 나눠 참여한 구간 */
+const periodRangeSchema = z.object({ start: graphMonthSchema, end: graphMonthSchema })
+
+const edgeBase = { id: z.string(), source: z.string(), target: z.string() }
+
+export const graphEdgeSchema = z.discriminatedUnion('type', [
+  z.object({
+    ...edgeBase,
+    type: z.literal('PARTICIPATED_IN'),
+    attrs: z.object({
+      roles: z.array(refSchema),
+      techs: z.array(refSchema),
+      /** 참여 기간 · 구간 · 일수 (날짜 없는 이력은 null · [] · null, 대신 durationMonths) */
+      start: graphMonthSchema.nullable(),
+      end: graphMonthSchema.nullable(),
+      periods: z.array(periodRangeSchema),
+      days: z.number().int().nonnegative().nullable(),
+      durationMonths: z.number().int().nonnegative().nullable(),
+      /** 종료일이 기준일 뒤인 예정 이력 */
+      planned: z.boolean(),
+    }),
+  }),
+  z.object({
+    ...edgeBase,
+    type: z.literal('PRE_HIRE_SERVED'),
+    attrs: z.object({
+      roles: z.array(refSchema),
+      techs: z.array(refSchema),
+      periods: z.array(periodRangeSchema),
+      days: z.number().int().nonnegative(),
+      domain: refSchema,
+    }),
+  }),
+  z.object({
+    ...edgeBase,
+    type: z.literal('HAS_SKILL'),
+    attrs: z.object({
+      proficiency: z.enum(['상', '중', '하']),
+      projectCount: z.number().int().nonnegative(),
+      /** 프로필에 직접 적은 기술 */
+      declared: z.boolean(),
+    }),
+  }),
+  z.object({
+    ...edgeBase,
+    type: z.literal('WORKED_WITH'),
+    attrs: z.object({
+      sharedProjectCount: z.number().int().nonnegative(),
+      sharedProjects: z.array(refSchema),
+      overlapDays: z.number().int().nonnegative(),
+    }),
+  }),
+  z.object({
+    ...edgeBase,
+    type: z.literal('IN_PROGRAM'),
+    attrs: z.object({ phase: z.number().int().positive() }),
+  }),
+  z.object({ ...edgeBase, type: z.literal('FOR_CLIENT'), attrs: z.object({}) }),
+  z.object({ ...edgeBase, type: z.literal('IN_DOMAIN'), attrs: z.object({}) }),
+])
 export type GraphEdge = z.infer<typeof graphEdgeSchema>
+
+/** 참여 선의 역할 이름 (참여 · 입사 전 참여만, 나머지는 []) */
+export const edgeRoles = (edge: GraphEdge): string[] =>
+  edge.type === 'PARTICIPATED_IN' || edge.type === 'PRE_HIRE_SERVED'
+    ? edge.attrs.roles.map((role) => role.name)
+    : []
 
 export const subgraphSchema = z.object({
   nodes: z.array(graphNodeSchema),

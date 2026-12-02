@@ -81,10 +81,12 @@ export function useGraphExplorer(
     )
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
+  // 필터로 끈 역할 — 역할이 여럿인 참여 선 이름에서 뺌 (선은 남은 역할로 그대로 둠)
+  const offRoles = useMemo(() => new Set(filter.off.role), [filter.off.role])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
   const collapsed = useMemo(
-    () => collapsePhases(shown.nodes, shown.edges, state.opened, (query ?? path).edges),
-    [shown, state.opened, query, path],
+    () => collapsePhases(shown.nodes, shown.edges, state.opened, (query ?? path).edges, offRoles),
+    [shown, state.opened, query, path, offRoles],
   )
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
   const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
@@ -145,11 +147,11 @@ export function useGraphExplorer(
           !highlight.showPath && (dimmed.has(edge.source) || dimmed.has(edge.target))
         return {
           ...edge,
-          label: collapsed.labels.get(edge.id) ?? relationLabel(edge),
+          label: collapsed.labels.get(edge.id) ?? relationLabel(edge, offRoles),
           look: dimByFilter && !focused ? 'dim' : look,
         }
       }),
-    [collapsed, dimmed, highlight],
+    [collapsed, dimmed, highlight, offRoles],
   )
 
   const visibleQuery = useMemo(

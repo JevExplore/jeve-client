@@ -1,7 +1,7 @@
 import type { SegmentedOption } from '@/common/components'
 import type { GraphLayout } from '@/common/stores/layout-store'
 
-import type { Criteria, GraphEdge, NodeKind } from './types'
+import { edgeRoles, type Criteria, type GraphEdge, type NodeKind } from './types'
 
 /** 결과 머리의 '검색 기준 · …' 글자 */
 export const CRITERIA_SUMMARY: Record<Criteria, string> = {
@@ -50,13 +50,27 @@ export const COLUMN_LABEL: Record<NodeKind, string> = {
   domain: '도메인',
 }
 
-/** 선 위에 쓰는 관계 이름 */
-export function relationLabel(edge: GraphEdge) {
+/** 역할이 있으면 '참여 · PM, PL', 없으면 fallback. 필터로 끈 역할은 빼고 씀 */
+const withRoles = (
+  prefix: string,
+  edge: GraphEdge,
+  offRoles: ReadonlySet<string>,
+  fallback = prefix,
+) => {
+  const roles = edgeRoles(edge).filter((role) => !offRoles.has(role))
+  return roles.length > 0 ? `${prefix} · ${roles.join(', ')}` : fallback
+}
+
+/**
+ * 선 위에 쓰는 관계 이름
+ * @param offRoles 필터로 끈 역할 — 역할이 여럿인 참여 선은 남은 역할만 (PM, PL 중 PM을 끄면 '참여 · PL')
+ */
+export function relationLabel(edge: GraphEdge, offRoles: ReadonlySet<string> = new Set()) {
   switch (edge.type) {
     case 'PARTICIPATED_IN':
-      return edge.role ? `참여 · ${edge.role}` : '참여'
+      return withRoles('참여', edge, offRoles)
     case 'PRE_HIRE_SERVED':
-      return edge.role ? `입사 전 · ${edge.role}` : '입사 전 참여'
+      return withRoles('입사 전', edge, offRoles, '입사 전 참여')
     case 'HAS_SKILL':
       return '보유'
     case 'IN_PROGRAM':
