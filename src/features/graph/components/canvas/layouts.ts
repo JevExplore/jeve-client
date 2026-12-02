@@ -125,7 +125,13 @@ export function currentPositions(cy: Core): Map<string, Point> {
 /** 카드 사이 최소 틈 (열 배치 ELK의 같은 열 카드 간격도 이 값 — 다르면 열 카드를 겹친 걸로 보고 밀어냄) */
 const CARD_GAP = 16
 
-/** 이만큼 덜 겹친 건 겹침으로 안 봄 px — 반씩 밀다 보면 0으로 딱 떨어지지 않아 끝없이 미는 걸 막음 */
+/** 벌리는 동안 이보다 덜 겹친 건 다 벌어진 걸로 봄 px (소수점 계산 오차만) */
+const POSITION_EPSILON = 1e-6
+
+/**
+ * 다 못 벌렸을 때 이만큼 덜 겹친 건 그대로 둠 px — 반씩 밀다 보면 0으로 딱 떨어지지 않는데,
+ * 그 조금 남은 걸로 같은 열 카드를 오른쪽 빈자리로 밀어내지 않게
+ */
 const OVERLAP_SLACK = 0.5
 
 /**
@@ -153,7 +159,7 @@ export function separated(
         const dy = b.y - a.y
         const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
         const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
-        if (overX <= OVERLAP_SLACK || overY <= OVERLAP_SLACK) continue
+        if (overX <= POSITION_EPSILON || overY <= POSITION_EPSILON) continue
         // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
         const push =
           overX < overY
