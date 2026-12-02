@@ -27,6 +27,8 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
  */
+const NO_IDS: ReadonlySet<string> = new Set()
+
 export function useGraphExplorer(
   result: SearchResult,
   filter: GraphFilter,
@@ -209,6 +211,8 @@ export function useGraphExplorer(
     recorded.graph.visible === state.visible &&
     recorded.graph.opened === state.opened
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
+  // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈
+  const filterDimmed = state.pathOnly ? NO_IDS : dimmed
 
   return {
     nodes,
@@ -220,10 +224,10 @@ export function useGraphExplorer(
       nodes: state.nodes,
       query,
       hidden: hiddenNodes,
-      dimmed,
+      dimmed: filterDimmed,
     }),
     /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
-    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed }),
+    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */

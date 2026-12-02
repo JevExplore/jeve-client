@@ -5,9 +5,9 @@ interface StatusContext {
   nodes: Map<string, GraphNode>
   query: ActiveQuery | null
   /** 필터로 숨긴 노드 — 숫자에서 뺌 */
-  hidden: Set<string>
+  hidden: ReadonlySet<string>
   /** 필터로 결과 인물과 끊겨 흐려진 노드 — 질의 답이면 강조되지 않으니 숫자에서 뺌 */
-  dimmed: Set<string>
+  dimmed: ReadonlySet<string>
 }
 
 /** 필터 때문에 안 보이거나 흐려져서 강조되지 않는 답 */
