@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { logout } from '@/api/session'
 import { Menu, Profile } from '@/common/components'
 import { PATHS } from '@/router/paths'
 
@@ -16,10 +15,10 @@ export default function ProfileMenu({ name, role }: ProfileMenuProps) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
 
+  // 로그아웃하면 첫 화면(랜딩)으로. 실제 로그아웃은 랜딩(GuestOnly)이 그려진 뒤에 함 — 여기서 바로 store를 비우면
+  // 아직 내려가지 않은 지금 화면의 RequireRole이 /login으로 보내서 랜딩 이동을 덮어씀
   const handleLogout = () => {
-    // 화면은 바로 로그아웃(store를 비움). 서버 refresh token 폐기는 뒤에서 이어서 함
-    void logout()
-    void navigate(PATHS.LOGIN, { replace: true })
+    void navigate(PATHS.LANDING, { replace: true, state: { signOut: true } })
   }
 
   return (

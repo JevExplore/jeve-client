@@ -19,6 +19,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
 export const router = createBrowserRouter([
   // 랜딩 · 로그인 화면은 로그인 안 한 사람만 (로그인했으면 역할 첫 화면으로). 아래 두 묶음은 역할별로만 (src/router/guards.tsx)
   {
+    // 프로필 메뉴 로그아웃(state.signOut)도 여기서 처리함. 랜딩을 이 묶음 밖으로 옮기면 로그아웃 없이 랜딩만 보임
     element: <GuestOnly />,
     children: [
       { index: true, element: <LandingRoute />, errorElement: <LandingError /> },
