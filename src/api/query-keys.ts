@@ -2,6 +2,7 @@ import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-que
 import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
+import type { QuestionRecord } from '@/features/history/types'
 
 import {
   getChanges,
@@ -10,7 +11,10 @@ import {
   type ChangesListParams,
   type DashboardSummary,
 } from './dashboard'
+import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
+import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams } from './masters'
+import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
 
 /**
@@ -145,6 +149,65 @@ export const dashboardQueries = {
         }
       },
       getNextPageParam: (lastPage) => lastPage?.nextBefore ?? undefined,
+      networkMode: 'always',
+    }),
+}
+
+export const meQueries = {
+  all: (session: QuerySession) => ['me', session.accountId, session.version] as const,
+  current: (session: QuerySession) =>
+    queryOptions({
+      queryKey: [...meQueries.all(session), 'profile'] as const,
+      queryFn: async ({ signal }): Promise<MeProfile | null> => {
+        try {
+          return await getMe(signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
+      staleTime: 5 * 60 * 1000,
+    }),
+}
+
+export const dictionaryQueries = {
+  all: (session: QuerySession) =>
+    ['admin', 'dictionary', session.accountId, session.version] as const,
+  list: (session: QuerySession, params: DictionaryListParams) =>
+    queryOptions({
+      queryKey: [...dictionaryQueries.all(session), 'list', params] as const,
+      queryFn: async ({ signal, client, queryKey }): Promise<DictionaryList | null> => {
+        try {
+          return await getDictionary(params, signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          const current = hashKey(queryKey)
+          client.removeQueries({
+            queryKey: dictionaryQueries.all(session),
+            type: 'inactive',
+            predicate: (query) => query.queryHash !== current,
+          })
+          return null
+        }
+      },
+      networkMode: 'always',
+    }),
+}
+
+export const historyQueries = {
+  all: (session: QuerySession) =>
+    ['search', 'histories', session.accountId, session.version] as const,
+  list: (session: QuerySession) =>
+    queryOptions({
+      queryKey: [...historyQueries.all(session), 'list'] as const,
+      queryFn: async ({ signal }): Promise<QuestionRecord[] | null> => {
+        try {
+          return await getQuestionHistories(signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
       networkMode: 'always',
     }),
 }

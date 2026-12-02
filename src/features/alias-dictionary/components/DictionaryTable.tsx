@@ -1,4 +1,4 @@
-import { AliasChip, Icon, Tabs, type TabOption } from '@/common/components'
+import { AliasChip, Icon, Pagination, Tabs, type TabOption } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import {
@@ -11,16 +11,23 @@ import {
 interface DictionaryTableProps {
   tab: DictionaryType
   onTabChange: (tab: DictionaryType) => void
-  counts: Record<DictionaryType, number>
+  counts: Record<DictionaryType, number> | null
   entries: DictionaryEntry[]
   selectedCode: string | null
   pendingFor: (code: string) => PendingAlias[]
   onEdit: (code: string) => void
+  total?: number
+  pageStart?: number
+  page?: number
+  totalPages?: number
+  onPageChange?: (page: number) => void
+  loading?: boolean
+  stale?: boolean
 }
 
 const TYPES: DictionaryType[] = ['client', 'tech', 'role']
 
-/** 별칭 사전 표 — 종류 탭 · 코드 · 이름 · 분류 · 별칭 · 편집 */
+/** 별칭 사전 표 — 종류 탭 · 코드 · 이름 · 분류 · 별칭 · 편집 · 페이지 */
 export default function DictionaryTable({
   tab,
   onTabChange,
@@ -29,12 +36,25 @@ export default function DictionaryTable({
   selectedCode,
   pendingFor,
   onEdit,
+  total,
+  pageStart = 0,
+  page = 1,
+  totalPages = 1,
+  onPageChange,
+  loading = false,
+  stale = false,
 }: DictionaryTableProps) {
   const tabs: TabOption<DictionaryType>[] = TYPES.map((type) => ({
     value: type,
     label: DICTIONARY_TYPE_LABEL[type],
-    count: counts[type],
+    count: counts?.[type],
   }))
+
+  const resolvedTotal = total ?? entries.length
+  const range =
+    resolvedTotal === 0
+      ? '0건'
+      : `${resolvedTotal}건 중 ${pageStart + 1}–${pageStart + entries.length}`
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-subtle bg-surface">
@@ -57,13 +77,18 @@ export default function DictionaryTable({
         <span className="w-7 shrink-0" />
       </div>
 
-      <ul className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
+      <ul
+        className={cn(
+          'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto transition-opacity',
+          stale && 'opacity-60',
+        )}
+      >
         {entries.map((entry) => {
           const selected = entry.code === selectedCode
           const pending = pendingFor(entry.code)
           return (
             <li
-              key={entry.code}
+              key={`${entry.type}:${entry.code}`}
               onClick={() => onEdit(entry.code)}
               className={cn(
                 'flex cursor-pointer items-center gap-4 border-b border-subtle px-5 py-3 transition-colors',
@@ -106,10 +131,20 @@ export default function DictionaryTable({
             </li>
           )
         })}
-        {entries.length === 0 && (
+        {!loading && entries.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">맞는 항목이 없어요.</li>
         )}
+        {loading && entries.length === 0 && (
+          <li className="py-16 text-center text-body text-placeholder">불러오는 중…</li>
+        )}
       </ul>
+
+      {onPageChange && (
+        <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
+          <span className="text-small text-placeholder">{range}</span>
+          <Pagination page={page} totalPages={Math.max(1, totalPages)} onChange={onPageChange} />
+        </footer>
+      )}
     </section>
   )
 }

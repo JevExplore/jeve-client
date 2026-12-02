@@ -15,6 +15,8 @@ export const questionRecordSchema = z.object({
   resultCount: z.number().int().nonnegative().optional(),
   /** 물어본 때 (ISO 8601) */
   askedAt: z.iso.datetime({ offset: true }),
+  /** 마지막으로 이어 묻거나 결과가 바뀐 때 (ISO 8601) */
+  updatedAt: z.iso.datetime({ offset: true }).optional(),
 })
 
 export type QuestionRecord = z.infer<typeof questionRecordSchema>

@@ -1,0 +1,231 @@
+import { useState } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+
+import { addDictionaryAlias, deactivateDictionaryAlias, getDictionary } from '@/api/dictionary'
+import { dashboardQueries, dictionaryQueries, masterQueries } from '@/api/query-keys'
+import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
+
+import type { DictionaryEntry, DictionaryType, PendingAlias } from '../types'
+import { aliasKey } from './useAliasDictionary'
+
+export const DICTIONARY_PAGE_SIZE = 50
+const QUERY_DEBOUNCE_MS = 300
+const QUERY_MAX = 100
+const TYPES: DictionaryType[] = ['client', 'tech', 'role']
+const EMPTY_PENDING: PendingAlias[] = []
+
+export type DictionaryEditPanelState =
+  { mode: 'edit'; entry: DictionaryEntry } | { mode: 'add' } | null
+
+function extractServerError(error: unknown, fallback: string): string {
+  if (isAxiosError(error)) {
+    const body = error.response?.data as { message?: unknown } | undefined
+    if (typeof body?.message === 'string' && body.message.trim()) {
+      return body.message.trim()
+    }
+  }
+  return fallback
+}
+
+function sanitizeQuery(raw: string): string {
+  return raw
+    .trim()
+    .slice(0, QUERY_MAX)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+}
+
+/**
+ * 별칭 사전 실서버 연동 — GET /admin/dictionary + POST/PATCH /admin/dictionary/aliases
+ * 마스터 검색(GET /admin/masters)으로 별칭 0건 코드에도 새 별칭을 추가할 수 있음
+ */
+export function useDictionaryData() {
+  const session = useQuerySession()
+  const queryClient = useQueryClient()
+
+  const [tab, setTab] = useState<DictionaryType>('tech')
+  const [query, setQuery] = useState('')
+  const normalizedQuery = sanitizeQuery(query)
+  const debouncedQuery = useDebouncedValue(normalizedQuery, QUERY_DEBOUNCE_MS)
+
+  const [picked, setPicked] = useState({ tab, query: debouncedQuery, page: 0 })
+  const filtersChanged = picked.tab !== tab || picked.query !== debouncedQuery
+  if (filtersChanged) setPicked({ tab, query: debouncedQuery, page: 0 })
+  const page = filtersChanged ? 0 : picked.page
+
+  const [panel, setPanel] = useState<DictionaryEditPanelState>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [pickingCode, setPickingCode] = useState(false)
+
+  const listQuery = useQuery({
+    ...dictionaryQueries.list(session, {
+      type: tab,
+      query: debouncedQuery,
+      page,
+      size: DICTIONARY_PAGE_SIZE,
+    }),
+    placeholderData: keepPreviousData,
+  })
+
+  const data = listQuery.data
+  const counts = data
+    ? (Object.fromEntries(TYPES.map((type) => [type, data.counts[type] ?? 0])) as Record<
+        DictionaryType,
+        number
+      >)
+    : null
+  const total = data?.total ?? 0
+  const shownPage = data?.page ?? page
+  const shownSize = data?.size ?? DICTIONARY_PAGE_SIZE
+  const totalPages = Math.ceil(total / shownSize)
+
+  const lastPage = Math.max(0, totalPages - 1)
+  if (data && !listQuery.isPlaceholderData && page > lastPage) {
+    setPicked({ tab, query: debouncedQuery, page: lastPage })
+  }
+
+  const entries = data?.entries ?? []
+
+  // 편집 중인 항목이 현재 목록에 있으면 최신 목록의 별칭으로 동기화
+  const editing =
+    panel?.mode === 'edit'
+      ? (entries.find((e) => e.type === panel.entry.type && e.code === panel.entry.code) ??
+        panel.entry)
+      : null
+
+  const openEdit = (entry: DictionaryEntry) => {
+    setSaveError(null)
+    setPanel({ mode: 'edit', entry })
+  }
+
+  const openEditByCode = (code: string) => {
+    const found = entries.find((e) => e.code === code)
+    if (found) openEdit(found)
+  }
+
+  const pickMasterForEdit = async (
+    candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>,
+  ) => {
+    setSaveError(null)
+    const inPage = entries.find((e) => e.type === candidate.type && e.code === candidate.code)
+    if (inPage) {
+      setPanel({ mode: 'edit', entry: inPage })
+      return
+    }
+    setPickingCode(true)
+    try {
+      const res = await getDictionary({
+        type: candidate.type,
+        query: candidate.code,
+        page: 0,
+        size: 20,
+      })
+      const exact = res.entries.find((e) => e.type === candidate.type && e.code === candidate.code)
+      setPanel({
+        mode: 'edit',
+        entry: exact ?? { ...candidate, aliases: [] },
+      })
+    } catch {
+      setPanel({
+        mode: 'edit',
+        entry: { ...candidate, aliases: [] },
+      })
+    } finally {
+      setPickingCode(false)
+    }
+  }
+
+  const findOwner = (type: DictionaryType, alias: string, exceptCode: string) => {
+    const key = aliasKey(alias)
+    return (
+      entries.find(
+        (e) =>
+          e.type === type && e.code !== exceptCode && e.aliases.some((a) => aliasKey(a) === key),
+      ) ?? null
+    )
+  }
+
+  const saveAliases = async (entry: DictionaryEntry, nextAliases: string[]) => {
+    const prevKeys = new Set(entry.aliases.map(aliasKey))
+    const nextKeys = new Set(nextAliases.map(aliasKey))
+    const toDeactivate = entry.aliases.filter((a) => !nextKeys.has(aliasKey(a)))
+    const toAdd = nextAliases.filter((a) => !prevKeys.has(aliasKey(a)))
+
+    if (toDeactivate.length === 0 && toAdd.length === 0) {
+      setPanel(null)
+      return
+    }
+
+    setSaving(true)
+    setSaveError(null)
+    let mutated = false
+    try {
+      for (const alias of toDeactivate) {
+        await deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias })
+        mutated = true
+      }
+      for (const alias of toAdd) {
+        await addDictionaryAlias({ type: entry.type, code: entry.code, alias })
+        mutated = true
+      }
+      setPanel(null)
+    } catch (error) {
+      setSaveError(extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.'))
+    } finally {
+      setSaving(false)
+      if (mutated) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) }),
+          queryClient.invalidateQueries({ queryKey: masterQueries.all(session) }),
+          queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) }),
+        ])
+      }
+    }
+  }
+
+  return {
+    version: data?.version ?? null,
+    tab,
+    setTab: (next: DictionaryType) => {
+      setTab(next)
+      setSaveError(null)
+      if (panel?.mode === 'edit') setPanel(null)
+    },
+    query,
+    setQuery,
+    page: shownPage + 1,
+    setPage: (value: number) => setPicked({ tab, query: debouncedQuery, page: value - 1 }),
+    totalPages,
+    total,
+    pageStart: shownPage * shownSize,
+    counts,
+    entries,
+    panel,
+    editing,
+    openEdit: openEditByCode,
+    openAdd: () => {
+      setSaveError(null)
+      setPanel({ mode: 'add' })
+    },
+    closePanel: () => {
+      setSaveError(null)
+      setPanel(null)
+    },
+    pickMasterForEdit,
+    pickingCode,
+    pendingFor: () => EMPTY_PENDING,
+    findOwner,
+    saveAliases,
+    saving,
+    saveError,
+    isPending: listQuery.isPending,
+    isError: listQuery.isError,
+    isDenied: data === null,
+    isFetching: normalizedQuery !== debouncedQuery || listQuery.isPlaceholderData,
+    isRetrying: listQuery.isFetching,
+    retry: () => void listQuery.refetch({ cancelRefetch: false }),
+  }
+}

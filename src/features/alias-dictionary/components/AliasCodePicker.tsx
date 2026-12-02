@@ -1,34 +1,48 @@
 import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
+import { masterQueries } from '@/api/query-keys'
 import { Icon, TextField } from '@/common/components'
+import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
 
-import { aliasKey } from '../hooks/useAliasDictionary'
 import { DICTIONARY_TYPE_LABEL, type DictionaryEntry, type DictionaryType } from '../types'
 
 interface AliasCodePickerProps {
   type: DictionaryType
-  entries: DictionaryEntry[]
-  onPick: (code: string) => void
+  onPick: (candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>) => void
   onClose: () => void
+  disabled?: boolean
 }
 
-/** 보여줄 후보 수 */
-const MAX_RESULTS = 8
+const MAX_RESULTS = 20
 
 /**
- * '별칭 추가' — 별칭을 넣을 표준 코드를 먼저 고름 (Figma에 없는 단계라 편집 패널 모양을 따름)
- * 고르면 그 코드의 별칭 편집으로 넘어감
+ * '별칭 추가' — 별칭을 넣을 표준 코드를 마스터 목록(GET /admin/masters)에서 고름.
+ * 아직 별칭이 0건인 마스터 코드에도 새 별칭을 등록할 수 있음
  */
-export default function AliasCodePicker({ type, entries, onPick, onClose }: AliasCodePickerProps) {
+export default function AliasCodePicker({
+  type,
+  onPick,
+  onClose,
+  disabled = false,
+}: AliasCodePickerProps) {
+  const session = useQuerySession()
   const [query, setQuery] = useState('')
-  const q = aliasKey(query)
-  const results = (
-    q
-      ? entries.filter((e) =>
-          aliasKey([e.code, e.name, e.category, ...e.aliases].join(' ')).includes(q),
-        )
-      : entries
-  ).slice(0, MAX_RESULTS)
+  const trimmed = query.trim().slice(0, 100)
+  const debouncedQuery = useDebouncedValue(trimmed, 250)
+
+  const masterQuery = useQuery({
+    ...masterQueries.list(session, {
+      type,
+      query: debouncedQuery,
+      page: 0,
+      size: MAX_RESULTS,
+    }),
+    placeholderData: keepPreviousData,
+  })
+
+  const results = masterQuery.data?.entries ?? []
 
   return (
     <div className="flex h-full flex-col">
@@ -62,8 +76,16 @@ export default function AliasCodePicker({ type, entries, onPick, onClose }: Alia
             <li key={entry.code}>
               <button
                 type="button"
-                onClick={() => onPick(entry.code)}
-                className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
+                disabled={disabled}
+                onClick={() =>
+                  onPick({
+                    type,
+                    code: entry.code,
+                    name: entry.name,
+                    category: entry.category,
+                  })
+                }
+                className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
               >
                 <span className="w-12 shrink-0 text-small-strong text-secondary">{entry.code}</span>
                 <span className="min-w-0 flex-1 truncate text-body-strong text-primary">
@@ -75,8 +97,11 @@ export default function AliasCodePicker({ type, entries, onPick, onClose }: Alia
               </button>
             </li>
           ))}
-          {results.length === 0 && (
+          {!masterQuery.isPending && results.length === 0 && (
             <li className="py-8 text-center text-body text-placeholder">맞는 코드가 없어요.</li>
+          )}
+          {masterQuery.isPending && results.length === 0 && (
+            <li className="py-8 text-center text-body text-placeholder">불러오는 중…</li>
           )}
         </ul>
       </div>

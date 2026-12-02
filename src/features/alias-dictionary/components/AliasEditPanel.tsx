@@ -21,21 +21,22 @@ interface DraftAlias {
 interface AliasEditPanelProps {
   entry: DictionaryEntry
   pending: PendingAlias[]
-  /** 저장하면 올라갈 사전 버전 */
-  nextVersion: string
   findOwner: (type: DictionaryType, alias: string, exceptCode: string) => DictionaryEntry | null
   onSave: (aliases: string[]) => void
   onClose: () => void
+  saving?: boolean
+  saveError?: string | null
 }
 
 /** Figma 별칭 사전 Side Panel (116:1914) — 코드 · 이름은 잠금, 별칭만 넣고 빼기 */
 export default function AliasEditPanel({
   entry,
   pending,
-  nextVersion,
   findOwner,
   onSave,
   onClose,
+  saving = false,
+  saveError = null,
 }: AliasEditPanelProps) {
   // 조회 키가 같은 별칭은 하나만 (같은 칩이 두 개 나오거나 한 번에 같이 지워지지 않게)
   const [draft, setDraft] = useState<DraftAlias[]>(() =>
@@ -160,19 +161,25 @@ export default function AliasEditPanel({
       </div>
 
       <footer className="flex flex-col items-center gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
-        <p className="text-small text-placeholder">
-          저장하면 dictionary {nextVersion}로 두 팀에 배포돼요
-        </p>
+        {saveError ? (
+          <p role="alert" className="w-full text-center text-small text-error">
+            {saveError}
+          </p>
+        ) : (
+          <p className="text-small text-placeholder">
+            저장하면 별칭 사전에 반영되고 이후 정규화부터 적용돼요
+          </p>
+        )}
         <div className="flex w-full gap-2.5">
-          <Button variant="secondary" className="flex-1" onClick={onClose}>
+          <Button variant="secondary" className="flex-1" disabled={saving} onClick={onClose}>
             취소
           </Button>
           <Button
             className="h-12 flex-1"
-            disabled={changeCount === 0}
+            disabled={changeCount === 0 || saving}
             onClick={() => onSave(draft.map((d) => d.text))}
           >
-            저장
+            {saving ? '저장 중…' : '저장'}
           </Button>
         </div>
       </footer>
