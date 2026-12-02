@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { GuestOnly, RequireRole } from '@/router/guards'
+import LandingError from '@/router/LandingError'
 import LandingRoute from '@/router/LandingRoute'
 import { PATHS } from '@/router/paths'
 
@@ -20,7 +21,7 @@ export const router = createBrowserRouter([
   {
     element: <GuestOnly />,
     children: [
-      { index: true, element: <LandingRoute /> },
+      { index: true, element: <LandingRoute />, errorElement: <LandingError /> },
       { path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) },
     ],
   },
