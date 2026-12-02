@@ -197,7 +197,7 @@ export const yearMonthSchema = z
 export const periodSchema = z.object({ from: yearMonthSchema, to: yearMonthSchema })
 export type Period = z.infer<typeof periodSchema>
 
-/** 검색에 쓴 조건 — 제목 아래 검색 기준 · 기간 필터 처음 값 */
+/** 검색에 쓴 조건 — 제목 아래 검색 기준 · 기간 */
 export const searchConditionSchema = z.object({
   criteria: criteriaSchema,
   period: periodSchema,
@@ -213,7 +213,6 @@ export type FilterFacet = 'role' | 'skill' | 'project' | 'business' | 'client'
  */
 export interface GraphFilter {
   off: Record<FilterFacet, string[]>
-  period: Period
 }
 
 /** 다시 묻기 범위 — 결과 인물 안에서 좁히기(result) · 그래프 전체에서 찾기(all) */

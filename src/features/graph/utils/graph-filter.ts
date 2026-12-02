@@ -4,7 +4,6 @@ import {
   type GraphEdge,
   type GraphFilter,
   type GraphNode,
-  type Period,
 } from '../types'
 
 export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'project', 'business', 'client']
@@ -18,9 +17,8 @@ export interface FacetOption {
 export type FacetOptions = Record<FilterFacet, FacetOption[]>
 
 /** 아무것도 끄지 않은 필터 */
-export const emptyGraphFilter = (period: Period): GraphFilter => ({
+export const emptyGraphFilter = (): GraphFilter => ({
   off: { role: [], skill: [], project: [], business: [], client: [] },
-  period,
 })
 
 /**
@@ -39,8 +37,6 @@ const sameSelection = (a: readonly string[], b: readonly string[]) =>
 
 /** 두 필터가 같은지. 고칠 때마다 새 객체가 생겨서 값으로 비교함 (껐다 켠 필터도 같게) */
 export const sameGraphFilter = (a: GraphFilter, b: GraphFilter) =>
-  a.period.from === b.period.from &&
-  a.period.to === b.period.to &&
   FILTER_FACETS.every((facet) => sameSelection(a.off[facet], b.off[facet]))
 
 /** 많이 나온 값이 앞, 같으면 이름 순 */
