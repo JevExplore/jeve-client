@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { GuestOnly, RequireRole } from '@/router/guards'
+import LandingRoute from '@/router/LandingRoute'
 import { PATHS } from '@/router/paths'
 
 /** 화면 코드를 그 주소에 들어갈 때 불러옴 (화면별로 번들을 나눔) */
@@ -19,7 +20,7 @@ export const router = createBrowserRouter([
   {
     element: <GuestOnly />,
     children: [
-      { index: true, lazy: lazyPage(() => import('@/pages/LandingPage')) },
+      { index: true, element: <LandingRoute /> },
       { path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) },
     ],
   },
