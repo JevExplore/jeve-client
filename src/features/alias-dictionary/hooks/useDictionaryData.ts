@@ -59,6 +59,7 @@ export function useDictionaryData() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [pickingCode, setPickingCode] = useState(false)
+  const [pickError, setPickError] = useState<string | null>(null)
 
   const listQuery = useQuery({
     ...dictionaryQueries.list(session, {
@@ -98,6 +99,7 @@ export function useDictionaryData() {
 
   const openEdit = (entry: DictionaryEntry) => {
     setSaveError(null)
+    setPickError(null)
     setPanel({ mode: 'edit', entry })
   }
 
@@ -110,6 +112,7 @@ export function useDictionaryData() {
     candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>,
   ) => {
     setSaveError(null)
+    setPickError(null)
     const inPage = entries.find((e) => e.type === candidate.type && e.code === candidate.code)
     if (inPage) {
       setPanel({ mode: 'edit', entry: inPage })
@@ -128,11 +131,10 @@ export function useDictionaryData() {
         mode: 'edit',
         entry: exact ?? { ...candidate, aliases: [] },
       })
-    } catch {
-      setPanel({
-        mode: 'edit',
-        entry: { ...candidate, aliases: [] },
-      })
+    } catch (error) {
+      setPickError(
+        extractServerError(error, '기존 별칭 목록을 불러오지 못했어요. 다시 시도해 주세요.'),
+      )
     } finally {
       setPickingCode(false)
     }
@@ -151,32 +153,37 @@ export function useDictionaryData() {
   const saveAliases = async (entry: DictionaryEntry, nextAliases: string[]) => {
     const prevKeys = new Set(entry.aliases.map(aliasKey))
     const nextKeys = new Set(nextAliases.map(aliasKey))
-    const toDeactivate = entry.aliases.filter((a) => !nextKeys.has(aliasKey(a)))
     const toAdd = nextAliases.filter((a) => !prevKeys.has(aliasKey(a)))
+    const toDeactivate = entry.aliases.filter((a) => !nextKeys.has(aliasKey(a)))
+    const totalOps = toAdd.length + toDeactivate.length
 
-    if (toDeactivate.length === 0 && toAdd.length === 0) {
+    if (totalOps === 0) {
       setPanel(null)
       return
     }
 
     setSaving(true)
     setSaveError(null)
-    let mutated = false
+    let succeeded = 0
     try {
-      for (const alias of toDeactivate) {
-        await deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias })
-        mutated = true
-      }
+      // 추가를 먼저 실행해 409 충돌 시 기존 별칭이 꺼진 채 남지 않도록 함
       for (const alias of toAdd) {
         await addDictionaryAlias({ type: entry.type, code: entry.code, alias })
-        mutated = true
+        succeeded += 1
+      }
+      for (const alias of toDeactivate) {
+        await deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias })
+        succeeded += 1
       }
       setPanel(null)
     } catch (error) {
-      setSaveError(extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.'))
+      const base = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
+      setSaveError(
+        succeeded > 0 ? `${base} (${totalOps}건 중 ${succeeded}건은 먼저 저장됐어요.)` : base,
+      )
     } finally {
       setSaving(false)
-      if (mutated) {
+      if (succeeded > 0) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) }),
           queryClient.invalidateQueries({ queryKey: masterQueries.all(session) }),
@@ -192,6 +199,7 @@ export function useDictionaryData() {
     setTab: (next: DictionaryType) => {
       setTab(next)
       setSaveError(null)
+      setPickError(null)
       if (panel?.mode === 'edit') setPanel(null)
     },
     query,
@@ -208,14 +216,18 @@ export function useDictionaryData() {
     openEdit: openEditByCode,
     openAdd: () => {
       setSaveError(null)
+      setPickError(null)
       setPanel({ mode: 'add' })
     },
     closePanel: () => {
       setSaveError(null)
+      setPickError(null)
       setPanel(null)
     },
     pickMasterForEdit,
     pickingCode,
+    pickError,
+    // TODO: 검토 대기 별칭 API가 생기면 서버 목록으로 연결
     pendingFor: () => EMPTY_PENDING,
     findOwner,
     saveAliases,

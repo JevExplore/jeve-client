@@ -20,10 +20,17 @@ interface HistoryState {
   remove: (id: string) => void
 }
 
+/** 검색 API(#77) 연결 전 add()로 만든 임시 기록 ID — 서버에 없어 PATCH/DELETE 호출을 생략 */
+const localOnlyIds = new Set<string>()
+
 /** 질문 기록 — 사이드바와 홈의 최근 검색이 같이 씀 (GET/PATCH/DELETE /api/v1/search/histories 연동) */
 export const useHistoryStore = create<HistoryState>()((set, get) => ({
   records: [],
-  hydrate: (records) => set({ records }),
+  hydrate: (records) => {
+    const serverIds = new Set(records.map((r) => r.id))
+    const localOnly = get().records.filter((r) => localOnlyIds.has(r.id) && !serverIds.has(r.id))
+    set({ records: [...localOnly, ...records] })
+  },
   add: (question) => {
     const now = new Date().toISOString()
     const record: QuestionRecord = {
@@ -34,17 +41,19 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       askedAt: now,
       updatedAt: now,
     }
+    localOnlyIds.add(record.id)
     set((state) => ({ records: [record, ...state.records] }))
     return record
   },
   togglePin: (id) => {
-    const prev = get().records
-    const target = prev.find((r) => r.id === id)
+    const target = get().records.find((r) => r.id === id)
     if (!target) return
-    const nextPinned = !target.pinned
-    set({
-      records: prev.map((r) => (r.id === id ? { ...r, pinned: nextPinned } : r)),
-    })
+    const prevPinned = target.pinned
+    const nextPinned = !prevPinned
+    set((state) => ({
+      records: state.records.map((r) => (r.id === id ? { ...r, pinned: nextPinned } : r)),
+    }))
+    if (localOnlyIds.has(id)) return
     const version = getQuerySession().version
     void updateQuestionHistory(id, { pinned: nextPinned })
       .then((updated) => {
@@ -55,15 +64,20 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       })
       .catch(() => {
         if (getQuerySession().version !== version) return
-        set({ records: prev })
+        // 실패한 기록의 pinned만 되돌려 동시 진행 중인 다른 기록 변경을 덮어쓰지 않음
+        set((state) => ({
+          records: state.records.map((r) => (r.id === id ? { ...r, pinned: prevPinned } : r)),
+        }))
       })
   },
   rename: (id, title) => {
-    const prev = get().records
-    if (!prev.some((r) => r.id === id)) return
-    set({
-      records: prev.map((r) => (r.id === id ? { ...r, title } : r)),
-    })
+    const target = get().records.find((r) => r.id === id)
+    if (!target) return
+    const prevTitle = target.title
+    set((state) => ({
+      records: state.records.map((r) => (r.id === id ? { ...r, title } : r)),
+    }))
+    if (localOnlyIds.has(id)) return
     const version = getQuerySession().version
     void updateQuestionHistory(id, { title })
       .then((updated) => {
@@ -74,17 +88,24 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       })
       .catch(() => {
         if (getQuerySession().version !== version) return
-        set({ records: prev })
+        // 실패한 기록의 title만 되돌림
+        set((state) => ({
+          records: state.records.map((r) => (r.id === id ? { ...r, title: prevTitle } : r)),
+        }))
       })
   },
   remove: (id) => {
-    const prev = get().records
-    if (!prev.some((r) => r.id === id)) return
-    set({ records: prev.filter((r) => r.id !== id) })
+    const target = get().records.find((r) => r.id === id)
+    if (!target) return
+    set((state) => ({ records: state.records.filter((r) => r.id !== id) }))
+    if (localOnlyIds.delete(id)) return
     const version = getQuerySession().version
     void deleteQuestionHistory(id).catch(() => {
       if (getQuerySession().version !== version) return
-      set({ records: prev })
+      // 실패한 기록 하나만 복구 (다른 기록 변경 유지)
+      set((state) =>
+        state.records.some((r) => r.id === id) ? state : { records: [target, ...state.records] },
+      )
     })
   },
 }))
@@ -92,6 +113,7 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
 // 로그인, 로그아웃(다른 탭 로그아웃 포함)마다 비움. 같은 탭에서 계정을 바꾸면 앞 사람 질문이 남지 않게
 useAuthStore.subscribe((next, prev) => {
   if (next.sessionVersion !== prev.sessionVersion) {
+    localOnlyIds.clear()
     useHistoryStore.setState({ records: [] })
   }
 })
@@ -112,7 +134,8 @@ export function useSyncQuestionHistories() {
     if (query.data) {
       hydrate(query.data)
     } else if (query.data === null) {
-      hydrate([])
+      localOnlyIds.clear()
+      useHistoryStore.setState({ records: [] })
     }
   }, [query.data, hydrate])
 

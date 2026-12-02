@@ -18,6 +18,7 @@ interface DictionarySidePanelProps {
   onSave: (entry: DictionaryEntry, aliases: string[]) => void
   onClose: () => void
   pickingCode?: boolean
+  pickError?: string | null
   saving?: boolean
   saveError?: string | null
 }
@@ -33,6 +34,7 @@ export default function DictionarySidePanel({
   onSave,
   onClose,
   pickingCode = false,
+  pickError = null,
   saving = false,
   saveError = null,
 }: DictionarySidePanelProps) {
@@ -46,7 +48,13 @@ export default function DictionarySidePanel({
   return (
     <SidePanel open={open} aria-label="별칭 편집">
       {shown.panel?.mode === 'add' && (
-        <AliasCodePicker type={tab} disabled={pickingCode} onPick={onPick} onClose={onClose} />
+        <AliasCodePicker
+          type={tab}
+          disabled={pickingCode}
+          error={pickError}
+          onPick={onPick}
+          onClose={onClose}
+        />
       )}
       {shown.panel?.mode === 'edit' && shown.editing && (
         <AliasEditPanel

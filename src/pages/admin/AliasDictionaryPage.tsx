@@ -71,6 +71,7 @@ export default function AliasDictionaryPage() {
         pendingFor={dictionary.pendingFor}
         findOwner={dictionary.findOwner}
         pickingCode={dictionary.pickingCode}
+        pickError={dictionary.pickError}
         saving={dictionary.saving}
         saveError={dictionary.saveError}
         onPick={(candidate) => void dictionary.pickMasterForEdit(candidate)}

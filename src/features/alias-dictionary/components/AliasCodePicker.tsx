@@ -13,6 +13,7 @@ interface AliasCodePickerProps {
   onPick: (candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>) => void
   onClose: () => void
   disabled?: boolean
+  error?: string | null
 }
 
 const MAX_RESULTS = 20
@@ -26,6 +27,7 @@ export default function AliasCodePicker({
   onPick,
   onClose,
   disabled = false,
+  error = null,
 }: AliasCodePickerProps) {
   const session = useQuerySession()
   const [query, setQuery] = useState('')
@@ -71,6 +73,11 @@ export default function AliasCodePicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {error && (
+          <p role="alert" className="text-small text-error">
+            {error}
+          </p>
+        )}
         <ul className="flex flex-col gap-1.5">
           {results.map((entry) => (
             <li key={entry.code}>
