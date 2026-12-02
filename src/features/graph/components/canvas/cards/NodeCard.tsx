@@ -10,7 +10,8 @@ import SkillCard from './SkillCard'
 
 const LOOK: Record<NodeLook, string> = {
   normal: '',
-  sel: 'border-focus ring-2 ring-focus',
+  // 고름 — 범례에 없는 색 (남색이면 프로젝트 테두리와 구별이 안 됨)
+  sel: 'border-graph-selected ring-2 ring-graph-selected',
   // 질의에 맞음 — 결과와 같은 빨강 (graph-lab 'hit')
   hit: 'border-graph-person ring-2 ring-graph-person',
   dim: 'opacity-20',

@@ -16,7 +16,8 @@ interface SkillCardProps {
 
 /** 기술 카드 — 육각형이라 테두리 · 링 대신 바깥 색을 바꾸고 안쪽을 더 줄여 굵게 보임 */
 export default function SkillCard({ node, frame }: SkillCardProps) {
-  const ring = node.look === 'sel' ? 'bg-selected' : node.look === 'hit' ? 'bg-graph-person' : null
+  const ring =
+    node.look === 'sel' ? 'bg-graph-selected' : node.look === 'hit' ? 'bg-graph-person' : null
 
   return (
     <div
