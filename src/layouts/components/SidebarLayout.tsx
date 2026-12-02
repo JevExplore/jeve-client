@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, Outlet, useMatch } from 'react-router'
 
-import { Avatar, JevELogo } from '@/common/components'
+import { JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { useSidebarState } from '../hooks/useSidebarState'
@@ -143,19 +143,11 @@ export default function SidebarLayout({
           >
             {rail(expandFromRail)}
           </nav>
-          {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침.
+          {/* 아바타를 누르면 펼치지 않고 계정 메뉴(로그아웃)를 바로 띄움.
               펼친 프로필 줄(56px)과 같은 높이에 두어 아바타 세로 위치를 맞춤.
               칸 안에 위아래 여백이 있어서 따로 띄우지 않음 (낮은 창에서 메뉴 자리를 덜 차지하게) */}
           <div className="flex h-14 shrink-0 items-center">
-            <button
-              type="button"
-              aria-label={`사이드바 펼치기 (${user.name})`}
-              title={user.name}
-              onClick={expandFromRail}
-              className="flex size-10 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
-            >
-              <Avatar name={user.name} />
-            </button>
+            <ProfileMenu compact name={user.name} role={user.role} />
           </div>
         </div>
       </aside>
