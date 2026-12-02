@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 
 import { deleteQuestionHistory, updateQuestionHistory } from '@/api/histories'
-import { getQuerySession, historyQueries } from '@/api/query-keys'
+import { getQuerySession, historyQueries, type QuerySession } from '@/api/query-keys'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
 
@@ -22,6 +22,22 @@ interface HistoryState {
 
 /** 검색 API(#77) 연결 전 add()로 만든 임시 기록 ID — 서버에 없어 PATCH/DELETE 호출을 생략 */
 const localOnlyIds = new Set<string>()
+/** 항목·필드별 최신 요청 순번 — 연속 호출 시 늦게 도착한 앞 응답·오류가 최신 상태를 덮지 않게 */
+const pinSeq = new Map<string, number>()
+const renameSeq = new Map<string, number>()
+/** UserLayout 마운트 동안 등록되는 React Query 클라이언트 (성공 시 staleTime 캐시 동기화용) */
+let activeQueryClient: QueryClient | null = null
+
+function syncHistoryCache(
+  session: QuerySession,
+  updater: (records: QuestionRecord[]) => QuestionRecord[],
+) {
+  if (!activeQueryClient) return
+  const key = historyQueries.list(session).queryKey
+  activeQueryClient.setQueryData<QuestionRecord[] | null>(key, (prev) =>
+    Array.isArray(prev) ? updater(prev) : prev,
+  )
+}
 
 /** 질문 기록 — 사이드바와 홈의 최근 검색이 같이 씀 (GET/PATCH/DELETE /api/v1/search/histories 연동) */
 export const useHistoryStore = create<HistoryState>()((set, get) => ({
@@ -54,19 +70,26 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       records: state.records.map((r) => (r.id === id ? { ...r, pinned: nextPinned } : r)),
     }))
     if (localOnlyIds.has(id)) return
-    const version = getQuerySession().version
+    const session = getQuerySession()
+    const seq = (pinSeq.get(id) ?? 0) + 1
+    pinSeq.set(id, seq)
     void updateQuestionHistory(id, { pinned: nextPinned })
       .then((updated) => {
-        if (getQuerySession().version !== version) return
+        if (getQuerySession().version !== session.version || pinSeq.get(id) !== seq) return
         set((state) => ({
           records: state.records.map((r) =>
             r.id === id ? { ...r, pinned: updated.pinned, updatedAt: updated.updatedAt } : r,
           ),
         }))
+        syncHistoryCache(session, (records) =>
+          records.map((r) =>
+            r.id === id ? { ...r, pinned: updated.pinned, updatedAt: updated.updatedAt } : r,
+          ),
+        )
       })
       .catch(() => {
-        if (getQuerySession().version !== version) return
-        // 실패한 기록의 pinned만 되돌려 동시 진행 중인 다른 기록 변경을 덮어쓰지 않음
+        if (getQuerySession().version !== session.version || pinSeq.get(id) !== seq) return
+        // 최신 요청이 실패한 경우에만 해당 기록의 pinned를 되돌림
         set((state) => ({
           records: state.records.map((r) => (r.id === id ? { ...r, pinned: prevPinned } : r)),
         }))
@@ -80,19 +103,26 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       records: state.records.map((r) => (r.id === id ? { ...r, title } : r)),
     }))
     if (localOnlyIds.has(id)) return
-    const version = getQuerySession().version
+    const session = getQuerySession()
+    const seq = (renameSeq.get(id) ?? 0) + 1
+    renameSeq.set(id, seq)
     void updateQuestionHistory(id, { title })
       .then((updated) => {
-        if (getQuerySession().version !== version) return
+        if (getQuerySession().version !== session.version || renameSeq.get(id) !== seq) return
         set((state) => ({
           records: state.records.map((r) =>
             r.id === id ? { ...r, title: updated.title, updatedAt: updated.updatedAt } : r,
           ),
         }))
+        syncHistoryCache(session, (records) =>
+          records.map((r) =>
+            r.id === id ? { ...r, title: updated.title, updatedAt: updated.updatedAt } : r,
+          ),
+        )
       })
       .catch(() => {
-        if (getQuerySession().version !== version) return
-        // 실패한 기록의 title만 되돌림
+        if (getQuerySession().version !== session.version || renameSeq.get(id) !== seq) return
+        // 최신 요청이 실패한 경우에만 해당 기록의 title을 되돌림
         set((state) => ({
           records: state.records.map((r) => (r.id === id ? { ...r, title: prevTitle } : r)),
         }))
@@ -103,14 +133,21 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     if (!target) return
     set((state) => ({ records: state.records.filter((r) => r.id !== id) }))
     if (localOnlyIds.delete(id)) return
-    const version = getQuerySession().version
-    void deleteQuestionHistory(id).catch(() => {
-      if (getQuerySession().version !== version) return
-      // 실패한 기록 하나만 복구 (다른 기록 변경 유지)
-      set((state) =>
-        state.records.some((r) => r.id === id) ? state : { records: [target, ...state.records] },
-      )
-    })
+    const session = getQuerySession()
+    pinSeq.delete(id)
+    renameSeq.delete(id)
+    void deleteQuestionHistory(id)
+      .then(() => {
+        if (getQuerySession().version !== session.version) return
+        syncHistoryCache(session, (records) => records.filter((r) => r.id !== id))
+      })
+      .catch(() => {
+        if (getQuerySession().version !== session.version) return
+        // 실패한 기록 하나만 복구 (다른 기록 변경 유지)
+        set((state) =>
+          state.records.some((r) => r.id === id) ? state : { records: [target, ...state.records] },
+        )
+      })
   },
 }))
 
@@ -118,6 +155,8 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
 useAuthStore.subscribe((next, prev) => {
   if (next.sessionVersion !== prev.sessionVersion) {
     localOnlyIds.clear()
+    pinSeq.clear()
+    renameSeq.clear()
     useHistoryStore.setState({ records: [] })
   }
 })
@@ -129,6 +168,13 @@ export function useSyncQuestionHistories() {
   const hydrate = useHistoryStore((state) => state.hydrate)
   const queryClient = useQueryClient()
 
+  useEffect(() => {
+    activeQueryClient = queryClient
+    return () => {
+      if (activeQueryClient === queryClient) activeQueryClient = null
+    }
+  }, [queryClient])
+
   const query = useQuery({
     ...historyQueries.list(session),
     enabled: Boolean(accessToken),
@@ -139,6 +185,8 @@ export function useSyncQuestionHistories() {
       hydrate(query.data)
     } else if (query.data === null) {
       localOnlyIds.clear()
+      pinSeq.clear()
+      renameSeq.clear()
       useHistoryStore.setState({ records: [] })
     }
   }, [query.data, hydrate])

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { masterQueries } from '@/api/query-keys'
-import { Icon, TextField } from '@/common/components'
+import { Button, Icon, TextField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 
@@ -48,6 +48,7 @@ export default function AliasCodePicker({
     placeholderData: keepPreviousData,
   })
 
+  const isDenied = masterQuery.data === null
   const results = masterQuery.data?.entries ?? []
 
   return (
@@ -82,39 +83,59 @@ export default function AliasCodePicker({
             {error}
           </p>
         )}
-        <ul className="flex flex-col gap-1.5">
-          {results.map((entry) => (
-            <li key={entry.code}>
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() =>
-                  onPick({
-                    type,
-                    code: entry.code,
-                    name: entry.name,
-                    category: entry.category,
-                  })
-                }
-                className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
-              >
-                <span className="w-12 shrink-0 text-small-strong text-secondary">{entry.code}</span>
-                <span className="min-w-0 flex-1 truncate text-body-strong text-primary">
-                  {entry.name}
-                </span>
-                <span className="max-w-24 shrink-0 truncate text-small text-placeholder">
-                  {entry.category}
-                </span>
-              </button>
-            </li>
-          ))}
-          {!masterQuery.isPending && results.length === 0 && (
-            <li className="py-8 text-center text-body text-placeholder">맞는 코드가 없어요.</li>
-          )}
-          {masterQuery.isPending && results.length === 0 && (
-            <li className="py-8 text-center text-body text-placeholder">불러오는 중…</li>
-          )}
-        </ul>
+        {isDenied ? (
+          <p className="py-8 text-center text-body text-secondary">
+            마스터 목록을 볼 권한이 없어요.
+          </p>
+        ) : masterQuery.isError ? (
+          <div className="flex flex-col items-center gap-2.5 py-8 text-center">
+            <p className="text-body text-secondary">마스터 목록을 불러오지 못했어요.</p>
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={masterQuery.isFetching}
+              onClick={() => void masterQuery.refetch({ cancelRefetch: false })}
+            >
+              다시 불러오기
+            </Button>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {results.map((entry) => (
+              <li key={entry.code}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onPick({
+                      type,
+                      code: entry.code,
+                      name: entry.name,
+                      category: entry.category,
+                    })
+                  }
+                  className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+                >
+                  <span className="w-12 shrink-0 text-small-strong text-secondary">
+                    {entry.code}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-body-strong text-primary">
+                    {entry.name}
+                  </span>
+                  <span className="max-w-24 shrink-0 truncate text-small text-placeholder">
+                    {entry.category}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!masterQuery.isPending && results.length === 0 && (
+              <li className="py-8 text-center text-body text-placeholder">맞는 코드가 없어요.</li>
+            )}
+            {masterQuery.isPending && results.length === 0 && (
+              <li className="py-8 text-center text-body text-placeholder">불러오는 중…</li>
+            )}
+          </ul>
+        )}
       </div>
     </div>
   )

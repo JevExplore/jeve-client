@@ -43,7 +43,7 @@ export default function DictionarySidePanel({
 
   const open = panel !== null
 
-  useEscapeKey(open, onClose)
+  useEscapeKey(open && !saving, onClose)
 
   return (
     <SidePanel open={open} aria-label="별칭 편집">

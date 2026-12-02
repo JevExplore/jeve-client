@@ -11,9 +11,11 @@ import {
   type PendingAlias,
 } from '../types'
 
+/** 서버 DictionaryAliasRequest @Size(max = 200) 기준 */
+const ALIAS_MAX = 200
+
 interface DraftAlias {
   text: string
-  isNew: boolean
   /** 검토에서 들어온 별칭이면 검토 항목 코드 */
   fromReview?: string
 }
@@ -42,8 +44,8 @@ export default function AliasEditPanel({
   const [draft, setDraft] = useState<DraftAlias[]>(() =>
     uniqueAliases(
       [
-        ...entry.aliases.map((text) => ({ text, isNew: false })),
-        ...pending.map((p) => ({ text: p.text, isNew: true, fromReview: p.fromReview })),
+        ...entry.aliases.map((text) => ({ text })),
+        ...pending.map((p) => ({ text: p.text, fromReview: p.fromReview })),
       ],
       (alias) => alias.text,
     ),
@@ -51,15 +53,21 @@ export default function AliasEditPanel({
   const [input, setInput] = useState('')
   const [error, setError] = useState<string>()
 
-  const removedCount = entry.aliases.filter(
-    (a) => !draft.some((d) => aliasKey(d.text) === aliasKey(a)),
-  ).length
-  const changeCount = draft.filter((d) => d.isNew).length + removedCount
+  // entry.aliases 기준으로 파생 계산해 부분 저장 동기화·삭제 후 재입력 시에도 상태가 어긋나지 않게 함
+  const savedKeys = new Set(entry.aliases.map(aliasKey))
+  const draftKeys = new Set(draft.map((d) => aliasKey(d.text)))
+  const addedCount = draft.filter((d) => !savedKeys.has(aliasKey(d.text))).length
+  const removedCount = entry.aliases.filter((a) => !draftKeys.has(aliasKey(a))).length
+  const changeCount = addedCount + removedCount
   const fromReview = draft.filter((d) => d.fromReview)
 
   const addAlias = () => {
     const text = input.trim().replace(/\s+/g, ' ')
     if (!text) return
+    if (text.length > ALIAS_MAX) {
+      setError(`별칭은 ${ALIAS_MAX}자까지 입력할 수 있어요.`)
+      return
+    }
     if (draft.some((d) => aliasKey(d.text) === aliasKey(text))) {
       setError('이미 들어 있는 별칭이에요.')
       return
@@ -69,7 +77,7 @@ export default function AliasEditPanel({
       setError(`'${text}'${topicParticle(text)} 이미 ${owner.code} ${owner.name}의 별칭이에요.`)
       return
     }
-    setDraft((prev) => [...prev, { text, isNew: true }])
+    setDraft((prev) => [...prev, { text }])
     setInput('')
   }
 
@@ -90,8 +98,9 @@ export default function AliasEditPanel({
           <button
             type="button"
             aria-label="닫기"
+            disabled={saving}
             onClick={onClose}
-            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
+            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40"
           >
             <Icon name="x" />
           </button>
@@ -117,17 +126,22 @@ export default function AliasEditPanel({
           <h3 className="text-label-nav text-primary">별칭</h3>
           <div className="flex flex-wrap gap-1.5">
             {/* 넣을 때 aliasKey로 중복을 막아서 key와 지우기 기준으로 씀 */}
-            {draft.map((alias) => (
-              <AliasChip
-                key={aliasKey(alias.text)}
-                isNew={alias.isNew}
-                onRemove={() =>
-                  setDraft((prev) => prev.filter((d) => aliasKey(d.text) !== aliasKey(alias.text)))
-                }
-              >
-                {alias.text}
-              </AliasChip>
-            ))}
+            {draft.map((alias) => {
+              const key = aliasKey(alias.text)
+              return (
+                <AliasChip
+                  key={key}
+                  isNew={!savedKeys.has(key)}
+                  onRemove={
+                    saving
+                      ? undefined
+                      : () => setDraft((prev) => prev.filter((d) => aliasKey(d.text) !== key))
+                  }
+                >
+                  {alias.text}
+                </AliasChip>
+              )
+            })}
             {draft.length === 0 && (
               <span className="text-small text-placeholder">별칭이 없어요.</span>
             )}
@@ -143,6 +157,8 @@ export default function AliasEditPanel({
             label="새 별칭"
             leadingIcon="plus"
             placeholder="표기를 입력하고 Enter"
+            maxLength={ALIAS_MAX}
+            disabled={saving}
             value={input}
             onChange={(event) => {
               setInput(event.target.value)

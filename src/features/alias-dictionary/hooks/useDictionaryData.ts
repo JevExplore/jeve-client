@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
@@ -37,6 +37,12 @@ function sanitizeQuery(raw: string): string {
     .trimEnd()
 }
 
+function isSameEditPanel(panel: DictionaryEditPanelState, entry: DictionaryEntry): boolean {
+  return (
+    panel?.mode === 'edit' && panel.entry.type === entry.type && panel.entry.code === entry.code
+  )
+}
+
 /**
  * 별칭 사전 실서버 연동 — GET /admin/dictionary + POST/PATCH /admin/dictionary/aliases
  * 마스터 검색(GET /admin/masters)으로 별칭 0건 코드에도 새 별칭을 추가할 수 있음
@@ -61,6 +67,11 @@ export function useDictionaryData() {
   const [pickingCode, setPickingCode] = useState(false)
   const [pickError, setPickError] = useState<string | null>(null)
   const pickRequestRef = useRef(0)
+  const savingRef = useRef(false)
+  const panelRef = useRef<DictionaryEditPanelState>(panel)
+  useEffect(() => {
+    panelRef.current = panel
+  }, [panel])
 
   const listQuery = useQuery({
     ...dictionaryQueries.list(session, {
@@ -99,6 +110,7 @@ export function useDictionaryData() {
       : null
 
   const openEdit = (entry: DictionaryEntry) => {
+    if (savingRef.current) return
     pickRequestRef.current += 1
     setPickingCode(false)
     setSaveError(null)
@@ -107,6 +119,7 @@ export function useDictionaryData() {
   }
 
   const openEditByCode = (code: string) => {
+    if (savingRef.current) return
     const found = entries.find((e) => e.code === code)
     if (found) openEdit(found)
   }
@@ -114,6 +127,7 @@ export function useDictionaryData() {
   const pickMasterForEdit = async (
     candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>,
   ) => {
+    if (savingRef.current) return
     const reqId = ++pickRequestRef.current
     setSaveError(null)
     setPickError(null)
@@ -159,6 +173,7 @@ export function useDictionaryData() {
   }
 
   const saveAliases = async (entry: DictionaryEntry, nextAliases: string[]) => {
+    if (savingRef.current) return
     const prevKeys = new Set(entry.aliases.map(aliasKey))
     const nextKeys = new Set(nextAliases.map(aliasKey))
     const toAdd = nextAliases.filter((a) => !prevKeys.has(aliasKey(a)))
@@ -166,10 +181,11 @@ export function useDictionaryData() {
     const totalOps = toAdd.length + toDeactivate.length
 
     if (totalOps === 0) {
-      setPanel(null)
+      setPanel((prev) => (isSameEditPanel(prev, entry) ? null : prev))
       return
     }
 
+    savingRef.current = true
     setSaving(true)
     setSaveError(null)
     let succeeded = 0
@@ -187,21 +203,24 @@ export function useDictionaryData() {
         const removedKey = aliasKey(alias)
         syncedAliases = syncedAliases.filter((a) => aliasKey(a) !== removedKey)
       }
-      setPanel(null)
+      setPanel((prev) => (isSameEditPanel(prev, entry) ? null : prev))
     } catch (error) {
       if (succeeded > 0) {
         // 현재 목록 페이지에 없는 코드도 이미 반영된 별칭을 panel.entry에 동기화해 재저장 시 중복 요청 방지
         setPanel((prev) =>
-          prev?.mode === 'edit' && prev.entry.type === entry.type && prev.entry.code === entry.code
-            ? { mode: 'edit', entry: { ...prev.entry, aliases: syncedAliases } }
+          isSameEditPanel(prev, entry)
+            ? { mode: 'edit', entry: { ...entry, aliases: syncedAliases } }
             : prev,
         )
       }
-      const base = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
-      setSaveError(
-        succeeded > 0 ? `${base} (${totalOps}건 중 ${succeeded}건은 먼저 저장됐어요.)` : base,
-      )
+      if (isSameEditPanel(panelRef.current, entry)) {
+        const base = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
+        setSaveError(
+          succeeded > 0 ? `${base} (${totalOps}건 중 ${succeeded}건은 먼저 저장됐어요.)` : base,
+        )
+      }
     } finally {
+      savingRef.current = false
       setSaving(false)
       if (succeeded > 0) {
         await Promise.all([
@@ -217,6 +236,7 @@ export function useDictionaryData() {
     version: data?.version ?? null,
     tab,
     setTab: (next: DictionaryType) => {
+      if (savingRef.current) return
       pickRequestRef.current += 1
       setPickingCode(false)
       setTab(next)
@@ -237,6 +257,7 @@ export function useDictionaryData() {
     editing,
     openEdit: openEditByCode,
     openAdd: () => {
+      if (savingRef.current) return
       pickRequestRef.current += 1
       setPickingCode(false)
       setSaveError(null)
@@ -244,6 +265,7 @@ export function useDictionaryData() {
       setPanel({ mode: 'add' })
     },
     closePanel: () => {
+      if (savingRef.current) return
       pickRequestRef.current += 1
       setPickingCode(false)
       setSaveError(null)
