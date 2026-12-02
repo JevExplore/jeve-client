@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
-import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
+import { createBrowserRouter, type RouteObject } from 'react-router'
 
 import { GuestOnly, RequireRole } from '@/router/guards'
+import LandingError from '@/router/LandingError'
+import LandingRoute from '@/router/LandingRoute'
 import { PATHS } from '@/router/paths'
 
 /** 화면 코드를 그 주소에 들어갈 때 불러옴 (화면별로 번들을 나눔) */
@@ -15,11 +17,13 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   : []
 
 export const router = createBrowserRouter([
-  { index: true, element: <Navigate to={PATHS.LOGIN} replace /> },
-  // 로그인 화면은 로그인 안 한 사람만. 아래 두 묶음은 역할별로만 (src/router/guards.tsx)
+  // 랜딩 · 로그인 화면은 로그인 안 한 사람만 (로그인했으면 역할 첫 화면으로). 아래 두 묶음은 역할별로만 (src/router/guards.tsx)
   {
     element: <GuestOnly />,
-    children: [{ path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) }],
+    children: [
+      { index: true, element: <LandingRoute />, errorElement: <LandingError /> },
+      { path: PATHS.LOGIN, lazy: lazyPage(() => import('@/pages/LoginPage')) },
+    ],
   },
   {
     element: <RequireRole role="USER" />,

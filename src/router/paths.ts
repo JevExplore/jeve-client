@@ -1,4 +1,5 @@
 export const PATHS = {
+  LANDING: '/',
   LOGIN: '/login',
 
   // User1 · 인재 검색
