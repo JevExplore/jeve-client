@@ -96,7 +96,7 @@ export default function ChangeLogTable({
       <footer className="flex items-center justify-between pt-3">
         <span className="text-small text-placeholder">
           {range}
-          {isLoadingMore && ' · 이전 내역 불러오는 중…'}
+          {isLoadingMore && items.length > 0 && ' · 이전 내역 불러오는 중…'}
         </span>
         <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
       </footer>
