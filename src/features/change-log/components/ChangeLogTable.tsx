@@ -22,6 +22,8 @@ interface ChangeLogTableProps {
   onPageChange: (page: number) => void
   /** 서버에 아직 안 불러온 내역이 있음 */
   hasMore?: boolean
+  /** 지금 다음 묶음을 부를 수 있음 (다른 조회 중이 아님) — 마지막 쪽 다음 버튼 */
+  canLoadMore?: boolean
   /** 서버에서 다음 묶음을 불러오는 중 */
   isLoadingMore?: boolean
 }
@@ -41,6 +43,7 @@ export default function ChangeLogTable({
   totalPages,
   onPageChange,
   hasMore,
+  canLoadMore,
   isLoadingMore,
 }: ChangeLogTableProps) {
   const tabs: SegmentedOption<ChangeLogTab>[] = [
@@ -101,7 +104,7 @@ export default function ChangeLogTable({
         <Pagination
           page={page}
           totalPages={totalPages}
-          hasMore={hasMore}
+          hasMore={canLoadMore}
           disabled={isLoadingMore}
           onChange={onPageChange}
         />

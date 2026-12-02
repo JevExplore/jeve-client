@@ -217,8 +217,9 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   // 자동 조회가 멈춘 뒤 마지막 쪽에서 다음을 누르면 한 묶음 더 (같은 검색으로 더 오래된 기록 찾기)
   // 누른 쪽 번호를 남겨 둠 → 받은 뒤 새 쪽이 생기면 그 쪽으로 (없으면 지금 쪽 그대로)
+  const canLoadMore = Boolean(hasNextPage) && fetchStatus === 'idle'
   const loadNextBatch = (nextPage: number) => {
-    if (!hasNextPage || fetchStatus !== 'idle') return
+    if (!canLoadMore) return
     triedKeyRef.current = autoKey
     setPage(nextPage)
     void fetchNextPage({ cancelRefetch: false })
@@ -249,6 +250,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
     hasMore: Boolean(hasNextPage),
+    canLoadMore,
     isLoadingMore: isFetchingNextPage,
     isPending: result.isPending,
     isError: result.isError,
