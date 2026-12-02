@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 
 import type { ChangeItem } from '@/api/dashboard'
@@ -199,19 +199,21 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const pageStart = (currentPage - 1) * pageSize
 
   // 마지막 쪽에 오면 서버 다음 묶음을 이어서 불러옴 (더 보기 버튼 대신).
-  // 탭 · 검색으로 거른 결과가 한 쪽뿐이어도 불러와서 오래된 내역까지 찾음
+  // 같은 탭 · 검색에서 맞는 기록 수가 그대로면 다시 안 부름. 맞는 기록이 없는 탭을 열 때
+  // 이력을 끝까지 받지 않게 (오래된 기록까지 찾는 건 서버가 탭 · 검색어를 받으면, #132)
   // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴).
   // 어느 요청이든 실패하면 멈춤 (최신 묶음 재조회 실패를 다음 묶음 성공이 덮지 않게)
   const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
   const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
-  // 받은 묶음 수도 같이 봄. 응답이 빨라 '불러오는 중'이 렌더되지 않으면 나머지 값이 그대로라 멈춤
-  const loadedPages = result.data?.pages.length ?? 0
+  const autoKey = `${tab}\u0000${query}\u0000${filtered.length}`
+  const triedKeyRef = useRef<string | null>(null)
   useEffect(() => {
-    if (atLastPage && hasNextPage && fetchStatus === 'idle' && isSuccess) {
-      void fetchNextPage({ cancelRefetch: false })
-    }
-  }, [atLastPage, hasNextPage, fetchStatus, isSuccess, loadedPages, fetchNextPage])
+    if (!atLastPage || !hasNextPage || fetchStatus !== 'idle' || !isSuccess) return
+    if (triedKeyRef.current === autoKey) return
+    triedKeyRef.current = autoKey
+    void fetchNextPage({ cancelRefetch: false })
+  }, [atLastPage, hasNextPage, fetchStatus, isSuccess, autoKey, fetchNextPage])
 
   return {
     counts,
