@@ -25,7 +25,7 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
       <ul>
         {items.map((item) => (
           <li
-            key={item.alias}
+            key={`${item.typeLabel}:${item.alias}`}
             className="flex h-10.5 items-center gap-3 border-b border-divider last:border-b-0"
           >
             <span className="w-37.5 shrink-0">
@@ -57,6 +57,11 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
             </Button>
           </li>
         ))}
+        {items.length === 0 && (
+          <li className="py-6 text-center text-body text-placeholder">
+            반복되는 미매칭 표기가 없어요.
+          </li>
+        )}
       </ul>
     </DashboardCard>
   )

@@ -4,7 +4,7 @@ import { PATHS } from '@/router/paths'
 
 import type { ReviewType } from '@/common/types/review'
 
-import type { PendingByType } from '../types'
+import type { PendingByType, PendingOverview } from '../types'
 import ConfidenceBar from './ConfidenceBar'
 import DashboardCard from './DashboardCard'
 import DonutChart from './charts/DonutChart'
@@ -19,9 +19,16 @@ const TYPE_STROKE: Record<ReviewType, string> = {
 /** 이 일수 이상 기다린 항목은 빨간 글자 */
 const LONG_WAIT_DAYS = 3
 
-/** 유형별 대기 — 도넛 + 유형별 건수 · 신뢰도 분포 · 가장 오래된 대기 */
-export default function PendingByTypeCard({ items }: { items: PendingByType[] }) {
+/** 유형별 대기 — 도넛 + 유형별 건수 + 전체 신뢰도 분포 · 최장 대기 일수 */
+export default function PendingByTypeCard({
+  items,
+  overview,
+}: {
+  items: PendingByType[]
+  overview?: PendingOverview
+}) {
   const total = items.reduce((acc, item) => acc + item.count, 0)
+  const showOverallSummary = Boolean(overview)
 
   return (
     <DashboardCard
@@ -41,49 +48,92 @@ export default function PendingByTypeCard({ items }: { items: PendingByType[] })
           }))}
         />
 
-        <div className="flex min-w-0 flex-col">
-          <table className="table-fixed border-collapse">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <table className="w-full table-fixed border-collapse">
             <thead>
               <tr className="border-b border-divider text-left text-small text-placeholder">
                 <th className="w-38 pb-2.5 font-normal">유형</th>
                 <th className="w-16 pb-2.5 font-normal">대기</th>
-                <th className="w-47 pb-2.5 font-normal">신뢰도 분포</th>
-                <th className="w-16 pb-2.5 text-right font-normal">가장 오래된</th>
+                {!showOverallSummary && (
+                  <>
+                    <th className="w-47 pb-2.5 font-normal">신뢰도 분포</th>
+                    <th className="w-16 pb-2.5 text-right font-normal">가장 오래된</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.type} className="h-15 border-b border-divider last:border-b-0">
+                <tr key={item.type} className="h-12 border-b border-divider last:border-b-0">
                   <td className="truncate pr-3 text-label-nav text-primary">{item.label}</td>
                   <td className="pr-3 text-label-strong text-primary">{item.count}건</td>
-                  <td className="pr-3">
-                    <ConfidenceBar confidence={item.confidence} />
-                  </td>
-                  <td
-                    className={cn(
-                      'text-right text-body-medium',
-                      item.oldestDays >= LONG_WAIT_DAYS ? 'text-error' : 'text-secondary',
-                    )}
-                  >
-                    {item.oldestDays}일째
-                  </td>
+                  {!showOverallSummary && (
+                    <>
+                      <td className="pr-3">
+                        {item.confidence && <ConfidenceBar confidence={item.confidence} />}
+                      </td>
+                      <td
+                        className={cn(
+                          'text-right text-body-medium',
+                          (item.oldestDays ?? 0) >= LONG_WAIT_DAYS
+                            ? 'text-error'
+                            : 'text-secondary',
+                        )}
+                      >
+                        {item.oldestDays != null ? `${item.oldestDays}일째` : '-'}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <div className="flex items-center gap-3.5 pt-3.5">
-            <span className="text-small-medium text-placeholder">신뢰도</span>
-            <LegendItem dotClassName="bg-data-positive" className="text-placeholder">
-              높음
-            </LegendItem>
-            <LegendItem dotClassName="bg-data-caution" className="text-placeholder">
-              중간
-            </LegendItem>
-            <LegendItem dotClassName="bg-data-negative" className="text-placeholder">
-              낮음 · 직접 확인 필요
-            </LegendItem>
-          </div>
+          {overview && (
+            <div className="mt-3 flex flex-col gap-2 border-t border-divider pt-3">
+              <div className="flex items-center justify-between text-small text-secondary">
+                <span className="text-small-medium text-primary">전체 대기 신뢰도 분포</span>
+                <span>
+                  가장 오래된 대기{' '}
+                  <strong
+                    className={cn(
+                      'font-semibold',
+                      (overview.oldestDays ?? 0) >= LONG_WAIT_DAYS ? 'text-error' : 'text-primary',
+                    )}
+                  >
+                    {overview.oldestDays != null ? `${overview.oldestDays}일째` : '-'}
+                  </strong>
+                </span>
+              </div>
+              <ConfidenceBar confidence={overview.confidence} />
+              <div className="flex items-center gap-3.5 pt-0.5">
+                <LegendItem dotClassName="bg-data-positive" className="text-placeholder">
+                  높음 {overview.confidence.high}
+                </LegendItem>
+                <LegendItem dotClassName="bg-data-caution" className="text-placeholder">
+                  중간 {overview.confidence.medium}
+                </LegendItem>
+                <LegendItem dotClassName="bg-data-negative" className="text-placeholder">
+                  낮음 {overview.confidence.low}
+                </LegendItem>
+              </div>
+            </div>
+          )}
+
+          {!overview && (
+            <div className="flex items-center gap-3.5 pt-3.5">
+              <span className="text-small-medium text-placeholder">신뢰도</span>
+              <LegendItem dotClassName="bg-data-positive" className="text-placeholder">
+                높음
+              </LegendItem>
+              <LegendItem dotClassName="bg-data-caution" className="text-placeholder">
+                중간
+              </LegendItem>
+              <LegendItem dotClassName="bg-data-negative" className="text-placeholder">
+                낮음 · 직접 확인 필요
+              </LegendItem>
+            </div>
+          )}
         </div>
       </div>
     </DashboardCard>
