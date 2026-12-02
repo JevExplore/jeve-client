@@ -199,16 +199,17 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const pageStart = (currentPage - 1) * pageSize
 
   // 마지막 쪽에 오면 서버 다음 묶음을 이어서 불러옴 (더 보기 버튼 대신).
-  // 탭 · 검색으로 거른 결과가 한 쪽뿐이어도 불러와서 오래된 내역까지 찾음. 실패하면 다시 안 부름
-  // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴)
-  const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    result
+  // 탭 · 검색으로 거른 결과가 한 쪽뿐이어도 불러와서 오래된 내역까지 찾음
+  // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴).
+  // 어느 요청이든 실패하면 멈춤 (최신 묶음 재조회 실패를 다음 묶음 성공이 덮지 않게)
+  const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
+  const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
   useEffect(() => {
-    if (atLastPage && hasNextPage && fetchStatus === 'idle' && !isFetchNextPageError) {
+    if (atLastPage && hasNextPage && fetchStatus === 'idle' && isSuccess) {
       void fetchNextPage({ cancelRefetch: false })
     }
-  }, [atLastPage, hasNextPage, fetchStatus, isFetchNextPageError, fetchNextPage])
+  }, [atLastPage, hasNextPage, fetchStatus, isSuccess, fetchNextPage])
 
   return {
     counts,
@@ -237,6 +238,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     isError: result.isError,
     isDenied,
     isRetrying: result.isFetching,
-    retry: () => void result.refetch({ cancelRefetch: false }),
+    // 이전 내역에서 실패했으면 그 묶음부터 다시 부름 (받아 둔 묶음을 처음부터 다시 받지 않게)
+    retry: () => void (isFetchNextPageError ? fetchNextPage : refetch)({ cancelRefetch: false }),
   }
 }
