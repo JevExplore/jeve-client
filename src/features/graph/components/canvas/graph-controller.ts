@@ -9,7 +9,8 @@ import cytoscape, {
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
-import { applyEdgeLooks, buildGraphStyle, startDashAnimation } from './graph-style'
+import { placeEdgeLabels } from './edge-labels'
+import { applyEdgeLooks, buildGraphStyle, readLabelFont, startDashAnimation } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
   columnHeads,
@@ -98,6 +99,8 @@ export class GraphController {
   private resizeRaf = 0
   /** 질의 경로 점선 애니메이션 멈추기 */
   private stopDashes: () => void
+  /** 선 이름 글꼴 (이름 자리를 잡을 때 글자 폭을 잼) */
+  private readonly labelFont: string
 
   /** 이동 · 확대 · 노드 이동을 구독 (말풍선처럼 노드를 따라다니는 것) */
   private readonly listeners = new Set<() => void>()
@@ -107,6 +110,7 @@ export class GraphController {
   constructor(container: HTMLElement, viewport: HTMLElement) {
     this.container = container
     this.viewport = viewport
+    this.labelFont = readLabelFont(container)
     this.cy = cytoscape({
       container,
       style: buildGraphStyle(container),
@@ -559,6 +563,8 @@ export class GraphController {
       card.style.transform = `translate(${p.x - w / 2}px, ${p.y - h / 2}px)`
       card.style.visibility = 'visible'
     }
+    // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (이름 붙은 선은 많아야 12개)
+    placeEdgeLabels(cy, this.labelFont)
     this.version++
     this.listeners.forEach((listener) => listener())
   }
