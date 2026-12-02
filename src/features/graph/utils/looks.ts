@@ -8,13 +8,13 @@ export type NodeLook = 'normal' | 'sel' | 'hit' | 'dim'
 export type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 
 /** 그래프에 그릴 노드 — 카드 종류 · 표시까지 정해 둔 것 */
-export interface CanvasNode extends GraphNode {
+export type CanvasNode = GraphNode & {
   card: CardKind
   look: NodeLook
 }
 
 /** 그래프에 그릴 선 — 관계 이름 · 표시까지 정해 둔 것 */
-export interface CanvasEdge extends GraphEdge {
+export type CanvasEdge = GraphEdge & {
   label: string
   look: EdgeLook
 }

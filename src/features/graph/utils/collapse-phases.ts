@@ -1,4 +1,4 @@
-import type { GraphEdge, GraphNode } from '../types'
+import { edgeRoles, type GraphEdge, type GraphNode } from '../types'
 
 /** 노드 · 선 id 묶음 (강조할 것) */
 export interface IdSets {
@@ -16,12 +16,13 @@ export interface CollapsedGraph {
   remap: (sets: IdSets) => IdSets
 }
 
-/** 프로젝트 이름의 단계 (예: 'KEPLA 고도화 1차' → '1') */
-const phaseOf = (name: string) => /(\d+)\s*차/.exec(name)?.[1]
+/** 사업 안 차수 (모르면 undefined) */
+const phaseOf = (node: GraphNode) =>
+  node.kind === 'project' && node.attrs.phase !== null ? String(node.attrs.phase) : undefined
 
 /** 묶은 참여 선 이름 — 단계를 알면 '1·2·3차', 모르면 '프로젝트 N개', 역할이 있으면 뒤에 */
 function bundleLabel(projects: GraphNode[], roles: string[]) {
-  const phases = projects.map((project) => phaseOf(project.name))
+  const phases = projects.map(phaseOf)
   const where = phases.every((phase) => phase !== undefined)
     ? `${[...new Set(phases)].sort((a, b) => Number(a) - Number(b)).join('·')}차`
     : `프로젝트 ${projects.length}개`
@@ -72,8 +73,7 @@ export function collapsePhases(
     edgeOf.set(edge.id, id)
     const group = groups.get(id)
     if (group) group.members.push(edge)
-    else
-      groups.set(id, { first: { ...edge, id, source, target, role: undefined }, members: [edge] })
+    else groups.set(id, { first: { ...edge, id, source, target }, members: [edge] })
   }
 
   const labels = new Map<string, string>()
@@ -82,7 +82,7 @@ export function collapsePhases(
     const projects = members
       .map((edge) => byId.get(merged.has(edge.target) ? edge.target : edge.source))
       .filter((node): node is GraphNode => node !== undefined)
-    const roles = [...new Set(members.map((edge) => edge.role).filter((r) => r !== undefined))]
+    const roles = [...new Set(members.flatMap(edgeRoles))]
     labels.set(id, bundleLabel(projects, roles))
   }
 
