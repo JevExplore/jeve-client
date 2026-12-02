@@ -5,7 +5,7 @@ import { questionTextSchema } from '@/features/search'
 import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
-import { describeLastAction } from '../utils/explorer-status'
+import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { collapsePhases } from '../utils/collapse-phases'
 import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
 import {
@@ -27,6 +27,8 @@ import { explorerReducer, initialExplorerState } from './explorer-reducer'
  * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
  */
+const NO_IDS: ReadonlySet<string> = new Set()
+
 export function useGraphExplorer(
   result: SearchResult,
   filter: GraphFilter,
@@ -209,6 +211,13 @@ export function useGraphExplorer(
     recorded.graph.visible === state.visible &&
     recorded.graph.opened === state.opened
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
+  // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
+  // 고른 노드와 이웃도 카드는 또렷하게 그리니 빼고 셈 (마우스를 올린 노드는 잠깐이라 안내가 깜빡이지 않게 그대로)
+  const filterDimmed = useMemo(
+    () =>
+      state.pathOnly ? NO_IDS : near ? new Set([...dimmed].filter((id) => !near.has(id))) : dimmed,
+    [state.pathOnly, near, dimmed],
+  )
 
   return {
     nodes,
@@ -216,7 +225,14 @@ export function useGraphExplorer(
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     selectedId: selected,
-    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden: hiddenNodes }),
+    status: describeLastAction(state.last, {
+      nodes: state.nodes,
+      query,
+      hidden: hiddenNodes,
+      dimmed: filterDimmed,
+    }),
+    /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
+    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */

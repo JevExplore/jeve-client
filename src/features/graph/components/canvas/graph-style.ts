@@ -3,6 +3,7 @@ import type { Core, EdgeSingular, NodeSingular, StylesheetJson } from 'cytoscape
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge } from '../../utils/looks'
 import type { NodeKind } from '../../types'
+import { EDGE_LABEL, labelSizeAt } from './edge-labels'
 
 /** 질의 경로 점선 [선, 빈칸] px */
 export const DASH = [6, 6] as const
@@ -13,7 +14,6 @@ const EDGE = {
   near: 2.2,
   path: 2,
   dimOpacity: 0.14,
-  label: 13,
 }
 
 /** 노드 모양 — 카드 테두리와 비슷하게 두어야 선이 카드 가장자리에서 끝남 */
@@ -26,6 +26,10 @@ const SHAPE: Record<NodeKind, 'round-rectangle' | 'rectangle' | 'hexagon'> = {
   skill: 'hexagon',
 }
 
+/** 선 이름 글꼴 — Cytoscape는 따옴표가 든 글꼴 목록을 못 읽어서 따옴표를 뺌 */
+export const readLabelFont = (el: HTMLElement) =>
+  getComputedStyle(el).getPropertyValue('--font-sans').trim().replaceAll(/['"]/g, '')
+
 /** CSS 토큰 값을 읽음 (Cytoscape는 캔버스에 그려서 CSS 변수를 직접 못 씀) */
 function readTokens(el: HTMLElement) {
   const css = getComputedStyle(el)
@@ -35,27 +39,25 @@ function readTokens(el: HTMLElement) {
     near: read('--text-color-secondary'),
     path: read('--color-graph-person'),
     surface: read('--background-color-surface'),
-    // Cytoscape는 따옴표가 든 글꼴 목록을 못 읽어서 따옴표를 뺌
-    font: read('--font-sans').replaceAll(/['"]/g, ''),
+    font: readLabelFont(el),
   }
 }
-
-/** 화면을 줄여도 선 이름이 작아지지 않게 (확대 1 아래에서는 글자를 그만큼 키움) */
-const labelSize = (px: number) => (edge: EdgeSingular) => px / Math.min(edge.cy().zoom(), 1)
 
 export function buildGraphStyle(el: HTMLElement): StylesheetJson {
   const color = readTokens(el)
   const kindOf = (node: NodeSingular) => node.data('kind') as NodeKind
+  // 가운데가 아니라 선 시작에서 labelAt만큼 떨어진 자리에 (edge-labels가 카드 · 다른 이름을 피해 정함)
   const edgeLabel = (textColor: string, weight: number) => ({
-    label: 'data(label)',
+    'source-label': 'data(label)',
+    'source-text-offset': (edge: EdgeSingular) => edge.data('labelAt') ?? 0,
+    'source-text-rotation': 'autorotate' as const,
     'font-family': color.font,
-    'font-size': labelSize(EDGE.label),
+    'font-size': (edge: EdgeSingular) => labelSizeAt(edge.cy().zoom()),
     'font-weight': weight,
     color: textColor,
-    'text-rotation': 'autorotate' as const,
     'text-background-color': color.surface,
     'text-background-opacity': 1,
-    'text-background-padding': '2px',
+    'text-background-padding': `${EDGE_LABEL.pad}px`,
   })
 
   return [
@@ -97,6 +99,8 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
     // 관계 이름은 마우스를 올리거나 고른 노드의 선에만 (경로 선까지 다 쓰면 이름끼리 겹쳐 읽히지 않음)
     { selector: 'edge.near.labeled', style: edgeLabel(color.near, 400) },
     { selector: 'edge.path.labeled', style: edgeLabel(color.path, 600) },
+    // 어디에 놓아도 카드나 다른 이름과 겹치는 이름은 숨김
+    { selector: 'edge.crowded', style: { 'source-label': '' } },
   ]
 }
 
@@ -114,7 +118,7 @@ export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
   cy.edges().forEach((edge) => {
     const look = looks.get(edge.id()) ?? 'normal'
     // 고른 노드의 근거 선은 빨간 점선(path)으로 그리고 이름을 붙임
-    edge.removeClass('near path dim labeled').addClass(look === 'near-path' ? 'path' : look)
+    edge.removeClass('near path dim labeled crowded').addClass(look === 'near-path' ? 'path' : look)
     if (isNear(look) && labeled) edge.addClass('labeled')
   })
 }

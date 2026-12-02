@@ -152,7 +152,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               onPathOnlyChange={explorer.setPathOnly}
               onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
-              showStatus={explorer.query?.items.length === 0}
+              notice={explorer.queryNotice}
+              onClearFilter={resetFilter}
             />
           }
           inputAction={
