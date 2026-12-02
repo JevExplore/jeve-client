@@ -61,6 +61,7 @@ export default function ChangeLogPage() {
         page={log.page}
         totalPages={log.totalPages}
         onPageChange={log.setPage}
+        hasMore={log.hasMore}
         isLoadingMore={log.isLoadingMore}
       />
 

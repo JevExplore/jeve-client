@@ -20,6 +20,8 @@ interface ChangeLogTableProps {
   page: number
   totalPages: number
   onPageChange: (page: number) => void
+  /** 서버에 아직 안 불러온 내역이 있음 */
+  hasMore?: boolean
   /** 서버에서 다음 묶음을 불러오는 중 */
   isLoadingMore?: boolean
 }
@@ -38,6 +40,7 @@ export default function ChangeLogTable({
   page,
   totalPages,
   onPageChange,
+  hasMore,
   isLoadingMore,
 }: ChangeLogTableProps) {
   const tabs: SegmentedOption<ChangeLogTab>[] = [
@@ -81,7 +84,11 @@ export default function ChangeLogTable({
         ))}
         {items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">
-            {isLoadingMore ? '이전 내역을 불러오는 중…' : '처리한 기록이 없어요.'}
+            {isLoadingMore
+              ? '이전 내역을 불러오는 중…'
+              : hasMore
+                ? '지금까지 불러온 내역에 일치하는 기록이 없어요.'
+                : '처리한 기록이 없어요.'}
           </li>
         )}
       </ul>
