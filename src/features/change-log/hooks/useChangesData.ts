@@ -205,11 +205,13 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
   const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
+  // 받은 묶음 수도 같이 봄. 응답이 빨라 '불러오는 중'이 렌더되지 않으면 나머지 값이 그대로라 멈춤
+  const loadedPages = result.data?.pages.length ?? 0
   useEffect(() => {
     if (atLastPage && hasNextPage && fetchStatus === 'idle' && isSuccess) {
       void fetchNextPage({ cancelRefetch: false })
     }
-  }, [atLastPage, hasNextPage, fetchStatus, isSuccess, fetchNextPage])
+  }, [atLastPage, hasNextPage, fetchStatus, isSuccess, loadedPages, fetchNextPage])
 
   return {
     counts,
