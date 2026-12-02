@@ -9,8 +9,6 @@ interface DashboardCardProps {
   description?: string
   /** 제목 오른쪽 끝 "… →" 링크 */
   link?: { label: string; to: string }
-  /** 제목 오른쪽 끝 컨트롤 (링크 대신) */
-  action?: ReactNode
   className?: string
   children: ReactNode
 }
@@ -20,7 +18,6 @@ export default function DashboardCard({
   title,
   description,
   link,
-  action,
   className,
   children,
 }: DashboardCardProps) {
@@ -47,7 +44,6 @@ export default function DashboardCard({
               {link.label} →
             </Link>
           )}
-          {action}
         </header>
       )}
       {children}
