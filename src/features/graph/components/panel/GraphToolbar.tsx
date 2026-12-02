@@ -43,15 +43,12 @@ export default function GraphToolbar({
         options={LAYOUT_OPTIONS}
         value={mode}
         onChange={onModeChange}
-        className="w-30 shadow-float"
+        className="w-30 shadow-floating"
       />
-      <button
-        type="button"
-        onClick={onTidy}
-        className="rounded-full border border-subtle bg-surface px-3 py-1.5 text-small-medium text-secondary shadow-float transition-colors hover:border-strong hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
-      >
+      {/* 정렬은 켜고 끄는 버튼이 아니라서 늘 꺼진 모양 */}
+      <ToggleChip size="small" aria-pressed={undefined} onClick={onTidy}>
         정렬
-      </button>
+      </ToggleChip>
       <ToggleChip size="small" selected={pathOnly} onClick={() => onPathOnlyChange(!pathOnly)}>
         근거만 보기
       </ToggleChip>
