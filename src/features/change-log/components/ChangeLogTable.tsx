@@ -1,12 +1,6 @@
 import type { Ref } from 'react'
 
-import {
-  Button,
-  DropdownButton,
-  Pagination,
-  Segmented,
-  type SegmentedOption,
-} from '@/common/components'
+import { DropdownButton, Pagination, Segmented, type SegmentedOption } from '@/common/components'
 
 import type { ChangeLogTab } from '../hooks/useChangesData'
 import type { ChangeLogEntry } from '../types'
@@ -26,9 +20,8 @@ interface ChangeLogTableProps {
   page: number
   totalPages: number
   onPageChange: (page: number) => void
-  hasMore?: boolean
+  /** 서버에서 다음 묶음을 불러오는 중 */
   isLoadingMore?: boolean
-  onLoadMore?: () => void
 }
 
 /** 처리 내역 표 — 출처 탭 · 필터 · 열 이름 · 행 · 페이지 */
@@ -45,9 +38,7 @@ export default function ChangeLogTable({
   page,
   totalPages,
   onPageChange,
-  hasMore,
   isLoadingMore,
-  onLoadMore,
 }: ChangeLogTableProps) {
   const tabs: SegmentedOption<ChangeLogTab>[] = [
     { value: 'all', label: '전체', count: counts.all },
@@ -90,22 +81,16 @@ export default function ChangeLogTable({
         ))}
         {items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">
-            {hasMore
-              ? "지금까지 불러온 내역에서 찾지 못했어요. 오래된 내역은 '이전 내역 더 보기'를 눌러 확인해 보세요."
-              : '처리한 기록이 없어요.'}
+            {isLoadingMore ? '이전 내역을 불러오는 중…' : '처리한 기록이 없어요.'}
           </li>
         )}
       </ul>
 
       <footer className="flex items-center justify-between pt-3">
-        <div className="flex items-center gap-2.5">
-          <span className="text-small text-placeholder">{range}</span>
-          {hasMore && onLoadMore && (
-            <Button size="small" variant="secondary" disabled={isLoadingMore} onClick={onLoadMore}>
-              {isLoadingMore ? '불러오는 중…' : '이전 내역 더 보기'}
-            </Button>
-          )}
-        </div>
+        <span className="text-small text-placeholder">
+          {range}
+          {isLoadingMore && ' · 이전 내역 불러오는 중…'}
+        </span>
         <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
       </footer>
     </section>

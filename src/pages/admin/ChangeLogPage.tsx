@@ -61,9 +61,7 @@ export default function ChangeLogPage() {
         page={log.page}
         totalPages={log.totalPages}
         onPageChange={log.setPage}
-        hasMore={log.hasMore}
         isLoadingMore={log.isLoadingMore}
-        onLoadMore={log.loadMore}
       />
 
       <SidePanel open={selected !== null} aria-label="처리 내역 상세">

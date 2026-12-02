@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 
 import type { ChangeItem } from '@/api/dashboard'
@@ -198,6 +198,16 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const currentPage = Math.min(page, totalPages)
   const pageStart = (currentPage - 1) * pageSize
 
+  // 마지막 쪽에 오면 서버 다음 묶음을 이어서 불러옴 (더 보기 버튼 대신).
+  // 탭 · 검색으로 거른 결과가 한 쪽뿐이어도 불러와서 오래된 내역까지 찾음. 실패하면 다시 안 부름
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = result
+  const atLastPage = currentPage >= totalPages
+  useEffect(() => {
+    if (atLastPage && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
+      void fetchNextPage()
+    }
+  }, [atLastPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
+
   return {
     counts,
     tab,
@@ -219,9 +229,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     selected: entries.find((e) => e.id === selectedId) ?? null,
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
-    hasMore: Boolean(result.hasNextPage),
-    isLoadingMore: result.isFetchingNextPage,
-    loadMore: () => void result.fetchNextPage(),
+    isLoadingMore: isFetchingNextPage,
     isPending: result.isPending,
     isError: result.isError,
     isDenied,
