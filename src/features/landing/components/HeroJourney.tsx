@@ -15,7 +15,12 @@ import PillButton from './PillButton'
  * 1. 나비 점 + 소개 · 2. 나비가 오른쪽으로 날아가고 돋보기가 홍길동의 관계 근거를 보여줌 · 3. 돋보기 안으로 들어가 관계망
  * 나비 점 · 선 · 이름은 캔버스(useJourneyCanvas), 글은 진행도에 따라 나타나고 사라짐
  */
-export default function HeroJourney() {
+interface HeroJourneyProps {
+  /** 나비 데이터를 못 불러옴 (LandingPage가 글만 있는 화면으로 바꿈) */
+  onUnavailable: () => void
+}
+
+export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
   const trackRef = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState(0)
   const [selectedId, setSelectedId] = useState(CENTER_NODE_ID)
@@ -30,6 +35,7 @@ export default function HeroJourney() {
     progressRef,
     selectedRef,
     true,
+    onUnavailable,
   )
 
   useEffect(() => {

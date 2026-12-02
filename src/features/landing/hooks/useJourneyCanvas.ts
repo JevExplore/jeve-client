@@ -16,6 +16,8 @@ export function useJourneyCanvas(
   progress: RefObject<number>,
   selectedId: RefObject<string>,
   enabled: boolean,
+  /** 나비 데이터를 못 불러옴 — 빈 장면 대신 글만 있는 화면으로 바꾸게 알림 */
+  onUnavailable: () => void,
 ) {
   const sceneRef = useRef<JourneyScene>(emptyScene())
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -25,17 +27,20 @@ export function useJourneyCanvas(
   const page2CopyRef = useRef<HTMLDivElement>(null)
   const loupeRef = useRef<HTMLDivElement>(null)
 
-  // 나비 점 데이터는 한 번만 불러와 준비 (못 불러오면 나비 없이 글만 보임)
+  // 나비 점 데이터는 한 번만 불러와 준비
   useEffect(() => {
     const controller = new AbortController()
     fetch(butterflyUrl, { signal: controller.signal })
-      .then((res) => (res.ok ? (res.json() as Promise<ButterflyData>) : null))
-      .then((data) => {
-        if (data) sceneRef.current.model = buildButterfly(data)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`나비 데이터 ${res.status}`)
+        const data = (await res.json()) as ButterflyData
+        sceneRef.current.model = buildButterfly(data)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!controller.signal.aborted) onUnavailable()
+      })
     return () => controller.abort()
-  }, [])
+  }, [onUnavailable])
 
   useEffect(() => {
     const canvas = canvasRef.current
