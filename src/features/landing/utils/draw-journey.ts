@@ -150,11 +150,11 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
     const oxi = lerp(pathX, w * 0.5, suction)
     const oyi = lerp(pathY, h * 0.54, suction) + wobble
     const dust = env * env * pt.amp * dustAmp
-    scene.projected[i] = {
-      sx: oxi + x1 * sci * persp + pt.dirX * dust,
-      sy: oyi - y2 * sci * persp - pt.dirY * dust,
-      z: z2,
-    }
+    // 점마다 매 프레임 새 객체를 만들지 않고 고쳐 씀 (점 2,800개 × 60프레임)
+    const point = (scene.projected[i] ??= { sx: 0, sy: 0, z: 0 })
+    point.sx = oxi + x1 * sci * persp + pt.dirX * dust
+    point.sy = oyi - y2 * sci * persp - pt.dirY * dust
+    point.z = z2
   }
 }
 
@@ -422,6 +422,40 @@ function haloText(
   ctx.fillText(text, x, y)
 }
 
+/** 노드 점 반지름 (이름은 이 아래에) */
+const labelDotR = (baseR: number, primary: boolean) =>
+  Math.max(baseR, primary ? NODE_R_PRIMARY : NODE_R) + (primary ? 3.8 : 1.8)
+
+const nameFont = (font: string, primary: boolean) => `700 ${primary ? 19 : 18}px ${font}`
+const subFont = (font: string) => `500 14px ${font}`
+const reasonFont = (font: string) => `600 14.5px ${font}`
+
+interface Rect {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+/** 두 자리가 겹치는 넓이 (안 겹치면 0) */
+const overlapArea = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+
+/** 가운데 정렬 글자 한 줄이 차지하는 자리 (바탕색 테두리 포함) */
+function textRect(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  font: string,
+  x: number,
+  top: number,
+  size: number,
+): Rect {
+  ctx.font = font
+  const half = ctx.measureText(text).width / 2 + 3
+  return { left: x - half, right: x + half, top: top - 3, bottom: top + size * 1.25 + 3 }
+}
+
 /** 노드 이름 두 줄 (점 아래, above면 점 위) */
 function drawNodeLabel(
   f: Frame,
@@ -435,23 +469,14 @@ function drawNodeLabel(
 ) {
   const pr = pointIdx === undefined ? undefined : f.scene.projected[pointIdx]
   if (!pr) return
-  const dotR = Math.max(baseR, primary ? NODE_R_PRIMARY : NODE_R) + (primary ? 3.8 : 1.8)
+  const dotR = labelDotR(baseR, primary)
   const { ctx, tokens } = f
   ctx.save()
   ctx.globalAlpha = alpha
   const nameY = above ? pr.sy - dotR - 53 : pr.sy + dotR + 8
   const subY = above ? pr.sy - dotR - 29 : pr.sy + dotR + 32
-  haloText(
-    f,
-    node.label,
-    pr.sx,
-    nameY,
-    `700 ${primary ? 19 : 18}px ${tokens.font}`,
-    tokens.ink,
-    'center',
-    'top',
-  )
-  haloText(f, sub, pr.sx, subY, `500 14px ${tokens.font}`, tokens.inkMuted, 'center', 'top')
+  haloText(f, node.label, pr.sx, nameY, nameFont(tokens.font, primary), tokens.ink, 'center', 'top')
+  haloText(f, sub, pr.sx, subY, subFont(tokens.font), tokens.inkMuted, 'center', 'top')
   ctx.restore()
 }
 
@@ -493,7 +518,7 @@ function drawPage2Reasons(f: Frame, alpha: number, p2Scale: number) {
     if (ra <= 0.01) return
     ctx.save()
     ctx.globalAlpha = ra
-    haloText(f, edge.reason, tx, ty, `600 14.5px ${tokens.font}`, tokens.inkMuted, align)
+    haloText(f, edge.reason, tx, ty, reasonFont(tokens.font), tokens.inkMuted, align)
     ctx.restore()
   })
 }
@@ -523,24 +548,55 @@ function drawPage2Labels(f: Frame, alpha: number, baseR: number) {
   }
 }
 
-/** 셋째 장면 — 고른 노드와 이어진 관계 근거 · 노드 이름 (안 이어진 노드는 흐리게) */
+/** 관계 근거를 놓아 볼 자리 — 선 위 비율 · 선에서 위아래로 띄우는 거리 (가운데 아래부터) */
+const REASON_SPOTS = [14, -14, 32, -32, 50, -50, 68, -68].flatMap((dy) =>
+  [0.5, 0.42, 0.58, 0.34, 0.66].map((at) => ({ at, dy })),
+)
+
+/**
+ * 셋째 장면 — 고른 노드와 이어진 관계 근거 · 노드 이름 (안 이어진 노드는 흐리게)
+ * 근거는 노드 이름 · 아래 줄과 앞서 놓은 근거를 피해 선 근처 빈자리에 (없으면 선 가운데 아래)
+ */
 function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Set<string>) {
   const { ctx, scene, model, tokens, selectedId } = f
+  const taken: Rect[] = []
+  for (const node of LANDING_NODES) {
+    const pr = scene.projected[model.nodePoint[node.id]]
+    if (!pr) continue
+    const primary = node.id === selectedId
+    const dotR = labelDotR(baseR, primary)
+    taken.push(
+      { left: pr.sx - dotR, right: pr.sx + dotR, top: pr.sy - dotR, bottom: pr.sy + dotR },
+      textRect(ctx, node.label, nameFont(tokens.font, primary), pr.sx, pr.sy + dotR + 8, 19),
+      textRect(ctx, node.sub, subFont(tokens.font), pr.sx, pr.sy + dotR + 32, 14),
+    )
+  }
+  const font = reasonFont(tokens.font)
   for (const edge of LANDING_EDGES) {
     if (edge.from !== selectedId && edge.to !== selectedId) continue
     const a = scene.projected[model.nodePoint[edge.from]]
     const b = scene.projected[model.nodePoint[edge.to]]
     if (!a || !b) continue
+    const spotAt = ({ at, dy }: (typeof REASON_SPOTS)[number]) => {
+      const x = lerp(a.sx, b.sx, at)
+      const y = lerp(a.sy, b.sy, at) + dy
+      return { x, y, rect: textRect(ctx, edge.reason, font, x, y - 9, 14.5) }
+    }
+    // 빈자리가 없으면 가장 덜 겹치는 자리
+    let spot = spotAt(REASON_SPOTS[0])
+    let least = Infinity
+    for (const candidate of REASON_SPOTS.map(spotAt)) {
+      const covered = taken.reduce((sum, r) => sum + overlapArea(r, candidate.rect), 0)
+      if (covered < least) {
+        least = covered
+        spot = candidate
+      }
+      if (covered === 0) break
+    }
+    taken.push(spot.rect)
     ctx.save()
     ctx.globalAlpha = alpha
-    haloText(
-      f,
-      edge.reason,
-      lerp(a.sx, b.sx, 0.5),
-      lerp(a.sy, b.sy, 0.5) + 14,
-      `600 14.5px ${tokens.font}`,
-      tokens.inkMuted,
-    )
+    haloText(f, edge.reason, spot.x, spot.y, font, tokens.inkMuted)
     ctx.restore()
   }
   for (const node of LANDING_NODES) {
