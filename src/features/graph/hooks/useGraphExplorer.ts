@@ -5,7 +5,7 @@ import { questionTextSchema } from '@/features/search'
 import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
-import { describeLastAction } from '../utils/explorer-status'
+import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { collapsePhases } from '../utils/collapse-phases'
 import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
 import {
@@ -216,7 +216,14 @@ export function useGraphExplorer(
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     selectedId: selected,
-    status: describeLastAction(state.last, { nodes: state.nodes, query, hidden: hiddenNodes }),
+    status: describeLastAction(state.last, {
+      nodes: state.nodes,
+      query,
+      hidden: hiddenNodes,
+      dimmed,
+    }),
+    /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
+    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed }),
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
