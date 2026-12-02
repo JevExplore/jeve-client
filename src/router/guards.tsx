@@ -1,5 +1,15 @@
-import { matchPath, matchRoutes, Navigate, Outlet, parsePath, useLocation } from 'react-router'
+import { useEffect } from 'react'
+import {
+  matchPath,
+  matchRoutes,
+  Navigate,
+  Outlet,
+  parsePath,
+  useLocation,
+  useNavigate,
+} from 'react-router'
 
+import { logout } from '@/api/session'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
 import type { UserRole } from '@/common/types/auth'
@@ -36,8 +46,19 @@ export function GuestOnly() {
   const status = useAuthStore((state) => state.status)
   const accessToken = useAuthStore((state) => state.accessToken)
   const role = useAuthStore((state) => state.role)
+  const navigate = useNavigate()
+  // 프로필 메뉴의 로그아웃: 랜딩으로 옮겨 온 뒤 여기서 로그아웃 (그 전 화면은 이미 내려가서 /login으로 안 보냄)
+  // 비울 때까지는 첫 화면으로 되돌리지 않고 기다림. 서버 refresh token 폐기는 logout이 뒤에서 이어서 함
+  const signingOut = (location.state as { signOut?: unknown } | null)?.signOut === true
+  // 로그아웃한 뒤 표시를 지움 (남아 있으면 다른 탭 로그인이 이 탭에 들어올 때 다시 로그아웃하게 됨)
+  useEffect(() => {
+    if (!signingOut || !accessToken) return
+    void logout()
+    void navigate(location.pathname, { replace: true, state: null })
+  }, [signingOut, accessToken, navigate, location.pathname])
 
   if (status === 'restoring') return null
+  if (accessToken && role && signingOut) return null
   if (accessToken && role) {
     const home = homePathOf(role)
     const from = (location.state as { from?: unknown } | null)?.from
