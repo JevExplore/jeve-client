@@ -153,6 +153,11 @@ const PARTICIPATED: [string, string, RoleName][] = [
   ['V0210', 'P0768', '개발자'],
 ]
 
+/** 역할을 여럿 맡은 참여 — `사람-프로젝트` → 위 역할 말고 더 맡은 역할 (필터로 한 역할만 끄는 경우 확인용) */
+const EXTRA_ROLES: Record<string, RoleName[]> = {
+  'V0063-P0412': ['개발자'],
+}
+
 /** 사람 → 보유 기술 (숙련 높은 순) */
 const HAS_SKILL: Record<string, Ref[]> = {
   V0011: [SKILL.pm, SKILL.issue],
@@ -248,7 +253,7 @@ const EDGES: GraphEdge[] = [
       source,
       target,
       attrs: {
-        roles: [ROLE[role]],
+        roles: [role, ...(EXTRA_ROLES[`${source}-${target}`] ?? [])].map((name) => ROLE[name]),
         techs,
         start,
         end,
