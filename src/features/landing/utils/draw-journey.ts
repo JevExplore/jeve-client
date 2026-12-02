@@ -577,15 +577,27 @@ function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Se
     const a = scene.projected[model.nodePoint[edge.from]]
     const b = scene.projected[model.nodePoint[edge.to]]
     if (!a || !b) continue
+    // 글자 폭은 한 번만 재고 후보 자리마다 옮겨 봄
+    const box = textRect(ctx, edge.reason, font, 0, -9, 14.5)
     const spotAt = ({ at, dy }: (typeof REASON_SPOTS)[number]) => {
       const x = lerp(a.sx, b.sx, at)
       const y = lerp(a.sy, b.sy, at) + dy
-      return { x, y, rect: textRect(ctx, edge.reason, font, x, y - 9, 14.5) }
+      return {
+        x,
+        y,
+        rect: {
+          left: box.left + x,
+          right: box.right + x,
+          top: box.top + y,
+          bottom: box.bottom + y,
+        },
+      }
     }
     // 빈자리가 없으면 가장 덜 겹치는 자리
     let spot = spotAt(REASON_SPOTS[0])
     let least = Infinity
-    for (const candidate of REASON_SPOTS.map(spotAt)) {
+    for (const at of REASON_SPOTS) {
+      const candidate = spotAt(at)
       const covered = taken.reduce((sum, r) => sum + overlapArea(r, candidate.rect), 0)
       if (covered < least) {
         least = covered
