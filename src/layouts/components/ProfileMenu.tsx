@@ -42,12 +42,7 @@ export default function ProfileMenu({ name, role }: ProfileMenuProps) {
           onClose={() => setOpen(false)}
           items={[
             { label: '설정', icon: 'sliders', disabled: true, hint: '준비 중', onSelect: () => {} },
-            {
-              label: '로그아웃',
-              icon: 'log-out',
-              separated: true,
-              onSelect: handleLogout,
-            },
+            { label: '로그아웃', icon: 'log-out', separated: true, onSelect: handleLogout },
           ]}
         />
       )}
