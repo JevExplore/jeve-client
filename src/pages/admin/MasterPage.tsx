@@ -2,7 +2,7 @@ import { MasterHeader, MasterTable, useMasterData } from '@/features/master'
 
 /**
  * Figma User2 / Master (116:2151) — 서버 마스터 목록 (읽기만)
- * 추가 API가 아직 없어서 '새 항목'은 막아 둠. API가 나오면 MasterAddPanel을 다시 붙임
+ * 추가 API가 아직 없어서 '새 항목' 버튼은 안 보임. API가 나오면 MasterAddPanel을 다시 붙임
  */
 export default function MasterPage() {
   const master = useMasterData()
