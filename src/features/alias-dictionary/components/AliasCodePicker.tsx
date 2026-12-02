@@ -1,34 +1,55 @@
 import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
-import { Icon, TextField } from '@/common/components'
+import { masterQueries } from '@/api/query-keys'
+import { Button, Icon, TextField } from '@/common/components'
+import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
 
-import { aliasKey } from '../hooks/useAliasDictionary'
 import { DICTIONARY_TYPE_LABEL, type DictionaryEntry, type DictionaryType } from '../types'
 
 interface AliasCodePickerProps {
   type: DictionaryType
-  entries: DictionaryEntry[]
-  onPick: (code: string) => void
+  onPick: (candidate: Pick<DictionaryEntry, 'type' | 'code' | 'name' | 'category'>) => void
   onClose: () => void
+  disabled?: boolean
+  error?: string | null
 }
 
-/** 보여줄 후보 수 */
-const MAX_RESULTS = 8
+const MAX_RESULTS = 20
 
 /**
- * '별칭 추가' — 별칭을 넣을 표준 코드를 먼저 고름 (Figma에 없는 단계라 편집 패널 모양을 따름)
- * 고르면 그 코드의 별칭 편집으로 넘어감
+ * '별칭 추가' — 별칭을 넣을 표준 코드를 마스터 목록(GET /admin/masters)에서 고름.
+ * 아직 별칭이 0건인 마스터 코드에도 새 별칭을 등록할 수 있음
  */
-export default function AliasCodePicker({ type, entries, onPick, onClose }: AliasCodePickerProps) {
+export default function AliasCodePicker({
+  type,
+  onPick,
+  onClose,
+  disabled = false,
+  error = null,
+}: AliasCodePickerProps) {
+  const session = useQuerySession()
   const [query, setQuery] = useState('')
-  const q = aliasKey(query)
-  const results = (
-    q
-      ? entries.filter((e) =>
-          aliasKey([e.code, e.name, e.category, ...e.aliases].join(' ')).includes(q),
-        )
-      : entries
-  ).slice(0, MAX_RESULTS)
+  const trimmed = query
+    .trim()
+    .slice(0, 100)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+  const debouncedQuery = useDebouncedValue(trimmed, 250)
+
+  const masterQuery = useQuery({
+    ...masterQueries.list(session, {
+      type,
+      query: debouncedQuery,
+      page: 0,
+      size: MAX_RESULTS,
+    }),
+    placeholderData: keepPreviousData,
+  })
+
+  const isDenied = masterQuery.data === null
+  const results = masterQuery.data?.entries ?? []
 
   return (
     <div className="flex h-full flex-col">
@@ -57,28 +78,64 @@ export default function AliasCodePicker({ type, entries, onPick, onClose }: Alia
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <ul className="flex flex-col gap-1.5">
-          {results.map((entry) => (
-            <li key={entry.code}>
-              <button
-                type="button"
-                onClick={() => onPick(entry.code)}
-                className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
-              >
-                <span className="w-12 shrink-0 text-small-strong text-secondary">{entry.code}</span>
-                <span className="min-w-0 flex-1 truncate text-body-strong text-primary">
-                  {entry.name}
-                </span>
-                <span className="max-w-24 shrink-0 truncate text-small text-placeholder">
-                  {entry.category}
-                </span>
-              </button>
-            </li>
-          ))}
-          {results.length === 0 && (
-            <li className="py-8 text-center text-body text-placeholder">맞는 코드가 없어요.</li>
-          )}
-        </ul>
+        {error && (
+          <p role="alert" className="text-small text-error">
+            {error}
+          </p>
+        )}
+        {isDenied ? (
+          <p className="py-8 text-center text-body text-secondary">
+            마스터 목록을 볼 권한이 없어요.
+          </p>
+        ) : masterQuery.isError ? (
+          <div className="flex flex-col items-center gap-2.5 py-8 text-center">
+            <p className="text-body text-secondary">마스터 목록을 불러오지 못했어요.</p>
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={masterQuery.isFetching}
+              onClick={() => void masterQuery.refetch({ cancelRefetch: false })}
+            >
+              다시 불러오기
+            </Button>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {results.map((entry) => (
+              <li key={entry.code}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    onPick({
+                      type,
+                      code: entry.code,
+                      name: entry.name,
+                      category: entry.category,
+                    })
+                  }
+                  className="flex w-full items-center gap-2.5 rounded-control border border-subtle px-3 py-2.5 text-left transition-colors hover:border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+                >
+                  <span className="w-12 shrink-0 text-small-strong text-secondary">
+                    {entry.code}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-body-strong text-primary">
+                    {entry.name}
+                  </span>
+                  <span className="max-w-24 shrink-0 truncate text-small text-placeholder">
+                    {entry.category}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!masterQuery.isPending && results.length === 0 && (
+              <li className="py-8 text-center text-body text-placeholder">맞는 코드가 없어요.</li>
+            )}
+            {masterQuery.isPending && results.length === 0 && (
+              <li className="py-8 text-center text-body text-placeholder">불러오는 중…</li>
+            )}
+          </ul>
+        )}
       </div>
     </div>
   )

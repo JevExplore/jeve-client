@@ -10,7 +10,6 @@ import {
   useDashboardSummary,
   useShowOnce,
 } from '@/features/dashboard'
-import { MOCK_ADMIN } from '@/mocks/admin'
 
 /**
  * Figma User2 / 홈 v2 – 색 · 오렌지 (178:4073). 글자색은 디자인 시스템 네이비
@@ -18,7 +17,7 @@ import { MOCK_ADMIN } from '@/mocks/admin'
  */
 export default function AdminHomePage() {
   const [showIntro, markIntroSeen] = useShowOnce('jeve.admin-intro')
-  const adminName = useDisplayName(MOCK_ADMIN.name)
+  const adminName = useDisplayName('관리자')
   const summary = useDashboardSummary()
 
   return (

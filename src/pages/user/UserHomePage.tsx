@@ -2,11 +2,10 @@ import { useLocation } from 'react-router'
 
 import { useDisplayName } from '@/common/hooks/useDisplayName'
 import { QuestionComposer, RecentSearches, SearchGreeting, useAskQuestion } from '@/features/search'
-import { MOCK_USER } from '@/mocks/user'
 
 /** Figma User1 / Home (67:76) — 인사 · 질문 입력 · 최근 검색 (추천 질문은 범위 밖이라 뺌) */
 export default function UserHomePage() {
-  const userName = useDisplayName(MOCK_USER.name)
+  const userName = useDisplayName('사용자')
   const ask = useAskQuestion()
   // '새 질문'을 누를 때마다 입력창을 새로 만들어 비우고 포커스
   const { key } = useLocation()

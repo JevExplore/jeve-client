@@ -1,20 +1,15 @@
+import { Button } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 import {
   DictionaryHeader,
   DictionarySidePanel,
   DictionaryTable,
-  useAliasDictionary,
+  useDictionaryData,
 } from '@/features/alias-dictionary'
-import { MOCK_DICTIONARY, MOCK_DICTIONARY_VERSION } from '@/mocks/dictionary'
-import { MOCK_PENDING_ALIASES } from '@/mocks/dictionary-pending'
 
-/** 0.3.0 → 0.3.1 (별칭을 고치면 패치 버전이 올라감) */
-const bumpPatch = (version: string) =>
-  version.replace(/(\d+)$/, (patch) => String(Number(patch) + 1))
-
-/** Figma User2 / 별칭 사전 (116:1616) */
+/** Figma User2 / 별칭 사전 (116:1616) — GET /admin/dictionary + POST/PATCH /admin/dictionary/aliases */
 export default function AliasDictionaryPage() {
-  const dictionary = useAliasDictionary(MOCK_DICTIONARY, MOCK_PENDING_ALIASES)
+  const dictionary = useDictionaryData()
   const { panel } = dictionary
 
   return (
@@ -26,32 +21,61 @@ export default function AliasDictionaryPage() {
       )}
     >
       <DictionaryHeader
-        version={MOCK_DICTIONARY_VERSION}
+        version={dictionary.version ?? '-'}
         query={dictionary.query}
         onQueryChange={dictionary.setQuery}
         onAdd={dictionary.openAdd}
       />
+
+      {dictionary.isDenied && (
+        <div className="rounded-lg border border-subtle bg-surface px-5 py-4 text-body text-secondary">
+          별칭 사전을 볼 권한이 없어요.
+        </div>
+      )}
+
+      {dictionary.isError && !dictionary.isDenied && (
+        <div className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-5 py-3.5 text-body text-secondary">
+          <span>별칭 사전을 불러오지 못했어요.</span>
+          <Button
+            size="small"
+            variant="secondary"
+            disabled={dictionary.isRetrying}
+            onClick={dictionary.retry}
+          >
+            다시 불러오기
+          </Button>
+        </div>
+      )}
 
       <DictionaryTable
         tab={dictionary.tab}
         onTabChange={dictionary.setTab}
         counts={dictionary.counts}
         entries={dictionary.entries}
-        selectedCode={panel?.mode === 'edit' ? panel.code : null}
+        selectedCode={panel?.mode === 'edit' ? panel.entry.code : null}
         pendingFor={dictionary.pendingFor}
         onEdit={dictionary.openEdit}
+        total={dictionary.total}
+        pageStart={dictionary.pageStart}
+        page={dictionary.page}
+        totalPages={dictionary.totalPages}
+        onPageChange={dictionary.setPage}
+        loading={dictionary.isPending}
+        stale={dictionary.isFetching}
       />
 
       <DictionarySidePanel
         panel={panel}
         tab={dictionary.tab}
         editing={dictionary.editing}
-        tabEntries={dictionary.tabEntries}
-        nextVersion={bumpPatch(MOCK_DICTIONARY_VERSION)}
         pendingFor={dictionary.pendingFor}
         findOwner={dictionary.findOwner}
-        onPick={dictionary.openEdit}
-        onSave={dictionary.saveAliases}
+        pickingCode={dictionary.pickingCode}
+        pickError={dictionary.pickError}
+        saving={dictionary.saving}
+        saveError={dictionary.saveError}
+        onPick={(candidate) => void dictionary.pickMasterForEdit(candidate)}
+        onSave={(entry, aliases) => void dictionary.saveAliases(entry, aliases)}
         onClose={dictionary.closePanel}
       />
     </div>
