@@ -40,6 +40,8 @@ export function collapsePhases(
   edges: GraphEdge[],
   open: ReadonlySet<string>,
   evidence: ReadonlySet<string>,
+  /** 필터로 끈 역할 — 묶은 선 이름에서 뺌 */
+  offRoles: ReadonlySet<string> = new Set(),
 ): CollapsedGraph {
   const ids = new Set(nodes.map((node) => node.id))
   // 묶이는 프로젝트 → 그 사업
@@ -82,7 +84,7 @@ export function collapsePhases(
     const projects = members
       .map((edge) => byId.get(merged.has(edge.target) ? edge.target : edge.source))
       .filter((node): node is GraphNode => node !== undefined)
-    const roles = [...new Set(members.flatMap(edgeRoles))]
+    const roles = [...new Set(members.flatMap(edgeRoles))].filter((role) => !offRoles.has(role))
     labels.set(id, bundleLabel(projects, roles))
   }
 
