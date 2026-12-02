@@ -87,7 +87,7 @@ export default function ChangeLogTable({
             {isLoadingMore
               ? '이전 내역을 불러오는 중…'
               : hasMore
-                ? '지금까지 불러온 내역에 일치하는 기록이 없어요.'
+                ? '지금까지 불러온 내역에 일치하는 기록이 없어요. 아래 다음 버튼을 누르면 더 오래된 내역에서 찾아요.'
                 : '처리한 기록이 없어요.'}
           </li>
         )}
@@ -98,7 +98,13 @@ export default function ChangeLogTable({
           {range}
           {isLoadingMore && items.length > 0 && ' · 이전 내역 불러오는 중…'}
         </span>
-        <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          hasMore={hasMore}
+          disabled={isLoadingMore}
+          onChange={onPageChange}
+        />
       </footer>
     </section>
   )

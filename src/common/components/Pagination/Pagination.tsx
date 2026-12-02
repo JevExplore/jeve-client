@@ -8,6 +8,8 @@ interface PaginationProps {
   onChange: (page: number) => void
   /** 모든 버튼을 막음 (예: 새 목록을 받는 동안 앞 목록의 번호를 누르지 못하게) */
   disabled?: boolean
+  /** 마지막 쪽 뒤에 아직 안 불러온 내용이 있음 — 다음 버튼을 켜 두고 page + 1로 onChange (쪽이 하나뿐이어도 보임) */
+  hasMore?: boolean
   className?: string
 }
 
@@ -29,9 +31,10 @@ export default function Pagination({
   totalPages,
   onChange,
   disabled = false,
+  hasMore = false,
   className,
 }: PaginationProps) {
-  if (totalPages <= 1) return null
+  if (totalPages <= 1 && !hasMore) return null
 
   return (
     <nav
@@ -77,7 +80,7 @@ export default function Pagination({
       <button
         type="button"
         aria-label="다음 페이지"
-        disabled={disabled || page >= totalPages}
+        disabled={disabled || (page >= totalPages && !hasMore)}
         onClick={() => onChange(page + 1)}
         className={cn(ITEM, DEFAULT_ITEM, 'text-icon-default disabled:text-disabled')}
       >

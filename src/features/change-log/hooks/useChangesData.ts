@@ -215,6 +215,13 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     void fetchNextPage({ cancelRefetch: false })
   }, [atLastPage, hasNextPage, fetchStatus, isSuccess, autoKey, fetchNextPage])
 
+  // 자동 조회가 멈춘 뒤 마지막 쪽에서 다음을 누르면 한 묶음 더 (같은 검색으로 더 오래된 기록 찾기)
+  const loadNextBatch = () => {
+    if (!hasNextPage || fetchStatus !== 'idle') return
+    triedKeyRef.current = autoKey
+    void fetchNextPage({ cancelRefetch: false })
+  }
+
   return {
     counts,
     tab,
@@ -228,7 +235,10 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
       setPage(1)
     },
     page: currentPage,
-    setPage,
+    setPage: (p: number) => {
+      if (p > totalPages) loadNextBatch()
+      else setPage(p)
+    },
     totalPages,
     pageStart,
     pageItems: filtered.slice(pageStart, pageStart + pageSize),
