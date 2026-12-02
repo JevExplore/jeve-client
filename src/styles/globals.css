@@ -177,6 +177,11 @@
   --shadow-hologram:
     inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 2px 6px 0 rgb(13 48 110 / 0.1),
     0 8px 32px 0 rgb(235 46 69 / 0.14); /* 질문 기록 상자 (Figma glow/hologram) */
+  --shadow-loupe-glass:
+    inset 0 10px 24px rgb(0 0 0 / 0.28), inset 0 -6px 16px rgb(255 255 255 / 0.14); /* 랜딩 돋보기 렌즈 안쪽 */
+  --color-loupe-shadow: rgb(
+    12 13 18 / 0.3
+  ); /* 랜딩 돋보기 그림자 (화면 안쪽으로 빨려 들어가며 옅어짐) */
 
   /* ── Blur (Figma 효과 스타일 반경 ÷ 2 = CSS blur) ─────────────── */
   --blur-backdrop: 4px; /* 질문 기록이 열렸을 때 뒤 그래프 (Figma blur/backdrop 8) */
@@ -261,7 +266,32 @@
   --text-badge--line-height: 1rem; /* 16px */
   --text-badge--font-weight: 500;
 
+  /* 랜딩 — 창 너비에 따라 커지고 작아짐 (jeve-landing-demo 크기 그대로) */
+  --spacing-landing-gutter: clamp(1.25rem, 4.8vw, 4.75rem); /* 좌우 여백 */
+  --spacing-landing-nav: 5.75rem; /* 헤더 높이 (92px) */
+  --text-landing-hero: clamp(2.6rem, 4.4vw, 4.25rem); /* 첫 장면 제목 */
+  --text-landing-hero--line-height: 1.08;
+  --text-landing-hero--font-weight: 600;
+  --text-landing-hero--letter-spacing: -0.04em;
+  --text-landing-section: clamp(1.95rem, 3.8vw, 3.5rem); /* 둘째 장면 제목 */
+  --text-landing-section--line-height: 1.12;
+  --text-landing-section--font-weight: 600;
+  --text-landing-section--letter-spacing: -0.032em;
+  --text-landing-title: clamp(1.35rem, 2.1vw, 1.95rem); /* 셋째 장면 제목 */
+  --text-landing-title--line-height: 1.22;
+  --text-landing-title--font-weight: 600;
+  --text-landing-title--letter-spacing: -0.025em;
+  --text-landing-point: clamp(1.3rem, 1.6vw, 1.65rem); /* 01 · 02 항목 제목 */
+  --text-landing-point--line-height: 1.28;
+  --text-landing-point--font-weight: 600;
+  --text-landing-point--letter-spacing: -0.018em;
+  --text-landing-lead: clamp(1rem, 0.96rem + 0.35vw, 1.25rem); /* 첫 장면 설명 */
+  --text-landing-lead--line-height: 1.58;
+  --text-landing-body: 1.0625rem; /* 17px · 항목 설명 */
+  --text-landing-body--line-height: 1.625;
+
   /* ── Motion ────────────────────────────────────────────────── */
+  --ease-lens: cubic-bezier(0.23, 1, 0.32, 1); /* 랜딩 버튼 · 돋보기 (빠르게 나가 천천히 멈춤) */
   /* 관리자 첫 인사: 제비가 왼쪽 아래에서 곡선을 그리며 감속해 날아와 앉음 (곡선 위 점은 미리 계산) */
   --animate-fly-in: fly-in 1.4s linear both;
   /* 날아오는 동안 날갯짓 (점점 약해지다 미끄러지듯 착지) */
