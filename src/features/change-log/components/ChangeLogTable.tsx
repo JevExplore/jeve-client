@@ -90,7 +90,11 @@ export default function ChangeLogTable({
           </li>
         ))}
         {items.length === 0 && (
-          <li className="py-16 text-center text-body text-placeholder">처리한 기록이 없어요.</li>
+          <li className="py-16 text-center text-body text-placeholder">
+            {hasMore
+              ? "지금까지 불러온 내역에서 찾지 못했어요. 오래된 내역은 '이전 내역 더 보기'를 눌러 확인해 보세요."
+              : '처리한 기록이 없어요.'}
+          </li>
         )}
       </ul>
 

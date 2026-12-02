@@ -69,16 +69,44 @@ function mapSummary(summary: DashboardSummary) {
     inProgress: summary.rows.inProgress,
   }
 
+  const hasPerBranchStats = Boolean(summary.confidenceByBranch && summary.oldestWaitingDaysByBranch)
+
   const pendingByType: PendingByType[] = [
-    { type: 'project', label: '고객사·프로젝트', count: summary.pendingByBranch.clientProject },
-    { type: 'role', label: '역할', count: summary.pendingByBranch.role },
-    { type: 'tech', label: '기술', count: summary.pendingByBranch.tech },
+    {
+      type: 'project',
+      label: '고객사·프로젝트',
+      count: summary.pendingByBranch.clientProject,
+      ...(hasPerBranchStats && {
+        confidence: summary.confidenceByBranch!.clientProject,
+        oldestDays: summary.oldestWaitingDaysByBranch!.clientProject,
+      }),
+    },
+    {
+      type: 'role',
+      label: '역할',
+      count: summary.pendingByBranch.role,
+      ...(hasPerBranchStats && {
+        confidence: summary.confidenceByBranch!.role,
+        oldestDays: summary.oldestWaitingDaysByBranch!.role,
+      }),
+    },
+    {
+      type: 'tech',
+      label: '기술',
+      count: summary.pendingByBranch.tech,
+      ...(hasPerBranchStats && {
+        confidence: summary.confidenceByBranch!.tech,
+        oldestDays: summary.oldestWaitingDaysByBranch!.tech,
+      }),
+    },
   ]
 
-  const pendingOverview: PendingOverview = {
-    confidence: summary.confidenceBands,
-    oldestDays: summary.oldestWaitingDays,
-  }
+  const pendingOverview: PendingOverview | undefined = hasPerBranchStats
+    ? undefined
+    : {
+        confidence: summary.confidenceBands,
+        oldestDays: summary.oldestWaitingDays,
+      }
 
   const dailyApprovals: DailyApproval[] = summary.dailyApprovals.map((d, index, list) => ({
     dayLabel: weekdayLabel(d.date),

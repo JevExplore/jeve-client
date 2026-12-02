@@ -3,6 +3,12 @@ import { z } from 'zod'
 import { apiClient } from './client'
 import { apiResponseSchema } from './response'
 
+const confidenceBandSchema = z.object({
+  high: z.number().int().nonnegative().default(0),
+  medium: z.number().int().nonnegative().default(0),
+  low: z.number().int().nonnegative().default(0),
+})
+
 const dashboardSummaryResultSchema = z.object({
   timezone: z.string().optional(),
   rows: z.object({
@@ -17,12 +23,22 @@ const dashboardSummaryResultSchema = z.object({
     tech: z.number().int().nonnegative().default(0),
     role: z.number().int().nonnegative().default(0),
   }),
-  confidenceBands: z.object({
-    high: z.number().int().nonnegative().default(0),
-    medium: z.number().int().nonnegative().default(0),
-    low: z.number().int().nonnegative().default(0),
-  }),
+  confidenceBands: confidenceBandSchema,
+  confidenceByBranch: z
+    .object({
+      clientProject: confidenceBandSchema,
+      tech: confidenceBandSchema,
+      role: confidenceBandSchema,
+    })
+    .optional(),
   oldestWaitingDays: z.number().int().nonnegative().nullable(),
+  oldestWaitingDaysByBranch: z
+    .object({
+      clientProject: z.number().int().nonnegative().nullable(),
+      tech: z.number().int().nonnegative().nullable(),
+      role: z.number().int().nonnegative().nullable(),
+    })
+    .optional(),
   dailyApprovals: z.array(
     z.object({
       date: z.string(),

@@ -48,7 +48,8 @@ function mapSource(source: string): ChangeSource {
 
 function mapAction(action: string): ChangeAction {
   if (action === 'alias_add') return 'add'
-  if (action === 'alias_deactivate' || action === 'alias_block') return 'deactivate'
+  if (action === 'alias_deactivate') return 'deactivate'
+  if (action === 'alias_block') return 'block'
   if (action === 'changes_requested') return 'edit'
   return 'approve'
 }
@@ -73,9 +74,9 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     item.action === 'alias_add'
       ? '별칭 추가'
       : item.action === 'alias_deactivate'
-        ? '별칭 비활성화'
+        ? '별칭 끔'
         : item.action === 'alias_block'
-          ? '별칭 비활성'
+          ? '별칭 막힘'
           : item.action === 'changes_requested'
             ? '수정 요청'
             : item.source === 'auto'
