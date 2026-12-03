@@ -170,16 +170,16 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
       setSessionExpired(false)
 
       // 2) 임시 세션(historyId 없음)에서 이어 물었는데 실제 historyId가 발급된 경우 키와 URL을 승격
+      //    (서버는 첫 턴 기록이 없었으므로 이번 질문(parsed.data)으로 새 기록을 생성함)
       if (!session.historyId && returnedHistoryId) {
-        const firstQuestion = session.turns[0].question || parsed.data
         upsertServerRecord(
           {
             id: returnedHistoryId,
-            title: firstQuestion,
-            question: firstQuestion,
+            title: parsed.data,
+            question: parsed.data,
             pinned: false,
             resultCount: result.total ?? undefined,
-            askedAt: session.turns[0].askedAt,
+            askedAt: now,
             updatedAt: now,
           },
           sessionVersion,
