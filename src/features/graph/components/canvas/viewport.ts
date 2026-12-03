@@ -8,8 +8,10 @@ export interface Insets {
   left: number
 }
 
-/** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 맞출 때 이보다 작게 줄이지 않음 */
-const READABLE_ZOOM = 0.75
+/** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 고른 노드와 이웃을 맞출 때 이보다 작게 줄이지 않음 */
+export const READABLE_ZOOM = 0.75
+/** 손으로 줄일 수 있는 기본 한계. 전체 맞춤이 이보다 작아야 하면 그 배율까지 한계를 내림 (graph-controller fit) */
+export const OVERVIEW_ZOOM = 0.2
 /** 노드가 적어도 이보다 크게 키우지 않음 */
 const MAX_FIT_ZOOM = 1.1
 
@@ -26,7 +28,8 @@ interface FitOptions {
 }
 
 /**
- * 전체(centerOnFocus면 고른 노드와 이웃)가 비운 자리 안 가운데에 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
+ * 전체(centerOnFocus면 고른 노드와 이웃)가 비운 자리 안 가운데에 들어오게 맞추되, 1.1배보다 커지지 않게.
+ * 고른 노드를 맞출 때는 카드가 읽히는 크기(0.75배)까지만 줄이고, 전체를 맞출 때는 하한 없이 전부 들어오게 줄임.
  * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 잘리지 않게 최소한만 옮김 (나머지는 끌어서 봄)
  */
 export function fittedViewport(
@@ -39,10 +42,9 @@ export function fittedViewport(
   const box = (centerOnFocus && focus.nonempty() ? focus : cy.nodes()).boundingBox()
   const width = cy.width() - left - right
   const height = cy.height() - top - bottom
-  const zoom = Math.max(
-    READABLE_ZOOM,
-    Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM),
-  )
+  const fitZoom = Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM)
+  // 전체 맞춤은 하한 없이 계산한 배율 그대로 — 큰 그래프도 전부 들어오게. 고른 노드를 맞출 때만 읽히는 크기 하한
+  const zoom = centerOnFocus ? Math.max(READABLE_ZOOM, fitZoom) : fitZoom
   const pan = {
     x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
     y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,

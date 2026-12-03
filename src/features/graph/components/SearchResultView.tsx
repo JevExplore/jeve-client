@@ -140,7 +140,7 @@ export default function SearchResultView({
     <div
       className={
         embedded
-          ? 'flex flex-1 shrink-0 flex-col gap-3'
+          ? 'flex flex-1 flex-col gap-3 max-[60rem]:flex-none'
           : 'flex min-h-0 flex-1 flex-col gap-4 px-6 py-4'
       }
     >
@@ -162,15 +162,9 @@ export default function SearchResultView({
           {explorer.failedMessage}
         </p>
       )}
-      {/* 그래프 줄은 최소 400px(embedded 시 540px). 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
+      {/* 그래프 줄은 최소 400px(embedded도 같음. 안내가 붙어도 그래프 줄 400px은 지키고, 모자라면 결과 화면이 스크롤). 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
           창이 60rem보다 좁으면 오른쪽 패널을 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 패널) */}
-      <div
-        className={
-          embedded
-            ? 'flex min-h-135 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
-            : 'flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
-        }
-      >
+      <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
           header={
@@ -271,7 +265,8 @@ export default function SearchResultView({
         )}
         {panelOpen && (
           <ResultSidePanel
-            className="w-70 shrink-0 max-[60rem]:w-full"
+            // 넓은 창에서는 패널 내용 높이가 그래프 줄 높이를 늘리지 않게(size containment) — 줄 높이에 맞춰 늘어나고 안에서 스크롤
+            className="w-70 shrink-0 max-[60rem]:w-full min-[60rem]:[contain:size]"
             tab={panelTab}
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}

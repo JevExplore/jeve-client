@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -96,6 +97,13 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  // 그래프 화면의 보조 목록(그래프 밖 결과 · 순위 값 · 표)은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
+  const [rowsOpen, setRowsOpen] = useState(false)
+  // 그래프 화면의 검색 이어 묻기(질문 기록에 단계로 저장, server /search/questions)는 기본으로 접어 둠.
+  // 그래프 안 '이 결과에서 더 찾기'(/graph/query)는 기록에 안 남아서 이 경로를 아예 없애면 기록 · 다시 열기 흐름이 끊김
+  const [searchFollowUpOpen, setSearchFollowUpOpen] = useState(false)
+  const supplementId = useId()
+  const followUpFormId = useId()
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -131,6 +139,16 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
       : rows
   const showSupplementalRows = !graphView || displayedRows.length > 0
+  const showFollowUpForm = !graphView || searchFollowUpOpen
+  const showFollowUps = showFollowUpForm && !viewingEarlierTurn && followUps.length > 0
+  const supplementToggle =
+    graphView && displayedRows.length > 0
+      ? shapeType === 'find'
+        ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
+        : shapeType === 'top_n'
+          ? '순위 기준 값 보기'
+          : '표로 보기'
+      : null
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     if (pending) return
@@ -285,8 +303,10 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   return (
     <div
       className={
+        // 그래프 화면은 한 화면에 맞춤: 그래프가 남는 높이를 다 쓰고 나머지 줄(탭 · 안내 · 보조 목록 · 입력창)은 제 높이만.
+        // 창이 낮아 그래프 줄 최소 400px(SearchResultView)이 안 들어갈 때만 바깥이 스크롤됨
         graphView
-          ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4'
+          ? 'flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 py-3 *:shrink-0'
           : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
       }
     >
@@ -339,7 +359,13 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
 
       {/* 에이전트 해석 안내(notes) */}
       {notes.length > 0 && (
-        <div className="flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-secondary">
+        <div
+          className={
+            graphView
+              ? 'flex flex-col gap-0.5 rounded-xl border border-subtle bg-subtle px-4 py-2 text-body-medium text-secondary'
+              : 'flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-secondary'
+          }
+        >
           {notes.map((note, idx) => (
             <p key={`${idx}-${note}`}>{note}</p>
           ))}
@@ -347,11 +373,54 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       )}
 
       {/* 관계 그래프 결과 본문 */}
-      {graphView && graphView.node}
+      {graphView && (
+        <div className="flex flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
+          {graphView.node}
+        </div>
+      )}
 
       {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
+      {/* 그래프 화면: 보조 목록 펼치기 버튼을 목록 앞에 둬서, 펼친 뒤 Tab으로 바로 목록에 들어감 */}
+      {graphView && (
+        <div className="flex flex-wrap items-center gap-2">
+          {supplementToggle && (
+            <button
+              type="button"
+              aria-expanded={rowsOpen}
+              aria-controls={supplementId}
+              onClick={() => setRowsOpen((open) => !open)}
+              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+            >
+              {rowsOpen ? '접기' : supplementToggle}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-expanded={searchFollowUpOpen}
+            aria-controls={followUpFormId}
+            onClick={() => setSearchFollowUpOpen((open) => !open)}
+            className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+          >
+            {searchFollowUpOpen ? '이어 묻기 접기' : '이 검색에 이어 묻기 (기록에 저장)'}
+          </button>
+        </div>
+      )}
+
       {showSupplementalRows && (
-        <section className="flex flex-col gap-3">
+        // 그래프 아래 보조 목록은 펼쳤을 때도 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게).
+        // 안에 누를 것이 없어서 키보드로도 스크롤하게 탭 순서에 넣음
+        <section
+          id={supplementId}
+          hidden={Boolean(graphView) && !rowsOpen}
+          tabIndex={graphView ? 0 : undefined}
+          aria-label={supplementToggle ?? undefined}
+          className={
+            // 자식이 줄어들면 안쪽 표 래퍼가 세로 스크롤을 맡아 포커스(section)와 어긋남 — 세로 스크롤은 section이
+            graphView
+              ? 'flex max-h-44 flex-col gap-3 overflow-auto *:shrink-0'
+              : 'flex flex-col gap-3'
+          }
+        >
           {graphView && shapeType === 'top_n' && (
             <h2 className="text-label-strong text-secondary">상위 순위 기준 값</h2>
           )}
@@ -426,8 +495,8 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         </section>
       )}
 
-      {/* 추천 후속 질문 (마지막 턴 기준) */}
-      {!viewingEarlierTurn && followUps.length > 0 && (
+      {/* 추천 후속 질문 (검색 이어 묻기라 그래프 화면에는 안 보임) */}
+      {showFollowUps && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-label-nav text-placeholder">추천 후속 질문</span>
           {followUps.map((item) => (
@@ -461,46 +530,51 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         </p>
       )}
 
-      {/* 이어 묻기 입력창 */}
-      <form
-        onSubmit={onSubmit}
-        className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
-      >
-        {viewingEarlierTurn && !sessionExpired && (
-          <p className="text-label-nav text-placeholder">
-            이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
-          </p>
-        )}
-        <div className="flex items-end gap-3">
-          <textarea
-            rows={1}
-            maxLength={QUESTION_MAX}
-            disabled={pending}
-            aria-label="결과에서 이어서 질문하기"
-            placeholder={
-              sessionExpired
-                ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
-                : viewingEarlierTurn
-                  ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
-                  : graphView
-                    ? '새 조건으로 이어서 검색해 보세요 (기록에 저장). 예: 이 중 PM 맡은 사람'
-                    : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
-            }
-            value={followUpText}
-            onChange={(event) => {
-              setFollowUpText(event.target.value)
-              if (endState) setEndState(null)
-              if (errorMessage) setErrorMessage(null)
-            }}
-            onKeyDown={onKeyDown}
-            className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
-          />
-          <SendButton
-            enabled={!pending && questionTextSchema.safeParse(followUpText).success}
-            pending={pending}
-          />
-        </div>
-      </form>
+      {/* 검색 이어 묻기 입력창 — 그래프 화면에서는 버튼으로 펼침 (그래프 안 입력창은 관계 질의, 새 질문은 사이드바 '새 질문') */}
+      {showFollowUpForm && (
+        <form
+          id={followUpFormId}
+          onSubmit={onSubmit}
+          className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
+        >
+          {viewingEarlierTurn && !sessionExpired && (
+            <p className="text-label-nav text-placeholder">
+              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
+            </p>
+          )}
+          <div className="flex items-end gap-3">
+            <textarea
+              // 그래프 화면에서 버튼으로 펼쳤을 때 바로 입력
+              autoFocus={Boolean(graphView)}
+              rows={1}
+              maxLength={QUESTION_MAX}
+              disabled={pending}
+              aria-label="결과에서 이어서 질문하기"
+              placeholder={
+                sessionExpired
+                  ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
+                  : viewingEarlierTurn
+                    ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
+                    : graphView
+                      ? '이 검색에 이어서 물어보세요 (질문 기록에 저장). 예: 이 중 PM은 몇 명?'
+                      : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+              }
+              value={followUpText}
+              onChange={(event) => {
+                setFollowUpText(event.target.value)
+                if (endState) setEndState(null)
+                if (errorMessage) setErrorMessage(null)
+              }}
+              onKeyDown={onKeyDown}
+              className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
+            />
+            <SendButton
+              enabled={!pending && questionTextSchema.safeParse(followUpText).success}
+              pending={pending}
+            />
+          </div>
+        </form>
+      )}
     </div>
   )
 }
