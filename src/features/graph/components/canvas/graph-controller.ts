@@ -218,7 +218,7 @@ export class GraphController {
             if (positions.has(id) && !restored.includes(id)) positions.set(id, target)
           }
         }
-        const settled = separated(cy, positions, new Set(restored))
+        const settled = separated(cy, positions, new Set(restored), this.hasColumns)
         cy.batch(() => {
           for (const id of restored) {
             const point = settled.get(id)
