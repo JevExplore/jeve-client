@@ -74,6 +74,9 @@ interface Frame {
   selectedId: string
 }
 
+/** 이 진행도까지는 사원증 로고만 보이고 나비 점은 아직 없음 */
+const LOGO_DOTS_START = 0.008
+
 /** 진행도에 따른 장면별 진하기 */
 function stageAlphas(p: number) {
   // 로고가 점으로 풀려 큰 나비로 묶인 뒤 날아오름
@@ -84,7 +87,7 @@ function stageAlphas(p: number) {
     /** 셋째 장면으로 빨려 들어가는 정도 */
     suction: Math.pow(smoothstep(0.64, 0.88, p), 2.05),
     /** 로고가 점으로 바뀌는 정도 */
-    logoDots: smoothstep(0.008, 0.03, p),
+    logoDots: smoothstep(LOGO_DOTS_START, 0.03, p),
     /** 로고 크기 점이 흩어졌다가 큰 나비로 묶이는 정도 */
     emerge: smoothstep(0.012, 0.1, p),
     page2: smoothstep(0.22, 0.34, p) * (1 - smoothstep(0.66, 0.78, p)),
@@ -738,6 +741,12 @@ export function drawJourney(
   const { width: w, height: h } = scene
   ctx.clearRect(0, 0, w, h)
   if (!model) return null
+  // 사원증만 보이는 동안엔 그릴 점이 없어 계산을 건너뜀 (돋보기도 숨김)
+  if (opts.p <= LOGO_DOTS_START) {
+    scene.selPrev = null
+    scene.selAt = opts.now
+    return null
+  }
   const f: Frame = { ctx, scene, model, ...opts }
   const a = stageAlphas(opts.p)
 

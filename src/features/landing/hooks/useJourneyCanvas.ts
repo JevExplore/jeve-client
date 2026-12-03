@@ -122,6 +122,7 @@ export function useJourneyCanvas(
         selectedId: selectedId.current,
       })
       const loupeEl = loupeRef.current
+      if (loupeEl && !loupe) loupeEl.style.opacity = '0'
       if (loupe && loupeEl) {
         loupeEl.style.opacity = loupe.opacity.toFixed(3)
         loupeEl.style.transform = `translate3d(${loupe.x.toFixed(1)}px, ${loupe.y.toFixed(1)}px, 0) scale(${loupe.scale.toFixed(3)}) rotate(${loupe.rotate.toFixed(1)}deg)`
