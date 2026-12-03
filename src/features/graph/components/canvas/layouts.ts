@@ -125,6 +125,9 @@ export function currentPositions(cy: Core): Map<string, Point> {
 /** 카드 사이 최소 틈 (열 배치 ELK의 같은 열 카드 간격도 이 값 — 다르면 열 카드를 겹친 걸로 보고 밀어냄) */
 const CARD_GAP = 16
 
+/** 열 이름이 들어갈 자리 (카드 위) */
+export const COLUMN_HEAD_SPACE = 30
+
 /** 벌리는 동안 이보다 덜 겹친 건 다 벌어진 걸로 봄 px (소수점 계산 오차만) */
 const POSITION_EPSILON = 1e-6
 
@@ -245,12 +248,57 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     },
   })
   // ELK는 왼쪽 위, Cytoscape는 가운데 좌표라서 카드 크기의 절반만큼 옮김
-  return new Map(
+  const positions = new Map(
     (graph.children ?? []).map((c) => [
       c.id,
       { x: (c.x ?? 0) + (c.width ?? 0) / 2, y: (c.y ?? 0) + (c.height ?? 0) / 2 },
     ]),
   )
+  return withColumnHeadRoom(positions, (id) => kindOf(cy, id))
+}
+
+/**
+ * 한 열에 종류가 여럿이면 (도메인 · 고객사) 종류끼리 모아 위아래로 쌓고, 사이에 열 이름 자리를 띄움
+ * — ELK는 열 이름을 모르니 아래 종류의 이름이 위 종류 카드에 덮이지 않게
+ * @returns 노드 가운데 좌표
+ */
+export function withColumnHeadRoom(
+  positions: Map<string, Point>,
+  kindOfId: (id: string) => NodeKind,
+): Map<string, Point> {
+  const cards = [...positions].map(([id, p]) => {
+    const kind = kindOfId(id)
+    const [w, h] = CARD_SIZE[kind]
+    return { id, kind, x: p.x, y: p.y, w, h }
+  })
+  // 같은 열 번호에서 가로로 겹치는 카드끼리 한 줄기 (ELK가 한 열 번호를 여러 층에 나눠 놓기도 해서)
+  const stacks: (typeof cards)[] = []
+  for (const card of cards) {
+    const stack = stacks.find(
+      ([first]) =>
+        COLUMN[first!.kind] === COLUMN[card.kind] &&
+        Math.abs(first!.x - card.x) < (first!.w + card.w) / 2,
+    )
+    if (stack) stack.push(card)
+    else stacks.push([card])
+  }
+  const result = new Map(positions)
+  for (const stack of stacks) {
+    if (new Set(stack.map((card) => card.kind)).size < 2) continue
+    // 종류는 맨 위 카드가 먼저 나온 순서, 종류 안에서는 ELK가 놓은 순서
+    const topOf = new Map<NodeKind, number>()
+    for (const card of stack) topOf.set(card.kind, Math.min(topOf.get(card.kind) ?? card.y, card.y))
+    stack.sort((a, b) => topOf.get(a.kind)! - topOf.get(b.kind)! || a.y - b.y)
+    let bottom = -Infinity
+    stack.forEach((card, i) => {
+      const gap =
+        i > 0 && stack[i - 1]!.kind !== card.kind ? CARD_GAP + COLUMN_HEAD_SPACE : CARD_GAP
+      const top = i === 0 ? card.y - card.h / 2 : Math.max(card.y - card.h / 2, bottom + gap)
+      result.set(card.id, { x: card.x, y: top + card.h / 2 })
+      bottom = top + card.h
+    })
+  }
+  return result
 }
 
 export function presetLayout(cy: Core, positions: Map<string, Point>, animate: boolean): Layouts {
@@ -269,9 +317,6 @@ export interface ColumnHead {
   x: number
   y: number
 }
-
-/** 열 이름이 들어갈 자리 (카드 위) */
-export const COLUMN_HEAD_SPACE = 30
 
 /** 열마다 가장 왼쪽 위 카드 모서리 위에 그 열의 종류 이름을 둠 */
 export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead[] {
