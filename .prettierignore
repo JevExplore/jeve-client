@@ -3,3 +3,5 @@ coverage
 pnpm-lock.yaml
 public
 .github
+# 외부 배포본 그대로 (Pretendard)
+src/assets/fonts

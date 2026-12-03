@@ -1,13 +1,8 @@
 @import 'tailwindcss';
 
-/* 앱 글꼴 Pretendard 가변 (400–700 한 파일, OFL — assets/fonts/pretendard/LICENSE.txt) #139 */
-@font-face {
-  font-family: 'Pretendard Variable';
-  font-weight: 45 920;
-  font-style: normal;
-  font-display: swap;
-  src: url('../assets/fonts/pretendard/PretendardVariable.woff2') format('woff2-variations');
-}
+/* 앱 글꼴 Pretendard 가변 v1.3.9 — 글자 범위별로 나눈 파일이라 화면에 쓰인 글자의 파일만 받음 #139
+   라이선스(OFL)는 public/licenses/pretendard.txt로 배포본에 같이 나감 */
+@import '../assets/fonts/pretendard/pretendardvariable-dynamic-subset.css';
 
 /*
  * JevE 디자인 토큰 — Figma "Team_SKALA" 변수에서 옮김 (Color 모드: SK Red · Classic)
