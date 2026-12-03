@@ -18,6 +18,8 @@ export interface FollowUpHistory {
 interface FollowUpInputProps {
   /** 보냈으면 true (입력창을 비움) */
   onAsk: (question: string) => boolean
+  /** 답을 기다리는 중이면 보내기 버튼에 진행 표시 */
+  asking?: boolean
   history: FollowUpHistory
   /** 질문 기록 상자가 열렸는지 (뒤 그래프를 흐리는 건 GraphPanel) */
   historyOpen: boolean
@@ -32,6 +34,7 @@ interface FollowUpInputProps {
  */
 export default function FollowUpInput({
   onAsk,
+  asking = false,
   history,
   historyOpen,
   onHistoryOpenChange,
@@ -138,7 +141,7 @@ export default function FollowUpInput({
             <Icon name="chevron-down" size={14} className={cn(!open && 'rotate-180')} />
           </button>
         )}
-        <SendButton enabled={questionTextSchema.safeParse(value).success} />
+        <SendButton enabled={questionTextSchema.safeParse(value).success} pending={asking} />
       </form>
       {/* 입력창 뒤에 둬서 Tab이 보내기 다음 기록으로 감 (화면에는 위로 뜸) */}
       {shownHistory && (

@@ -1,0 +1,183 @@
+import { z } from 'zod'
+
+import { apiClient } from './client'
+import {
+  graphEdgeSchema,
+  graphNodeSchema,
+  personDetailSchema,
+  queryResultSchema,
+  queryScopeSchema,
+  subgraphSchema,
+  type PersonDetail,
+  type QueryResult,
+  type Subgraph,
+} from './graph-schemas'
+import { apiResponseSchema } from './response'
+import { SEARCH_TIMEOUT_MS } from './search'
+
+const neighborsApiSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  edges: z.array(graphEdgeSchema),
+  total: z.number().int().nonnegative().optional(),
+  truncated: z.boolean().optional(),
+})
+const neighborsEnvelopeSchema = apiResponseSchema(neighborsApiSchema)
+
+const graphQueryApiSchema = z.object({
+  scope: queryScopeSchema,
+  notes: z.array(z.string()).optional().default([]),
+  items: z.array(
+    z.object({
+      personId: z.string(),
+      label: z.string(),
+      inResult: z.boolean(),
+      edgeIds: z.array(z.string()).optional().default([]),
+    }),
+  ),
+  evidence: subgraphSchema,
+})
+const graphQueryEnvelopeSchema = apiResponseSchema(graphQueryApiSchema)
+
+const projectPeriodApiSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+})
+
+const projectItemApiSchema = z.object({
+  code: z.string().nullable(),
+  inHouse: z.boolean().optional(),
+  name: z.string(),
+  phase: z.string().nullable().optional(),
+  period: projectPeriodApiSchema.nullable().optional(),
+  role: z.string().optional().default(''),
+  skills: z.array(z.string()).optional().default([]),
+  sourceName: z.string().nullable().optional(),
+})
+
+const personProjectsApiSchema = z.object({
+  personId: z.string(),
+  clients: z
+    .array(
+      z.union([z.string(), z.object({ code: z.string().optional(), name: z.string().nullable() })]),
+    )
+    .optional()
+    .default([]),
+  skills: z.array(z.string()).optional().default([]),
+  reason: z.string().nullable().optional(),
+  programProjects: z.array(projectItemApiSchema).optional().default([]),
+  history: z.array(projectItemApiSchema).optional().default([]),
+})
+const personProjectsEnvelopeSchema = apiResponseSchema(personProjectsApiSchema)
+
+function toProjectHistory(
+  item: z.infer<typeof projectItemApiSchema>,
+  prefix: string,
+  index: number,
+) {
+  return {
+    id: item.code ? `${prefix}-${item.code}-${index}` : `${prefix}-pre-${index}`,
+    code: item.code ?? null,
+    inHouse: item.inHouse,
+    name: item.name,
+    phase: item.phase ?? null,
+    period: item.period ? { from: item.period.from, to: item.period.to } : null,
+    role: item.role ?? '',
+    skills: item.skills ?? [],
+    sourceName: item.sourceName ?? null,
+  }
+}
+
+export interface NeighborsResult extends Subgraph {
+  total: number
+  truncated: boolean
+}
+
+/**
+ * 한 노드와 바로 이어진 1단계 이웃 조회 — GET /api/v1/graph/nodes/{id}/neighbors
+ */
+export async function getNeighbors(
+  id: string,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<NeighborsResult> {
+  const { data } = await apiClient.get<unknown>(
+    `/graph/nodes/${encodeURIComponent(id)}/neighbors`,
+    { params: { limit }, signal, timeout: SEARCH_TIMEOUT_MS },
+  )
+  const { nodes, edges, total, truncated } = neighborsEnvelopeSchema.parse(data).result
+  return {
+    nodes,
+    edges,
+    total: total ?? nodes.length,
+    truncated: truncated ?? false,
+  }
+}
+
+/**
+ * 결과 그래프에서 다시 묻기 (관계 질의) — POST /api/v1/graph/query
+ */
+export async function queryGraph(
+  sessionId: string,
+  question: string,
+  resultPeople: string[],
+  excluded: string[],
+  signal?: AbortSignal,
+): Promise<QueryResult> {
+  const { data } = await apiClient.post<unknown>(
+    '/graph/query',
+    { sessionId, question, resultPeople, excluded },
+    { signal, timeout: SEARCH_TIMEOUT_MS },
+  )
+  const parsed = graphQueryEnvelopeSchema.parse(data).result
+  return queryResultSchema.parse({
+    question,
+    scope: parsed.scope,
+    notes: parsed.notes,
+    items: parsed.items.map((item) => ({
+      id: item.personId,
+      label: item.label,
+      inResult: item.inResult,
+    })),
+    graph: parsed.evidence,
+  })
+}
+
+export interface GetPersonDetailOptions {
+  businessCode?: string
+  /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */
+  person?: { name: string; years: number | null }
+}
+
+/**
+ * 결과 인물 한 명의 프로젝트 이력 상세 — GET /api/v1/people/{personId}
+ * sessionId는 전달하지 않음 — UI가 reason을 사용하지 않으며, 30분 세션 TTL 만료 후에도 인물 상세가 404 없이 열려야 한다.
+ */
+export async function getPersonDetail(
+  id: string,
+  options: GetPersonDetailOptions = {},
+  signal?: AbortSignal,
+): Promise<PersonDetail> {
+  const params: Record<string, string> = {}
+  if (options.businessCode) params.programCode = options.businessCode
+
+  const { data } = await apiClient.get<unknown>(`/people/${encodeURIComponent(id)}`, {
+    params,
+    signal,
+    timeout: SEARCH_TIMEOUT_MS,
+  })
+  const parsed = personProjectsEnvelopeSchema.parse(data).result
+  const clients = parsed.clients
+    .map((client) => (typeof client === 'string' ? client : (client.name ?? client.code ?? '')))
+    .filter(Boolean)
+
+  return personDetailSchema.parse({
+    id: parsed.personId,
+    name: options.person?.name ?? parsed.personId,
+    years: options.person?.years ?? null,
+    clients,
+    certificates: [],
+    skills: parsed.skills,
+    businessProjects: parsed.programProjects.map((item, i) => toProjectHistory(item, 'prog', i)),
+    history: parsed.history.map((item, i) => toProjectHistory(item, 'hist', i)),
+  })
+}

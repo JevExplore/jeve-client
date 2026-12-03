@@ -3,14 +3,17 @@ import { useId } from 'react'
 import { Dialog, Icon } from '@/common/components'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
+import type { Person } from '../../types'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 
 interface PersonDetailModalProps {
   /** 상세를 볼 사람 (null이면 닫힘) */
   personId: string | null
-  /** 검색 결과를 묶은 사업 — '프로젝트 상세'가 이 사업 기준 */
+  /** 검색 결과를 묶은 사업 — '프로젝트 상세'가 이 사업 기준 (없으면 빈 문자열) */
   businessCode: string
+  /** 결과 목록이나 그래프 노드에서 이미 알고 있는 이름·경력 연수 */
+  person?: Pick<Person, 'name' | 'years'>
   onClose: () => void
 }
 
@@ -22,17 +25,17 @@ interface PersonDetailModalProps {
 export default function PersonDetailModal({
   personId,
   businessCode,
+  person,
   onClose,
 }: PersonDetailModalProps) {
   const headId = useId()
   const nameId = useId()
-  const state = usePersonDetail(personId, businessCode)
+  const state = usePersonDetail(personId, businessCode, person)
 
   return (
     <Dialog
       open={personId !== null}
       onClose={onClose}
-      // '인물 상세 박성진'처럼 읽힘 (불러오는 동안은 '인물 상세'만)
       aria-labelledby={`${headId} ${nameId}`}
       className="w-180 rounded-xl border border-modal shadow-modal"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
@@ -56,7 +59,6 @@ export default function PersonDetailModal({
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
-            {/* 사람이 바뀌면 탭을 처음(프로젝트 상세)으로 */}
             <ProjectHistorySection
               key={state.detail.id}
               businessProjects={state.detail.businessProjects}

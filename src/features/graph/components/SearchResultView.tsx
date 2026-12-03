@@ -29,6 +29,10 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
+  /** 서버 전체 건수 기준 배지 문구 (예: 결과 230명 · 100명 이상) */
+  totalLabel?: string
+  /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
+  embedded?: boolean
 }
 
 /**
@@ -36,7 +40,13 @@ interface SearchResultViewProps {
  * 관계 그래프(Cytoscape + 카드 탐색)가 화면을 채우고, 오른쪽 패널에서 필터 ↔ 결과 인물을 바꿔 봄
  * 그래프와 결과 인물 목록은 고른 사람을 함께 표시
  */
-export default function SearchResultView({ question, askedAt, result }: SearchResultViewProps) {
+export default function SearchResultView({
+  question,
+  askedAt,
+  result,
+  totalLabel,
+  embedded = false,
+}: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -55,7 +65,25 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
   // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
   const { people } = result
-  const criteria = CRITERIA_SUMMARY[result.condition.criteria]
+  const criteria = result.condition.criteria
+    ? CRITERIA_SUMMARY[result.condition.criteria]
+    : undefined
+  const scope = [result.client, result.program ? `사업 ${result.program.code}` : null]
+    .filter(Boolean)
+    .join(' · ')
+  const businessName = result.program?.name ?? ''
+  const businessCode = result.program?.code ?? ''
+
+  const detailPerson = useMemo(() => {
+    if (!detailId) return undefined
+    const listed = people.find((person) => person.id === detailId)
+    if (listed) return { name: listed.name, years: listed.years }
+    const node = explorer.nodes.find((n) => n.id === detailId && n.kind === 'person')
+    if (node && node.kind === 'person') {
+      return { name: node.name, years: node.attrs.careerYears }
+    }
+    return undefined
+  }, [detailId, people, explorer.nodes])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -76,14 +104,27 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
     return explorer.query?.items.filter((item) => !listed.has(item.id)) ?? []
   }, [people, explorer.query])
 
-  // 질문 기록: 처음 검색 (지금 필터 기준 몇 명 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  // 그래프 후속 질의 안내(notes)는 항상 표시, 초기 검색 안내(result.notes)는 단독 화면일 때 표시(embedded일 때는 상위 LiveSearchResultView가 표시)
+  // 같은 문구가 두 번 오면 한 번만 보여서 문구 자체를 key로 씀
+  const visibleNotes = [
+    ...new Set(
+      explorer.query && explorer.query.notes.length > 0
+        ? explorer.query.notes
+        : !embedded
+          ? result.notes
+          : [],
+    ),
+  ]
+
+  // 질문 기록: 처음 검색 (전체 결과 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  const countSummary = totalLabel ?? `${people.length}명`
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
       {
         question,
-        summary: `${people.length}명 · ${criteria}`,
+        summary: criteria ? `${countSummary} · ${criteria}` : countSummary,
         empty: people.length === 0,
-        at: new Date(askedAt),
+        at: askedAt ? new Date(askedAt) : new Date(0),
       },
       ...explorer.history.map(({ result: answer, askedAt: at }) => ({
         question: answer.question,
@@ -92,22 +133,53 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
         at,
       })),
     ],
-    [question, askedAt, people.length, criteria, explorer.history],
+    [question, askedAt, people.length, countSummary, criteria, explorer.history],
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
-      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
+    <div
+      className={
+        embedded
+          ? 'flex flex-1 shrink-0 flex-col gap-3'
+          : 'flex min-h-0 flex-1 flex-col gap-4 px-6 py-4'
+      }
+    >
+      {visibleNotes.length > 0 && (
+        <div
+          role="status"
+          className="flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-2.5 text-body-medium text-secondary"
+        >
+          {visibleNotes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      )}
+      {explorer.failedMessage && (
+        <p
+          role="alert"
+          className="rounded-xl border border-subtle bg-brand-subtle px-4 py-2.5 text-body-medium text-brand"
+        >
+          {explorer.failedMessage}
+        </p>
+      )}
+      {/* 그래프 줄은 최소 400px(embedded 시 540px). 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
           창이 60rem보다 좁으면 오른쪽 패널을 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 패널) */}
-      <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
+      <div
+        className={
+          embedded
+            ? 'flex min-h-135 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
+            : 'flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
+        }
+      >
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
           header={
             <ResultHeader
               title={question}
               count={people.length}
+              countLabel={totalLabel}
               criteria={criteria}
-              scope={`${result.client} · 사업 ${result.program.code}`}
+              scope={scope || undefined}
             />
           }
           panelButtons={
@@ -140,7 +212,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               mode={mode}
               tidyKey={tidyKey}
               people={people}
-              businessName={result.program.name}
+              businessName={businessName}
               onOpenDetail={openDetail}
             />
           }
@@ -169,6 +241,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             </div>
           }
           onAsk={explorer.runQuery}
+          asking={explorer.queryPending}
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,
@@ -217,7 +290,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             people={
               <PeopleList
                 people={people}
-                businessName={result.program.name}
+                businessName={businessName}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
                 onOpen={openDetail}
@@ -230,7 +303,8 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
       </div>
       <PersonDetailModal
         personId={detailId}
-        businessCode={result.program.code}
+        businessCode={businessCode}
+        person={detailPerson}
         onClose={() => setDetailId(null)}
       />
     </div>

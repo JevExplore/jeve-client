@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { isCancel } from 'axios'
 import { useNavigate } from 'react-router'
 
@@ -10,12 +18,23 @@ import { searchResultPath } from '@/router/paths'
 
 import { commitInitialSearchResult } from '../hooks/useAskQuestion'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
-import { useSearchSessionStore, type SearchSessionEntry } from '../stores/search-session-store'
+import {
+  useSearchSessionStore,
+  type SearchSessionEntry,
+  type SearchTurn,
+} from '../stores/search-session-store'
 import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
 
+export interface GraphTurnView {
+  personIds: ReadonlySet<string>
+  node: ReactNode
+}
+
 interface LiveSearchResultViewProps {
   session: SearchSessionEntry
+  /** 그래프 응답일 때 상단 본문으로 렌더링할 관계 그래프 뷰를 생성 */
+  resolveGraph?: (sessionKey: string, turn: SearchTurn, totalLabel: string) => GraphTurnView | null
 }
 
 interface FollowUpEndState {
@@ -36,13 +55,13 @@ const SHAPE_LABELS: Record<string, string> = {
 
 function formatTotalBadge(response: SearchReadyResponse): string {
   const shapeType = response.shape?.type
+  const isPeople = shapeType === 'find' || shapeType === 'top_n'
   if (response.total == null) {
-    return '500건 이상'
+    const shown = response.rows?.length ?? 0
+    if (shown === 0) return '결과 많음'
+    return isPeople ? `${shown}명 이상` : `${shown}건 이상`
   }
-  if (shapeType === 'find' || shapeType === 'top_n') {
-    return `결과 ${response.total}명`
-  }
-  return `결과 ${response.total}건`
+  return isPeople ? `결과 ${response.total}명` : `결과 ${response.total}건`
 }
 
 function formatCell(value: unknown): string {
@@ -70,7 +89,7 @@ function resolvePersonId(row: Record<string, unknown>): string {
  * 서버 appendFollowup 규약(마지막 단계 기준 저장)에 맞춰 이어 묻기는 항상 마지막 턴의 sessionId로 전송한다.
  * 서버가 새 historyId를 발급하거나 세션 만료 후 새 검색을 시작하면 해당 기록 경로로 이동해 1:1 정합성을 유지한다.
  */
-export default function LiveSearchResultView({ session }: LiveSearchResultViewProps) {
+export default function LiveSearchResultView({ session, resolveGraph }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
   const [followUpText, setFollowUpText] = useState('')
   const [pending, setPending] = useState(false)
@@ -102,6 +121,16 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
   const rows = response.rows ?? []
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
+  const totalLabel = formatTotalBadge(response)
+  const graphView = useMemo(
+    () => (resolveGraph ? resolveGraph(session.key, currentTurn, totalLabel) : null),
+    [resolveGraph, session.key, currentTurn, totalLabel],
+  )
+  const displayedRows =
+    graphView && shapeType === 'find'
+      ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
+      : rows
+  const showSupplementalRows = !graphView || displayedRows.length > 0
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     if (pending) return
@@ -254,26 +283,34 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         : []
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6">
-      {/* 상단 질문 헤더 */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
-            {formatTotalBadge(response)}
-          </span>
-          <span className="rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
-            {shapeLabel}
-          </span>
-          {session.turns.length > 1 && (
-            <span className="text-body-medium text-placeholder">
-              총 {session.turns.length}단계 질의 중 {activeIdx + 1}단계 표시
+    <div
+      className={
+        graphView
+          ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4'
+          : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
+      }
+    >
+      {/* 상단 질문 헤더 (그래프 뷰가 없을 때만 표시 — 그래프 뷰는 자체 ResultHeader를 표시) */}
+      {!graphView && (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
+              {formatTotalBadge(response)}
             </span>
-          )}
+            <span className="rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
+              {shapeLabel}
+            </span>
+            {session.turns.length > 1 && (
+              <span className="text-body-medium text-placeholder">
+                총 {session.turns.length}단계 질의 중 {activeIdx + 1}단계 표시
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 다단계 이어 묻기 탭 */}
       {session.turns.length > 1 && (
@@ -309,72 +346,85 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         </div>
       )}
 
-      {/* 결과 본문 (shape.type별 표현) */}
-      <section className="flex flex-col gap-3">
-        {rows.length === 0 ? (
-          <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
-            조건에 맞는 결과가 없어요.
-          </div>
-        ) : shapeType === 'find' || shapeType === 'top_n' ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {rows.map((row, idx) => {
-              const personId = resolvePersonId(row)
-              const personName = resolvePersonName(row)
-              const metricValue = shapeType === 'top_n' ? row.value : undefined
-              return (
-                <div
-                  key={`${personId}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3.5"
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-label-strong text-primary">{personName}</span>
-                    <span className="text-label-nav text-placeholder">{personId}</span>
+      {/* 관계 그래프 결과 본문 */}
+      {graphView && graphView.node}
+
+      {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
+      {showSupplementalRows && (
+        <section className="flex flex-col gap-3">
+          {graphView && shapeType === 'top_n' && (
+            <h2 className="text-label-strong text-secondary">상위 순위 기준 값</h2>
+          )}
+          {graphView && shapeType === 'find' && displayedRows.length > 0 && (
+            <h2 className="text-label-strong text-secondary">그래프에 표시되지 않은 결과</h2>
+          )}
+          {displayedRows.length === 0 ? (
+            <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
+              조건에 맞는 결과가 없어요.
+            </div>
+          ) : shapeType === 'find' || shapeType === 'top_n' ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {displayedRows.map((row, idx) => {
+                const personId = resolvePersonId(row)
+                const personName = resolvePersonName(row)
+                const metricValue = shapeType === 'top_n' ? row.value : undefined
+                return (
+                  <div
+                    key={`${personId}-${idx}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3.5"
+                  >
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-label-strong text-primary">{personName}</span>
+                      <span className="text-label-nav text-placeholder">{personId}</span>
+                    </div>
+                    {metricValue !== undefined && metricValue !== null && (
+                      <span className="shrink-0 rounded-full bg-subtle px-2.5 py-0.5 text-label-strong text-secondary">
+                        {formatCell(metricValue)}
+                      </span>
+                    )}
                   </div>
-                  {metricValue !== undefined && metricValue !== null && (
-                    <span className="shrink-0 rounded-full bg-subtle px-2.5 py-0.5 text-label-strong text-secondary">
-                      {formatCell(metricValue)}
-                    </span>
-                  )}
+                )
+              })}
+            </div>
+          ) : shapeType === 'count' || shapeType === 'aggregate' || shapeType === 'value' ? (
+            <div className="flex flex-wrap gap-4 rounded-xl border border-subtle bg-surface px-6 py-5">
+              {columns.map((col) => (
+                <div key={col} className="flex flex-col gap-1">
+                  <span className="text-label-nav text-placeholder">{col}</span>
+                  <span className="text-title-page text-primary">
+                    {formatCell(displayedRows[0][col])}
+                  </span>
                 </div>
-              )
-            })}
-          </div>
-        ) : shapeType === 'count' || shapeType === 'aggregate' || shapeType === 'value' ? (
-          <div className="flex flex-wrap gap-4 rounded-xl border border-subtle bg-surface px-6 py-5">
-            {columns.map((col) => (
-              <div key={col} className="flex flex-col gap-1">
-                <span className="text-label-nav text-placeholder">{col}</span>
-                <span className="text-title-page text-primary">{formatCell(rows[0][col])}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-subtle bg-surface">
-            <table className="w-full border-collapse text-left text-body-medium">
-              <thead>
-                <tr className="border-b border-subtle bg-subtle text-label-strong text-secondary">
-                  {columns.map((col) => (
-                    <th key={col} className="px-4 py-2.5 whitespace-nowrap">
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, rowIdx) => (
-                  <tr key={rowIdx} className="border-b border-subtle last:border-b-0">
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-subtle bg-surface">
+              <table className="w-full border-collapse text-left text-body-medium">
+                <thead>
+                  <tr className="border-b border-subtle bg-subtle text-label-strong text-secondary">
                     {columns.map((col) => (
-                      <td key={col} className="px-4 py-2.5 text-primary">
-                        {formatCell(row[col])}
-                      </td>
+                      <th key={col} className="px-4 py-2.5 whitespace-nowrap">
+                        {col}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {displayedRows.map((row, rowIdx) => (
+                    <tr key={rowIdx} className="border-b border-subtle last:border-b-0">
+                      {columns.map((col) => (
+                        <td key={col} className="px-4 py-2.5 text-primary">
+                          {formatCell(row[col])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 추천 후속 질문 (마지막 턴 기준) */}
       {!viewingEarlierTurn && followUps.length > 0 && (
@@ -431,8 +481,10 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
               sessionExpired
                 ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
                 : viewingEarlierTurn
-                  ? '마지막 결과에 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
-                  : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+                  ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
+                  : graphView
+                    ? '새 조건으로 이어서 검색해 보세요 (기록에 저장). 예: 이 중 PM 맡은 사람'
+                    : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
             }
             value={followUpText}
             onChange={(event) => {

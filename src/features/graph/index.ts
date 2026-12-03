@@ -1,2 +1,2 @@
 export { default as SearchResultView } from './components/SearchResultView'
-export * from './types'
+export { toGraphSearchResult } from './utils/from-search-response'

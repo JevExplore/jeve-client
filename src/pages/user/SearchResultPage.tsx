@@ -5,16 +5,41 @@ import { useLocation, useParams } from 'react-router'
 import { historyQueries } from '@/api/query-keys'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
+import { SearchResultView, toGraphSearchResult } from '@/features/graph'
 import { useHistoryStore } from '@/features/history'
 import {
   LiveSearchResultView,
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
+  type GraphTurnView,
   type SearchSessionEntry,
+  type SearchTurn,
 } from '@/features/search'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function resolveGraphTurnView(
+  sessionKey: string,
+  turn: SearchTurn,
+  totalLabel: string,
+): GraphTurnView | null {
+  const graphResult = toGraphSearchResult(turn.response)
+  if (!graphResult) return null
+  return {
+    personIds: new Set(graphResult.people.map(({ id }) => id)),
+    node: (
+      <SearchResultView
+        key={`${sessionKey}:${turn.response.sessionId}`}
+        question={turn.question}
+        askedAt={turn.askedAt}
+        result={graphResult}
+        totalLabel={totalLabel}
+        embedded
+      />
+    ),
+  }
+}
 
 function SearchResultContent() {
   const { questionId } = useParams()
@@ -85,7 +110,13 @@ function SearchResultContent() {
   }
 
   if (resolvedSession) {
-    return <LiveSearchResultView key={resolvedSession.key} session={resolvedSession} />
+    return (
+      <LiveSearchResultView
+        key={resolvedSession.key}
+        session={resolvedSession}
+        resolveGraph={resolveGraphTurnView}
+      />
+    )
   }
 
   if (!questionId) {

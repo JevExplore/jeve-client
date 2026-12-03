@@ -1,9 +1,13 @@
+import type { NeighborsResult } from '@/api/graph'
+
 import type { GraphEdge, GraphFilter, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
 
 /** 지금 강조 중인 질의 (결과에서 다시 물은 것) */
 export interface ActiveQuery {
   question: string
   scope: QueryScope
+  /** 에이전트가 함께 내려 준 안내(범위 완화 · 인원 절단 · 집계 안내 등) */
+  notes: string[]
   /** 필터로 숨긴 사람도 그대로 둠 — 보여 줄 때 거름 (필터를 풀면 다시 보이게) */
   items: QueryResult['items']
   nodes: Set<string>
@@ -25,7 +29,7 @@ export interface HistoryTurn {
 /** 마지막 동작 — 화면 읽기 도구 안내 문구는 그릴 때 지금 필터로 만듦 */
 export type LastAction =
   | { type: 'none' }
-  | { type: 'expanded'; id: string; added: string[] }
+  | { type: 'expanded'; id: string; added: string[]; total: number; truncated: boolean }
   | { type: 'queried'; question: string }
   | { type: 'failed'; message: string }
   | { type: 'reset' }
@@ -69,7 +73,7 @@ type ExplorerAction =
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
-  | { type: 'expanded'; id: string; neighbors: Subgraph }
+  | { type: 'expanded'; id: string; neighbors: NeighborsResult }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
   | { type: 'restore'; turn: number; filter: GraphFilter }
@@ -146,6 +150,7 @@ function showQuery(state: ExplorerState, result: QueryResult, turn: number): Exp
     query: {
       question: result.question,
       scope: result.scope,
+      notes: result.notes,
       items: result.items,
       nodes: new Set(result.graph.nodes.map((n) => n.id)),
       edges: new Set(result.graph.edges.map((e) => e.id)),
@@ -191,7 +196,13 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return {
         ...next,
         opened: openFor(next, action.id),
-        last: { type: 'expanded', id: action.id, added },
+        last: {
+          type: 'expanded',
+          id: action.id,
+          added,
+          total: action.neighbors.total,
+          truncated: action.neighbors.truncated,
+        },
       }
     }
     case 'queried': {

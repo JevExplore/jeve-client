@@ -1,4 +1,7 @@
-export { default as LiveSearchResultView } from './components/LiveSearchResultView'
+export {
+  default as LiveSearchResultView,
+  type GraphTurnView,
+} from './components/LiveSearchResultView'
 export { default as QuestionComposer } from './components/QuestionComposer'
 export { default as RecentSearches } from './components/RecentSearches'
 export { default as SearchEndNotice } from './components/SearchEndNotice'

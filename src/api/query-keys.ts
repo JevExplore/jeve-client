@@ -1,5 +1,5 @@
 import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
+import { CanceledError, isAxiosError, isCancel } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 import type { QuestionRecord } from '@/features/history/types'
@@ -12,6 +12,7 @@ import {
   type DashboardSummary,
 } from './dashboard'
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
+import { getNeighbors, type NeighborsResult } from './graph'
 import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams } from './masters'
 import { getMe, type MeProfile } from './me'
@@ -37,6 +38,12 @@ export interface QuerySession {
 export function getQuerySession(): QuerySession {
   const { accountId, sessionVersion } = useAuthStore.getState()
   return { accountId, version: sessionVersion }
+}
+
+/** 요청을 만든 로그인 세션이 지금도 그대로인지 (계정 전환·로그아웃 뒤의 늦은 조회·재시도를 막을 때) */
+export function isSameSession(session: QuerySession) {
+  const current = getQuerySession()
+  return current.accountId === session.accountId && current.version === session.version
 }
 
 /** 권한 없음: 401(재발급도 실패), 403. 조회는 여기서 null로 바꾸고, 뮤테이션 실패 처리도 같은 판정을 씀 */
@@ -225,5 +232,23 @@ export const historyQueries = {
       retry: false,
       staleTime: 0,
       networkMode: 'always',
+    }),
+}
+
+export const graphQueries = {
+  all: (session: QuerySession) => ['graph', session.accountId, session.version] as const,
+  neighbors: (session: QuerySession, id: string, limit = 50) =>
+    queryOptions({
+      queryKey: [...graphQueries.all(session), 'neighbors', id, limit] as const,
+      // 계정을 바꾼 뒤 앞 계정 키의 조회(재시도 포함)가 apiClient로 새 계정 토큰을 달고 나가지 않게, 보내기 전마다 세션을 확인
+      queryFn: ({ signal }): Promise<NeighborsResult> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return getNeighbors(id, limit, signal)
+      },
+      retry: (failureCount, error) =>
+        failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),
+      // 오프라인이어도 기다리지 않고 바로 실패를 돌려줌 (화면을 떠난 뒤 연결이 돌아와 늦게 보내지지 않게, 다른 조회와 같음)
+      networkMode: 'always',
+      staleTime: 30_000,
     }),
 }

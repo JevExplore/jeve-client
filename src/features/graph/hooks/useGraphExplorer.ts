@@ -1,13 +1,23 @@
-import { useMemo, useReducer, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 
+import { queryGraph } from '@/api/graph'
+import { graphQueries } from '@/api/query-keys'
+import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { questionTextSchema } from '@/features/search'
 
-import { getNeighbors, queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
+import { createQueryGate } from '../utils/query-gate'
 import { collapsePhases } from '../utils/collapse-phases'
-import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
+import {
+  applyGraphFilter,
+  facetOptions,
+  sameGraphFilter,
+  splitQueryPeople,
+} from '../utils/graph-filter'
 import {
   edgeLook,
   nodeLook,
@@ -34,11 +44,20 @@ export function useGraphExplorer(
   filter: GraphFilter,
   hoveredId: string | null,
 ) {
+  const queryClient = useQueryClient()
+  const querySession = useQuerySession()
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
   // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
   const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
   const queryTicketRef = useRef(0)
+  // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
+  const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
+  // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
+  // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
+  const [queryPending, setQueryPending] = useState(false)
+  const [queryGate] = useState(() => createQueryGate(setQueryPending))
+  useEffect(() => () => queryGate.cancel(), [queryGate])
 
   const path = useMemo(
     () => ({
@@ -155,7 +174,13 @@ export function useGraphExplorer(
   )
 
   const visibleQuery = useMemo(
-    () => query && { question: query.question, scope: query.scope, items: query.items },
+    () =>
+      query && {
+        question: query.question,
+        scope: query.scope,
+        notes: query.notes,
+        items: query.items,
+      },
     [query],
   )
   // 질의 답에 든 사람 — 아래 카드 줄에서 나머지를 흐리게
@@ -174,7 +199,7 @@ export function useGraphExplorer(
   const request = async <T>(
     promise: Promise<T>,
     apply: (value: T) => void,
-    failure: string,
+    failure: string | ((error: unknown) => string),
     isCurrent: () => boolean = () => true,
   ) => {
     const generation = generationRef.current
@@ -182,14 +207,20 @@ export function useGraphExplorer(
     try {
       const value = await promise
       if (fresh()) apply(value)
-    } catch {
-      if (fresh()) dispatch({ type: 'failed', message: failure })
+    } catch (error) {
+      if (fresh()) {
+        const message = typeof failure === 'function' ? failure(error) : failure
+        dispatch({ type: 'failed', message })
+      }
     }
   }
 
   const reset = () => {
     generationRef.current++
     queryTicketRef.current++
+    // 답을 버리는 지점에서는 기다리던 다시 묻기도 취소 — 안 하면 버린 답이 올 때까지 새 질문이 조용히 막힘
+    queryGate.cancel()
+    pendingNeighborsRef.current.clear()
     dispatch({ type: 'reset', graph: result.graph })
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
@@ -233,10 +264,14 @@ export function useGraphExplorer(
       hidden: hiddenNodes,
       dimmed: filterDimmed,
     }),
+    /** 마지막 그래프 요청 실패 문구 (세션 만료 등 화면에도 표시할 오류) */
+    failedMessage: state.last.type === 'failed' ? state.last.message : null,
     /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
     queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
+    /** 그래프에서 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시 · 중복 제출 막기) */
+    queryPending,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
     matchedIds,
     /** 화면을 맞출 때 꼭 보이게 할 노드 */
@@ -246,10 +281,17 @@ export function useGraphExplorer(
     /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
       queryTicketRef.current++
+      queryGate.cancel()
       dispatch({ type: 'pick', id, repeated, filter })
+      const generation = generationRef.current
+      const pending = pendingNeighborsRef.current
+      if (pending.get(id) === generation) return
+      pending.set(id, generation)
       const name = state.nodes.get(id)?.name ?? ''
       void request(
-        getNeighbors(id),
+        queryClient.fetchQuery(graphQueries.neighbors(querySession, id)).finally(() => {
+          if (pending.get(id) === generation) pending.delete(id)
+        }),
         (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
         `${name}의 연결을 불러오지 못했어요.`,
       )
@@ -261,16 +303,25 @@ export function useGraphExplorer(
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
+      const controller = queryGate.start()
+      if (!controller) return false
       const ticket = ++queryTicketRef.current
-      const people = result.people.map((p) => p.id)
+      // 목록에 보이는 결과 인물 전체(그래프 카드 + 검색 행)에서 필터로 숨기거나 흐려진 사람은 빼고 excluded로
+      const allPeople = [
+        ...new Set([...result.people.map((p) => p.id), ...(result.resultPersonIds ?? [])]),
+      ]
+      const { visible, excluded } = splitQueryPeople(allPeople, hiddenNodes, dimmed)
       const askedAt = new Date()
       const askedFilter = filter
       void request(
-        queryGraph(parsed.data, people, []),
+        queryGraph(result.sessionId, parsed.data, visible, excluded, controller.signal),
         (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
-        '질의 결과를 불러오지 못했어요.',
-        () => ticket === queryTicketRef.current,
-      )
+        (error) =>
+          getApiErrorCode(error) === 'SEARCH4041'
+            ? '검색 세션이 만료됐어요. 새로 검색해 주세요.'
+            : (getApiErrorMessage(error) ?? '질의 결과를 불러오지 못했어요.'),
+        () => ticket === queryTicketRef.current && !controller.signal.aborted,
+      ).finally(() => queryGate.finish(controller))
       return true
     },
     reset,
@@ -290,6 +341,8 @@ export function useGraphExplorer(
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
       generationRef.current++
       queryTicketRef.current++
+      queryGate.cancel()
+      pendingNeighborsRef.current.clear()
       dispatch({ type: 'back' })
       return previous?.filter ?? null
     },
@@ -300,6 +353,8 @@ export function useGraphExplorer(
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
       generationRef.current++
+      queryGate.cancel()
+      pendingNeighborsRef.current.clear()
       dispatch({ type: 'restore', turn, filter })
     },
   }
