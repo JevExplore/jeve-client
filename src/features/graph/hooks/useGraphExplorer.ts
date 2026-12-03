@@ -45,8 +45,8 @@ export function useGraphExplorer(
   const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
   const queryTicketRef = useRef(0)
-  // 같은 노드를 연타할 때 중복 이웃 조회가 나가지 않도록 진행 중 노드 id를 추적
-  const pendingNeighborsRef = useRef<Set<string>>(new Set())
+  // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
+  const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
 
   const path = useMemo(
     () => ({
@@ -207,6 +207,7 @@ export function useGraphExplorer(
   const reset = () => {
     generationRef.current++
     queryTicketRef.current++
+    pendingNeighborsRef.current.clear()
     dispatch({ type: 'reset', graph: result.graph })
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
@@ -266,12 +267,14 @@ export function useGraphExplorer(
     pick: (id: string, repeated = false) => {
       queryTicketRef.current++
       dispatch({ type: 'pick', id, repeated, filter })
-      if (pendingNeighborsRef.current.has(id)) return
-      pendingNeighborsRef.current.add(id)
+      const generation = generationRef.current
+      const pending = pendingNeighborsRef.current
+      if (pending.get(id) === generation) return
+      pending.set(id, generation)
       const name = state.nodes.get(id)?.name ?? ''
       void request(
         queryClient.fetchQuery(graphQueries.neighbors(querySession, id)).finally(() => {
-          pendingNeighborsRef.current.delete(id)
+          if (pending.get(id) === generation) pending.delete(id)
         }),
         (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
         `${name}의 연결을 불러오지 못했어요.`,
@@ -318,6 +321,7 @@ export function useGraphExplorer(
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
       generationRef.current++
       queryTicketRef.current++
+      pendingNeighborsRef.current.clear()
       dispatch({ type: 'back' })
       return previous?.filter ?? null
     },
@@ -328,6 +332,7 @@ export function useGraphExplorer(
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
       generationRef.current++
+      pendingNeighborsRef.current.clear()
       dispatch({ type: 'restore', turn, filter })
     },
   }

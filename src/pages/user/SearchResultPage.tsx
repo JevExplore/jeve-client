@@ -19,17 +19,22 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function resolveGraphTurnView(sessionKey: string, turn: SearchTurn): GraphTurnView | null {
+function resolveGraphTurnView(
+  sessionKey: string,
+  turn: SearchTurn,
+  totalLabel: string,
+): GraphTurnView | null {
   const graphResult = toGraphSearchResult(turn.response)
   if (!graphResult) return null
   return {
-    hasPeople: graphResult.people.length > 0,
+    personIds: new Set(graphResult.people.map(({ id }) => id)),
     node: (
       <SearchResultView
         key={`${sessionKey}:${turn.response.sessionId}`}
         question={turn.question}
         askedAt={turn.askedAt}
         result={graphResult}
+        totalLabel={totalLabel}
         embedded
       />
     ),

@@ -29,6 +29,8 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
+  /** 서버 전체 건수 기준 배지 문구 (예: 결과 230명 · 100명 이상) */
+  totalLabel?: string
   /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
   embedded?: boolean
 }
@@ -42,6 +44,7 @@ export default function SearchResultView({
   question,
   askedAt,
   result,
+  totalLabel,
   embedded = false,
 }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
@@ -109,12 +112,13 @@ export default function SearchResultView({
         ? result.notes
         : []
 
-  // 질문 기록: 처음 검색 (지금 필터 기준 몇 명 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  // 질문 기록: 처음 검색 (전체 결과 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  const countSummary = totalLabel ?? `${people.length}명`
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
       {
         question,
-        summary: criteria ? `${people.length}명 · ${criteria}` : `${people.length}명`,
+        summary: criteria ? `${countSummary} · ${criteria}` : countSummary,
         empty: people.length === 0,
         at: askedAt ? new Date(askedAt) : new Date(0),
       },
@@ -125,7 +129,7 @@ export default function SearchResultView({
         at,
       })),
     ],
-    [question, askedAt, people.length, criteria, explorer.history],
+    [question, askedAt, people.length, countSummary, criteria, explorer.history],
   )
 
   return (
@@ -169,6 +173,7 @@ export default function SearchResultView({
             <ResultHeader
               title={question}
               count={people.length}
+              countLabel={totalLabel}
               criteria={criteria}
               scope={scope || undefined}
             />

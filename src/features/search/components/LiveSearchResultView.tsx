@@ -27,14 +27,14 @@ import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
 
 export interface GraphTurnView {
-  hasPeople: boolean
+  personIds: ReadonlySet<string>
   node: ReactNode
 }
 
 interface LiveSearchResultViewProps {
   session: SearchSessionEntry
   /** 그래프 응답일 때 상단 본문으로 렌더링할 관계 그래프 뷰를 생성 */
-  resolveGraph?: (sessionKey: string, turn: SearchTurn) => GraphTurnView | null
+  resolveGraph?: (sessionKey: string, turn: SearchTurn, totalLabel: string) => GraphTurnView | null
 }
 
 interface FollowUpEndState {
@@ -121,13 +121,16 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   const rows = response.rows ?? []
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
+  const totalLabel = formatTotalBadge(response)
   const graphView = useMemo(
-    () => (resolveGraph ? resolveGraph(session.key, currentTurn) : null),
-    [resolveGraph, session.key, currentTurn],
+    () => (resolveGraph ? resolveGraph(session.key, currentTurn, totalLabel) : null),
+    [resolveGraph, session.key, currentTurn, totalLabel],
   )
-  const showSupplementalRows =
-    !graphView ||
-    (rows.length > 0 && (shapeType === 'top_n' || shapeType === 'table' || !graphView.hasPeople))
+  const displayedRows =
+    graphView && shapeType === 'find'
+      ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
+      : rows
+  const showSupplementalRows = !graphView || displayedRows.length > 0
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     if (pending) return
@@ -346,19 +349,22 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       {/* 관계 그래프 결과 본문 */}
       {graphView && graphView.node}
 
-      {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 등 보조 데이터가 있을 때 표시) */}
+      {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
       {showSupplementalRows && (
         <section className="flex flex-col gap-3">
           {graphView && shapeType === 'top_n' && (
             <h2 className="text-label-strong text-secondary">상위 순위 기준 값</h2>
           )}
-          {rows.length === 0 ? (
+          {graphView && shapeType === 'find' && displayedRows.length > 0 && (
+            <h2 className="text-label-strong text-secondary">그래프에 표시되지 않은 결과</h2>
+          )}
+          {displayedRows.length === 0 ? (
             <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
               조건에 맞는 결과가 없어요.
             </div>
           ) : shapeType === 'find' || shapeType === 'top_n' ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {rows.map((row, idx) => {
+              {displayedRows.map((row, idx) => {
                 const personId = resolvePersonId(row)
                 const personName = resolvePersonName(row)
                 const metricValue = shapeType === 'top_n' ? row.value : undefined
@@ -385,7 +391,9 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
               {columns.map((col) => (
                 <div key={col} className="flex flex-col gap-1">
                   <span className="text-label-nav text-placeholder">{col}</span>
-                  <span className="text-title-page text-primary">{formatCell(rows[0][col])}</span>
+                  <span className="text-title-page text-primary">
+                    {formatCell(displayedRows[0][col])}
+                  </span>
                 </div>
               ))}
             </div>
@@ -402,7 +410,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row, rowIdx) => (
+                  {displayedRows.map((row, rowIdx) => (
                     <tr key={rowIdx} className="border-b border-subtle last:border-b-0">
                       {columns.map((col) => (
                         <td key={col} className="px-4 py-2.5 text-primary">

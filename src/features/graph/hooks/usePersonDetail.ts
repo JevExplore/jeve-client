@@ -28,7 +28,7 @@ export function usePersonDetail(
   const personName = person?.name
   const personYears = person?.years ?? null
 
-  if (!key && loaded && 'error' in loaded) setLoaded(null)
+  if (!key && loaded !== null) setLoaded(null)
 
   useEffect(() => {
     if (!id) return

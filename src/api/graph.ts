@@ -104,12 +104,12 @@ export async function getNeighbors(
     `/graph/nodes/${encodeURIComponent(id)}/neighbors`,
     { params: { limit }, signal, timeout: SEARCH_TIMEOUT_MS },
   )
-  const parsed = neighborsEnvelopeSchema.parse(data).result
-  const subgraph = subgraphSchema.parse({ nodes: parsed.nodes, edges: parsed.edges })
+  const { nodes, edges, total, truncated } = neighborsEnvelopeSchema.parse(data).result
   return {
-    ...subgraph,
-    total: parsed.total ?? subgraph.nodes.length,
-    truncated: parsed.truncated ?? false,
+    nodes,
+    edges,
+    total: total ?? nodes.length,
+    truncated: truncated ?? false,
   }
 }
 
