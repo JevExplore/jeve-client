@@ -8,8 +8,10 @@ export interface Insets {
   left: number
 }
 
-/** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 맞출 때 이보다 작게 줄이지 않음 */
+/** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 고른 노드와 이웃을 맞출 때 이보다 작게 줄이지 않음 */
 const READABLE_ZOOM = 0.75
+/** 전체를 맞출 때(처음 · 처음으로 · 질의 답) 하한 — 결과가 많아도 그래프 전체를 한눈에 보이게. 확대하면 다시 읽힘 */
+export const OVERVIEW_ZOOM = 0.2
 /** 노드가 적어도 이보다 크게 키우지 않음 */
 const MAX_FIT_ZOOM = 1.1
 
@@ -26,7 +28,8 @@ interface FitOptions {
 }
 
 /**
- * 전체(centerOnFocus면 고른 노드와 이웃)가 비운 자리 안 가운데에 들어오게 맞추되, 카드가 읽히는 크기보다 작아지거나 1.1배보다 커지지 않게.
+ * 전체(centerOnFocus면 고른 노드와 이웃)가 비운 자리 안 가운데에 들어오게 맞추되, 1.1배보다 커지지 않게.
+ * 고른 노드를 맞출 때는 카드가 읽히는 크기(0.75배)까지만 줄이고, 전체를 맞출 때는 한눈에 보이게 0.2배까지 줄임.
  * 다 안 들어오면 카드 크기는 그대로 두고, 보고 있던 노드가 잘리지 않게 최소한만 옮김 (나머지는 끌어서 봄)
  */
 export function fittedViewport(
@@ -40,7 +43,7 @@ export function fittedViewport(
   const width = cy.width() - left - right
   const height = cy.height() - top - bottom
   const zoom = Math.max(
-    READABLE_ZOOM,
+    centerOnFocus ? READABLE_ZOOM : OVERVIEW_ZOOM,
     Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM),
   )
   const pan = {

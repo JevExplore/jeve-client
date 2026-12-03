@@ -96,6 +96,8 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  // 그래프 화면의 보조 목록(그래프 밖 결과 · 순위 값 · 표)은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
+  const [rowsOpen, setRowsOpen] = useState(false)
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -131,6 +133,15 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
       : rows
   const showSupplementalRows = !graphView || displayedRows.length > 0
+  const showFollowUps = !graphView && !viewingEarlierTurn && followUps.length > 0
+  const supplementToggle =
+    graphView && displayedRows.length > 0
+      ? shapeType === 'find'
+        ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
+        : shapeType === 'top_n'
+          ? '순위 기준 값 보기'
+          : '표로 보기'
+      : null
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     if (pending) return
@@ -288,7 +299,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         // 그래프 화면은 한 화면에 맞춤: 그래프가 남는 높이를 다 쓰고 나머지 줄(탭 · 안내 · 보조 목록 · 입력창)은 제 높이만.
         // 창이 낮아 그래프 줄 최소 400px(SearchResultView)이 안 들어갈 때만 바깥이 스크롤됨
         graphView
-          ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4 *:shrink-0'
+          ? 'flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 py-3 *:shrink-0'
           : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
       }
     >
@@ -341,7 +352,13 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
 
       {/* 에이전트 해석 안내(notes) */}
       {notes.length > 0 && (
-        <div className="flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-secondary">
+        <div
+          className={
+            graphView
+              ? 'flex flex-col gap-0.5 rounded-xl border border-subtle bg-subtle px-4 py-2 text-body-medium text-secondary'
+              : 'flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-secondary'
+          }
+        >
           {notes.map((note, idx) => (
             <p key={`${idx}-${note}`}>{note}</p>
           ))}
@@ -356,8 +373,8 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       )}
 
       {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
-      {showSupplementalRows && (
-        // 그래프 아래 보조 목록은 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게)
+      {showSupplementalRows && (!graphView || rowsOpen) && (
+        // 그래프 아래 보조 목록은 펼쳤을 때도 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게)
         <section
           className={
             graphView ? 'flex max-h-44 flex-col gap-3 overflow-y-auto' : 'flex flex-col gap-3'
@@ -437,21 +454,32 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         </section>
       )}
 
-      {/* 추천 후속 질문 (마지막 턴 기준) */}
-      {!viewingEarlierTurn && followUps.length > 0 && (
+      {/* 접어 둔 보조 목록 버튼(그래프 화면) + 추천 후속 질문(검색 이어 묻기라 그래프 화면에는 안 보임) */}
+      {(supplementToggle || showFollowUps) && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label-nav text-placeholder">추천 후속 질문</span>
-          {followUps.map((item) => (
+          {supplementToggle && (
             <button
-              key={item}
               type="button"
-              disabled={pending}
-              onClick={() => void submitFollowUp(item, sessionExpired)}
-              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary disabled:opacity-50"
+              aria-expanded={rowsOpen}
+              onClick={() => setRowsOpen((open) => !open)}
+              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
             >
-              {item}
+              {rowsOpen ? '접기' : supplementToggle}
             </button>
-          ))}
+          )}
+          {showFollowUps && <span className="text-label-nav text-placeholder">추천 후속 질문</span>}
+          {showFollowUps &&
+            followUps.map((item) => (
+              <button
+                key={item}
+                type="button"
+                disabled={pending}
+                onClick={() => void submitFollowUp(item, sessionExpired)}
+                className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary disabled:opacity-50"
+              >
+                {item}
+              </button>
+            ))}
         </div>
       )}
 
@@ -472,46 +500,46 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         </p>
       )}
 
-      {/* 이어 묻기 입력창 */}
-      <form
-        onSubmit={onSubmit}
-        className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
-      >
-        {viewingEarlierTurn && !sessionExpired && (
-          <p className="text-label-nav text-placeholder">
-            이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
-          </p>
-        )}
-        <div className="flex items-end gap-3">
-          <textarea
-            rows={1}
-            maxLength={QUESTION_MAX}
-            disabled={pending}
-            aria-label="결과에서 이어서 질문하기"
-            placeholder={
-              sessionExpired
-                ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
-                : viewingEarlierTurn
-                  ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
-                  : graphView
-                    ? '새 조건으로 이어서 검색해 보세요 (기록에 저장). 예: 이 중 PM 맡은 사람'
+      {/* 이어 묻기 입력창 — 그래프 화면에는 없음 (꼬리 질문은 그래프 안 입력창, 새 질문은 사이드바 '새 질문'으로 새 대화) */}
+      {!graphView && (
+        <form
+          onSubmit={onSubmit}
+          className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
+        >
+          {viewingEarlierTurn && !sessionExpired && (
+            <p className="text-label-nav text-placeholder">
+              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
+            </p>
+          )}
+          <div className="flex items-end gap-3">
+            <textarea
+              rows={1}
+              maxLength={QUESTION_MAX}
+              disabled={pending}
+              aria-label="결과에서 이어서 질문하기"
+              placeholder={
+                sessionExpired
+                  ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
+                  : viewingEarlierTurn
+                    ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
                     : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
-            }
-            value={followUpText}
-            onChange={(event) => {
-              setFollowUpText(event.target.value)
-              if (endState) setEndState(null)
-              if (errorMessage) setErrorMessage(null)
-            }}
-            onKeyDown={onKeyDown}
-            className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
-          />
-          <SendButton
-            enabled={!pending && questionTextSchema.safeParse(followUpText).success}
-            pending={pending}
-          />
-        </div>
-      </form>
+              }
+              value={followUpText}
+              onChange={(event) => {
+                setFollowUpText(event.target.value)
+                if (endState) setEndState(null)
+                if (errorMessage) setErrorMessage(null)
+              }}
+              onKeyDown={onKeyDown}
+              className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
+            />
+            <SendButton
+              enabled={!pending && questionTextSchema.safeParse(followUpText).success}
+              pending={pending}
+            />
+          </div>
+        </form>
+      )}
     </div>
   )
 }

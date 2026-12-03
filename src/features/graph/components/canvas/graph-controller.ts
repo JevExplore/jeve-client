@@ -23,7 +23,7 @@ import {
   type ColumnHead,
   type Point,
 } from './layouts'
-import { fittedViewport, type Insets } from './viewport'
+import { fittedViewport, OVERVIEW_ZOOM, type Insets } from './viewport'
 
 export type { ColumnHead, Insets }
 
@@ -116,8 +116,8 @@ export class GraphController {
     this.cy = cytoscape({
       container,
       style: buildGraphStyle(container),
-      // 카드가 읽히는 크기보다 많이 작아지지 않게 축소 한계를 둠
-      minZoom: 0.55,
+      // 전체 맞춤(OVERVIEW_ZOOM)까지는 줄어들게. 그보다 작게는 손으로도 못 줄임
+      minZoom: OVERVIEW_ZOOM,
       maxZoom: 1.6,
       boxSelectionEnabled: false,
       autounselectify: true,
