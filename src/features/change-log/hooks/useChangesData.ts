@@ -246,6 +246,8 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     pageStart,
     pageItems: filtered.slice(pageStart, pageStart + pageSize),
     filteredCount: filtered.length,
+    /** 지금까지 받은 기록 수 (거르기 전). 0이면 받은 목록이 없음 */
+    loadedCount: entries.length,
     selected: entries.find((e) => e.id === selectedId) ?? null,
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
