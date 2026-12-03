@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -11,6 +12,11 @@ export default defineConfig(({ mode }) => {
     resolve: {
       // tsconfig.app.json의 paths(@/*)를 그대로 사용
       tsconfigPaths: true,
+    },
+    // 단위 테스트(pnpm test). storage, BroadcastChannel을 쓰는 인증 로직이라 jsdom에서 돌림
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.ts'],
     },
     server: {
       // 개발 중 /api 요청을 Spring Boot로 전달 (배포에서는 nginx가 같은 역할)

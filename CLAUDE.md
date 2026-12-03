@@ -9,7 +9,8 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
   - pnpm 버전은 `package.json`의 `packageManager`가 기준 (CI도 이걸 따름)
   - 설치는 `pnpm install --frozen-lockfile`. lock 파일이 바뀌면 의도한 변경인지 확인
 - Node 최소 버전은 `package.json` `engines`(`>=22.22.0`), 로컬 권장은 `.nvmrc`(24)
-- 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm build` (CI와 같음. `build`에 `tsc -b`가 들어 있음)
+- 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm test && pnpm build` (CI와 같음. `build`에 `tsc -b`가 들어 있음)
+- 단위 테스트는 vitest(jsdom). `src/**/*.test.ts`로 옆에 둠. 지금은 인증·세션(`auth-store`, `session`, `client`)만 있음
 - `main`에 push되면 `deploy.yml`이 돌아 바로 배포된다. 머지가 곧 배포
 
 ## 코드 규칙
