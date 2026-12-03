@@ -18,6 +18,8 @@ interface ReviewTableProps {
   toolbar: ReactNode
   /** 목록을 처음 불러오는 중. 행 자리에 스켈레톤, 아래 개수 · 페이지 이동은 숨김 */
   loading?: boolean
+  /** 목록을 못 받음 (처음 불러오기 실패 · 권한 없음). 표 틀은 그대로 두고 행 자리에 이 문구를 보임 */
+  failure?: ReactNode
   /** 표 높이에 맞는 행 수를 재는 목록 */
   listRef: Ref<HTMLUListElement>
   items: ReviewItem[]
@@ -37,6 +39,7 @@ interface ReviewTableProps {
 export default function ReviewTable({
   toolbar,
   loading = false,
+  failure,
   listRef,
   items,
   selectedKey,
@@ -52,6 +55,8 @@ export default function ReviewTable({
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
   // 응답이 빠르면 번쩍이지 않게 잠깐 뒤에 보임
   const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
+  // 처음 불러오는 중이거나 못 받았으면 개수 · 페이지 이동을 숨김
+  const blocked = loading || failure !== undefined
 
   return (
     <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
@@ -106,12 +111,17 @@ export default function ReviewTable({
             </li>
           )
         })}
-        {!loading && items.length === 0 && (
+        {failure !== undefined && (
+          <li className="flex h-full flex-col items-center justify-center gap-3 py-16 text-body text-placeholder">
+            {failure}
+          </li>
+        )}
+        {!blocked && items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">검토할 항목이 없어요.</li>
         )}
       </ul>
 
-      {!loading && (
+      {!blocked && (
         <footer className="flex items-center justify-between pt-3">
           <span className="text-small text-placeholder">{range}</span>
           <Pagination page={page} totalPages={totalPages} onChange={onPageChange} />
