@@ -10,6 +10,7 @@ import { questionTextSchema } from '@/features/search'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
+import { createQueryGate } from '../utils/query-gate'
 import { collapsePhases } from '../utils/collapse-phases'
 import {
   applyGraphFilter,
@@ -54,9 +55,9 @@ export function useGraphExplorer(
   const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
   // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
   // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
-  const queryControllerRef = useRef<AbortController | null>(null)
   const [queryPending, setQueryPending] = useState(false)
-  useEffect(() => () => queryControllerRef.current?.abort(), [])
+  const [queryGate] = useState(() => createQueryGate(setQueryPending))
+  useEffect(() => () => queryGate.cancel(), [queryGate])
 
   const path = useMemo(
     () => ({
@@ -217,6 +218,8 @@ export function useGraphExplorer(
   const reset = () => {
     generationRef.current++
     queryTicketRef.current++
+    // 답을 버리는 지점에서는 기다리던 다시 묻기도 취소 — 안 하면 버린 답이 올 때까지 새 질문이 조용히 막힘
+    queryGate.cancel()
     pendingNeighborsRef.current.clear()
     dispatch({ type: 'reset', graph: result.graph })
   }
@@ -278,6 +281,7 @@ export function useGraphExplorer(
     /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
       queryTicketRef.current++
+      queryGate.cancel()
       dispatch({ type: 'pick', id, repeated, filter })
       const generation = generationRef.current
       const pending = pendingNeighborsRef.current
@@ -299,7 +303,8 @@ export function useGraphExplorer(
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
-      if (queryControllerRef.current) return false
+      const controller = queryGate.start()
+      if (!controller) return false
       const ticket = ++queryTicketRef.current
       // 목록에 보이는 결과 인물 전체(그래프 카드 + 검색 행)에서 필터로 숨기거나 흐려진 사람은 빼고 excluded로
       const allPeople = [
@@ -308,9 +313,6 @@ export function useGraphExplorer(
       const { visible, excluded } = splitQueryPeople(allPeople, hiddenNodes, dimmed)
       const askedAt = new Date()
       const askedFilter = filter
-      const controller = new AbortController()
-      queryControllerRef.current = controller
-      setQueryPending(true)
       void request(
         queryGraph(result.sessionId, parsed.data, visible, excluded, controller.signal),
         (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
@@ -319,10 +321,7 @@ export function useGraphExplorer(
             ? '검색 세션이 만료됐어요. 새로 검색해 주세요.'
             : (getApiErrorMessage(error) ?? '질의 결과를 불러오지 못했어요.'),
         () => ticket === queryTicketRef.current && !controller.signal.aborted,
-      ).finally(() => {
-        if (queryControllerRef.current === controller) queryControllerRef.current = null
-        if (!controller.signal.aborted) setQueryPending(false)
-      })
+      ).finally(() => queryGate.finish(controller))
       return true
     },
     reset,
@@ -342,6 +341,7 @@ export function useGraphExplorer(
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
       generationRef.current++
       queryTicketRef.current++
+      queryGate.cancel()
       pendingNeighborsRef.current.clear()
       dispatch({ type: 'back' })
       return previous?.filter ?? null
@@ -353,6 +353,7 @@ export function useGraphExplorer(
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
       generationRef.current++
+      queryGate.cancel()
       pendingNeighborsRef.current.clear()
       dispatch({ type: 'restore', turn, filter })
     },
