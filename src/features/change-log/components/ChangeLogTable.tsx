@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import {
   FilterDropdown,
@@ -39,6 +39,10 @@ interface ChangeLogTableProps {
   canLoadMore?: boolean
   /** 서버에서 다음 묶음을 불러오는 중 */
   isLoadingMore?: boolean
+  /** 목록을 못 받음 (처음 불러오기 실패 · 권한 없음). 표 틀은 그대로 두고 행 자리에 이 문구를 보임 */
+  failure?: ReactNode
+  /** 이미 받은 목록은 보이는데 다시 받기가 실패함 — 열 이름 위에 (ReloadFailedAlert) */
+  notice?: ReactNode
 }
 
 /** 처리 내역 표 — 출처 탭 · 필터 · 열 이름 · 행 · 페이지 */
@@ -62,12 +66,16 @@ export default function ChangeLogTable({
   hasMore,
   canLoadMore,
   isLoadingMore,
+  failure,
+  notice,
 }: ChangeLogTableProps) {
+  // 못 받았으면 탭 숫자를 숨김 (다른 표와 같음)
+  const failed = failure !== undefined
   const tabs: SegmentedOption<ChangeLogTab>[] = [
-    { value: 'all', label: '전체', count: counts.all },
-    { value: 'review', label: '검토 승인', count: counts.review },
-    { value: 'alias', label: '별칭 사전', count: counts.alias },
-    { value: 'master', label: '마스터 데이터', count: counts.master },
+    { value: 'all', label: '전체', count: failed ? undefined : counts.all },
+    { value: 'review', label: '검토 승인', count: failed ? undefined : counts.review },
+    { value: 'alias', label: '별칭 사전', count: failed ? undefined : counts.alias },
+    { value: 'master', label: '마스터 데이터', count: failed ? undefined : counts.master },
   ]
   const periods: FilterOption<ChangeLogPeriod>[] = [
     { value: 'all', label: '전체 기간' },
@@ -114,6 +122,7 @@ export default function ChangeLogTable({
           onChange={(value) => onFilterChange('actor', value)}
         />
       </div>
+      {notice}
 
       <div
         aria-hidden
@@ -136,7 +145,12 @@ export default function ChangeLogTable({
             />
           </li>
         ))}
-        {items.length === 0 && (
+        {failure !== undefined && (
+          <li className="flex h-full flex-col items-center justify-center gap-3 py-16 text-body text-placeholder">
+            {failure}
+          </li>
+        )}
+        {failure === undefined && items.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">
             {isLoadingMore
               ? '이전 내역을 불러오는 중…'
@@ -149,19 +163,22 @@ export default function ChangeLogTable({
         )}
       </ul>
 
-      <footer className="flex items-center justify-between pt-3">
-        <span className="text-small text-placeholder">
-          {range}
-          {isLoadingMore && items.length > 0 && ' · 이전 내역 불러오는 중…'}
-        </span>
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          hasMore={canLoadMore}
-          disabled={isLoadingMore}
-          onChange={onPageChange}
-        />
-      </footer>
+      {/* 못 받았으면 개수 · 페이지 이동을 숨김 (다른 표와 같음) */}
+      {!failed && (
+        <footer className="flex items-center justify-between pt-3">
+          <span className="text-small text-placeholder">
+            {range}
+            {isLoadingMore && items.length > 0 && ' · 이전 내역 불러오는 중…'}
+          </span>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            hasMore={canLoadMore}
+            disabled={isLoadingMore}
+            onChange={onPageChange}
+          />
+        </footer>
+      )}
     </section>
   )
 }

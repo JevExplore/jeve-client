@@ -284,6 +284,8 @@ export function useDictionaryData() {
     isPending: listQuery.isPending,
     isError: listQuery.isError,
     isDenied: data === null,
+    /** 한 번이라도 목록을 받음 (0건 응답도). 그 뒤 실패는 갱신 실패로 봄 */
+    hasLoaded: data != null,
     isFetching: normalizedQuery !== debouncedQuery || listQuery.isPlaceholderData,
     isRetrying: listQuery.isFetching,
     retry: () => void listQuery.refetch({ cancelRefetch: false }),

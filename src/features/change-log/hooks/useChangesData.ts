@@ -312,9 +312,12 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     },
     totalPages,
     pageStart,
-    pageItems: filtered.slice(pageStart, pageStart + pageSize),
+    pageItems: isDenied ? [] : filtered.slice(pageStart, pageStart + pageSize),
     filteredCount: filtered.length,
-    selected: entries.find((e) => e.id === selectedId) ?? null,
+    /** 한 번이라도 목록을 받음 (0건 응답도). 그 뒤 실패는 갱신 실패로 봄 */
+    hasLoaded: result.data !== undefined,
+    // 권한이 없어졌으면 받아 둔 기록 · 상세를 감추고 표 안 안내만
+    selected: isDenied ? null : (entries.find((e) => e.id === selectedId) ?? null),
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
     hasMore: hasNextPage,
