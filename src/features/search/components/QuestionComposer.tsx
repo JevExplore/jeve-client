@@ -7,7 +7,9 @@ import SendButton from './SendButton'
 
 interface QuestionComposerProps {
   /** 보냈으면 true (입력창을 비움) */
-  onAsk: (question: string) => boolean
+  onAsk: (question: string) => boolean | Promise<boolean>
+  pending?: boolean
+  onDraftChange?: () => void
 }
 
 /** 입력창이 이 높이를 넘으면 안에서 스크롤 (px) */
@@ -17,13 +19,20 @@ const MAX_HEIGHT = 200
  * Figma Question Input (66:64) — 여러 줄로 늘어나는 질문 입력 + 보내기
  * Enter 보내기 · Shift+Enter 줄바꿈 (한글 조합 중 Enter는 무시)
  */
-export default function QuestionComposer({ onAsk }: QuestionComposerProps) {
+export default function QuestionComposer({
+  onAsk,
+  pending = false,
+  onDraftChange,
+}: QuestionComposerProps) {
   const [value, setValue] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useAutosize(textareaRef, value, MAX_HEIGHT)
 
   const send = () => {
-    if (onAsk(value)) setValue('')
+    if (pending) return
+    void Promise.resolve(onAsk(value)).then((accepted) => {
+      if (accepted) setValue('')
+    })
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -49,15 +58,25 @@ export default function QuestionComposer({ onAsk }: QuestionComposerProps) {
         autoFocus
         rows={1}
         maxLength={QUESTION_MAX}
+        disabled={pending}
         aria-label="찾고 싶은 인재 질문"
         placeholder="찾고 싶은 인재를 물어보세요. 예: SOFA 사업을 함께 한 사람 중 AWS를 써 본 사람은?"
         value={value}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => {
+          setValue(event.target.value)
+          onDraftChange?.()
+        }}
         onKeyDown={onKeyDown}
-        className="w-full resize-none bg-transparent pr-1.5 text-body-input text-primary outline-none placeholder:text-placeholder"
+        className="w-full resize-none bg-transparent pr-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
       />
-      <div className="flex justify-end">
-        <SendButton enabled={questionTextSchema.safeParse(value).success} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-body-medium text-placeholder">
+          {pending ? '인재 검색 에이전트가 답변을 찾고 있어요…' : ''}
+        </span>
+        <SendButton
+          enabled={!pending && questionTextSchema.safeParse(value).success}
+          pending={pending}
+        />
       </div>
     </form>
   )

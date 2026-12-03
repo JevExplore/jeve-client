@@ -13,15 +13,13 @@ interface HistoryState {
   records: QuestionRecord[]
   /** 서버에서 받은 목록으로 교체 (진행 중인 낙관적 변경은 유지) */
   hydrate: (records: QuestionRecord[]) => void
-  /** 새 질문을 기록하고 그 기록을 돌려줌 (검색 API 연동 전 임시 클라이언트 추가용) */
-  add: (question: string) => QuestionRecord
+  /** 서버가 저장한 실제 질문 기록(historyId)을 스토어·캐시에 즉시 반영 */
+  upsertServerRecord: (record: QuestionRecord) => void
   togglePin: (id: string) => void
   rename: (id: string, title: string) => void
   remove: (id: string) => void
 }
 
-/** 검색 API(#77) 연결 전 add()로 만든 임시 기록 ID — 서버에 없어 PATCH/DELETE 호출을 생략 */
-const localOnlyIds = new Set<string>()
 /** 항목·필드별 최신 요청 순번 — 연속 호출 시 늦게 도착한 앞 응답·오류가 최신 상태를 덮지 않게 */
 const pinSeq = new Map<string, number>()
 const renameSeq = new Map<string, number>()
@@ -33,7 +31,6 @@ const pendingDeletes = new Set<string>()
 let activeQueryClient: QueryClient | null = null
 
 function clearPendingState() {
-  localOnlyIds.clear()
   pinSeq.clear()
   renameSeq.clear()
   pinInFlight.clear()
@@ -57,7 +54,6 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
   records: [],
   hydrate: (records) => {
     const current = new Map(get().records.map((r) => [r.id, r]))
-    const serverIds = new Set(records.map((r) => r.id))
     const merged = records
       .filter((r) => !pendingDeletes.has(r.id))
       .map((r) => {
@@ -69,22 +65,28 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
           ...(renameInFlight.has(r.id) ? { title: cur.title } : {}),
         }
       })
-    const localOnly = get().records.filter((r) => localOnlyIds.has(r.id) && !serverIds.has(r.id))
-    set({ records: [...localOnly, ...merged] })
+    set({ records: merged })
   },
-  add: (question) => {
-    const now = new Date().toISOString()
-    const record: QuestionRecord = {
-      id: crypto.randomUUID(),
-      title: question,
-      question,
-      pinned: false,
-      askedAt: now,
-      updatedAt: now,
+  upsertServerRecord: (record) => {
+    const apply = (records: QuestionRecord[]) => {
+      const existing = records.find((r) => r.id === record.id)
+      if (!existing) return [record, ...records]
+      return records.map((r) =>
+        r.id === record.id
+          ? {
+              ...r,
+              resultCount: record.resultCount ?? r.resultCount,
+              updatedAt: record.updatedAt ?? r.updatedAt,
+            }
+          : r,
+      )
     }
-    localOnlyIds.add(record.id)
-    set((state) => ({ records: [record, ...state.records] }))
-    return record
+    set((state) => ({ records: apply(state.records) }))
+    const session = getQuerySession()
+    syncHistoryCache(session, apply)
+    if (activeQueryClient) {
+      void activeQueryClient.invalidateQueries({ queryKey: historyQueries.all(session) })
+    }
   },
   togglePin: (id) => {
     const target = get().records.find((r) => r.id === id)
@@ -94,7 +96,6 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     set((state) => ({
       records: state.records.map((r) => (r.id === id ? { ...r, pinned: nextPinned } : r)),
     }))
-    if (localOnlyIds.has(id)) return
     const session = getQuerySession()
     const seq = (pinSeq.get(id) ?? 0) + 1
     pinSeq.set(id, seq)
@@ -130,7 +131,6 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     set((state) => ({
       records: state.records.map((r) => (r.id === id ? { ...r, title } : r)),
     }))
-    if (localOnlyIds.has(id)) return
     const session = getQuerySession()
     const seq = (renameSeq.get(id) ?? 0) + 1
     renameSeq.set(id, seq)
@@ -163,7 +163,6 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     const target = get().records.find((r) => r.id === id)
     if (!target) return
     set((state) => ({ records: state.records.filter((r) => r.id !== id) }))
-    if (localOnlyIds.delete(id)) return
     const session = getQuerySession()
     pendingDeletes.add(id)
     void deleteQuestionHistory(id)
