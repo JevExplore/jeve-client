@@ -1,4 +1,4 @@
-import { Button } from '@/common/components'
+import { Button, ReloadFailedAlert } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 import {
   DictionaryHeader,
@@ -27,26 +27,6 @@ export default function AliasDictionaryPage() {
         onAdd={dictionary.openAdd}
       />
 
-      {dictionary.isDenied && (
-        <div className="rounded-lg border border-subtle bg-surface px-5 py-4 text-body text-secondary">
-          별칭 사전을 볼 권한이 없어요.
-        </div>
-      )}
-
-      {dictionary.isError && !dictionary.isDenied && (
-        <div className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-5 py-3.5 text-body text-secondary">
-          <span>별칭 사전을 불러오지 못했어요.</span>
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={dictionary.isRetrying}
-            onClick={dictionary.retry}
-          >
-            다시 불러오기
-          </Button>
-        </div>
-      )}
-
       <DictionaryTable
         tab={dictionary.tab}
         onTabChange={dictionary.setTab}
@@ -62,6 +42,33 @@ export default function AliasDictionaryPage() {
         onPageChange={dictionary.setPage}
         loading={dictionary.isPending}
         stale={dictionary.isFetching}
+        failure={
+          dictionary.isDenied ? (
+            '별칭 사전을 볼 권한이 없어요.'
+          ) : dictionary.isError && !dictionary.hasLoaded ? (
+            <>
+              별칭 사전을 불러오지 못했어요.
+              <Button
+                variant="secondary"
+                disabled={dictionary.isRetrying}
+                onClick={dictionary.retry}
+              >
+                다시 불러오기
+              </Button>
+            </>
+          ) : undefined
+        }
+        notice={
+          dictionary.isError &&
+          !dictionary.isDenied &&
+          dictionary.hasLoaded && (
+            <ReloadFailedAlert
+              listName="별칭 사전"
+              reloading={dictionary.isRetrying}
+              onReload={dictionary.retry}
+            />
+          )
+        }
       />
 
       <DictionarySidePanel

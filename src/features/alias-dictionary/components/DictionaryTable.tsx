@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import {
   AliasChip,
   Icon,
@@ -32,6 +34,10 @@ interface DictionaryTableProps {
   onPageChange?: (page: number) => void
   loading?: boolean
   stale?: boolean
+  /** 목록을 못 받음 (처음 불러오기 실패 · 권한 없음). 표 틀은 그대로 두고 행 자리에 이 문구를 보임 */
+  failure?: ReactNode
+  /** 이미 받은 목록은 보이는데 다시 받기가 실패함 — 열 이름 위에 (ReloadFailedAlert) */
+  notice?: ReactNode
 }
 
 const TYPES: DictionaryType[] = ['client', 'tech', 'role']
@@ -52,6 +58,8 @@ export default function DictionaryTable({
   onPageChange,
   loading = false,
   stale = false,
+  failure,
+  notice,
 }: DictionaryTableProps) {
   const tabs: TabOption<DictionaryType>[] = TYPES.map((type) => ({
     value: type,
@@ -75,6 +83,7 @@ export default function DictionaryTable({
         className="-mx-4 mb-3 border-b border-subtle px-4"
       />
 
+      {notice}
       <TableHead>
         <span className="w-16 shrink-0">코드</span>
         <span className="w-42 shrink-0">이름</span>
@@ -138,15 +147,20 @@ export default function DictionaryTable({
             </li>
           )
         })}
-        {!loading && entries.length === 0 && (
+        {failure !== undefined && entries.length === 0 && (
+          <li className="flex h-full flex-col items-center justify-center gap-3 py-16 text-body text-placeholder">
+            {failure}
+          </li>
+        )}
+        {failure === undefined && !loading && entries.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">맞는 항목이 없어요.</li>
         )}
-        {loading && entries.length === 0 && (
+        {failure === undefined && loading && entries.length === 0 && (
           <li className="py-16 text-center text-body text-placeholder">불러오는 중…</li>
         )}
       </ul>
 
-      {onPageChange && (
+      {onPageChange && failure === undefined && (
         <footer className="flex items-center justify-between pt-3">
           <span className="text-small text-placeholder">{range}</span>
           <Pagination page={page} totalPages={Math.max(1, totalPages)} onChange={onPageChange} />

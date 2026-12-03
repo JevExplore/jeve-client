@@ -10,6 +10,30 @@ import type { ChangeAction, ChangeCode, ChangeLogEntry, ChangeSource } from '../
 
 export type ChangeLogTab = 'all' | 'review' | 'alias' | 'master'
 
+/** 기간 필터 — 오늘은 한국 시간 0시부터 */
+export type ChangeLogPeriod = 'all' | 'today' | '7d' | '30d'
+
+export interface ChangeLogFilters {
+  period: ChangeLogPeriod
+  type: 'all' | ReviewType
+  /** 처리자 이름. 'all'이면 전체 */
+  actor: string
+}
+
+const NO_FILTERS: ChangeLogFilters = { period: 'all', type: 'all', actor: 'all' }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000
+
+/** 기간의 시작 시각 (ms). 전체면 null */
+function periodStart(period: ChangeLogPeriod, now: number): number | null {
+  if (period === 'all') return null
+  // 한국 시간 오늘 0시
+  const todayStart = Math.floor((now + KST_OFFSET_MS) / DAY_MS) * DAY_MS - KST_OFFSET_MS
+  if (period === 'today') return todayStart
+  return todayStart - (period === '7d' ? 6 : 29) * DAY_MS
+}
+
 /** 한 페이지 행 수 기본값 (Figma 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
 export const DEFAULT_PAGE_SIZE = 9
 
@@ -42,6 +66,12 @@ function formatKstParts(iso?: string | null): { time: string; date: string; full
     date: `${month}월 ${day}일`,
     full: `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')} ${hour}:${minute}`,
   }
+}
+
+function parseTime(iso?: string | null): number | null {
+  if (!iso) return null
+  const ms = new Date(iso).getTime()
+  return Number.isNaN(ms) ? null : ms
 }
 
 function mapSource(source: string): ChangeSource {
@@ -128,6 +158,7 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     id: item.id,
     time,
     date,
+    at: parseTime(item.at),
     type,
     source,
     action,
@@ -171,28 +202,56 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   const [tab, setTab] = useState<ChangeLogTab>('all')
   const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<ChangeLogFilters>(NO_FILTERS)
   const [page, setPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 기간 기준 시각. 화면을 열어 둔 동안에도 1분마다 갱신 (자정이 지나면 '오늘'이 바뀜)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const since = periodStart(filters.period, now)
+  const q = query.trim().toLowerCase()
+  // 탭을 뺀 조건 (기간 · 유형 · 처리자 · 검색어) — 탭 숫자도 이 조건으로 셈
+  const matched = useMemo(
+    () =>
+      entries.filter(
+        (e) =>
+          (since === null || (e.at !== null && e.at >= since)) &&
+          (filters.type === 'all' || e.type === filters.type) &&
+          (filters.actor === 'all' || e.actor === filters.actor) &&
+          (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
+      ),
+    [entries, since, filters.type, filters.actor, q],
+  )
 
   const counts = useMemo(
     () =>
       Object.fromEntries(
         (['all', 'review', 'alias', 'master'] as const).map((t) => [
           t,
-          entries.filter((e) => inTab(e, t)).length,
+          matched.filter((e) => inTab(e, t)).length,
         ]),
       ) as Record<ChangeLogTab, number>,
+    [matched],
+  )
+
+  const filtered = useMemo(() => matched.filter((e) => inTab(e, tab)), [matched, tab])
+
+  // 처리자 메뉴 — 지금까지 불러온 기록의 처리자 (가나다순)
+  const actors = useMemo(
+    () => [...new Set(entries.map((e) => e.actor))].sort((a, b) => a.localeCompare(b, 'ko')),
     [entries],
   )
 
-  const q = query.trim().toLowerCase()
-  const filtered = useMemo(() => {
-    return entries.filter(
-      (e) =>
-        inTab(e, tab) &&
-        (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
-    )
-  }, [entries, tab, q])
+  // 기록은 최신순으로 옴. 기간을 골랐고 이미 그 기간보다 오래된 기록까지 받았으면 더 안 불러옴
+  const oldestAt = entries.reduce<number | null>(
+    (oldest, e) => (e.at !== null && (oldest === null || e.at < oldest) ? e.at : oldest),
+    null,
+  )
+  const coveredPeriod = since !== null && oldestAt !== null && oldestAt < since
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
@@ -203,10 +262,13 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   // 이력을 끝까지 받지 않게 (오래된 기록까지 찾는 건 서버가 탭 · 검색어를 받으면, #132)
   // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴).
   // 어느 요청이든 실패하면 멈춤 (최신 묶음 재조회 실패를 다음 묶음 성공이 덮지 않게)
-  const { fetchStatus, hasNextPage, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
+  const { fetchStatus, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
+  const hasNextPage = Boolean(result.hasNextPage) && !coveredPeriod
   const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
-  const autoKey = `${tab}\u0000${q}\u0000${filtered.length}`
+  const autoKey = [tab, q, filters.period, filters.type, filters.actor, filtered.length].join(
+    '\u0000',
+  )
   const triedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!atLastPage || !hasNextPage || fetchStatus !== 'idle' || !isSuccess) return
@@ -217,7 +279,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   // 자동 조회가 멈춘 뒤 마지막 쪽에서 다음을 누르면 한 묶음 더 (같은 검색으로 더 오래된 기록 찾기)
   // 누른 쪽 번호를 남겨 둠 → 받은 뒤 새 쪽이 생기면 그 쪽으로 (없으면 지금 쪽 그대로)
-  const canLoadMore = Boolean(hasNextPage) && fetchStatus === 'idle'
+  const canLoadMore = hasNextPage && fetchStatus === 'idle'
   const loadNextBatch = (nextPage: number) => {
     if (!canLoadMore) return
     triedKeyRef.current = autoKey
@@ -237,6 +299,12 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
       setQuery(q)
       setPage(1)
     },
+    filters,
+    setFilter: <K extends keyof ChangeLogFilters>(key: K, value: ChangeLogFilters[K]) => {
+      setFilters((prev) => ({ ...prev, [key]: value }))
+      setPage(1)
+    },
+    actors,
     page: currentPage,
     setPage: (p: number) => {
       if (p > totalPages) loadNextBatch(p)
@@ -244,12 +312,16 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     },
     totalPages,
     pageStart,
-    pageItems: filtered.slice(pageStart, pageStart + pageSize),
+    pageItems: isDenied ? [] : filtered.slice(pageStart, pageStart + pageSize),
     filteredCount: filtered.length,
-    selected: entries.find((e) => e.id === selectedId) ?? null,
+    /** 한 번이라도 목록을 받음 (0건 응답도). 그 뒤 실패는 갱신 실패로 봄 */
+    hasLoaded: result.data !== undefined,
+    // 권한이 없어졌으면 받아 둔 기록 · 상세를 감추고 표 안 안내만
+    selected: isDenied ? null : (entries.find((e) => e.id === selectedId) ?? null),
     select: setSelectedId,
     clearSelection: () => setSelectedId(null),
-    hasMore: Boolean(hasNextPage),
+    hasMore: hasNextPage,
+    isFiltered: filters.period !== 'all' || filters.type !== 'all' || filters.actor !== 'all',
     canLoadMore,
     isLoadingMore: isFetchingNextPage,
     isPending: result.isPending,

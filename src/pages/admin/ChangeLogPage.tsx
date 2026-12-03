@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, SidePanel } from '@/common/components'
+import { Button, ReloadFailedAlert, SidePanel } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { cn } from '@/common/utils/cn'
 import {
@@ -33,25 +33,14 @@ export default function ChangeLogPage() {
     >
       <ChangeLogHeader query={log.query} onQueryChange={log.setQuery} />
 
-      {log.isDenied && (
-        <div className="rounded-lg border border-subtle bg-surface px-5 py-4 text-body text-secondary">
-          처리 내역을 볼 권한이 없어요.
-        </div>
-      )}
-
-      {log.isError && !log.isDenied && (
-        <div className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-5 py-3.5 text-body text-secondary">
-          <span>처리 내역을 불러오지 못했어요.</span>
-          <Button size="small" variant="secondary" disabled={log.isRetrying} onClick={log.retry}>
-            다시 불러오기
-          </Button>
-        </div>
-      )}
-
       <ChangeLogTable
         tab={log.tab}
         onTabChange={log.setTab}
         counts={log.counts}
+        filters={log.filters}
+        onFilterChange={log.setFilter}
+        actors={log.actors}
+        isFiltered={log.isFiltered}
         listRef={listRef}
         items={log.pageItems}
         selectedId={selected?.id ?? null}
@@ -64,6 +53,29 @@ export default function ChangeLogPage() {
         hasMore={log.hasMore}
         canLoadMore={log.canLoadMore}
         isLoadingMore={log.isLoadingMore}
+        failure={
+          log.isDenied ? (
+            '처리 내역을 볼 권한이 없어요.'
+          ) : log.isError && !log.hasLoaded ? (
+            <>
+              처리 내역을 불러오지 못했어요.
+              <Button variant="secondary" disabled={log.isRetrying} onClick={log.retry}>
+                다시 불러오기
+              </Button>
+            </>
+          ) : undefined
+        }
+        notice={
+          log.isError &&
+          !log.isDenied &&
+          log.hasLoaded && (
+            <ReloadFailedAlert
+              listName="처리 내역"
+              reloading={log.isRetrying}
+              onReload={log.retry}
+            />
+          )
+        }
       />
 
       <SidePanel open={selected !== null} aria-label="처리 내역 상세">
