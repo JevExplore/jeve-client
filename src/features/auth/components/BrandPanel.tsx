@@ -21,7 +21,7 @@ export default function BrandPanel() {
           aria-label="JevE 첫 화면으로"
           className="self-start rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
         >
-          <JevELogo className="block h-10" />
+          <JevELogo tone="white" className="block h-10" />
         </Link>
         <p className="mt-24 text-label-eyebrow">WELCOME</p>
         <p className="mt-3 text-title-display">

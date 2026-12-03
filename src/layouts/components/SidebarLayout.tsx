@@ -84,7 +84,7 @@ export default function SidebarLayout({
             open ? 'pointer-events-auto opacity-100' : 'opacity-0',
           )}
         >
-          <JevELogo className="h-6.5 text-brand" />
+          <JevELogo className="h-6.5" />
         </Link>
       </div>
 

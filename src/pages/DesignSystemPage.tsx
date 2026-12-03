@@ -178,9 +178,9 @@ export default function DesignSystemPage() {
 
       <Section title="Logo · Sidebar Item · Legend">
         <div className="flex items-center gap-6">
-          <JevELogo className="h-7 text-brand" />
+          <JevELogo className="h-7" />
           <span className="rounded-md bg-brand p-2">
-            <JevELogo className="h-7 text-on-brand" />
+            <JevELogo tone="white" className="h-7" />
           </span>
         </div>
         <nav className="flex w-60 flex-col gap-0.5">
