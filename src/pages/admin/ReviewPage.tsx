@@ -148,6 +148,8 @@ function ReviewQueue({
             counts={blocked ? null : queue.counts}
             longWaitOnly={queue.longWaitOnly}
             onLongWaitChange={queue.setLongWaitOnly}
+            confidence={queue.confidence}
+            onConfidenceChange={queue.setConfidence}
             averageConfidence={blocked ? null : queue.averageConfidence}
           />
         }

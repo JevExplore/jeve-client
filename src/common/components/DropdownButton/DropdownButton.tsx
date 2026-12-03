@@ -1,9 +1,10 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 
 import Icon from '@/common/components/Icon/Icon'
 import { cn } from '@/common/utils/cn'
 
 interface DropdownButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  ref?: Ref<HTMLButtonElement>
   label: string
   /** 있으면 Count 형태 (조건에 맞는 개수를 빨간 숫자로), 없으면 펼침 화살표. null이면 Count 형태인데 개수를 아직 모름 (글자만) */
   count?: number | null
