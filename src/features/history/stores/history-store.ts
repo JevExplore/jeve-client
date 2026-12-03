@@ -71,7 +71,9 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
   upsertServerRecord: (record, expectedSessionVersion) => {
     const session = getQuerySession()
     if (expectedSessionVersion !== undefined && session.version !== expectedSessionVersion) return
-    if (pendingDeletes.has(record.id)) return
+    if (pendingDeletes.has(record.id) || useSearchSessionStore.getState().isDeleted(record.id)) {
+      return
+    }
     const apply = (records: QuestionRecord[]) => {
       const existing = records.find((r) => r.id === record.id)
       if (!existing) return [record, ...records]
@@ -168,7 +170,7 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     set((state) => ({ records: state.records.filter((r) => r.id !== id) }))
     const session = getQuerySession()
     pendingDeletes.add(id)
-    useSearchSessionStore.getState().removeByHistoryId(id)
+    const evictedSessions = useSearchSessionStore.getState().removeByHistoryId(id)
     if (activeQueryClient) {
       activeQueryClient.removeQueries({
         queryKey: historyQueries.result(session, id).queryKey,
@@ -195,6 +197,7 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       .catch(() => {
         if (getQuerySession().version !== session.version) return
         pendingDeletes.delete(id)
+        useSearchSessionStore.getState().restoreAfterDeleteFailure(id, evictedSessions)
         // 실패한 기록 하나만 복구 (다른 기록 변경 및 동시 진행 중 pin/rename 순번 유지)
         set((state) =>
           state.records.some((r) => r.id === id) ? state : { records: [target, ...state.records] },

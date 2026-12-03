@@ -152,7 +152,9 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         response: result,
       }
       // 다시 열기(reopen)로만 채워진 세션이라면 seedEntry로 첫 턴을 유지하되, 삭제된 기록은 스토어가 무시함
-      appendTurn(session.key, nextTurn, sessionVersion, session)
+      const applied = appendTurn(session.key, nextTurn, sessionVersion, session)
+      if (!applied) return
+
       setSelectedTurnIdx(null)
       setFollowUpText('')
       setSessionExpired(false)

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { deleteQuestionHistory } from '@/api/histories'
 import type * as HistoriesApi from '@/api/histories'
 import {
   buildNotFoundSegments,
@@ -17,6 +18,8 @@ vi.mock('@/api/histories', async (importOriginal) => {
     deleteQuestionHistory: vi.fn().mockResolvedValue(undefined),
   }
 })
+
+const mockedDeleteQuestionHistory = vi.mocked(deleteQuestionHistory)
 
 const SAMPLE_READY: SearchReadyResponse = {
   status: 'ready',
@@ -79,14 +82,17 @@ describe('buildNotFoundSegments', () => {
 
 describe('search session and history isolation regressions', () => {
   beforeEach(() => {
-    useAuthStore.setState({ sessionVersion: 1, accountId: 'user-a' })
+    mockedDeleteQuestionHistory.mockReset()
+    mockedDeleteQuestionHistory.mockResolvedValue(undefined)
+    // sessionVersion을 매번 올려 deletedHistoryIds와 pending 상태를 초기화
+    const nextVersion = useAuthStore.getState().sessionVersion + 1
+    useAuthStore.setState({ sessionVersion: nextVersion, accountId: 'user-a' })
     useHistoryStore.setState({ records: [] })
     useSearchSessionStore.setState({ sessions: {} })
   })
 
   it('ignores stale account responses after sessionVersion changes', () => {
     const oldVersion = useAuthStore.getState().sessionVersion
-    // 계정 전환으로 sessionVersion 증가
     useAuthStore.setState({ sessionVersion: oldVersion + 1, accountId: 'user-b' })
 
     const path = commitInitialSearchResult('계정 A 질문', SAMPLE_READY, oldVersion)
@@ -94,30 +100,31 @@ describe('search session and history isolation regressions', () => {
     expect(useHistoryStore.getState().records).toHaveLength(0)
     expect(Object.keys(useSearchSessionStore.getState().sessions)).toHaveLength(0)
 
-    useSearchSessionStore
+    const applied = useSearchSessionStore
       .getState()
       .appendTurn(
         SAMPLE_READY.historyId!,
         { question: '계정 A 후속', askedAt: '2026-12-03T01:02:00Z', response: SAMPLE_READY },
         oldVersion,
       )
+    expect(applied).toBe(false)
     expect(Object.keys(useSearchSessionStore.getState().sessions)).toHaveLength(0)
   })
 
-  it('clears cached search session on history deletion and ignores late follow-up resurrection', () => {
+  it('clears cached session on history delete and blocks late follow-up & sidebar resurrection', async () => {
     const version = useAuthStore.getState().sessionVersion
     const id = SAMPLE_READY.historyId!
     const path = commitInitialSearchResult('SK하이닉스 프로젝트 한 사람', SAMPLE_READY, version)
     expect(path).toBe(`/search/${id}`)
     expect(useSearchSessionStore.getState().sessions[id]).toBeDefined()
 
-    // 사이드바에서 삭제 시 결과 세션 캐시도 즉시 제거됨
     useHistoryStore.getState().remove(id)
+    await Promise.resolve()
     expect(useHistoryStore.getState().records).toHaveLength(0)
     expect(useSearchSessionStore.getState().sessions[id]).toBeUndefined()
 
-    // 삭제 직후 늦게 도착한 이어 묻기 응답이 삭제된 세션을 되살리지 않음
-    useSearchSessionStore.getState().appendTurn(
+    // 삭제 완료 뒤 늦게 도착한 이어 묻기 응답은 false 반환, 세션·사이드바 모두 되살리지 않음
+    const applied = useSearchSessionStore.getState().appendTurn(
       id,
       {
         question: '이 중 PM 맡은 사람',
@@ -126,7 +133,49 @@ describe('search session and history isolation regressions', () => {
       },
       version,
     )
+    expect(applied).toBe(false)
     expect(useSearchSessionStore.getState().sessions[id]).toBeUndefined()
+
+    useHistoryStore.getState().upsertServerRecord(
+      {
+        id,
+        title: 'SK하이닉스 프로젝트 한 사람',
+        question: 'SK하이닉스 프로젝트 한 사람',
+        pinned: false,
+        resultCount: 10,
+        askedAt: '2026-12-03T01:00:00Z',
+        updatedAt: '2026-12-03T01:03:00Z',
+      },
+      version,
+    )
+    expect(useHistoryStore.getState().records).toHaveLength(0)
+  })
+
+  it('restores deleted flag and session when DELETE fails so follow-ups still work', async () => {
+    mockedDeleteQuestionHistory.mockRejectedValueOnce(new Error('network error'))
+    const version = useAuthStore.getState().sessionVersion
+    const id = SAMPLE_READY.historyId!
+    commitInitialSearchResult('SK하이닉스 프로젝트 한 사람', SAMPLE_READY, version)
+
+    useHistoryStore.getState().remove(id)
+    // DELETE 실패 후 microtask flush
+    await vi.waitFor(() => {
+      expect(useHistoryStore.getState().records).toHaveLength(1)
+    })
+    expect(useSearchSessionStore.getState().isDeleted(id)).toBe(false)
+    expect(useSearchSessionStore.getState().sessions[id]).toBeDefined()
+
+    const applied = useSearchSessionStore.getState().appendTurn(
+      id,
+      {
+        question: '이 중 PM 맡은 사람',
+        askedAt: '2026-12-03T01:04:00Z',
+        response: { ...SAMPLE_READY, sessionId: 's-2', total: 10 },
+      },
+      version,
+    )
+    expect(applied).toBe(true)
+    expect(useSearchSessionStore.getState().sessions[id]?.turns).toHaveLength(2)
   })
 
   it('inserts new server record and updates resultCount without duplicating on hydrate', () => {
