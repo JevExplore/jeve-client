@@ -27,7 +27,13 @@ export default function TableTabs<T extends string>({
 }: TableTabsProps<T>) {
   return (
     <div inert={disabled} className="-mx-4 mb-3 flex items-end gap-2 border-b border-subtle px-4">
-      <Tabs aria-label={ariaLabel} options={options} value={value} onChange={onChange} />
+      {/* 관리자 표는 늘 개수 배지를 보임. 아직 모르면 '–' (표마다 배지가 있다 없다 하지 않게) */}
+      <Tabs
+        aria-label={ariaLabel}
+        options={options.map((option) => ({ ...option, count: option.count ?? null }))}
+        value={value}
+        onChange={onChange}
+      />
       {/* 탭 높이(36px) 안에 들어가게 위에 붙이고 탭 글자와 가운데를 맞춤 — 필터가 있어도 없는 표와 탭 줄 높이가 같음 */}
       {children && (
         <div className="-mt-0.75 ml-auto flex shrink-0 items-center gap-2 self-start">
