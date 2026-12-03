@@ -6,7 +6,7 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
+  type ComponentType,
 } from 'react'
 import { isCancel } from 'axios'
 import { useNavigate } from 'react-router'
@@ -27,15 +27,30 @@ import {
 import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
 
+/** 그래프 안 검색창 질문 — 검색 이어 묻기(/search/questions)로 보내 질문 기록에 꼬리 질문 단계로 저장 */
+export interface GraphFollowUp {
+  /** 보냈으면 true (입력창을 비움). 답을 기다리는 중이거나 보낼 수 없는 질문이면 false */
+  onAsk: (question: string) => boolean
+  asking: boolean
+}
+
 export interface GraphTurnView {
+  /** 그래프 카드에 든 결과 인물 (그래프에 안 뜬 결과를 따로 보여 줄 때 씀) */
   personIds: ReadonlySet<string>
-  node: ReactNode
+}
+
+/** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
+export interface GraphTurnProps extends GraphFollowUp {
+  turn: SearchTurn
+  totalLabel: string
 }
 
 interface LiveSearchResultViewProps {
   session: SearchSessionEntry
-  /** 그래프 응답일 때 상단 본문으로 렌더링할 관계 그래프 뷰를 생성 */
-  resolveGraph?: (sessionKey: string, turn: SearchTurn, totalLabel: string) => GraphTurnView | null
+  /** 그래프 응답이면 그래프에 든 인물, 아니면 null */
+  resolveGraph?: (turn: SearchTurn) => GraphTurnView | null
+  /** 그래프 응답일 때 상단 본문에 그릴 화면 */
+  GraphTurn?: ComponentType<GraphTurnProps>
 }
 
 interface FollowUpEndState {
@@ -90,20 +105,20 @@ function resolvePersonId(row: Record<string, unknown>): string {
  * 서버 appendFollowup 규약(마지막 단계 기준 저장)에 맞춰 이어 묻기는 항상 마지막 턴의 sessionId로 전송한다.
  * 서버가 새 historyId를 발급하거나 세션 만료 후 새 검색을 시작하면 해당 기록 경로로 이동해 1:1 정합성을 유지한다.
  */
-export default function LiveSearchResultView({ session, resolveGraph }: LiveSearchResultViewProps) {
+export default function LiveSearchResultView({
+  session,
+  resolveGraph,
+  GraphTurn,
+}: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
   const [followUpText, setFollowUpText] = useState('')
   const [pending, setPending] = useState(false)
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
-  // 그래프 화면의 보조 목록(그래프 밖 결과 · 순위 값 · 표)은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
+  // 그래프 화면에서 그래프에 안 뜬 결과 인물은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
   const [rowsOpen, setRowsOpen] = useState(false)
-  // 그래프 화면의 검색 이어 묻기(질문 기록에 단계로 저장, server /search/questions)는 기본으로 접어 둠.
-  // 그래프 안 '이 결과에서 더 찾기'(/graph/query)는 기록에 안 남아서 이 경로를 아예 없애면 기록 · 다시 열기 흐름이 끊김
-  const [searchFollowUpOpen, setSearchFollowUpOpen] = useState(false)
   const supplementId = useId()
-  const followUpFormId = useId()
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -131,23 +146,20 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   const followUps = response.followUps ?? []
   const totalLabel = formatTotalBadge(response)
   const graphView = useMemo(
-    () => (resolveGraph ? resolveGraph(session.key, currentTurn, totalLabel) : null),
-    [resolveGraph, session.key, currentTurn, totalLabel],
+    () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
+    [resolveGraph, GraphTurn, currentTurn],
   )
   const displayedRows =
     graphView && shapeType === 'find'
       ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
       : rows
-  const showSupplementalRows = !graphView || displayedRows.length > 0
-  const showFollowUpForm = !graphView || searchFollowUpOpen
+  // 그래프 화면: 아래에는 그래프에 안 뜬 결과 인물만 버튼으로. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
+  const showSupplementalRows = !graphView || (shapeType === 'find' && displayedRows.length > 0)
+  const showFollowUpForm = !graphView
   const showFollowUps = showFollowUpForm && !viewingEarlierTurn && followUps.length > 0
   const supplementToggle =
-    graphView && displayedRows.length > 0
-      ? shapeType === 'find'
-        ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
-        : shapeType === 'top_n'
-          ? '순위 기준 값 보기'
-          : '표로 보기'
+    graphView && shapeType === 'find' && displayedRows.length > 0
+      ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
       : null
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
@@ -282,6 +294,13 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
     }
   }
 
+  /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (마지막 단계에 이어서 질문 기록에 저장, 답은 새 단계 탭) */
+  const askFromGraph = (question: string) => {
+    if (pending || !questionTextSchema.safeParse(question).success) return false
+    void submitFollowUp(question, sessionExpired)
+    return true
+  }
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     void submitFollowUp(followUpText, sessionExpired)
@@ -373,37 +392,31 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       )}
 
       {/* 관계 그래프 결과 본문 */}
-      {graphView && (
+      {graphView && GraphTurn && (
         <div className="flex flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
-          {graphView.node}
+          <GraphTurn
+            // 단계마다 그래프 탐색 상태를 새로
+            key={`${session.key}:${currentTurn.response.sessionId}`}
+            turn={currentTurn}
+            totalLabel={totalLabel}
+            onAsk={askFromGraph}
+            asking={pending}
+          />
         </div>
       )}
 
       {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
       {/* 그래프 화면: 보조 목록 펼치기 버튼을 목록 앞에 둬서, 펼친 뒤 Tab으로 바로 목록에 들어감 */}
-      {graphView && (
-        <div className="flex flex-wrap items-center gap-2">
-          {supplementToggle && (
-            <button
-              type="button"
-              aria-expanded={rowsOpen}
-              aria-controls={supplementId}
-              onClick={() => setRowsOpen((open) => !open)}
-              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
-            >
-              {rowsOpen ? '접기' : supplementToggle}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-expanded={searchFollowUpOpen}
-            aria-controls={followUpFormId}
-            onClick={() => setSearchFollowUpOpen((open) => !open)}
-            className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
-          >
-            {searchFollowUpOpen ? '이어 묻기 접기' : '이 검색에 이어 묻기 (기록에 저장)'}
-          </button>
-        </div>
+      {supplementToggle && (
+        <button
+          type="button"
+          aria-expanded={rowsOpen}
+          aria-controls={supplementId}
+          onClick={() => setRowsOpen((open) => !open)}
+          className="self-start rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+        >
+          {rowsOpen ? '접기' : supplementToggle}
+        </button>
       )}
 
       {showSupplementalRows && (
@@ -533,7 +546,6 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       {/* 검색 이어 묻기 입력창 — 그래프 화면에서는 버튼으로 펼침 (그래프 안 입력창은 관계 질의, 새 질문은 사이드바 '새 질문') */}
       {showFollowUpForm && (
         <form
-          id={followUpFormId}
           onSubmit={onSubmit}
           className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
         >
@@ -544,8 +556,6 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
           )}
           <div className="flex items-end gap-3">
             <textarea
-              // 그래프 화면에서 버튼으로 펼쳤을 때 바로 입력
-              autoFocus={Boolean(graphView)}
               rows={1}
               maxLength={QUESTION_MAX}
               disabled={pending}
@@ -555,9 +565,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
                   ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
                   : viewingEarlierTurn
                     ? '마지막 결과에 이어서 검색해 보세요. 예: 이 중 PM 맡은 사람'
-                    : graphView
-                      ? '이 검색에 이어서 물어보세요 (질문 기록에 저장). 예: 이 중 PM은 몇 명?'
-                      : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+                    : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
               }
               value={followUpText}
               onChange={(event) => {

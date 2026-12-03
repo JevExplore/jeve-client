@@ -12,6 +12,7 @@ import {
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
+  type GraphTurnProps,
   type GraphTurnView,
   type SearchSessionEntry,
   type SearchTurn,
@@ -19,26 +20,26 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function resolveGraphTurnView(
-  sessionKey: string,
-  turn: SearchTurn,
-  totalLabel: string,
-): GraphTurnView | null {
+function resolveGraphTurnView(turn: SearchTurn): GraphTurnView | null {
   const graphResult = toGraphSearchResult(turn.response)
+  return graphResult ? { personIds: new Set(graphResult.people.map(({ id }) => id)) } : null
+}
+
+/** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
+function GraphTurn({ turn, totalLabel, onAsk, asking }: GraphTurnProps) {
+  const graphResult = useMemo(() => toGraphSearchResult(turn.response), [turn.response])
   if (!graphResult) return null
-  return {
-    personIds: new Set(graphResult.people.map(({ id }) => id)),
-    node: (
-      <SearchResultView
-        key={`${sessionKey}:${turn.response.sessionId}`}
-        question={turn.question}
-        askedAt={turn.askedAt}
-        result={graphResult}
-        totalLabel={totalLabel}
-        embedded
-      />
-    ),
-  }
+  return (
+    <SearchResultView
+      question={turn.question}
+      askedAt={turn.askedAt}
+      result={graphResult}
+      totalLabel={totalLabel}
+      onAsk={onAsk}
+      asking={asking}
+      embedded
+    />
+  )
 }
 
 function SearchResultContent() {
@@ -115,6 +116,7 @@ function SearchResultContent() {
         key={resolvedSession.key}
         session={resolvedSession}
         resolveGraph={resolveGraphTurnView}
+        GraphTurn={GraphTurn}
       />
     )
   }
