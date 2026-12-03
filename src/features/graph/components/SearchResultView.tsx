@@ -241,6 +241,7 @@ export default function SearchResultView({
             </div>
           }
           onAsk={explorer.runQuery}
+          asking={explorer.queryPending}
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,

@@ -18,6 +18,8 @@ interface GraphPanelProps {
   inputAction?: ReactNode
   /** 결과 안에서 다시 묻기 */
   onAsk: (question: string) => boolean
+  /** 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시) */
+  asking?: boolean
   /** 입력창 위 질문 기록 (후속 질문을 했을 때만 칩 · 상자가 생김) */
   history: FollowUpHistory
   className?: string
@@ -31,6 +33,7 @@ export default function GraphPanel({
   toolbar,
   inputAction,
   onAsk,
+  asking = false,
   history,
   className,
 }: GraphPanelProps) {
@@ -87,6 +90,7 @@ export default function GraphPanel({
           <div className="relative flex w-full items-center gap-2">
             <FollowUpInput
               onAsk={onAsk}
+              asking={asking}
               history={history}
               historyOpen={historyOpen}
               onHistoryOpenChange={setHistoryOpen}

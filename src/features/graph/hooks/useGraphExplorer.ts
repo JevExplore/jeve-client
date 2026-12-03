@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef } from 'react'
+import { useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { queryGraph } from '@/api/graph'
@@ -47,6 +47,9 @@ export function useGraphExplorer(
   const queryTicketRef = useRef(0)
   // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
   const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
+  // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지)
+  const queryInFlightRef = useRef(false)
+  const [queryPending, setQueryPending] = useState(false)
 
   const path = useMemo(
     () => ({
@@ -257,6 +260,8 @@ export function useGraphExplorer(
     queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
+    /** 그래프에서 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시 · 중복 제출 막기) */
+    queryPending,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
     matchedIds,
     /** 화면을 맞출 때 꼭 보이게 할 노드 */
@@ -287,12 +292,18 @@ export function useGraphExplorer(
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
+      if (queryInFlightRef.current) return false
       const ticket = ++queryTicketRef.current
+      // 필터로 숨겼거나(hidden) 필터가 선을 다 끊어 흐려진(dimmed) 결과 인물은 '이 중' 범위에서 빼고 excluded로 보냄
+      // (scope=all 답에도 다시 나오지 않게, 명세 5절)
+      const isFilteredOut = (id: string) => hiddenNodes.has(id) || dimmed.has(id)
       const allPeople = result.people.map((p) => p.id)
-      const visiblePeople = allPeople.filter((id) => !hiddenNodes.has(id))
-      const excludedPeople = allPeople.filter((id) => hiddenNodes.has(id))
+      const visiblePeople = allPeople.filter((id) => !isFilteredOut(id))
+      const excludedPeople = allPeople.filter(isFilteredOut)
       const askedAt = new Date()
       const askedFilter = filter
+      queryInFlightRef.current = true
+      setQueryPending(true)
       void request(
         queryGraph(result.sessionId, parsed.data, visiblePeople, excludedPeople),
         (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
@@ -301,7 +312,10 @@ export function useGraphExplorer(
             ? '검색 세션이 만료됐어요. 새로 검색해 주세요.'
             : (getApiErrorMessage(error) ?? '질의 결과를 불러오지 못했어요.'),
         () => ticket === queryTicketRef.current,
-      )
+      ).finally(() => {
+        queryInFlightRef.current = false
+        setQueryPending(false)
+      })
       return true
     },
     reset,

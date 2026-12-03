@@ -1,5 +1,5 @@
 import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
+import { CanceledError, isAxiosError, isCancel } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 import type { QuestionRecord } from '@/features/history/types'
@@ -38,6 +38,12 @@ export interface QuerySession {
 export function getQuerySession(): QuerySession {
   const { accountId, sessionVersion } = useAuthStore.getState()
   return { accountId, version: sessionVersion }
+}
+
+/** 요청을 만든 로그인 세션이 지금도 그대로인지 (계정 전환·로그아웃 뒤의 늦은 조회·재시도를 막을 때) */
+export function isSameSession(session: QuerySession) {
+  const current = getQuerySession()
+  return current.accountId === session.accountId && current.version === session.version
 }
 
 /** 권한 없음: 401(재발급도 실패), 403. 조회는 여기서 null로 바꾸고, 뮤테이션 실패 처리도 같은 판정을 씀 */
@@ -234,7 +240,13 @@ export const graphQueries = {
   neighbors: (session: QuerySession, id: string, limit = 50) =>
     queryOptions({
       queryKey: [...graphQueries.all(session), 'neighbors', id, limit] as const,
-      queryFn: ({ signal }): Promise<NeighborsResult> => getNeighbors(id, limit, signal),
+      // 계정을 바꾼 뒤 앞 계정 키의 조회(재시도 포함)가 apiClient로 새 계정 토큰을 달고 나가지 않게, 보내기 전마다 세션을 확인
+      queryFn: ({ signal }): Promise<NeighborsResult> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return getNeighbors(id, limit, signal)
+      },
+      retry: (failureCount, error) =>
+        failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),
       staleTime: 30_000,
     }),
 }
