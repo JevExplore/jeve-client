@@ -25,7 +25,7 @@ export default function ReviewRow({ item, selected, showType, onSelect }: Review
       className={cn(
         TABLE_ROW,
         'w-full text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-        selected ? 'bg-page' : 'bg-surface hover:bg-surface-hover',
+        selected ? 'bg-subtle' : 'bg-surface hover:bg-surface-hover',
       )}
     >
       <span className="flex w-37.5 shrink-0 items-center gap-2.5">
