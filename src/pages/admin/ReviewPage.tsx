@@ -2,12 +2,11 @@ import { useState, type ReactNode } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import type { ReviewDecision } from '@/api/reviews'
-import { Button } from '@/common/components'
+import { Button, ReloadFailedAlert } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { cn } from '@/common/utils/cn'
 import {
-  ReloadFailedAlert,
   ReviewDetailDrawer,
   ReviewHeader,
   ReviewTable,
@@ -29,7 +28,7 @@ export default function ReviewPage() {
   const reviews = useOpenReviews()
 
   // 처음 불러오기 실패 · 권한 없음이어도 제목 · 탭 · 표 틀은 그대로 두고 표 안에만 알림.
-  // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (위 ReloadFailedAlert)
+  // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (표 안 열 이름 위 ReloadFailedAlert)
   // 권한이 없어졌으면(403, 또는 갱신 실패로 끝난 401) 캐시도 null이라 앞 목록을 안 보여줌
   const loadFailure =
     reviews.data === null ? (
@@ -52,7 +51,7 @@ export default function ReviewPage() {
       items={reviews.data ?? NO_ITEMS}
       loading={loading}
       loadFailure={loadFailure}
-      reloadFailed={reviews.isRefetchError}
+      reloadFailed={reviews.isRefetchError && reviews.data !== null}
       onReload={() => void reviews.refetch()}
     />
   )
@@ -141,8 +140,6 @@ function ReviewQueue({
         searchDisabled={blocked}
       />
 
-      {reloadFailed && <ReloadFailedAlert listName="검토 목록" onReload={onReload} />}
-
       <ReviewTable
         toolbar={
           <ReviewToolbar
@@ -156,6 +153,7 @@ function ReviewQueue({
         }
         loading={loading}
         failure={loadFailure}
+        notice={reloadFailed && <ReloadFailedAlert listName="검토 목록" onReload={onReload} />}
         listRef={listRef}
         items={queue.pageItems}
         selectedKey={selected ? reviewKey(selected) : null}

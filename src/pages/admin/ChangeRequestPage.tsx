@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
 
-import { Button } from '@/common/components'
+import { Button, ReloadFailedAlert } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import {
   ChangeRequestTable,
-  ReloadFailedAlert,
   REVIEW_PAGE_SIZE,
   ReviewHeader,
   useChangeRequestList,
@@ -23,7 +22,7 @@ export default function ChangeRequestPage() {
   const requests = useChangeRequests()
 
   // 처음 불러오기 실패 · 권한 없음이어도 제목 · 탭 · 표 틀은 그대로 두고 표 안에만 알림.
-  // 이미 받은 목록이 있으면 갱신이 실패해도 표를 그대로 둠 (위 ReloadFailedAlert)
+  // 이미 받은 목록이 있으면 갱신이 실패해도 표를 그대로 둠 (표 안 열 이름 위 ReloadFailedAlert)
   const failure =
     requests.data === null ? (
       '검토 목록에 접근할 수 없어요.'
@@ -41,7 +40,7 @@ export default function ChangeRequestPage() {
       items={requests.data ?? NO_ITEMS}
       loading={requests.isPending}
       failure={failure}
-      reloadFailed={requests.isRefetchError}
+      reloadFailed={requests.isRefetchError && requests.data !== null}
       onReload={() => void requests.refetch()}
     />
   )
@@ -84,10 +83,10 @@ function ChangeRequestList({
         onQueryChange={list.setQuery}
         searchDisabled={blocked}
       />
-      {reloadFailed && <ReloadFailedAlert listName="수정 요청 목록" onReload={onReload} />}
       <ChangeRequestTable
         loading={loading}
         failure={failure}
+        notice={reloadFailed && <ReloadFailedAlert listName="수정 요청 목록" onReload={onReload} />}
         listRef={listRef}
         tab={list.tab}
         onTabChange={list.setTab}
