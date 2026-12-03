@@ -23,7 +23,7 @@ import {
   type ColumnHead,
   type Point,
 } from './layouts'
-import { fittedViewport, OVERVIEW_ZOOM, type Insets } from './viewport'
+import { fittedViewport, OVERVIEW_ZOOM, READABLE_ZOOM, type Insets } from './viewport'
 
 export type { ColumnHead, Insets }
 
@@ -304,13 +304,23 @@ export class GraphController {
 
   zoomBy(direction: 1 | -1) {
     const cy = this.cy
+    const current = cy.zoom()
+    const { left, right, top, bottom } = this.insets
     cy.stop(true)
     this.userMoved = true
     cy.animate(
       {
         zoom: {
-          level: cy.zoom() * ZOOM_STEP ** direction,
-          renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+          // 큰 결과를 전체 맞춤해 글자가 안 읽힐 만큼 작으면 첫 확대는 바로 읽히는 크기로 (1.25배씩이면 여러 번 눌러야 함)
+          level:
+            direction === 1 && current <= OVERVIEW_ZOOM
+              ? READABLE_ZOOM
+              : current * ZOOM_STEP ** direction,
+          // 머리 · 입력창 · 확대 버튼을 뺀 실제 그래프 자리 가운데를 기준으로
+          renderedPosition: {
+            x: (cy.width() + left - right) / 2,
+            y: (cy.height() + top - bottom) / 2,
+          },
         },
       },
       { duration: 150 },

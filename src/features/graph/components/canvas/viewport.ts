@@ -9,7 +9,7 @@ export interface Insets {
 }
 
 /** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 고른 노드와 이웃을 맞출 때 이보다 작게 줄이지 않음 */
-const READABLE_ZOOM = 0.75
+export const READABLE_ZOOM = 0.75
 /** 손으로 줄일 수 있는 기본 한계. 전체 맞춤이 이보다 작아야 하면 그 배율까지 한계를 내림 (graph-controller fit) */
 export const OVERVIEW_ZOOM = 0.2
 /** 노드가 적어도 이보다 크게 키우지 않음 */
