@@ -3,11 +3,11 @@ import type { ReactNode, Ref } from 'react'
 import {
   FilterDropdown,
   Pagination,
-  Segmented,
   TABLE_CARD,
   TableHead,
+  TableTabs,
   type FilterOption,
-  type SegmentedOption,
+  type TabOption,
 } from '@/common/components'
 import { REVIEW_TYPE_LABEL, type ReviewType } from '@/common/types/review'
 
@@ -20,7 +20,8 @@ interface ChangeLogTableProps {
   listRef: Ref<HTMLUListElement>
   tab: ChangeLogTab
   onTabChange: (tab: ChangeLogTab) => void
-  counts: Record<ChangeLogTab, number>
+  /** 첫 응답을 받기 전이면 null (탭 배지 '–') */
+  counts: Record<ChangeLogTab, number> | null
   filters: ChangeLogFilters
   onFilterChange: <K extends keyof ChangeLogFilters>(key: K, value: ChangeLogFilters[K]) => void
   /** 처리자 메뉴에 넣을 이름 */
@@ -71,13 +72,14 @@ export default function ChangeLogTable({
   failure,
   notice,
 }: ChangeLogTableProps) {
-  // 못 받았으면 탭 숫자를 숨김 (다른 표와 같음)
+  // 아직 못 받았거나 못 받았으면 탭 숫자는 '–' (다른 표와 같음)
   const failed = failure !== undefined
-  const tabs: SegmentedOption<ChangeLogTab>[] = [
-    { value: 'all', label: '전체', count: failed ? undefined : counts.all },
-    { value: 'review', label: '검토 승인', count: failed ? undefined : counts.review },
-    { value: 'alias', label: '별칭 사전', count: failed ? undefined : counts.alias },
-    { value: 'master', label: '마스터 데이터', count: failed ? undefined : counts.master },
+  const shownCounts = failed ? null : counts
+  const tabs: TabOption<ChangeLogTab>[] = [
+    { value: 'all', label: '전체', count: shownCounts?.all },
+    { value: 'review', label: '검토 승인', count: shownCounts?.review },
+    { value: 'alias', label: '별칭 사전', count: shownCounts?.alias },
+    { value: 'master', label: '마스터 데이터', count: shownCounts?.master },
   ]
   const periods: FilterOption<ChangeLogPeriod>[] = [
     { value: 'all', label: '전체 기간' },
@@ -99,8 +101,7 @@ export default function ChangeLogTable({
 
   return (
     <section className={TABLE_CARD}>
-      <div className="flex items-center gap-2 pb-3">
-        <Segmented aria-label="처리 출처" options={tabs} value={tab} onChange={onTabChange} />
+      <TableTabs aria-label="처리 출처" options={tabs} value={tab} onChange={onTabChange}>
         {/* 지금까지 불러온 기록 안에서 거름. 서버가 조건을 받으면 서버에서 거르게 (jeve-server#140) */}
         <FilterDropdown
           label="기간"
@@ -123,7 +124,7 @@ export default function ChangeLogTable({
           value={filters.actor}
           onChange={(value) => onFilterChange('actor', value)}
         />
-      </div>
+      </TableTabs>
       {notice}
 
       <TableHead>

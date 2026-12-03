@@ -1,4 +1,4 @@
-import { Avatar, Icon, TABLE_ROW } from '@/common/components'
+import { Avatar, TABLE_ROW } from '@/common/components'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 import { cn } from '@/common/utils/cn'
 
@@ -25,20 +25,9 @@ export default function ReviewRow({ item, selected, showType, onSelect }: Review
       className={cn(
         TABLE_ROW,
         'w-full text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-        selected ? 'bg-page' : 'bg-surface hover:bg-surface-hover',
+        selected ? 'bg-subtle' : 'bg-surface hover:bg-surface-hover',
       )}
     >
-      {/* 선택 표시 */}
-      <span
-        aria-hidden
-        className={cn(
-          'flex size-4.5 shrink-0 items-center justify-center rounded-xs',
-          selected ? 'bg-selected text-icon-on-brand' : 'border-thick border-default bg-surface',
-        )}
-      >
-        {selected && <Icon name="check" size={14} />}
-      </span>
-
       <span className="flex w-37.5 shrink-0 items-center gap-2.5">
         <Avatar name={item.person} />
         <span className="flex min-w-0 flex-col">

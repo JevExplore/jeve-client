@@ -1,9 +1,9 @@
 import {
   DropdownButton,
   FilterDropdown,
-  Segmented,
+  TableTabs,
   type FilterOption,
-  type SegmentedOption,
+  type TabOption,
 } from '@/common/components'
 import { CONFIDENCE_LABEL, REVIEW_TYPE_LABEL, type ConfidenceLevel } from '@/common/types/review'
 import { cn } from '@/common/utils/cn'
@@ -34,7 +34,7 @@ export default function ReviewToolbar({
   onConfidenceChange,
   averageConfidence,
 }: ReviewToolbarProps) {
-  const tabs: SegmentedOption<ReviewTab>[] = [
+  const tabs: TabOption<ReviewTab>[] = [
     { value: 'all', label: '전체', count: counts?.all },
     { value: 'project', label: REVIEW_TYPE_LABEL.project, count: counts?.project },
     { value: 'role', label: REVIEW_TYPE_LABEL.role, count: counts?.role },
@@ -49,8 +49,13 @@ export default function ReviewToolbar({
 
   return (
     // 처음 불러오는 중에는 모양만 보이고 누를 수 없음 (목록이 오면 화면을 새로 그려서 고른 값이 사라짐)
-    <div inert={counts === null} className="flex items-center gap-2 pb-3">
-      <Segmented aria-label="검토 유형" options={tabs} value={tab} onChange={onTabChange} />
+    <TableTabs
+      aria-label="검토 유형"
+      options={tabs}
+      value={tab}
+      onChange={onTabChange}
+      disabled={counts === null}
+    >
       {/* 유형은 왼쪽 탭으로 거름 */}
       <FilterDropdown
         label="확신도"
@@ -67,11 +72,11 @@ export default function ReviewToolbar({
         className={cn(longWaitOnly && 'border-brand bg-brand-subtle hover:bg-brand-subtle')}
       />
       {averageConfidence !== null && (
-        <p className="ml-auto flex shrink-0 items-center gap-1.5 text-body">
+        <p className="ml-2 flex shrink-0 items-center gap-1.5 text-body">
           <span className="text-secondary">평균 확신도</span>
           <span className="text-body-strong text-primary">{averageConfidence}%</span>
         </p>
       )}
-    </div>
+    </TableTabs>
   )
 }

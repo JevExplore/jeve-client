@@ -22,9 +22,6 @@ export default function ReviewSkeletonRows() {
       aria-hidden
       className="flex items-center gap-3.5 border-b border-subtle px-3.5 py-2.75"
     >
-      {/* 선택 표시 */}
-      <Skeleton className="size-4.5" />
-
       <span className="flex w-37.5 shrink-0 items-center gap-2.5">
         {/* 줄 높이는 Avatar(34px)가 정해서 실제 행과 같음 */}
         <Skeleton className="size-8.5 rounded-full" />

@@ -3,7 +3,8 @@ import { cn } from '@/common/utils/cn'
 export interface TabOption<T extends string> {
   value: T
   label: string
-  count?: number
+  /** 개수 배지. null이면 아직 모름 (불러오는 중 · 못 받음) — 배지 자리는 두고 '–' */
+  count?: number | null
 }
 
 interface TabsProps<T extends string> {
@@ -52,7 +53,7 @@ export default function Tabs<T extends string>({
                   selected ? 'bg-brand-subtle text-brand' : 'bg-subtle text-placeholder',
                 )}
               >
-                {option.count.toLocaleString('ko-KR')}
+                {option.count === null ? '–' : option.count.toLocaleString('ko-KR')}
               </span>
             )}
           </button>

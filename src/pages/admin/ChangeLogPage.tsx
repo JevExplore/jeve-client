@@ -36,7 +36,7 @@ export default function ChangeLogPage() {
       <ChangeLogTable
         tab={log.tab}
         onTabChange={log.setTab}
-        counts={log.counts}
+        counts={log.hasLoaded ? log.counts : null}
         filters={log.filters}
         onFilterChange={log.setFilter}
         actors={log.actors}

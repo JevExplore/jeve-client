@@ -66,8 +66,7 @@ export default function ReviewTable({
       {toolbar}
       {notice}
 
-      {/* 앞 선택 칸(4.5) + 간격만큼 왼쪽을 더 비움 */}
-      <TableHead className="pl-11.5">
+      <TableHead>
         <span className="w-37.5 shrink-0">인물</span>
         <span className="min-w-0 flex-1">원천 표기</span>
         <span className="w-50 shrink-0">Jev 후보</span>

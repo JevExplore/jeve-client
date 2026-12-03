@@ -7,7 +7,7 @@ import {
   TABLE_CARD,
   TABLE_ROW,
   TableHead,
-  Tabs,
+  TableTabs,
   type TabOption,
 } from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
@@ -94,7 +94,8 @@ export default function MasterTable({
   const tabs: TabOption<MasterType>[] = MASTER_TYPES.map((type) => ({
     value: type,
     label: MASTER_TYPE_LABEL[type],
-    count: counts?.[type],
+    // 다시 받기가 실패해 표가 실패 안내로 바뀌면 남은 캐시 숫자 대신 '–'
+    count: failed || denied ? null : counts?.[type],
   }))
 
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + entries.length}`
@@ -122,13 +123,7 @@ export default function MasterTable({
 
   return (
     <section className={TABLE_CARD}>
-      <Tabs
-        aria-label="마스터 종류"
-        options={tabs}
-        value={tab}
-        onChange={onTabChange}
-        className="-mx-4 mb-3 border-b border-subtle px-4"
-      />
+      <TableTabs aria-label="마스터 종류" options={tabs} value={tab} onChange={onTabChange} />
 
       <TableHead>
         <span className="w-16 shrink-0">코드</span>
