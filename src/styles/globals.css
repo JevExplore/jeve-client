@@ -46,6 +46,7 @@
   --color-red-100: #f8c9d1;
   --color-red-300: #f58c9c;
   --color-red-600: #c70025; /* SK Red hover (Figma 변수 없음 · 코드에서 정함) */
+  --color-red-550: #ec1e2c; /* 로그인 물결 그라데이션 가운데 (Figma Brand Shape) */
   --color-peach-25: #fffaf8;
   --color-peach-50: #fcf1eb;
   --color-peach-150: #f6dccf;
@@ -58,6 +59,7 @@
   --color-yellow-50: #fff4d6;
   --color-yellow-700: #9a6b00;
   --color-navy-50: #e8edf6;
+  --color-orange-500: #f26a2a; /* 로그인 물결 그라데이션 끝 (Figma Brand Shape) */
   --color-orange-300: #f79a6c; /* 결과 인물 머리글자 그라데이션의 밝은 쪽 (Figma Graph Node / Person) */
   --color-purple-50: #f2e8f4; /* 기술 카드 바탕 */
 

@@ -21,10 +21,7 @@ export default function LoginForm({ onSubmit }: LoginFormProps) {
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex w-90 flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-title-large text-primary">로그인</h1>
-        <p className="text-body-lead text-secondary">관리자에게 발급받은 계정으로 로그인하세요.</p>
-      </header>
+      <h1 className="text-title-large text-primary">로그인</h1>
 
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-5">
