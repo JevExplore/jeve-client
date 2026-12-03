@@ -1,6 +1,12 @@
 import type { ReactNode, Ref } from 'react'
 
-import { Pagination, Segmented, type SegmentedOption } from '@/common/components'
+import {
+  Pagination,
+  Segmented,
+  TABLE_CARD,
+  TableHead,
+  type SegmentedOption,
+} from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
@@ -61,7 +67,7 @@ export default function ChangeRequestTable({
   )
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
+    <section className={TABLE_CARD}>
       {/* 처음 불러오는 중 · 못 받았을 때는 모양만 보이고 누를 수 없음 */}
       <div inert={blocked} className="flex items-center pb-3">
         <Segmented aria-label="검토 유형" options={tabs} value={tab} onChange={onTabChange} />
@@ -69,15 +75,12 @@ export default function ChangeRequestTable({
       {notice}
 
       {/* 원천 표기 · 보낸 메모는 남은 폭을 반씩 나누고, 넓으면 원천 표기는 220px에서 멈춤 (나머지는 메모) */}
-      <div
-        aria-hidden
-        className="flex gap-3.5 rounded-control bg-page px-3.5 py-2.25 text-small-medium text-placeholder"
-      >
+      <TableHead>
         <span className="w-37.5 shrink-0">인물</span>
         <span className="max-w-55 min-w-0 flex-1">원천 표기</span>
         <span className="min-w-0 flex-1">보낸 메모</span>
         <span className="w-23 shrink-0">보낸 사람</span>
-      </div>
+      </TableHead>
 
       {/* 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden) */}
       <p role="status" className="sr-only">

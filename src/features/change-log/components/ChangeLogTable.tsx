@@ -4,6 +4,8 @@ import {
   FilterDropdown,
   Pagination,
   Segmented,
+  TABLE_CARD,
+  TableHead,
   type FilterOption,
   type SegmentedOption,
 } from '@/common/components'
@@ -96,7 +98,7 @@ export default function ChangeLogTable({
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
+    <section className={TABLE_CARD}>
       <div className="flex items-center gap-2 pb-3">
         <Segmented aria-label="처리 출처" options={tabs} value={tab} onChange={onTabChange} />
         {/* 지금까지 불러온 기록 안에서 거름. 서버가 조건을 받으면 서버에서 거르게 (jeve-server#140) */}
@@ -124,16 +126,13 @@ export default function ChangeLogTable({
       </div>
       {notice}
 
-      <div
-        aria-hidden
-        className="flex gap-3.5 rounded-control bg-page px-3.5 py-2.25 text-small-medium text-placeholder"
-      >
+      <TableHead>
         <span className="w-20 shrink-0">처리 일시</span>
         <span className="w-24 shrink-0">유형</span>
         <span className="min-w-0 flex-1">내용</span>
         <span className="w-16 shrink-0 text-center">처리</span>
         <span className="w-16 shrink-0">처리자</span>
-      </div>
+      </TableHead>
 
       <ul ref={listRef} className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">
         {items.map((entry) => (
