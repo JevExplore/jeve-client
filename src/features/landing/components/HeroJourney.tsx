@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type MouseEvent,
+} from 'react'
 
 import { cn } from '@/common/utils/cn'
 
@@ -7,10 +16,24 @@ import { useJourneyCanvas } from '../hooks/useJourneyCanvas'
 import { nodeAt } from '../utils/draw-journey'
 import { smoothstep, storyFromScroll } from '../utils/math'
 import { watchScrollProgress } from '../utils/smooth-scroll'
+import type { HeroLanyardProps } from './HeroLanyard'
 import Loupe from './Loupe'
 
+/** 사원증 파일을 못 받아오면 오류 화면 대신 글만 있는 첫 화면으로 바꿈 */
+function UnavailableLanyard({ onUnavailable }: { onUnavailable: () => void }) {
+  useEffect(() => {
+    onUnavailable()
+  }, [onUnavailable])
+  return null
+}
+
 // three.js가 커서 첫 화면 글이 먼저 뜨도록 따로 불러옴
-const HeroLanyard = lazy(() => import('./HeroLanyard'))
+// memo: 사원증이 사라진 뒤 스크롤마다 다시 렌더되어 3D 루프가 깨어나지 않게 (넘기는 값이 같으면 건너뜀)
+const HeroLanyard = memo(
+  lazy<ComponentType<HeroLanyardProps>>(() =>
+    import('./HeroLanyard').catch(() => ({ default: UnavailableLanyard })),
+  ),
+)
 
 /**
  * 랜딩 세 장면 (데스크톱) — 스크롤하면 화면에 붙은 무대에서 이어짐

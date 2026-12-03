@@ -57,7 +57,7 @@ const readColors = () => {
   }
 }
 
-interface HeroLanyardProps {
+export interface HeroLanyardProps {
   apiRef?: Ref<LanyardApi>
   /** 스크롤 전: 끌고 던지고 눌러서 뒤집을 수 있음 */
   interactive: boolean
