@@ -285,8 +285,10 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   return (
     <div
       className={
+        // 그래프 화면은 한 화면에 맞춤: 그래프가 남는 높이를 다 쓰고 나머지 줄(탭 · 안내 · 보조 목록 · 입력창)은 제 높이만.
+        // 창이 아주 낮을 때(그래프 최소 높이보다)만 바깥이 스크롤됨
         graphView
-          ? 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4'
+          ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4 *:shrink-0'
           : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
       }
     >
@@ -347,11 +349,20 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       )}
 
       {/* 관계 그래프 결과 본문 */}
-      {graphView && graphView.node}
+      {graphView && (
+        <div className="flex min-h-80 flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
+          {graphView.node}
+        </div>
+      )}
 
       {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
       {showSupplementalRows && (
-        <section className="flex flex-col gap-3">
+        // 그래프 아래 보조 목록은 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게)
+        <section
+          className={
+            graphView ? 'flex max-h-44 flex-col gap-3 overflow-y-auto' : 'flex flex-col gap-3'
+          }
+        >
           {graphView && shapeType === 'top_n' && (
             <h2 className="text-label-strong text-secondary">상위 순위 기준 값</h2>
           )}
