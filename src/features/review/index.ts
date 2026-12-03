@@ -1,6 +1,5 @@
 export { default as ChangeRequestTable } from './components/changes/ChangeRequestTable'
 export { default as ReviewDetailDrawer } from './components/detail/ReviewDetailDrawer'
-export { default as ReloadFailedAlert } from './components/ReloadFailedAlert'
 export { default as ReviewHeader } from './components/ReviewHeader'
 export { default as ReviewTable } from './components/ReviewTable'
 export { default as ReviewToolbar } from './components/ReviewToolbar'

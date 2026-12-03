@@ -20,6 +20,8 @@ interface ReviewTableProps {
   loading?: boolean
   /** 목록을 못 받음 (처음 불러오기 실패 · 권한 없음). 표 틀은 그대로 두고 행 자리에 이 문구를 보임 */
   failure?: ReactNode
+  /** 이미 받은 목록은 보이는데 다시 받기가 실패함 — 열 이름 위에 (ReloadFailedAlert) */
+  notice?: ReactNode
   /** 표 높이에 맞는 행 수를 재는 목록 */
   listRef: Ref<HTMLUListElement>
   items: ReviewItem[]
@@ -40,6 +42,7 @@ export default function ReviewTable({
   toolbar,
   loading = false,
   failure,
+  notice,
   listRef,
   items,
   selectedKey,
@@ -61,6 +64,7 @@ export default function ReviewTable({
   return (
     <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
       {toolbar}
+      {notice}
 
       <div
         aria-hidden

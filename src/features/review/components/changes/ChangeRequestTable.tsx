@@ -17,6 +17,8 @@ interface ChangeRequestTableProps {
   loading: boolean
   /** 목록을 못 받음 (처음 불러오기 실패 · 권한 없음). 표 틀은 그대로 두고 행 자리에 이 문구를 보임 */
   failure?: ReactNode
+  /** 이미 받은 목록은 보이는데 다시 받기가 실패함 — 열 이름 위에 (ReloadFailedAlert) */
+  notice?: ReactNode
   /** 표 높이에 맞는 행 수를 재는 목록 */
   listRef: Ref<HTMLUListElement>
   tab: ReviewTab
@@ -34,6 +36,7 @@ interface ChangeRequestTableProps {
 export default function ChangeRequestTable({
   loading,
   failure,
+  notice,
   listRef,
   tab,
   onTabChange,
@@ -63,6 +66,7 @@ export default function ChangeRequestTable({
       <div inert={blocked} className="flex items-center pb-3">
         <Segmented aria-label="검토 유형" options={tabs} value={tab} onChange={onTabChange} />
       </div>
+      {notice}
 
       {/* 원천 표기 · 보낸 메모는 남은 폭을 반씩 나누고, 넓으면 원천 표기는 220px에서 멈춤 (나머지는 메모) */}
       <div
