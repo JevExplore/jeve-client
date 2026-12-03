@@ -140,16 +140,22 @@ const OVERLAP_SLACK = 0.5
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
  * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
+ * @param headRoom 열 배치 — 위아래로 놓인 다른 종류 카드 사이는 열 이름 자리만큼 띄움
  */
 export function separated(
   cy: Core,
   positions: Map<string, Point>,
   movable?: Set<string>,
+  headRoom = false,
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
-    const [w, h] = CARD_SIZE[kindOf(cy, id)]
-    return { id, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
+    const kind = kindOf(cy, id)
+    const [w, h] = CARD_SIZE[kind]
+    return { id, kind, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
   })
+  type Card = (typeof cards)[number]
+  const verticalClearance = (a: Card, b: Card) =>
+    (a.h + b.h) / 2 + (headRoom && a.kind !== b.kind ? COLUMN_HEAD_SPACE : CARD_GAP)
   let settledAll = false
   for (let round = 0; round < 50; round++) {
     let moved = false
@@ -161,7 +167,7 @@ export function separated(
         const dx = b.x - a.x
         const dy = b.y - a.y
         const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
-        const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
+        const overY = verticalClearance(a, b) - Math.abs(dy)
         if (overX <= POSITION_EPSILON || overY <= POSITION_EPSILON) continue
         // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
         const push =
@@ -192,7 +198,7 @@ export function separated(
       const sameRow = cards.filter(
         (other) =>
           other !== card &&
-          Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP - OVERLAP_SLACK,
+          Math.abs(card.y - other.y) < verticalClearance(card, other) - OVERLAP_SLACK,
       )
       const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
       if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other) - OVERLAP_SLACK)) {

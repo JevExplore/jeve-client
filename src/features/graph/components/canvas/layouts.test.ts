@@ -1,8 +1,9 @@
+import cytoscape from 'cytoscape'
 import { describe, expect, it } from 'vitest'
 
 import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
-import { COLUMN_HEAD_SPACE, withColumnHeadRoom } from './layouts'
+import { COLUMN_HEAD_SPACE, separated, withColumnHeadRoom } from './layouts'
 
 const kinds: Record<string, NodeKind> = {
   D1: 'domain',
@@ -50,5 +51,28 @@ describe('withColumnHeadRoom', () => {
       ['C2', { x: 400, y: 88 }],
     ])
     expect(withColumnHeadRoom(positions, kindOfId)).toEqual(positions)
+  })
+})
+
+describe('separated', () => {
+  const cy = cytoscape({
+    headless: true,
+    elements: Object.entries(kinds).map(([id, kind]) => ({ data: { id, kind } })),
+  })
+  // 도메인 카드 18px 아래에 고객사 카드를 끌어다 놓음 (카드 틈 16px은 넘지만 고객사 이름 자리는 모자람)
+  const positions = new Map([
+    ['D1', { x: 0, y: 22 }],
+    ['C1', { x: 0, y: 86 }],
+  ])
+
+  it('열 배치면 놓은 카드는 두고 위 카드를 열 이름 자리만큼 비킴', () => {
+    const result = separated(cy, positions, new Set(['D1']), true)
+    expect(result.get('C1')).toEqual({ x: 0, y: 86 })
+    const d1 = result.get('D1')!
+    expect(top('C1', 86) - bottom('D1', d1.y)).toBeGreaterThanOrEqual(COLUMN_HEAD_SPACE - 1e-6)
+  })
+
+  it('열 배치가 아니면 카드 틈만 지킴', () => {
+    expect(separated(cy, positions, new Set(['D1']), false)).toEqual(positions)
   })
 })
