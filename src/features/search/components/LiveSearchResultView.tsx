@@ -43,6 +43,8 @@ export interface GraphTurnView {
 export interface GraphTurnProps extends GraphFollowUp {
   turn: SearchTurn
   totalLabel: string
+  /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
+  askDisabledHint?: string
 }
 
 interface LiveSearchResultViewProps {
@@ -154,7 +156,8 @@ export default function LiveSearchResultView({
       ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
       : rows
   // 그래프 화면: 아래에는 그래프에 안 뜬 결과 인물만 버튼으로. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
-  const showSupplementalRows = !graphView || (shapeType === 'find' && displayedRows.length > 0)
+  // 그래프 화면: 순위 값(top_n)·표 값은 답 자체라 바로 보이고, 그래프에 안 뜬 결과 인물(find)만 버튼으로 접음
+  const showSupplementalRows = !graphView || displayedRows.length > 0
   const showFollowUpForm = !graphView
   const showFollowUps = showFollowUpForm && !viewingEarlierTurn && followUps.length > 0
   const supplementToggle =
@@ -296,7 +299,9 @@ export default function LiveSearchResultView({
 
   /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (마지막 단계에 이어서 질문 기록에 저장, 답은 새 단계 탭) */
   const askFromGraph = (question: string) => {
-    if (pending || !questionTextSchema.safeParse(question).success) return false
+    // 이전 단계 탭에서는 보고 있는 그래프와 서버가 이어 붙일 마지막 단계가 달라서 막음
+    if (viewingEarlierTurn || pending || !questionTextSchema.safeParse(question).success)
+      return false
     void submitFollowUp(question, sessionExpired)
     return true
   }
@@ -401,6 +406,11 @@ export default function LiveSearchResultView({
             totalLabel={totalLabel}
             onAsk={askFromGraph}
             asking={pending}
+            askDisabledHint={
+              viewingEarlierTurn
+                ? `마지막 단계(${lastIdx + 1}단계)에서 이어서 물어보세요`
+                : undefined
+            }
           />
         </div>
       )}
@@ -424,9 +434,13 @@ export default function LiveSearchResultView({
         // 안에 누를 것이 없어서 키보드로도 스크롤하게 탭 순서에 넣음
         <section
           id={supplementId}
-          hidden={Boolean(graphView) && !rowsOpen}
+          hidden={Boolean(supplementToggle) && !rowsOpen}
           tabIndex={graphView ? 0 : undefined}
-          aria-label={supplementToggle ?? undefined}
+          aria-label={
+            graphView
+              ? (supplementToggle ?? (shapeType === 'top_n' ? '상위 순위 기준 값' : '표 결과'))
+              : undefined
+          }
           className={
             // 자식이 줄어들면 안쪽 표 래퍼가 세로 스크롤을 맡아 포커스(section)와 어긋남 — 세로 스크롤은 section이
             graphView

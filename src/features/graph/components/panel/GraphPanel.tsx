@@ -20,6 +20,8 @@ interface GraphPanelProps {
   onAsk: (question: string) => boolean
   /** 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시) */
   asking?: boolean
+  /** 있으면 질문 입력을 막고 이 안내를 보임 */
+  askDisabledHint?: string
   /** 입력창 위 질문 기록 (후속 질문을 했을 때만 칩 · 상자가 생김) */
   history: FollowUpHistory
   className?: string
@@ -34,6 +36,7 @@ export default function GraphPanel({
   inputAction,
   onAsk,
   asking = false,
+  askDisabledHint,
   history,
   className,
 }: GraphPanelProps) {
@@ -91,6 +94,7 @@ export default function GraphPanel({
             <FollowUpInput
               onAsk={onAsk}
               asking={asking}
+              disabledHint={askDisabledHint}
               history={history}
               historyOpen={historyOpen}
               onHistoryOpenChange={setHistoryOpen}

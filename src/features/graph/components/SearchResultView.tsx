@@ -39,6 +39,8 @@ interface SearchResultViewProps {
    */
   onAsk?: (question: string) => boolean
   asking?: boolean
+  /** 있으면 그래프 검색창을 막고 이 안내를 보임 */
+  askDisabledHint?: string
 }
 
 /**
@@ -54,6 +56,7 @@ export default function SearchResultView({
   embedded = false,
   onAsk,
   asking = false,
+  askDisabledHint,
 }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -244,6 +247,7 @@ export default function SearchResultView({
           }
           onAsk={onAsk ?? explorer.runQuery}
           asking={onAsk ? asking : explorer.queryPending}
+          askDisabledHint={askDisabledHint}
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,
