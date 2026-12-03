@@ -43,6 +43,8 @@ export interface JourneyScene {
   height: number
   /** 첫 장면 · 둘째 장면에서 나비가 들어갈 자리 (글이 없는 쪽) */
   heroBox: Box | null
+  /** 첫 장면엔 점 대신 사원증 SK 로고만 — 스크롤하면 로고 자리에서 점이 나와 흩어졌다 둘째 장면 나비로 모임 */
+  heroFromLogo: boolean
   p2Box: Box | null
 }
 
@@ -55,6 +57,7 @@ export const emptyScene = (): JourneyScene => ({
   width: 1440,
   height: 900,
   heroBox: null,
+  heroFromLogo: false,
   p2Box: null,
 })
 
@@ -72,13 +75,19 @@ interface Frame {
 }
 
 /** 진행도에 따른 장면별 진하기 */
-function stageAlphas(p: number) {
+function stageAlphas(p: number, fromLogo = false) {
+  // 로고에서 시작할 땐 로고가 점으로 풀려 큰 나비로 묶인 뒤 날아오름
+  const go = fromLogo ? 0.085 : 0.02
   return {
-    migrate: smoothstep(0.02, 0.28, p),
-    migrateLin: clamp01((p - 0.02) / 0.26),
+    migrate: smoothstep(go, 0.28 + go - 0.02, p),
+    migrateLin: clamp01((p - go) / 0.26),
     /** 셋째 장면으로 빨려 들어가는 정도 */
     suction: Math.pow(smoothstep(0.64, 0.88, p), 2.05),
     burst: 1 - smoothstep(0.06, 0.2, p),
+    /** 로고가 점으로 바뀌는 정도 */
+    logoDots: smoothstep(0.008, 0.03, p),
+    /** 로고 크기 점이 흩어졌다가 큰 나비로 묶이는 정도 (로고에서 시작할 때만) */
+    emerge: fromLogo ? smoothstep(0.012, 0.1, p) : 1,
     page2: smoothstep(0.22, 0.34, p) * (1 - smoothstep(0.66, 0.78, p)),
     page3: smoothstep(0.75, 0.9, p),
   }
@@ -99,15 +108,24 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
   const cosX = Math.cos(pitch)
   const sinX = Math.sin(pitch)
   const focal = 6.2
-  const wobble = Math.sin(t * 1.1) * 4.5 * (1 - suction * 0.55)
+  // 첫 장면 쉬는 동안: 박자가 조금씩 흔들리는 느린 날갯짓 + 날갯짓에 맞춰 몸이 살짝 뜨고 기울어짐
+  const idle = (1 - a.migrate) * (1 - suction)
+  const tempo = (t * Math.PI * 2) / 4.6 + 0.5 * Math.sin(t * 0.29)
+  const downstroke = 0.5 - 0.5 * Math.cos(tempo - 0.5)
+  // 앉아 있는 동안엔 몸이 거의 안 뜸 (날갯짓 때 1px 남짓), 날기 시작하면 천천히 출렁임
+  const wobble =
+    (Math.sin(t * 0.41) * 3 * (1 - idle) + (1 - 2 * downstroke) * idle) * (1 - suction * 0.55)
+  const idleTilt = (0.02 * Math.sin(tempo - 0.9) + 0.012 * Math.sin(t * 0.23)) * idle
+  const { bounds } = model
+  const halfSpan = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2 || 1
   // 날아가는 중 흩날리는 정도 (흩어지지 않고 날개 가루처럼)
   const dustAmp = Math.min(w, h) * 0.035 * (1 - suction)
-  const STAGGER = 0.16
+  // 로고에서 풀려나는 동안 흩어지는 정도 (흩어진 이력이 하나로 묶이듯 다시 모임)
+  const bloom = Math.sin(Math.PI * a.emerge)
+  const bloomAmp = Math.min(w, h) * 0.09 * bloom * bloom
+  // 뒤쪽 날개가 아주 조금만 늦게 따라옴 (크면 이륙할 때 나비가 옆으로 늘어나 보임)
+  const STAGGER = 0.07
   const FLAPS = 3
-  // 첫 장면 쉬는 동안 천천히 날갯짓 (빨리 접고 천천히 폄), 날기 시작하면 사라짐
-  const beatPh = (t / 3.4) % 1
-  const beatShape = beatPh < 0.35 ? smoothstep(0, 0.35, beatPh) : 1 - smoothstep(0.35, 1, beatPh)
-  const idleFold = 0.07 * beatShape * (1 - a.migrate) * (1 - suction)
   // 첫 장면 자리에서 둘째 장면 자리로 위로 둥글게 날아감
   const ctrlX = (heroFit.ox + p2Fit.ox) / 2
   const ctrlY = Math.min(heroFit.oy, p2Fit.oy) - h * 0.3
@@ -116,19 +134,23 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
     const pt = pts[i]
     const mi = smoothstep(0, 1, (a.migrateLin - pt.delay * STAGGER) / (1 - STAGGER))
     const env = Math.sin(Math.PI * mi)
-    const fold = Math.max(
-      env * 0.62 * (0.5 - 0.5 * Math.cos(Math.PI * 2 * FLAPS * mi)),
-      idleFold * (1 - mi),
-    )
     const along = pt.x * ux + pt.y * uy
     const across = -pt.x * uy + pt.y * ux
+    // 쉬는 동안: 날개가 몸통 선을 축으로 접힘. 날개 끝일수록 반 박자 늦게 따라와 물결치듯
+    const lag = 0.6 * (Math.abs(along) / halfSpan)
+    const beat = 0.5 - 0.5 * Math.cos(tempo - lag)
+    const idleAngle = 0.34 * beat * beat * (3 - 2 * beat) * idle * (1 - mi)
+    const fold = Math.max(
+      env * 0.62 * (0.5 - 0.5 * Math.cos(Math.PI * 2 * FLAPS * mi)),
+      1 - Math.cos(idleAngle),
+    )
     const folded = along * (1 - fold)
     let fx = folded * ux - across * uy
     let fy = folded * uy + across * ux
-    const fz = pt.z + Math.abs(along) * fold * 0.9
+    const fz = pt.z + Math.abs(along) * (fold * 0.9 + Math.sin(idleAngle) * 0.5)
 
-    // 오를 때 머리를 들고 내려올 때 숙임
-    const bank = 0.16 * Math.sin(Math.PI * 2 * mi) * (1 - suction)
+    // 오를 때 머리를 들고 내려올 때 숙임 (쉬는 동안엔 날갯짓에 맞춰 아주 살짝)
+    const bank = 0.16 * Math.sin(Math.PI * 2 * mi) * (1 - suction) + idleTilt
     if (bank !== 0) {
       const cb = Math.cos(bank)
       const sb = Math.sin(bank)
@@ -149,7 +171,7 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
     const sci = lerp(lerp(heroFit.scale, p2Fit.scale, mi) * (1 - 0.22 * env), p3Scale, suction)
     const oxi = lerp(pathX, w * 0.5, suction)
     const oyi = lerp(pathY, h * 0.54, suction) + wobble
-    const dust = env * env * pt.amp * dustAmp
+    const dust = env * env * pt.amp * dustAmp + pt.amp * bloomAmp
     // 점마다 매 프레임 새 객체를 만들지 않고 고쳐 씀 (점 2,800개 × 60프레임)
     const point = (scene.projected[i] ??= { sx: 0, sy: 0, z: 0 })
     point.sx = oxi + x1 * sci * persp + pt.dirX * dust
@@ -656,26 +678,38 @@ export function drawJourney(
   ctx.clearRect(0, 0, w, h)
   if (!model) return null
   const f: Frame = { ctx, scene, model, ...opts }
-  const a = stageAlphas(opts.p)
+  const a = stageAlphas(opts.p, scene.heroFromLogo)
 
   // 첫 장면은 글 왼쪽, 둘째 장면은 글 오른쪽에 나비 전체가 들어가게
-  const heroFit = scene.heroBox
-    ? fitBounds(model.bounds, scene.heroBox)
-    : { scale: Math.min(w * 0.21, h * 0.34), ox: w * 0.275, oy: h * 0.5 }
   const p2Fit = scene.p2Box
     ? fitBounds(model.bounds, scene.p2Box)
     : { scale: Math.min(w * 0.19, h * 0.37), ox: w * 0.72, oy: h * 0.54 }
+  let heroFit = scene.heroBox
+    ? fitBounds(model.bounds, scene.heroBox, 1.06, scene.heroFromLogo ? 0 : 40)
+    : { scale: Math.min(w * 0.21, h * 0.34), ox: w * 0.275, oy: h * 0.5 }
+  if (scene.heroFromLogo) {
+    // 로고 크기에서 사원증 위로 떠오르며 큰 나비로 자람 → 거기서 원래처럼 둘째 장면으로 날아감
+    const e = a.emerge
+    const grown = 1 - Math.pow(1 - e, 3)
+    heroFit = {
+      scale: lerp(heroFit.scale, p2Fit.scale * 0.62, grown),
+      ox: lerp(heroFit.ox, heroFit.ox + w * 0.06, e),
+      oy: lerp(heroFit.oy, Math.max(h * 0.3, heroFit.oy - h * 0.1), e),
+    }
+  }
 
   const look: DotLook = {
     keep: lerp(lerp(KEEP.hero, KEEP.page2, a.migrate), KEEP.page3, a.suction),
     baseR: lerp(lerp(2.25, PAGE2_DOT.radius, a.migrate), 6.0, a.suction),
-    baseAlpha: lerp(lerp(0.92, PAGE2_DOT.alpha, a.migrate), 0.24, a.suction),
+    baseAlpha:
+      lerp(lerp(0.92, PAGE2_DOT.alpha, a.migrate), 0.24, a.suction) *
+      (scene.heroFromLogo ? a.logoDots : 1),
   }
 
   projectPoints(f, heroFit, p2Fit, a)
 
   // 1. 선을 먼저 (점이 선 위에)
-  const lit = drawBursts(f, a.burst)
+  const lit = drawBursts(f, scene.heroFromLogo ? 0 : a.burst)
   if (a.page2 > 0.01) drawPage2Edges(f, a.page2)
   const connected = new Set<string>([opts.selectedId])
   if (a.page3 > 0.01) {

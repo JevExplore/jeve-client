@@ -6,11 +6,13 @@ export const CENTER_NODE_ID = 'hong'
 /** 데스크톱 연출을 켜는 창 너비 (이보다 좁거나 움직임 줄이기 설정이면 글만 있는 화면) */
 export const DESKTOP_MEDIA = '(min-width: 960px)'
 
-/** 세 장면이 이어지는 스크롤 길이 (창 높이의 몇 배) — 클래스는 HeroJourney에 h-[420vh] */
+/** 세 장면이 이어지는 스크롤 길이 (창 높이의 몇 배) — 클래스는 HeroJourney에 h-[560vh] */
 export const JOURNEY = {
   /** 첫 장면 버튼이 옮겨 주는 진행도 */
   page2At: 0.32,
   page3At: 0.95,
+  /** 첫 장면 → 둘째 장면(진행도 0~story)을 스크롤 0~scroll 구간에 늘려 펼침 (나비가 천천히 날아가게) */
+  slowIntro: { scroll: 0.46, story: 0.32 },
 }
 
 /** 첫 장면 점 묶음 선 (누름: 빠르게 · 저절로: 천천히 한 줄씩) ms */

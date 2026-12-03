@@ -2,11 +2,14 @@ import { useEffect, useRef, type RefObject } from 'react'
 
 import butterflyUrl from '../assets/butterfly-3d.json?url'
 import type { ButterflyData } from '../types'
-import { buildButterfly, offsetLeftIn } from '../utils/butterfly'
+import { buildButterfly, offsetLeftIn, offsetTopIn } from '../utils/butterfly'
 import { drawJourney, emptyScene, readCanvasTokens, type JourneyScene } from '../utils/draw-journey'
 
 /** 헤더 높이 + 여유 — 나비가 헤더 밑으로 들어가지 않게 */
 const NAV_SPACE = 104
+
+/** 첫 장면 사원증 기울기 (deg) — HeroJourney의 사원증 rotate와 같은 값 */
+export const BADGE_TILT = -5
 
 /**
  * 나비 점 캔버스를 매 프레임 그림 (스크롤 진행도 · 고른 노드는 ref로 받아 다시 그리기 없이 반영)
@@ -26,6 +29,9 @@ export function useJourneyCanvas(
   const heroCopyRef = useRef<HTMLDivElement>(null)
   const page2CopyRef = useRef<HTMLDivElement>(null)
   const loupeRef = useRef<HTMLDivElement>(null)
+  /** 첫 장면 사원증 — 나비가 오른쪽 위 모서리에 앉음 */
+  const badgeRef = useRef<HTMLDivElement>(null)
+  const badgeLogoRef = useRef<HTMLDivElement>(null)
 
   // 나비 점 데이터는 한 번만 불러와 준비
   useEffect(() => {
@@ -64,9 +70,37 @@ export function useJourneyCanvas(
       scene.height = h
       const heroCopy = heroCopyRef.current
       const page2Copy = page2CopyRef.current
-      scene.heroBox = heroCopy
-        ? { left: 24, right: offsetLeftIn(heroCopy, stage) - 32, top: NAV_SPACE, bottom: h - 32 }
-        : null
+      const logo = badgeLogoRef.current
+      scene.heroFromLogo = !!logo
+      if (logo) {
+        // 나비 점이 로고 자리에서 시작 (처음엔 안 보이고, 스크롤하면 로고 대신 나타나 흩어짐)
+        // 사원증은 위 가운데를 축으로 BADGE_TILT만큼 기울어 있음 — 로고 가운데를 같이 돌려 실제 화면 자리를 구함
+        // (getBoundingClientRect는 스크롤 중 떨어지는 transform까지 들어가 쓰지 않음)
+        const lw = logo.offsetWidth
+        const lh = logo.offsetHeight
+        let cx = offsetLeftIn(logo, stage) + lw / 2
+        let cy = offsetTopIn(logo, stage) + lh / 2
+        const badge = badgeRef.current
+        if (badge) {
+          const px = offsetLeftIn(badge, stage) + badge.offsetWidth / 2
+          const py = offsetTopIn(badge, stage)
+          const rad = (BADGE_TILT * Math.PI) / 180
+          const dx = cx - px
+          const dy = cy - py
+          cx = px + dx * Math.cos(rad) - dy * Math.sin(rad)
+          cy = py + dx * Math.sin(rad) + dy * Math.cos(rad)
+        }
+        scene.heroBox = {
+          left: cx - lw / 2,
+          right: cx + lw / 2,
+          top: cy - lh / 2,
+          bottom: cy + lh / 2,
+        }
+      } else {
+        scene.heroBox = heroCopy
+          ? { left: 24, right: offsetLeftIn(heroCopy, stage) - 32, top: NAV_SPACE, bottom: h - 32 }
+          : null
+      }
       scene.p2Box = page2Copy
         ? {
             left: offsetLeftIn(page2Copy, stage) + page2Copy.offsetWidth + 56,
@@ -112,5 +146,7 @@ export function useJourneyCanvas(
     heroCopyRef,
     page2CopyRef,
     loupeRef,
+    badgeRef,
+    badgeLogoRef,
   }
 }

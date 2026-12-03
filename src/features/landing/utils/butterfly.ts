@@ -130,10 +130,13 @@ export function buildButterfly(data: ButterflyData): ButterflyModel {
 }
 
 /** 나비 전체(실제 경계 상자)가 box 안에 들어가는 배율 · 가운데 */
-export function fitBounds(b: Bounds, box: Box, margin = 1.06) {
+export function fitBounds(b: Bounds, box: Box, margin = 1.06, minScale = 40) {
   const bw = Math.max(0.001, b.maxX - b.minX) * margin
   const bh = Math.max(0.001, b.maxY - b.minY) * margin
-  const scale = Math.max(40, Math.min((box.right - box.left) / bw, (box.bottom - box.top) / bh))
+  const scale = Math.max(
+    minScale,
+    Math.min((box.right - box.left) / bw, (box.bottom - box.top) / bh),
+  )
   return {
     scale,
     ox: (box.left + box.right) / 2 - ((b.minX + b.maxX) / 2) * scale,
@@ -150,6 +153,17 @@ export function offsetLeftIn(el: HTMLElement, stage: HTMLElement) {
     node = node.offsetParent as HTMLElement | null
   }
   return x
+}
+
+/** stage 안에서 el의 위쪽 거리 (transform은 빼고) */
+export function offsetTopIn(el: HTMLElement, stage: HTMLElement) {
+  let y = 0
+  let node: HTMLElement | null = el
+  while (node && node !== stage) {
+    y += node.offsetTop
+    node = node.offsetParent as HTMLElement | null
+  }
+  return y
 }
 
 /** 묶음 선 시간 (누름 · 저절로) */

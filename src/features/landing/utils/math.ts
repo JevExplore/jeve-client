@@ -13,3 +13,15 @@ export const hash = (n: number) => {
   const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453
   return v - Math.floor(v)
 }
+
+/** 스크롤 위치(0~1) → 장면 진행도(0~1). knee 앞 구간은 천천히, 뒤 구간은 그만큼 빠르게 */
+export const storyFromScroll = (v: number, knee: { scroll: number; story: number }) =>
+  v < knee.scroll
+    ? (v / knee.scroll) * knee.story
+    : knee.story + ((v - knee.scroll) / (1 - knee.scroll)) * (1 - knee.story)
+
+/** storyFromScroll의 반대 (장면 진행도 → 스크롤 위치) */
+export const scrollFromStory = (p: number, knee: { scroll: number; story: number }) =>
+  p < knee.story
+    ? (p / knee.story) * knee.scroll
+    : knee.scroll + ((p - knee.story) / (1 - knee.story)) * (1 - knee.scroll)
