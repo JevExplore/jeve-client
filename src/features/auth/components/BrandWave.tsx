@@ -1,4 +1,4 @@
-import { motion, useReducedMotion, useTime, useTransform, type MotionValue } from 'motion/react'
+import { motion, useReducedMotion, useTime, useTransform } from 'motion/react'
 
 type Point = [number, number]
 
@@ -34,61 +34,31 @@ const EDGE_POINTS: Point[] = EDGE.flatMap(([p0, p1, p2, p3], segment) =>
   }),
 )
 
-interface Layer {
-  /** 원래 경계에서 오른쪽으로 밀어낸 거리 (px) */
-  offset: number
-  /** 물결 높이 · 길이 (px), 한 번 지나가는 시간 (초), 시작 위상 */
-  amplitude: number
-  length: number
-  period: number
-  phase: number
-  opacity: number
-}
+/** 물결 — 길고 느린 물결 하나만 아래로 흘려보냄 (px · 초) */
+const WAVE = { amplitude: 6, length: 360, period: 7 }
 
-/** 뒤 → 앞. 뒤 두 겹은 옅게 비치고, 속도와 위상이 달라 앞 경계 뒤로 숨었다 나왔다 함 */
-const LAYERS: Layer[] = [
-  { offset: 24, amplitude: 9, length: 460, period: 11, phase: 0.55, opacity: 0.14 },
-  { offset: 11, amplitude: 7, length: 400, period: 8.5, phase: 0.25, opacity: 0.3 },
-  { offset: 0, amplitude: 5, length: 360, period: 7, phase: 0, opacity: 1 },
-]
-
-/** time(ms)일 때 한 겹의 경계 — 위아래 끝은 카드 모서리에 붙어 있게 물결을 줄임 */
-function layerPath({ offset, amplitude, length, period, phase }: Layer, time: number) {
+/** time(ms)일 때 경계 — 위아래 끝은 카드 모서리에 붙어 있게 물결을 줄임 */
+function edgePath(time: number) {
   const seconds = time / 1000
+  const { amplitude, length, period } = WAVE
   const points = EDGE_POINTS.map(([x, y]) => {
     const fade = Math.sin((Math.PI * y) / 600)
-    const wave = amplitude * Math.sin(2 * Math.PI * (y / length - seconds / period + phase))
-    return `${(x + offset + wave * fade).toFixed(1)} ${y.toFixed(1)}`
+    const wave = amplitude * Math.sin(2 * Math.PI * (y / length - seconds / period))
+    return `${(x + wave * fade).toFixed(1)} ${y.toFixed(1)}`
   })
   return `M0 0L${points.join('L')}L0 600Z`
 }
 
-function WaveLayer({
-  layer,
-  time,
-  still,
-}: {
-  layer: Layer
-  time: MotionValue<number>
-  still: boolean
-}) {
-  const d = useTransform(time, (t) => layerPath(layer, t))
-  return (
-    <motion.path
-      fill="url(#brand-wave-fill)"
-      fillOpacity={layer.opacity}
-      d={still ? layerPath(layer, 0) : d}
-    />
-  )
-}
+const STILL = edgePath(0)
 
 /**
  * 로그인 카드 왼쪽 빨간 면 (Figma Brand Shape)
- * 오른쪽 경계는 원래 모양 그대로, 옅은 겹 두 개가 뒤에서 다른 속도로 같이 흘러감
+ * 오른쪽 경계는 원래 모양 그대로, 그 위로 길고 느린 물결이 위에서 아래로 계속 흘러감
  */
 export default function BrandWave({ className }: { className?: string }) {
-  const still = useReducedMotion() ?? false
+  const reduce = useReducedMotion()
   const time = useTime()
+  const d = useTransform(time, edgePath)
 
   return (
     <svg viewBox="0 0 480 600" preserveAspectRatio="none" aria-hidden className={className}>
@@ -99,9 +69,7 @@ export default function BrandWave({ className }: { className?: string }) {
           <stop offset="1" stopColor="var(--color-orange-500)" />
         </linearGradient>
       </defs>
-      {LAYERS.map((layer) => (
-        <WaveLayer key={layer.offset} layer={layer} time={time} still={still} />
-      ))}
+      <motion.path fill="url(#brand-wave-fill)" d={reduce ? STILL : d} />
     </svg>
   )
 }
