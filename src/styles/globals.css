@@ -278,11 +278,11 @@
   --spacing-landing-nav: 5.75rem; /* 헤더 높이 (92px) */
   --text-landing-hero: clamp(2.6rem, 4.4vw, 4.25rem); /* 첫 장면 제목 */
   --text-landing-hero--line-height: 1.08;
-  --text-landing-hero--font-weight: 600;
+  --text-landing-hero--font-weight: 750;
   --text-landing-hero--letter-spacing: -0.04em;
   --text-landing-section: clamp(1.95rem, 3.8vw, 3.5rem); /* 둘째 장면 제목 */
   --text-landing-section--line-height: 1.12;
-  --text-landing-section--font-weight: 600;
+  --text-landing-section--font-weight: 750;
   --text-landing-section--letter-spacing: -0.032em;
   --text-landing-title: clamp(1.35rem, 2.1vw, 1.95rem); /* 셋째 장면 제목 */
   --text-landing-title--line-height: 1.22;
