@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { isCancel } from 'axios'
 
-import { getPersonDetail } from '../api/graph-api'
+import { getPersonDetail } from '@/api/graph'
+
 import type { Person, PersonDetail } from '../types'
 
 type Loaded = { key: string; detail: PersonDetail } | { key: string; error: true }

@@ -132,7 +132,7 @@ export default function SearchResultView({
     <div
       className={
         embedded
-          ? 'flex min-h-0 flex-1 flex-col gap-3'
+          ? 'flex flex-1 shrink-0 flex-col gap-3'
           : 'flex min-h-0 flex-1 flex-col gap-4 px-6 py-4'
       }
     >

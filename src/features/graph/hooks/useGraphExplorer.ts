@@ -1,12 +1,12 @@
 import { useMemo, useReducer, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { queryGraph } from '@/api/graph'
 import { graphQueries } from '@/api/query-keys'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { questionTextSchema } from '@/features/search'
 
-import { queryGraph } from '../api/graph-api'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'

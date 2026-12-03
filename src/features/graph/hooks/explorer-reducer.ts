@@ -1,4 +1,5 @@
-import type { NeighborsResult } from '../api/graph-api'
+import type { NeighborsResult } from '@/api/graph'
+
 import type { GraphEdge, GraphFilter, GraphNode, QueryResult, QueryScope, Subgraph } from '../types'
 
 /** 지금 강조 중인 질의 (결과에서 다시 물은 것) */

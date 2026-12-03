@@ -2,7 +2,6 @@ import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-que
 import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
-import { getNeighbors, type NeighborsResult } from '@/features/graph/api/graph-api'
 import type { QuestionRecord } from '@/features/history/types'
 
 import {
@@ -13,6 +12,7 @@ import {
   type DashboardSummary,
 } from './dashboard'
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
+import { getNeighbors, type NeighborsResult } from './graph'
 import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams } from './masters'
 import { getMe, type MeProfile } from './me'

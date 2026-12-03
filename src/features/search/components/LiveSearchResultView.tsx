@@ -55,13 +55,13 @@ const SHAPE_LABELS: Record<string, string> = {
 
 function formatTotalBadge(response: SearchReadyResponse): string {
   const shapeType = response.shape?.type
+  const isPeople = shapeType === 'find' || shapeType === 'top_n'
   if (response.total == null) {
-    return '500건 이상'
+    const shown = response.rows?.length ?? 0
+    if (shown === 0) return '결과 많음'
+    return isPeople ? `${shown}명 이상` : `${shown}건 이상`
   }
-  if (shapeType === 'find' || shapeType === 'top_n') {
-    return `결과 ${response.total}명`
-  }
-  return `결과 ${response.total}건`
+  return isPeople ? `결과 ${response.total}명` : `결과 ${response.total}건`
 }
 
 function formatCell(value: unknown): string {

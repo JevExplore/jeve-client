@@ -1,9 +1,6 @@
 import { z } from 'zod'
 
-import { apiClient } from '@/api/client'
-import { apiResponseSchema } from '@/api/response'
-import { SEARCH_TIMEOUT_MS } from '@/api/search'
-
+import { apiClient } from './client'
 import {
   graphEdgeSchema,
   graphNodeSchema,
@@ -11,11 +8,12 @@ import {
   queryResultSchema,
   queryScopeSchema,
   subgraphSchema,
-  type Person,
   type PersonDetail,
   type QueryResult,
   type Subgraph,
-} from '../types'
+} from './graph-schemas'
+import { apiResponseSchema } from './response'
+import { SEARCH_TIMEOUT_MS } from './search'
 
 const neighborsApiSchema = z.object({
   nodes: z.array(graphNodeSchema),
@@ -146,7 +144,7 @@ export async function queryGraph(
 export interface GetPersonDetailOptions {
   businessCode?: string
   /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */
-  person?: Pick<Person, 'name' | 'years'>
+  person?: { name: string; years: number | null }
 }
 
 /**

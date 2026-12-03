@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from '@/api/client'
 import type { SearchReadyResponse } from '@/api/search'
+import type { GraphNode } from '@/features/graph/types'
+import { describeLastAction } from '@/features/graph/utils/explorer-status'
+import { toGraphSearchResult } from '@/features/graph/utils/from-search-response'
+import { formatPeriod, projectBadge, projectMetaLabel } from '@/features/graph/utils/person-detail'
 
-import type { GraphNode } from '../types'
-import { describeLastAction } from '../utils/explorer-status'
-import { toGraphSearchResult } from '../utils/from-search-response'
-import { formatPeriod, projectBadge, projectMetaLabel } from '../utils/person-detail'
-import { getNeighbors, getPersonDetail, queryGraph } from './graph-api'
+import { getNeighbors, getPersonDetail, queryGraph } from './graph'
 
 vi.mock('@/api/client', () => ({
   apiClient: {
@@ -66,7 +66,7 @@ const SAMPLE_EDGE = {
   },
 }
 
-describe('graph-api & toGraphSearchResult', () => {
+describe('graph api & toGraphSearchResult', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
