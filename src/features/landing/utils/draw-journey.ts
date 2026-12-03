@@ -44,6 +44,8 @@ export interface JourneyScene {
   selCur: string
   selPrev: string | null
   selAt: number
+  /** 고른 노드가 바뀐 순간 이전 선이 뻗어 있던 길이 (그만큼만 사라지게) */
+  prevGrow: Map<LandingEdge, number>
 }
 
 export const emptyScene = (): JourneyScene => ({
@@ -56,6 +58,7 @@ export const emptyScene = (): JourneyScene => ({
   selCur: '',
   selPrev: null,
   selAt: 0,
+  prevGrow: new Map(),
 })
 
 interface Frame {
@@ -351,6 +354,8 @@ function drawNetworkEdges(f: Frame, alpha: number, reveal: NetworkReveal) {
     for (const edge of LANDING_EDGES) {
       if (edge.from !== scene.selPrev && edge.to !== scene.selPrev) continue
       if (reveal.grow.has(edge)) continue
+      const length = scene.prevGrow.get(edge) ?? 0
+      if (length <= 0.001) continue
       const e = ends(edge, scene.selPrev)
       if (!e) continue
       ctx.strokeStyle = dotGradient(ctx, e.a, e.b, e.pa, e.pb)
@@ -358,7 +363,7 @@ function drawNetworkEdges(f: Frame, alpha: number, reveal: NetworkReveal) {
       ctx.globalAlpha = alpha * 0.92 * reveal.prevFade
       ctx.beginPath()
       ctx.moveTo(e.a.sx, e.a.sy)
-      ctx.lineTo(e.b.sx, e.b.sy)
+      ctx.lineTo(lerp(e.a.sx, e.b.sx, length), lerp(e.a.sy, e.b.sy, length))
       ctx.stroke()
     }
   }
@@ -764,6 +769,8 @@ export function drawJourney(
   if (a.page2 > 0.01) drawPage2Edges(f, a.page2)
   // 셋째 장면 고른 노드가 바뀌면 그 순간부터 선이 새로 뻗음 (셋째 장면이 나타날 때도 처음부터)
   if (scene.selCur !== opts.selectedId) {
+    // 바뀌기 전 선이 뻗어 있던 길이를 남겨 둠 (아직 안 뻗은 선이 갑자기 나타났다 사라지지 않게)
+    scene.prevGrow = scene.selCur ? networkReveal(scene, scene.selCur, opts.now).grow : new Map()
     scene.selPrev = scene.selCur || null
     scene.selCur = opts.selectedId
     scene.selAt = opts.now
