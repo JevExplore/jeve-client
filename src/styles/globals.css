@@ -8,8 +8,6 @@
  */
 @theme {
   --font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
-  /* JevE 로고 글자 (index.html에서 "JevE" 네 글자만 받아옴) */
-  --font-logo: 'DM Serif Display', serif;
 
   /* ── Primitive ─────────────────────────────────────────────
    * Tailwind 기본 팔레트는 끄고 디자인 시스템 색만 사용 */
