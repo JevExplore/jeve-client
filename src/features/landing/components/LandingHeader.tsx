@@ -19,7 +19,7 @@ export default function LandingHeader() {
           }}
           className="rounded-full px-4 py-2 focus-visible:outline-2 focus-visible:outline-focus"
         >
-          <JevELogo className="h-7" />
+          <JevELogo className="h-6" />
         </a>
         <Link
           to={PATHS.LOGIN}
