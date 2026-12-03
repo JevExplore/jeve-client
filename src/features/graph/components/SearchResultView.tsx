@@ -105,12 +105,16 @@ export default function SearchResultView({
   }, [people, explorer.query])
 
   // 그래프 후속 질의 안내(notes)는 항상 표시, 초기 검색 안내(result.notes)는 단독 화면일 때 표시(embedded일 때는 상위 LiveSearchResultView가 표시)
-  const visibleNotes =
-    explorer.query && explorer.query.notes.length > 0
-      ? explorer.query.notes
-      : !embedded
-        ? result.notes
-        : []
+  // 같은 문구가 두 번 오면 한 번만 보여서 문구 자체를 key로 씀
+  const visibleNotes = [
+    ...new Set(
+      explorer.query && explorer.query.notes.length > 0
+        ? explorer.query.notes
+        : !embedded
+          ? result.notes
+          : [],
+    ),
+  ]
 
   // 질문 기록: 처음 검색 (전체 결과 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
   const countSummary = totalLabel ?? `${people.length}명`
@@ -145,8 +149,8 @@ export default function SearchResultView({
           role="status"
           className="flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-2.5 text-body-medium text-secondary"
         >
-          {visibleNotes.map((note, idx) => (
-            <p key={`${idx}-${note}`}>{note}</p>
+          {visibleNotes.map((note) => (
+            <p key={note}>{note}</p>
           ))}
         </div>
       )}
