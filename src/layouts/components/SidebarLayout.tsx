@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link, Outlet, useMatch } from 'react-router'
+import { Link, Outlet, useLocation, useMatch } from 'react-router'
 
-import { Avatar, JevELogo } from '@/common/components'
+import { JevELogo } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { useSidebarState } from '../hooks/useSidebarState'
@@ -41,6 +41,7 @@ export default function SidebarLayout({
 }: SidebarLayoutProps) {
   const { open, toggle, close, covering, asideRef, toggleRef, logoRef } = useSidebarState(overlay)
   const onHome = useMatch(home) !== null
+  const { key: locationKey } = useLocation()
 
   // 레일에서 펼치면 누른 버튼이 바로 inert가 돼서 포커스가 사라짐. 늘 보이는 펼치기 버튼으로 먼저 옮김
   // (덮는 사이드바는 useSidebarState가 펼친 메뉴 첫 항목으로 옮김)
@@ -143,19 +144,12 @@ export default function SidebarLayout({
           >
             {rail(expandFromRail)}
           </nav>
-          {/* 계정 메뉴는 펼친 사이드바 아래에 있어서 아바타를 누르면 펼침.
+          {/* 아바타를 누르면 펼치지 않고 계정 메뉴(로그아웃)를 바로 띄움.
               펼친 프로필 줄(56px)과 같은 높이에 두어 아바타 세로 위치를 맞춤.
-              칸 안에 위아래 여백이 있어서 따로 띄우지 않음 (낮은 창에서 메뉴 자리를 덜 차지하게) */}
+              칸 안에 위아래 여백이 있어서 따로 띄우지 않음 (낮은 창에서 메뉴 자리를 덜 차지하게).
+              화면이 바뀌면 닫음 (뒤로 가기로 레일이 없는 화면에 가도 메뉴가 떠 있지 않게) */}
           <div className="flex h-14 shrink-0 items-center">
-            <button
-              type="button"
-              aria-label={`사이드바 펼치기 (${user.name})`}
-              title={user.name}
-              onClick={expandFromRail}
-              className="flex size-10 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-focus"
-            >
-              <Avatar name={user.name} />
-            </button>
+            <ProfileMenu key={locationKey} compact name={user.name} role={user.role} />
           </div>
         </div>
       </aside>
