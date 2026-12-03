@@ -155,6 +155,8 @@ function ReviewQueue({
             counts={loading ? null : queue.counts}
             longWaitOnly={queue.longWaitOnly}
             onLongWaitChange={queue.setLongWaitOnly}
+            confidence={queue.confidence}
+            onConfidenceChange={queue.setConfidence}
             averageConfidence={loading ? null : queue.averageConfidence}
           />
         }
