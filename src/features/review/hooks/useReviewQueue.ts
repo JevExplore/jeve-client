@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import type { ReviewType } from '@/common/types/review'
+import { getConfidenceLevel, type ConfidenceLevel, type ReviewType } from '@/common/types/review'
 
 import { waitingDays } from '../adapter'
 import type { ReviewItem } from '../types'
@@ -35,6 +35,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
   const [tab, setTab] = useState<ReviewTab>('all')
   const [query, setQuery] = useState('')
   const [longWaitOnly, setLongWaitOnly] = useState(false)
+  const [confidence, setConfidence] = useState<'all' | ConfidenceLevel>('all')
   const [page, setPage] = useState(1)
   const [selectedKey, setSelectedKey] = useState<string | null>(() =>
     sourceItems[0] ? reviewKey(sourceItems[0]) : null,
@@ -73,9 +74,10 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
         (i) =>
           (tab === 'all' || i.type === tab) &&
           (!longWaitOnly || isLongWait(i)) &&
+          (confidence === 'all' || getConfidenceLevel(i.confidence) === confidence) &&
           matchesQuery(i, query),
       ),
-    [items, tab, longWaitOnly, query, isLongWait],
+    [items, tab, longWaitOnly, confidence, query, isLongWait],
   )
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -165,6 +167,8 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     setQuery: resetPage(setQuery),
     longWaitOnly,
     setLongWaitOnly: resetPage(setLongWaitOnly),
+    confidence,
+    setConfidence: resetPage(setConfidence),
     page: currentPage,
     setPage,
     totalPages,

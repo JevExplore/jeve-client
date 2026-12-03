@@ -15,7 +15,8 @@ import MenuItemButton from './MenuItemButton'
 
 export interface MenuItem {
   label: string
-  icon: IconName
+  /** 없으면 아이콘 자리만 비워 둠 (고른 항목에만 체크를 붙이는 필터 메뉴) */
+  icon?: IconName
   onSelect: () => void
   /** danger: 삭제처럼 되돌릴 수 없는 일 (빨강) */
   tone?: 'default' | 'danger'
@@ -42,12 +43,16 @@ const EDGE = 8
 /**
  * Figma Item Menu (227:3362) — 더보기(⋯) 메뉴
  * 사이드바처럼 넘치는 부분을 자르는 곳 안에서도 보이게 body에 띄움.
- * 버튼 아래에 열고, 아래 자리가 모자라면 위로 · 오른쪽이 모자라면 왼쪽으로 당김.
+ * 버튼 아래에 열고, 아래 자리가 모자라면 위로 · 오른쪽이 모자라면 왼쪽으로 당김. 위아래 다 모자라면 메뉴 안에서 스크롤.
  * ↑↓로 이동, Esc · 바깥 클릭 · 스크롤이면 닫힘
  */
 export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabel }: MenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const [position, setPosition] = useState<{
+    top: number
+    left: number
+    maxHeight: number
+  } | null>(null)
 
   // 보이지 않게 한 번 그려 메뉴 크기를 잰 뒤 자리를 정함 (그리기 전이라 깜빡이지 않음)
   useLayoutEffect(() => {
@@ -56,10 +61,15 @@ export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabe
     if (!anchor || !menu) return
     const a = anchor.getBoundingClientRect()
     const m = menu.getBoundingClientRect()
-    const fitsBelow = a.bottom + GAP + m.height <= window.innerHeight - EDGE
+    // 아래 · 위 중 다 들어가는 쪽, 둘 다 모자라면 넓은 쪽에 열고 넘치는 만큼은 메뉴 안에서 스크롤
+    const below = Math.max(0, window.innerHeight - EDGE - a.bottom - GAP)
+    const above = Math.max(0, a.top - GAP - EDGE)
+    const opensBelow = m.height <= below || below >= above
+    const maxHeight = opensBelow ? below : above
     setPosition({
-      top: fitsBelow ? a.bottom + GAP : Math.max(EDGE, a.top - GAP - m.height),
+      top: opensBelow ? a.bottom + GAP : a.top - GAP - Math.min(m.height, maxHeight),
       left: Math.max(EDGE, Math.min(a.left, window.innerWidth - EDGE - m.width)),
+      maxHeight,
     })
   }, [anchorRef])
 
@@ -99,7 +109,7 @@ export default function Menu({ anchorRef, items, onClose, 'aria-label': ariaLabe
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
       style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
-      className="fixed z-50 flex w-46 flex-col gap-0.5 rounded-popover border border-subtle bg-surface p-1.5 shadow-popover"
+      className="fixed z-50 flex w-46 flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-popover border border-subtle bg-surface p-1.5 shadow-popover"
     >
       {items.map((item) => (
         <div key={item.label} className="contents">
