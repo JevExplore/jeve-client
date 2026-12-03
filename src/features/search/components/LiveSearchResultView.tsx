@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -98,6 +99,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
   const [sessionExpired, setSessionExpired] = useState(false)
   // 그래프 화면의 보조 목록(그래프 밖 결과 · 순위 값 · 표)은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
   const [rowsOpen, setRowsOpen] = useState(false)
+  const supplementId = useId()
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -373,11 +375,29 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
       )}
 
       {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
-      {showSupplementalRows && (!graphView || rowsOpen) && (
-        // 그래프 아래 보조 목록은 펼쳤을 때도 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게)
+      {/* 그래프 화면: 보조 목록 펼치기 버튼을 목록 앞에 둬서, 펼친 뒤 Tab으로 바로 목록에 들어감 */}
+      {supplementToggle && (
+        <button
+          type="button"
+          aria-expanded={rowsOpen}
+          aria-controls={supplementId}
+          onClick={() => setRowsOpen((open) => !open)}
+          className="self-start rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+        >
+          {rowsOpen ? '접기' : supplementToggle}
+        </button>
+      )}
+
+      {showSupplementalRows && (
+        // 그래프 아래 보조 목록은 펼쳤을 때도 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게).
+        // 안에 누를 것이 없어서 키보드로도 스크롤하게 탭 순서에 넣음
         <section
+          id={supplementId}
+          hidden={Boolean(graphView) && !rowsOpen}
+          tabIndex={graphView ? 0 : undefined}
+          aria-label={supplementToggle ?? undefined}
           className={
-            graphView ? 'flex max-h-44 flex-col gap-3 overflow-y-auto' : 'flex flex-col gap-3'
+            graphView ? 'flex max-h-44 flex-col gap-3 overflow-auto' : 'flex flex-col gap-3'
           }
         >
           {graphView && shapeType === 'top_n' && (
@@ -454,32 +474,21 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
         </section>
       )}
 
-      {/* 접어 둔 보조 목록 버튼(그래프 화면) + 추천 후속 질문(검색 이어 묻기라 그래프 화면에는 안 보임) */}
-      {(supplementToggle || showFollowUps) && (
+      {/* 추천 후속 질문 (검색 이어 묻기라 그래프 화면에는 안 보임) */}
+      {showFollowUps && (
         <div className="flex flex-wrap items-center gap-2">
-          {supplementToggle && (
+          <span className="text-label-nav text-placeholder">추천 후속 질문</span>
+          {followUps.map((item) => (
             <button
+              key={item}
               type="button"
-              aria-expanded={rowsOpen}
-              onClick={() => setRowsOpen((open) => !open)}
-              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+              disabled={pending}
+              onClick={() => void submitFollowUp(item, sessionExpired)}
+              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary disabled:opacity-50"
             >
-              {rowsOpen ? '접기' : supplementToggle}
+              {item}
             </button>
-          )}
-          {showFollowUps && <span className="text-label-nav text-placeholder">추천 후속 질문</span>}
-          {showFollowUps &&
-            followUps.map((item) => (
-              <button
-                key={item}
-                type="button"
-                disabled={pending}
-                onClick={() => void submitFollowUp(item, sessionExpired)}
-                className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary disabled:opacity-50"
-              >
-                {item}
-              </button>
-            ))}
+          ))}
         </div>
       )}
 

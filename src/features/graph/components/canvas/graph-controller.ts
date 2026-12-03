@@ -287,6 +287,10 @@ export class GraphController {
       anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     })
+    // 패널이 비운 자리보다 작으면(높이 0 등) 맞출 수 없음
+    if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) return
+    // 전체 맞춤 배율이 기본 축소 한계보다 작으면 한계를 내려서 cytoscape가 배율을 잘라 내지 않게
+    cy.minZoom(Math.min(OVERVIEW_ZOOM, viewport.zoom))
     cy.stop(true)
     this.userMoved = false
     if (animate) cy.animate(viewport, { duration: 300 })
