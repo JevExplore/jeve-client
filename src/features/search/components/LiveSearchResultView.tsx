@@ -286,7 +286,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
     <div
       className={
         // 그래프 화면은 한 화면에 맞춤: 그래프가 남는 높이를 다 쓰고 나머지 줄(탭 · 안내 · 보조 목록 · 입력창)은 제 높이만.
-        // 창이 아주 낮을 때(그래프 최소 높이보다)만 바깥이 스크롤됨
+        // 창이 낮아 그래프 줄 최소 400px(SearchResultView)이 안 들어갈 때만 바깥이 스크롤됨
         graphView
           ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4 *:shrink-0'
           : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
@@ -350,7 +350,7 @@ export default function LiveSearchResultView({ session, resolveGraph }: LiveSear
 
       {/* 관계 그래프 결과 본문 */}
       {graphView && (
-        <div className="flex min-h-80 flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
+        <div className="flex flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
           {graphView.node}
         </div>
       )}
