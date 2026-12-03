@@ -12,8 +12,6 @@ interface PersonDetailModalProps {
   personId: string | null
   /** 검색 결과를 묶은 사업 — '프로젝트 상세'가 이 사업 기준 (없으면 빈 문자열) */
   businessCode: string
-  /** 이 인물이 나온 검색 세션 id */
-  sessionId?: string
   /** 결과 목록이나 그래프 노드에서 이미 알고 있는 이름·경력 연수 */
   person?: Pick<Person, 'name' | 'years'>
   onClose: () => void
@@ -27,13 +25,12 @@ interface PersonDetailModalProps {
 export default function PersonDetailModal({
   personId,
   businessCode,
-  sessionId,
   person,
   onClose,
 }: PersonDetailModalProps) {
   const headId = useId()
   const nameId = useId()
-  const state = usePersonDetail(personId, businessCode, sessionId, person)
+  const state = usePersonDetail(personId, businessCode, person)
 
   return (
     <Dialog

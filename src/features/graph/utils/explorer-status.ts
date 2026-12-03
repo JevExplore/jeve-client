@@ -23,6 +23,11 @@ export function describeLastAction(last: LastAction, context: StatusContext) {
     case 'expanded': {
       const name = nodes.get(last.id)?.name ?? ''
       const added = last.added.filter((id) => !hidden.has(id)).length
+      if (last.truncated) {
+        return added
+          ? `${name}에 연결된 대상 ${last.total}개 중 일부(${added}개 추가)를 표시했어요.`
+          : `${name}에 연결된 대상 ${last.total}개 중 일부만 표시돼 있어요.`
+      }
       return added
         ? `${name}에 연결된 ${added}개를 펼쳤어요.`
         : `${name}에 연결된 대상은 모두 펼쳐져 있어요.`

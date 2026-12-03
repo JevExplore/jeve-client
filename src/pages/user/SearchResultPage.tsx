@@ -12,10 +12,29 @@ import {
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
+  type GraphTurnView,
   type SearchSessionEntry,
+  type SearchTurn,
 } from '@/features/search'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function resolveGraphTurnView(sessionKey: string, turn: SearchTurn): GraphTurnView | null {
+  const graphResult = toGraphSearchResult(turn.response)
+  if (!graphResult) return null
+  return {
+    hasPeople: graphResult.people.length > 0,
+    node: (
+      <SearchResultView
+        key={`${sessionKey}:${turn.response.sessionId}`}
+        question={turn.question}
+        askedAt={turn.askedAt}
+        result={graphResult}
+        embedded
+      />
+    ),
+  }
+}
 
 function SearchResultContent() {
   const { questionId } = useParams()
@@ -77,12 +96,6 @@ function SearchResultContent() {
     }
   }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
 
-  const latestTurn = resolvedSession?.turns.at(-1)
-  const graphResult = useMemo(
-    () => (latestTurn ? toGraphSearchResult(latestTurn.response) : null),
-    [latestTurn],
-  )
-
   if (isDeleted) {
     return (
       <p className="flex flex-1 items-center justify-center text-body-lead text-placeholder">
@@ -91,19 +104,14 @@ function SearchResultContent() {
     )
   }
 
-  if (resolvedSession && latestTurn && graphResult) {
+  if (resolvedSession) {
     return (
-      <SearchResultView
-        key={`${resolvedSession.key}:${latestTurn.response.sessionId}`}
-        question={latestTurn.question}
-        askedAt={latestTurn.askedAt}
-        result={graphResult}
+      <LiveSearchResultView
+        key={resolvedSession.key}
+        session={resolvedSession}
+        resolveGraph={resolveGraphTurnView}
       />
     )
-  }
-
-  if (resolvedSession) {
-    return <LiveSearchResultView key={resolvedSession.key} session={resolvedSession} />
   }
 
   if (!questionId) {

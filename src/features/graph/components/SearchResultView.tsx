@@ -29,6 +29,8 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
+  /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
+  embedded?: boolean
 }
 
 /**
@@ -36,7 +38,12 @@ interface SearchResultViewProps {
  * 관계 그래프(Cytoscape + 카드 탐색)가 화면을 채우고, 오른쪽 패널에서 필터 ↔ 결과 인물을 바꿔 봄
  * 그래프와 결과 인물 목록은 고른 사람을 함께 표시
  */
-export default function SearchResultView({ question, askedAt, result }: SearchResultViewProps) {
+export default function SearchResultView({
+  question,
+  askedAt,
+  result,
+  embedded = false,
+}: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -94,6 +101,14 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
     return explorer.query?.items.filter((item) => !listed.has(item.id)) ?? []
   }, [people, explorer.query])
 
+  // 그래프 후속 질의 안내(notes)는 항상 표시, 초기 검색 안내(result.notes)는 단독 화면일 때 표시(embedded일 때는 상위 LiveSearchResultView가 표시)
+  const visibleNotes =
+    explorer.query && explorer.query.notes.length > 0
+      ? explorer.query.notes
+      : !embedded
+        ? result.notes
+        : []
+
   // 질문 기록: 처음 검색 (지금 필터 기준 몇 명 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
@@ -114,10 +129,40 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-4">
-      {/* 그래프 줄은 최소 400px. 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
+    <div
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col gap-3'
+          : 'flex min-h-0 flex-1 flex-col gap-4 px-6 py-4'
+      }
+    >
+      {visibleNotes.length > 0 && (
+        <div
+          role="status"
+          className="flex flex-col gap-1 rounded-xl border border-subtle bg-subtle px-4 py-2.5 text-body-medium text-secondary"
+        >
+          {visibleNotes.map((note, idx) => (
+            <p key={`${idx}-${note}`}>{note}</p>
+          ))}
+        </div>
+      )}
+      {explorer.failedMessage && (
+        <p
+          role="alert"
+          className="rounded-xl border border-subtle bg-brand-subtle px-4 py-2.5 text-body-medium text-brand"
+        >
+          {explorer.failedMessage}
+        </p>
+      )}
+      {/* 그래프 줄은 최소 400px(embedded 시 540px). 창이 낮으면 그래프가 0으로 찌그러지는 대신 본문이 스크롤됨.
           창이 60rem보다 좁으면 오른쪽 패널을 그래프 아래로 내려서 그래프 가로 폭을 확보 (사이드바 레일 + 패널) */}
-      <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
+      <div
+        className={
+          embedded
+            ? 'flex min-h-135 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
+            : 'flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col'
+        }
+      >
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
           header={
@@ -249,7 +294,6 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
       <PersonDetailModal
         personId={detailId}
         businessCode={businessCode}
-        sessionId={result.sessionId}
         person={detailPerson}
         onClose={() => setDetailId(null)}
       />

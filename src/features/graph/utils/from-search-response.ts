@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { SearchReadyResponse } from '@/api/search'
 
-import { searchResultSchema, subgraphSchema, type SearchResult } from '../types'
+import { searchResultSchema, subgraphSchema, yearMonthSchema, type SearchResult } from '../types'
 
 const NON_GRAPH_SHAPES = new Set(['count', 'group_count', 'aggregate', 'value'])
 
@@ -26,9 +26,15 @@ function formatPhases(phases: string[] | string): string {
   return phases.join('·')
 }
 
+function parseOptionalYearMonth(value: string | null | undefined): string | null {
+  if (!value) return null
+  const parsed = yearMonthSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
 /**
  * 실 API 검색 ready 응답을 관계 그래프 화면용 SearchResult로 변환한다.
- * 숫자/집계 응답이거나 그릴 그래프 노드가 없으면 null을 돌려줘 목록/표 뷰로 표시한다.
+ * 숫자/집계 응답이거나 그릴 그래프 노드가 없거나 스키마가 맞지 않으면 null을 돌려줘 목록/표 뷰로 표시한다.
  */
 export function toGraphSearchResult(response: SearchReadyResponse): SearchResult | null {
   const shapeType = response.shape?.type
@@ -43,12 +49,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     nodes: rawEvidence.nodes,
     edges: rawEvidence.edges ?? [],
   })
-  if (!parsedGraph.success) {
-    if (import.meta.env.DEV) {
-      console.warn('근거 그래프 파싱 실패 — 목록 뷰로 전환합니다.', parsedGraph.error)
-    }
-    return null
-  }
+  if (!parsedGraph.success) return null
 
   const people = (response.people ?? []).flatMap((item) => {
     const parsed = rawPersonSchema.safeParse(item)
@@ -59,7 +60,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         id: p.personId,
         name: p.name,
         years: p.years,
-        roles: p.roles,
+        roles: p.roles.map((role) => role.trim()).filter(Boolean),
         phases: formatPhases(p.phases),
         skills: p.skills,
         projectCount: p.projectCount,
@@ -72,9 +73,11 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   const program = ctx?.program ? { name: ctx.program.name, code: ctx.program.code } : null
   const client = ctx?.client?.name ?? null
   const criteria = ctx?.criteria ?? null
-  const period = ctx?.period ? { from: ctx.period.from, to: ctx.period.to } : null
+  const from = parseOptionalYearMonth(ctx?.period?.from)
+  const to = parseOptionalYearMonth(ctx?.period?.to)
+  const period = from || to ? { from, to } : null
 
-  return searchResultSchema.parse({
+  const parsedResult = searchResultSchema.safeParse({
     sessionId: response.sessionId,
     program,
     client,
@@ -83,4 +86,5 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     people,
     graph: parsedGraph.data,
   })
+  return parsedResult.success ? parsedResult.data : null
 }

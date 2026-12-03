@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClient } from '@/api/client'
 import type { SearchReadyResponse } from '@/api/search'
 
+import type { GraphNode } from '../types'
+import { describeLastAction } from '../utils/explorer-status'
 import { toGraphSearchResult } from '../utils/from-search-response'
 import { formatPeriod, projectBadge, projectMetaLabel } from '../utils/person-detail'
 import { getNeighbors, getPersonDetail, queryGraph } from './graph-api'
@@ -88,7 +90,7 @@ describe('graph-api & toGraphSearchResult', () => {
           personId: 'V0067',
           name: '김민수',
           years: 10,
-          roles: ['DBA'],
+          roles: ['DBA', '', '  '],
           phases: [],
           skills: ['Java'],
           projectCount: 5,
@@ -112,6 +114,48 @@ describe('graph-api & toGraphSearchResult', () => {
     expect(result?.graph.edges).toHaveLength(1)
   })
 
+  it('does not throw when context.period has non-YYYY-MM strings and falls back safely', () => {
+    const ready: SearchReadyResponse = {
+      status: 'ready',
+      sessionId: 'sess-period',
+      shape: { type: 'find' },
+      total: 1,
+      rows: [{ personId: 'V0067', personName: '김민수' }],
+      context: {
+        program: null,
+        client: null,
+        criteria: null,
+        period: { from: '2025-Q1', to: '2025-12-31' },
+      },
+      people: [],
+      evidence: {
+        nodes: [SAMPLE_PERSON_NODE],
+        edges: [],
+      },
+    }
+
+    const result = toGraphSearchResult(ready)
+    expect(result).not.toBeNull()
+    expect(result?.condition.period).toBeNull()
+  })
+
+  it('returns null instead of throwing when final schema validation fails', () => {
+    const malformed = {
+      status: 'ready',
+      sessionId: 12345,
+      shape: { type: 'find' },
+      total: 1,
+      rows: [],
+      evidence: {
+        nodes: [SAMPLE_PERSON_NODE],
+        edges: [],
+      },
+    } as unknown as SearchReadyResponse
+
+    expect(() => toGraphSearchResult(malformed)).not.toThrow()
+    expect(toGraphSearchResult(malformed)).toBeNull()
+  })
+
   it('returns null for numeric shape or empty evidence', () => {
     const countReady: SearchReadyResponse = {
       status: 'ready',
@@ -124,7 +168,7 @@ describe('graph-api & toGraphSearchResult', () => {
     expect(toGraphSearchResult(countReady)).toBeNull()
   })
 
-  it('fetches 1-hop neighbors from /graph/nodes/{id}/neighbors', async () => {
+  it('fetches 1-hop neighbors from /graph/nodes/{id}/neighbors with total and truncated metadata', async () => {
     mockGet.mockResolvedValueOnce({
       data: {
         isSuccess: true,
@@ -133,8 +177,8 @@ describe('graph-api & toGraphSearchResult', () => {
         result: {
           nodes: [SAMPLE_PERSON_NODE, SAMPLE_PROJECT_NODE],
           edges: [SAMPLE_EDGE],
-          total: 1,
-          truncated: false,
+          total: 120,
+          truncated: true,
         },
       },
     })
@@ -146,9 +190,20 @@ describe('graph-api & toGraphSearchResult', () => {
     )
     expect(sub.nodes).toHaveLength(2)
     expect(sub.edges).toHaveLength(1)
+    expect(sub.total).toBe(120)
+    expect(sub.truncated).toBe(true)
   })
 
-  it('queries graph follow-up via POST /graph/query and maps items/evidence', async () => {
+  it('describes truncated neighbor expansion without claiming all connections are shown', () => {
+    const nodes = new Map<string, GraphNode>([['V0067', SAMPLE_PERSON_NODE as GraphNode]])
+    const status = describeLastAction(
+      { type: 'expanded', id: 'V0067', added: [], total: 120, truncated: true },
+      { nodes, query: null, hidden: new Set(), dimmed: new Set() },
+    )
+    expect(status).toBe('김민수에 연결된 대상 120개 중 일부만 표시돼 있어요.')
+  })
+
+  it('queries graph follow-up via POST /graph/query and maps items/notes/evidence', async () => {
     mockPost.mockResolvedValueOnce({
       data: {
         isSuccess: true,
@@ -156,7 +211,7 @@ describe('graph-api & toGraphSearchResult', () => {
         message: '성공',
         result: {
           scope: 'result',
-          notes: [],
+          notes: ['결과 인원 안에서 찾았어요.'],
           items: [
             {
               personId: 'V0067',
@@ -185,11 +240,12 @@ describe('graph-api & toGraphSearchResult', () => {
       expect.any(Object),
     )
     expect(res.scope).toBe('result')
+    expect(res.notes).toEqual(['결과 인원 안에서 찾았어요.'])
     expect(res.items).toEqual([{ id: 'V0067', label: '김민수 — Java 보유', inResult: true }])
     expect(res.graph.nodes).toHaveLength(1)
   })
 
-  it('fetches person projects via GET /people/{id} and handles pre-hire null code and ongoing period', async () => {
+  it('fetches person projects via GET /people/{id} without sending sessionId and handles pre-hire null code', async () => {
     mockGet.mockResolvedValueOnce({
       data: {
         isSuccess: true,
@@ -239,14 +295,13 @@ describe('graph-api & toGraphSearchResult', () => {
     })
 
     const detail = await getPersonDetail('V0067', {
-      sessionId: 'sess-1',
       businessCode: 'B0012',
       person: { name: '김민수', years: 10 },
     })
 
     expect(mockGet).toHaveBeenCalledWith(
       '/people/V0067',
-      expect.objectContaining({ params: { sessionId: 'sess-1', programCode: 'B0012' } }),
+      expect.objectContaining({ params: { programCode: 'B0012' } }),
     )
     expect(detail.name).toBe('김민수')
     expect(detail.clients).toEqual(['SK하이닉스'])

@@ -2,6 +2,7 @@ import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-que
 import { isAxiosError } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
+import { getNeighbors, type NeighborsResult } from '@/features/graph/api/graph-api'
 import type { QuestionRecord } from '@/features/history/types'
 
 import {
@@ -225,5 +226,15 @@ export const historyQueries = {
       retry: false,
       staleTime: 0,
       networkMode: 'always',
+    }),
+}
+
+export const graphQueries = {
+  all: (session: QuerySession) => ['graph', session.accountId, session.version] as const,
+  neighbors: (session: QuerySession, id: string, limit = 50) =>
+    queryOptions({
+      queryKey: [...graphQueries.all(session), 'neighbors', id, limit] as const,
+      queryFn: ({ signal }): Promise<NeighborsResult> => getNeighbors(id, limit, signal),
+      staleTime: 30_000,
     }),
 }

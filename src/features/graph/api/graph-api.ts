@@ -89,16 +89,30 @@ function toProjectHistory(
   }
 }
 
+export interface NeighborsResult extends Subgraph {
+  total: number
+  truncated: boolean
+}
+
 /**
  * 한 노드와 바로 이어진 1단계 이웃 조회 — GET /api/v1/graph/nodes/{id}/neighbors
  */
-export async function getNeighbors(id: string, limit = 50): Promise<Subgraph> {
+export async function getNeighbors(
+  id: string,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<NeighborsResult> {
   const { data } = await apiClient.get<unknown>(
     `/graph/nodes/${encodeURIComponent(id)}/neighbors`,
-    { params: { limit }, timeout: SEARCH_TIMEOUT_MS },
+    { params: { limit }, signal, timeout: SEARCH_TIMEOUT_MS },
   )
   const parsed = neighborsEnvelopeSchema.parse(data).result
-  return subgraphSchema.parse({ nodes: parsed.nodes, edges: parsed.edges })
+  const subgraph = subgraphSchema.parse({ nodes: parsed.nodes, edges: parsed.edges })
+  return {
+    ...subgraph,
+    total: parsed.total ?? subgraph.nodes.length,
+    truncated: parsed.truncated ?? false,
+  }
 }
 
 /**
@@ -130,7 +144,6 @@ export async function queryGraph(
 }
 
 export interface GetPersonDetailOptions {
-  sessionId?: string
   businessCode?: string
   /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */
   person?: Pick<Person, 'name' | 'years'>
@@ -138,17 +151,19 @@ export interface GetPersonDetailOptions {
 
 /**
  * 결과 인물 한 명의 프로젝트 이력 상세 — GET /api/v1/people/{personId}
+ * sessionId는 전달하지 않음 — UI가 reason을 사용하지 않으며, 30분 세션 TTL 만료 후에도 인물 상세가 404 없이 열려야 한다.
  */
 export async function getPersonDetail(
   id: string,
   options: GetPersonDetailOptions = {},
+  signal?: AbortSignal,
 ): Promise<PersonDetail> {
   const params: Record<string, string> = {}
-  if (options.sessionId) params.sessionId = options.sessionId
   if (options.businessCode) params.programCode = options.businessCode
 
   const { data } = await apiClient.get<unknown>(`/people/${encodeURIComponent(id)}`, {
     params,
+    signal,
     timeout: SEARCH_TIMEOUT_MS,
   })
   const parsed = personProjectsEnvelopeSchema.parse(data).result
