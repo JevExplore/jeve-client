@@ -1,10 +1,13 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { isCancel } from 'axios'
+import { useNavigate } from 'react-router'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { sendSearchQuestion, type NotFoundItem, type SearchReadyResponse } from '@/api/search'
+import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
 
+import { commitInitialSearchResult } from '../hooks/useAskQuestion'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
 import { useSearchSessionStore, type SearchSessionEntry } from '../stores/search-session-store'
 import SearchEndNotice from './SearchEndNotice'
@@ -63,7 +66,8 @@ function resolvePersonId(row: Record<string, unknown>): string {
 
 /**
  * 실제 POST /api/v1/search/questions 응답(status: ready)을 표시하는 화면.
- * jeve-graphdb#77 evidence가 아직 없는 동안 rows·total·shape·notes와 이어 묻기(previousSessionId)를 실연동한다.
+ * 선택한 턴의 sessionId로 이어 묻기(previousSessionId)를 수행하며,
+ * 세션이 만료된 뒤 새 검색은 별도 세션·historyId 경로로 이동한다.
  */
 export default function LiveSearchResultView({ session }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
@@ -72,16 +76,23 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  const controllerRef = useRef<AbortController | null>(null)
 
+  const navigate = useNavigate()
   const appendTurn = useSearchSessionStore((state) => state.appendTurn)
   const upsertServerRecord = useHistoryStore((state) => state.upsertServerRecord)
+
+  useEffect(() => {
+    return () => {
+      controllerRef.current?.abort()
+    }
+  }, [])
 
   const activeIdx =
     selectedTurnIdx !== null && selectedTurnIdx < session.turns.length
       ? selectedTurnIdx
       : session.turns.length - 1
   const currentTurn = session.turns[activeIdx]
-  const latestTurn = session.turns[session.turns.length - 1]
   const response = currentTurn.response
   const shapeType = response.shape?.type ?? 'find'
   const rows = response.rows ?? []
@@ -93,15 +104,27 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
     const parsed = questionTextSchema.safeParse(rawQuestion)
     if (!parsed.success) return
 
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const { sessionVersion } = useAuthStore.getState()
+
     setPending(true)
     setEndState(null)
     setErrorMessage(null)
 
     try {
-      const result = await sendSearchQuestion({
-        question: parsed.data,
-        previousSessionId: resetSession ? null : latestTurn.response.sessionId,
-      })
+      const result = await sendSearchQuestion(
+        {
+          question: parsed.data,
+          previousSessionId: resetSession ? null : currentTurn.response.sessionId,
+        },
+        controller.signal,
+      )
+
+      if (controller.signal.aborted || useAuthStore.getState().sessionVersion !== sessionVersion) {
+        return
+      }
 
       if (result.status === 'end') {
         setEndState({
@@ -112,30 +135,52 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         return
       }
 
+      // 세션 만료 후 새 검색은 기존 기록에 덧붙이지 않고 새 세션·historyId 주소로 이동
+      if (resetSession) {
+        const nextPath = commitInitialSearchResult(parsed.data, result, sessionVersion)
+        if (!nextPath) return
+        setFollowUpText('')
+        setSessionExpired(false)
+        void navigate(nextPath)
+        return
+      }
+
       const now = new Date().toISOString()
-      appendTurn(session.key, {
+      const nextTurn = {
         question: parsed.data,
         askedAt: now,
         response: result,
-      })
+      }
+      // 다시 열기(reopen)로만 채워진 세션이라면 seedEntry로 첫 턴을 유지하되, 삭제된 기록은 스토어가 무시함
+      appendTurn(session.key, nextTurn, sessionVersion, session)
       setSelectedTurnIdx(null)
       setFollowUpText('')
       setSessionExpired(false)
 
       const historyId = result.historyId ?? session.historyId
       if (historyId) {
-        upsertServerRecord({
-          id: historyId,
-          title: session.turns[0].question,
-          question: session.turns[0].question,
-          pinned: false,
-          resultCount: result.total ?? undefined,
-          askedAt: session.turns[0].askedAt,
-          updatedAt: now,
-        })
+        const firstQuestion = session.turns[0].question || parsed.data
+        upsertServerRecord(
+          {
+            id: historyId,
+            title: firstQuestion,
+            question: firstQuestion,
+            pinned: false,
+            resultCount: result.total ?? undefined,
+            askedAt: session.turns[0].askedAt,
+            updatedAt: now,
+          },
+          sessionVersion,
+        )
       }
     } catch (error) {
-      if (isCancel(error)) return
+      if (
+        isCancel(error) ||
+        controller.signal.aborted ||
+        useAuthStore.getState().sessionVersion !== sessionVersion
+      ) {
+        return
+      }
       const code = getApiErrorCode(error)
       if (code === 'SEARCH4001' || code === 'SEARCH4041') {
         setSessionExpired(true)
@@ -148,7 +193,12 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         )
       }
     } finally {
-      setPending(false)
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+      }
+      if (useAuthStore.getState().sessionVersion === sessionVersion) {
+        setPending(false)
+      }
     }
   }
 
@@ -175,7 +225,7 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
       {/* 상단 질문 헤더 */}
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-title-page text-primary">{currentTurn.question}</h1>
+          <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
@@ -199,14 +249,18 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
             <button
               key={`${turn.response.sessionId}-${idx}`}
               type="button"
-              onClick={() => setSelectedTurnIdx(idx)}
+              onClick={() => {
+                setSelectedTurnIdx(idx)
+                setSessionExpired(false)
+                setErrorMessage(null)
+              }}
               className={
                 idx === activeIdx
                   ? 'rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand'
                   : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary hover:text-primary'
               }
             >
-              {idx + 1}. {turn.question}
+              {idx + 1}. {turn.question || '이전 질문'}
             </button>
           ))}
         </div>
@@ -335,7 +389,7 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
           aria-label="결과에서 이어서 질문하기"
           placeholder={
             sessionExpired
-              ? '세션이 만료되었어요. 새 질문을 입력하면 다시 검색합니다.'
+              ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
               : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
           }
           value={followUpText}

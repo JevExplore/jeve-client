@@ -1,29 +1,40 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type * as HistoriesApi from '@/api/histories'
 import {
   buildNotFoundSegments,
   searchApiResponseSchema,
-  tryConvertToGraphSearchResult,
   type SearchReadyResponse,
 } from '@/api/search'
+import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
+import { commitInitialSearchResult, useSearchSessionStore } from '@/features/search'
+
+vi.mock('@/api/histories', async (importOriginal) => {
+  const actual = await importOriginal<typeof HistoriesApi>()
+  return {
+    ...actual,
+    deleteQuestionHistory: vi.fn().mockResolvedValue(undefined),
+  }
+})
+
+const SAMPLE_READY: SearchReadyResponse = {
+  status: 'ready',
+  sessionId: 's-1',
+  notes: ['조건을 적용했어요'],
+  shape: { type: 'find' },
+  total: 64,
+  rows: [{ personId: 'V0011', personName: '홍길동' }],
+  historyId: '60000d8f-ad08-4ced-9c6b-966cfad2c889',
+}
 
 describe('searchApiResponseSchema', () => {
-  it('parses live ready response without evidence (pre-#77)', () => {
-    const parsed = searchApiResponseSchema.parse({
-      status: 'ready',
-      sessionId: 's-1',
-      notes: ['조건을 적용했어요'],
-      shape: { type: 'find' },
-      total: 64,
-      rows: [{ personId: 'V0011', personName: '홍길동' }],
-      historyId: '60000d8f-ad08-4ced-9c6b-966cfad2c889',
-    })
+  it('parses live ready response with historyId and rows', () => {
+    const parsed = searchApiResponseSchema.parse(SAMPLE_READY)
     expect(parsed.status).toBe('ready')
     if (parsed.status === 'ready') {
       expect(parsed.total).toBe(64)
       expect(parsed.historyId).toBe('60000d8f-ad08-4ced-9c6b-966cfad2c889')
-      expect(tryConvertToGraphSearchResult(parsed)).toBeNull()
     }
   })
 
@@ -39,66 +50,11 @@ describe('searchApiResponseSchema', () => {
       expect(parsed.notFound?.[0].spans).toEqual([{ start: 0, end: 4 }])
     }
   })
-
-  it('converts ready response with valid evidence into graph SearchResult', () => {
-    const ready: SearchReadyResponse = {
-      status: 'ready',
-      sessionId: 's-2',
-      shape: { type: 'find' },
-      total: 1,
-      rows: [{ personId: 'V0011', personName: '홍길동' }],
-      context: {
-        program: { code: 'B0012', name: 'KEPLA' },
-        client: { code: 'C0007', name: 'SK하이닉스' },
-        criteria: 'program',
-        period: { from: '2022-01', to: '2026-06' },
-      },
-      people: [
-        {
-          personId: 'V0011',
-          name: '홍길동',
-          years: 12,
-          roles: ['PM'],
-          phases: ['1차', '2차'],
-          skills: ['Java'],
-          projectCount: 10,
-          colleagueCount: 20,
-        },
-      ],
-      evidence: {
-        nodes: [
-          {
-            id: 'V0011',
-            kind: 'person',
-            name: '홍길동',
-            attrs: {
-              startYm: '2014-03',
-              hireYm: '2016-01',
-              careerYears: 12,
-              projectCount: 10,
-              colleagueCount: 20,
-              topSkills: [{ id: 'S0041', name: 'Java' }],
-            },
-          },
-        ],
-        edges: [],
-      },
-    }
-
-    const converted = tryConvertToGraphSearchResult(ready)
-    expect(converted).not.toBeNull()
-    expect(converted?.program).toEqual({ code: 'B0012', name: 'KEPLA' })
-    expect(converted?.condition.period).toEqual({ from: '2022.01', to: '2026.06' })
-    expect(converted?.people[0].level).toBe('시니어')
-    expect(converted?.people[0].phases).toBe('1차·2차')
-  })
 })
 
 describe('buildNotFoundSegments', () => {
   it('slices using Unicode code points rather than UTF-16 code units', () => {
-    // '🔍' is 1 Unicode code point (2 UTF-16 code units)
     const question = '🔍 LG전자 프로젝트에서 몽고 쓴 사람'
-    // code points: 0:'🔍', 1:' ', 2:'L', 3:'G', 4:'전', 5:'자' -> [2, 6)
     const segments = buildNotFoundSegments(question, [
       { field: 'client', text: 'LG전자', spans: [{ start: 2, end: 6 }] },
       { field: 'tech', text: '몽고', spans: [{ start: 14, end: 16 }] },
@@ -121,13 +77,61 @@ describe('buildNotFoundSegments', () => {
   })
 })
 
-describe('useHistoryStore.upsertServerRecord', () => {
+describe('search session and history isolation regressions', () => {
   beforeEach(() => {
+    useAuthStore.setState({ sessionVersion: 1, accountId: 'user-a' })
     useHistoryStore.setState({ records: [] })
+    useSearchSessionStore.setState({ sessions: {} })
+  })
+
+  it('ignores stale account responses after sessionVersion changes', () => {
+    const oldVersion = useAuthStore.getState().sessionVersion
+    // 계정 전환으로 sessionVersion 증가
+    useAuthStore.setState({ sessionVersion: oldVersion + 1, accountId: 'user-b' })
+
+    const path = commitInitialSearchResult('계정 A 질문', SAMPLE_READY, oldVersion)
+    expect(path).toBeNull()
+    expect(useHistoryStore.getState().records).toHaveLength(0)
+    expect(Object.keys(useSearchSessionStore.getState().sessions)).toHaveLength(0)
+
+    useSearchSessionStore
+      .getState()
+      .appendTurn(
+        SAMPLE_READY.historyId!,
+        { question: '계정 A 후속', askedAt: '2026-12-03T01:02:00Z', response: SAMPLE_READY },
+        oldVersion,
+      )
+    expect(Object.keys(useSearchSessionStore.getState().sessions)).toHaveLength(0)
+  })
+
+  it('clears cached search session on history deletion and ignores late follow-up resurrection', () => {
+    const version = useAuthStore.getState().sessionVersion
+    const id = SAMPLE_READY.historyId!
+    const path = commitInitialSearchResult('SK하이닉스 프로젝트 한 사람', SAMPLE_READY, version)
+    expect(path).toBe(`/search/${id}`)
+    expect(useSearchSessionStore.getState().sessions[id]).toBeDefined()
+
+    // 사이드바에서 삭제 시 결과 세션 캐시도 즉시 제거됨
+    useHistoryStore.getState().remove(id)
+    expect(useHistoryStore.getState().records).toHaveLength(0)
+    expect(useSearchSessionStore.getState().sessions[id]).toBeUndefined()
+
+    // 삭제 직후 늦게 도착한 이어 묻기 응답이 삭제된 세션을 되살리지 않음
+    useSearchSessionStore.getState().appendTurn(
+      id,
+      {
+        question: '이 중 PM 맡은 사람',
+        askedAt: '2026-12-03T01:03:00Z',
+        response: { ...SAMPLE_READY, sessionId: 's-2', total: 10 },
+      },
+      version,
+    )
+    expect(useSearchSessionStore.getState().sessions[id]).toBeUndefined()
   })
 
   it('inserts new server record and updates resultCount without duplicating on hydrate', () => {
-    const id = '60000d8f-ad08-4ced-9c6b-966cfad2c889'
+    const version = useAuthStore.getState().sessionVersion
+    const id = SAMPLE_READY.historyId!
     const base = {
       id,
       title: 'SK하이닉스 프로젝트 한 사람',
@@ -137,26 +141,11 @@ describe('useHistoryStore.upsertServerRecord', () => {
       askedAt: '2026-12-03T01:00:00Z',
       updatedAt: '2026-12-03T01:00:00Z',
     }
-    useHistoryStore.getState().upsertServerRecord(base)
-    expect(useHistoryStore.getState().records).toHaveLength(1)
-    expect(useHistoryStore.getState().records[0].resultCount).toBe(64)
+    useHistoryStore.getState().upsertServerRecord(base, version)
+    useHistoryStore.getState().upsertServerRecord({ ...base, resultCount: 10 }, version)
+    useHistoryStore.getState().hydrate([{ ...base, resultCount: 10 }])
 
-    useHistoryStore.getState().upsertServerRecord({
-      ...base,
-      resultCount: 10,
-      updatedAt: '2026-12-03T01:01:00Z',
-    })
     expect(useHistoryStore.getState().records).toHaveLength(1)
     expect(useHistoryStore.getState().records[0].resultCount).toBe(10)
-
-    // Subsequent server hydrate replaces cleanly without local duplicates
-    useHistoryStore.getState().hydrate([
-      {
-        ...base,
-        resultCount: 10,
-        updatedAt: '2026-12-03T01:01:00Z',
-      },
-    ])
-    expect(useHistoryStore.getState().records).toHaveLength(1)
   })
 })

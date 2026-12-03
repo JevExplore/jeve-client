@@ -4,7 +4,11 @@ export { default as RecentSearches } from './components/RecentSearches'
 export { default as SearchEndNotice } from './components/SearchEndNotice'
 export { default as SearchGreeting } from './components/SearchGreeting'
 export { default as SendButton } from './components/SendButton'
-export { useAskQuestion, type SearchEndFeedback } from './hooks/useAskQuestion'
+export {
+  commitInitialSearchResult,
+  useAskQuestion,
+  type SearchEndFeedback,
+} from './hooks/useAskQuestion'
 export { QUESTION_MAX, questionTextSchema } from './schemas'
 export {
   useSearchSessionStore,

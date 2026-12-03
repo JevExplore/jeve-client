@@ -6,6 +6,7 @@ import { deleteQuestionHistory, updateQuestionHistory } from '@/api/histories'
 import { getQuerySession, historyQueries, type QuerySession } from '@/api/query-keys'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
+import { useSearchSessionStore } from '@/features/search/stores/search-session-store'
 
 import type { QuestionRecord } from '../types'
 
@@ -14,7 +15,7 @@ interface HistoryState {
   /** 서버에서 받은 목록으로 교체 (진행 중인 낙관적 변경은 유지) */
   hydrate: (records: QuestionRecord[]) => void
   /** 서버가 저장한 실제 질문 기록(historyId)을 스토어·캐시에 즉시 반영 */
-  upsertServerRecord: (record: QuestionRecord) => void
+  upsertServerRecord: (record: QuestionRecord, expectedSessionVersion?: number) => void
   togglePin: (id: string) => void
   rename: (id: string, title: string) => void
   remove: (id: string) => void
@@ -67,7 +68,10 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       })
     set({ records: merged })
   },
-  upsertServerRecord: (record) => {
+  upsertServerRecord: (record, expectedSessionVersion) => {
+    const session = getQuerySession()
+    if (expectedSessionVersion !== undefined && session.version !== expectedSessionVersion) return
+    if (pendingDeletes.has(record.id)) return
     const apply = (records: QuestionRecord[]) => {
       const existing = records.find((r) => r.id === record.id)
       if (!existing) return [record, ...records]
@@ -82,10 +86,9 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
       )
     }
     set((state) => ({ records: apply(state.records) }))
-    const session = getQuerySession()
     syncHistoryCache(session, apply)
     if (activeQueryClient) {
-      void activeQueryClient.invalidateQueries({ queryKey: historyQueries.all(session) })
+      void activeQueryClient.invalidateQueries({ queryKey: historyQueries.list(session).queryKey })
     }
   },
   togglePin: (id) => {
@@ -165,6 +168,13 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     set((state) => ({ records: state.records.filter((r) => r.id !== id) }))
     const session = getQuerySession()
     pendingDeletes.add(id)
+    useSearchSessionStore.getState().removeByHistoryId(id)
+    if (activeQueryClient) {
+      activeQueryClient.removeQueries({
+        queryKey: historyQueries.result(session, id).queryKey,
+        exact: true,
+      })
+    }
     void deleteQuestionHistory(id)
       .then(() => {
         if (getQuerySession().version !== session.version) return
@@ -173,6 +183,13 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
         renameSeq.delete(id)
         pinInFlight.delete(id)
         renameInFlight.delete(id)
+        useSearchSessionStore.getState().removeByHistoryId(id)
+        if (activeQueryClient) {
+          activeQueryClient.removeQueries({
+            queryKey: historyQueries.result(session, id).queryKey,
+            exact: true,
+          })
+        }
         syncHistoryCache(session, (records) => records.filter((r) => r.id !== id))
       })
       .catch(() => {

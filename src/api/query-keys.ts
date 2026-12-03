@@ -16,6 +16,7 @@ import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams } from './masters'
 import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
+import { reopenSearchHistory, type SearchReadyResponse } from './search'
 
 /**
  * React Query 키와 조회 함수 모음. 키는 여기 팩토리로만 만든다 (훅에서 배열을 직접 쓰지 않음)
@@ -208,6 +209,21 @@ export const historyQueries = {
           return null
         }
       },
+      networkMode: 'always',
+    }),
+  result: (session: QuerySession, historyId: string) =>
+    queryOptions({
+      queryKey: [...historyQueries.all(session), 'result', historyId] as const,
+      queryFn: async ({ signal }): Promise<SearchReadyResponse | null> => {
+        try {
+          return await reopenSearchHistory(historyId, signal)
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
+      retry: false,
+      staleTime: 0,
       networkMode: 'always',
     }),
 }

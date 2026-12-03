@@ -17,8 +17,29 @@ export interface SearchSessionEntry {
 
 interface SearchSessionState {
   sessions: Record<string, SearchSessionEntry>
-  setInitialTurn: (key: string, historyId: string | null, turn: SearchTurn) => void
-  appendTurn: (key: string, turn: SearchTurn) => void
+  setInitialTurn: (
+    key: string,
+    historyId: string | null,
+    turn: SearchTurn,
+    expectedSessionVersion?: number,
+  ) => void
+  appendTurn: (
+    key: string,
+    turn: SearchTurn,
+    expectedSessionVersion?: number,
+    seedEntry?: SearchSessionEntry,
+  ) => void
+  removeByHistoryId: (historyId: string) => void
+}
+
+/** 현재 로그인 세션에서 삭제된 기록 ID — 진행 중이던 이어 묻기 응답이 삭제된 세션을 되살리지 않게 */
+const deletedHistoryIds = new Set<string>()
+
+function isStaleSession(expectedSessionVersion?: number) {
+  return (
+    expectedSessionVersion !== undefined &&
+    useAuthStore.getState().sessionVersion !== expectedSessionVersion
+  )
 }
 
 /**
@@ -27,24 +48,36 @@ interface SearchSessionState {
  */
 export const useSearchSessionStore = create<SearchSessionState>()((set) => ({
   sessions: {},
-  setInitialTurn: (key, historyId, turn) =>
+  setInitialTurn: (key, historyId, turn, expectedSessionVersion) => {
+    if (isStaleSession(expectedSessionVersion)) return
+    if (historyId) deletedHistoryIds.delete(historyId)
     set((state) => ({
       sessions: {
         ...state.sessions,
         [key]: { key, historyId, turns: [turn] },
       },
-    })),
-  appendTurn: (key, turn) =>
+    }))
+  },
+  appendTurn: (key, turn, expectedSessionVersion, seedEntry) => {
+    if (isStaleSession(expectedSessionVersion)) return
     set((state) => {
       const existing = state.sessions[key]
       if (!existing) {
+        if (!seedEntry) return state
+        const seedHistoryId = seedEntry.historyId ?? turn.response.historyId ?? null
+        if (seedHistoryId && deletedHistoryIds.has(seedHistoryId)) return state
         return {
           sessions: {
             ...state.sessions,
-            [key]: { key, historyId: turn.response.historyId ?? null, turns: [turn] },
+            [key]: {
+              ...seedEntry,
+              historyId: seedHistoryId,
+              turns: [...seedEntry.turns, turn],
+            },
           },
         }
       }
+      if (existing.historyId && deletedHistoryIds.has(existing.historyId)) return state
       return {
         sessions: {
           ...state.sessions,
@@ -55,11 +88,23 @@ export const useSearchSessionStore = create<SearchSessionState>()((set) => ({
           },
         },
       }
-    }),
+    })
+  },
+  removeByHistoryId: (historyId) => {
+    deletedHistoryIds.add(historyId)
+    set((state) => {
+      const nextEntries = Object.entries(state.sessions).filter(
+        ([key, entry]) => key !== historyId && entry.historyId !== historyId,
+      )
+      if (nextEntries.length === Object.keys(state.sessions).length) return state
+      return { sessions: Object.fromEntries(nextEntries) }
+    })
+  },
 }))
 
 useAuthStore.subscribe((next, prev) => {
   if (next.sessionVersion !== prev.sessionVersion) {
+    deletedHistoryIds.clear()
     useSearchSessionStore.setState({ sessions: {} })
   }
 })

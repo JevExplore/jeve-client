@@ -3,7 +3,8 @@ import { isCancel } from 'axios'
 import { useNavigate } from 'react-router'
 
 import { getApiErrorMessage } from '@/api/response'
-import { sendSearchQuestion, type NotFoundItem } from '@/api/search'
+import { sendSearchQuestion, type NotFoundItem, type SearchReadyResponse } from '@/api/search'
+import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
 import { searchResultPath } from '@/router/paths'
 
@@ -17,13 +18,53 @@ export interface SearchEndFeedback {
 }
 
 /**
+ * 새 검색(ready) 결과를 세션 스토어와 질문 기록 스토어에 반영하고 결과 경로를 돌려준다.
+ * 요청 시작 시점의 sessionVersion과 다르면(로그아웃·계정 전환) 아무것도 쓰지 않고 null을 반환한다.
+ */
+export function commitInitialSearchResult(
+  question: string,
+  result: SearchReadyResponse,
+  expectedSessionVersion: number,
+): string | null {
+  if (useAuthStore.getState().sessionVersion !== expectedSessionVersion) return null
+
+  const now = new Date().toISOString()
+  const historyId = result.historyId ?? null
+  const sessionKey = historyId ?? `session-${result.sessionId}`
+
+  useSearchSessionStore
+    .getState()
+    .setInitialTurn(
+      sessionKey,
+      historyId,
+      { question, askedAt: now, response: result },
+      expectedSessionVersion,
+    )
+
+  if (historyId) {
+    useHistoryStore.getState().upsertServerRecord(
+      {
+        id: historyId,
+        title: question,
+        question,
+        pinned: false,
+        resultCount: result.total ?? undefined,
+        askedAt: now,
+        updatedAt: now,
+      },
+      expectedSessionVersion,
+    )
+  }
+
+  return searchResultPath(sessionKey)
+}
+
+/**
  * 질문하기 — POST /api/v1/search/questions 호출 후
  * - ready: 서버가 내려준 historyId로 기록 동기화 및 결과 화면 이동 (기록 저장 실패로 historyId가 없어도 임시 세션 키로 결과 표시)
  * - end: 입력을 유지하고 못 찾은 표현(notFound)과 안내(guide)를 화면에 표시
  */
 export function useAskQuestion() {
-  const upsertServerRecord = useHistoryStore((state) => state.upsertServerRecord)
-  const setInitialTurn = useSearchSessionStore((state) => state.setInitialTurn)
   const navigate = useNavigate()
 
   const [pending, setPending] = useState(false)
@@ -51,6 +92,7 @@ export function useAskQuestion() {
       controllerRef.current?.abort()
       const controller = new AbortController()
       controllerRef.current = controller
+      const { sessionVersion } = useAuthStore.getState()
 
       setPending(true)
       setEndState(null)
@@ -62,6 +104,13 @@ export function useAskQuestion() {
           controller.signal,
         )
 
+        if (
+          controller.signal.aborted ||
+          useAuthStore.getState().sessionVersion !== sessionVersion
+        ) {
+          return false
+        }
+
         if (result.status === 'end') {
           setEndState({
             question: parsed.data,
@@ -71,32 +120,18 @@ export function useAskQuestion() {
           return false
         }
 
-        const now = new Date().toISOString()
-        const historyId = result.historyId ?? null
-        const sessionKey = historyId ?? `session-${result.sessionId}`
-
-        setInitialTurn(sessionKey, historyId, {
-          question: parsed.data,
-          askedAt: now,
-          response: result,
-        })
-
-        if (historyId) {
-          upsertServerRecord({
-            id: historyId,
-            title: parsed.data,
-            question: parsed.data,
-            pinned: false,
-            resultCount: result.total ?? undefined,
-            askedAt: now,
-            updatedAt: now,
-          })
-        }
-
-        void navigate(searchResultPath(sessionKey))
+        const nextPath = commitInitialSearchResult(parsed.data, result, sessionVersion)
+        if (!nextPath) return false
+        void navigate(nextPath)
         return true
       } catch (error) {
-        if (isCancel(error)) return false
+        if (
+          isCancel(error) ||
+          controller.signal.aborted ||
+          useAuthStore.getState().sessionVersion !== sessionVersion
+        ) {
+          return false
+        }
         setErrorMessage(
           getApiErrorMessage(error) ?? '검색 요청에 실패했어요. 잠시 뒤 다시 시도해 주세요.',
         )
@@ -105,10 +140,12 @@ export function useAskQuestion() {
         if (controllerRef.current === controller) {
           controllerRef.current = null
         }
-        setPending(false)
+        if (useAuthStore.getState().sessionVersion === sessionVersion) {
+          setPending(false)
+        }
       }
     },
-    [pending, setInitialTurn, upsertServerRecord, navigate],
+    [pending, navigate],
   )
 
   return { ask, pending, endState, errorMessage, clearFeedback }

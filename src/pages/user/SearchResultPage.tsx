@@ -1,21 +1,25 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 
+import { historyQueries } from '@/api/query-keys'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
-import { reopenSearchHistory, tryConvertToGraphSearchResult } from '@/api/search'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
-import { SearchResultView } from '@/features/graph'
 import { useHistoryStore } from '@/features/history'
 import {
   LiveSearchResultView,
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
+  type SearchSessionEntry,
 } from '@/features/search'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** User1 검색 결과 — 실시간 검색 결과 · 관계 그래프(evidence 제공 시) · 저장된 기록 다시 열기 */
+/**
+ * User1 검색 결과 — 실시간 검색 결과 · 이어 묻기 · 저장된 기록 다시 열기
+ * (관계 그래프 인터랙션은 jeve-graphdb#77 그래프 API 3종 배포 후 별도 연결)
+ */
 export default function SearchResultPage() {
   const { questionId } = useParams()
   const querySession = useQuerySession()
@@ -23,54 +27,63 @@ export default function SearchResultPage() {
   const cachedSession = useSearchSessionStore((state) =>
     questionId ? state.sessions[questionId] : undefined,
   )
-  const setInitialTurn = useSearchSessionStore((state) => state.setInitialTurn)
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
 
   const canReopen = Boolean(questionId && !cachedSession && UUID_PATTERN.test(questionId))
 
   const reopenQuery = useQuery({
-    queryKey: [
-      'search',
-      'history-result',
-      querySession.accountId,
-      querySession.version,
-      questionId,
-    ] as const,
-    queryFn: async ({ signal }) => {
-      const response = await reopenSearchHistory(questionId!, signal)
-      setInitialTurn(questionId!, questionId!, {
-        question: record?.question ?? '',
-        askedAt: record?.askedAt ?? new Date().toISOString(),
-        response,
-      })
-      return response
-    },
+    ...historyQueries.result(querySession, questionId ?? ''),
     enabled: canReopen,
-    retry: false,
-    staleTime: 0,
   })
 
-  if (cachedSession) {
-    const firstTurn = cachedSession.turns[0]
-    const latestTurn = cachedSession.turns[cachedSession.turns.length - 1]
-    const graphResult = tryConvertToGraphSearchResult(latestTurn.response)
-    if (graphResult) {
-      return (
-        <SearchResultView
-          key={cachedSession.key}
-          question={record?.question || firstTurn.question}
-          askedAt={record?.askedAt || firstTurn.askedAt}
-          result={graphResult}
-        />
-      )
+  // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
+  const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
+    const base: SearchSessionEntry | null =
+      cachedSession ??
+      (questionId && reopenQuery.data
+        ? {
+            key: questionId,
+            historyId: questionId,
+            turns: [
+              {
+                question: record?.question ?? '',
+                askedAt:
+                  record?.askedAt ??
+                  (reopenQuery.dataUpdatedAt > 0
+                    ? new Date(reopenQuery.dataUpdatedAt).toISOString()
+                    : ''),
+                response: reopenQuery.data,
+              },
+            ],
+          }
+        : null)
+
+    if (!base) return null
+    if (!record || base.turns.length === 0) return base
+
+    const [firstTurn, ...laterTurns] = base.turns
+    return {
+      ...base,
+      turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
-    return <LiveSearchResultView key={cachedSession.key} session={cachedSession} />
+  }, [cachedSession, questionId, reopenQuery.data, reopenQuery.dataUpdatedAt, record])
+
+  if (resolvedSession) {
+    return <LiveSearchResultView key={resolvedSession.key} session={resolvedSession} />
   }
 
   if (!questionId) {
     return (
       <p className="flex flex-1 items-center justify-center text-body-lead text-placeholder">
         질문 기록을 찾을 수 없어요.
+      </p>
+    )
+  }
+
+  if (questionId.startsWith('session-')) {
+    return (
+      <p className="flex flex-1 items-center justify-center text-body-lead text-placeholder">
+        기록이 저장되지 않은 검색 결과라 새로고침 후에는 다시 열 수 없어요.
       </p>
     )
   }
