@@ -199,7 +199,7 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
           aria-hidden
           className="pointer-events-none absolute top-0 left-0 z-30 origin-[120px_120px] opacity-0 will-change-transform"
         >
-          <Loupe size={310} shadow={1 - suction * 0.7} />
+          <Loupe size={310} shadow={1 - smoothstep(0, 0.3, suction)} />
         </div>
 
         {/* 3. 위 가운데 제목 (관계망은 캔버스) */}
