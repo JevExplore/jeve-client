@@ -148,6 +148,22 @@ export function applyGraphFilter(
   return { hiddenNodes, hiddenEdges, dimmed }
 }
 
+/**
+ * 그래프에서 다시 묻기의 결과 인물 범위 — 필터로 숨겼거나(hidden) 필터가 선을 다 끊어 흐려진(dimmed) 사람은
+ * '이 중' 범위(visible)에서 빼고 excluded로 보냄 (scope=all 답에도 다시 나오지 않게, 명세 5절)
+ */
+export function splitQueryPeople(
+  ids: readonly string[],
+  hidden: ReadonlySet<string>,
+  dimmed: ReadonlySet<string>,
+) {
+  const filteredOut = (id: string) => hidden.has(id) || dimmed.has(id)
+  return {
+    visible: ids.filter((id) => !filteredOut(id)),
+    excluded: ids.filter(filteredOut),
+  }
+}
+
 /** 숨기지 않은 선을 따라 결과 인물(roots)에서 닿는 노드, 그리고 노드마다 이웃 */
 function reachable(nodeIds: string[], edges: GraphEdge[], skip: Set<string>, roots: Set<string>) {
   const neighbors = new Map<string, string[]>()

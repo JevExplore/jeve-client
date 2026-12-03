@@ -247,6 +247,8 @@ export const graphQueries = {
       },
       retry: (failureCount, error) =>
         failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),
+      // 오프라인이어도 기다리지 않고 바로 실패를 돌려줌 (화면을 떠난 뒤 연결이 돌아와 늦게 보내지지 않게, 다른 조회와 같음)
+      networkMode: 'always',
       staleTime: 30_000,
     }),
 }

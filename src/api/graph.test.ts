@@ -116,7 +116,14 @@ describe('graph api client', () => {
       },
     })
 
-    const res = await queryGraph('sess-1', '이 중 Java 경험자', ['V0067'], ['V0090'])
+    const controller = new AbortController()
+    const res = await queryGraph(
+      'sess-1',
+      '이 중 Java 경험자',
+      ['V0067'],
+      ['V0090'],
+      controller.signal,
+    )
     expect(mockPost).toHaveBeenCalledWith(
       '/graph/query',
       {
@@ -125,7 +132,8 @@ describe('graph api client', () => {
         resultPeople: ['V0067'],
         excluded: ['V0090'],
       },
-      expect.any(Object),
+      // 그래프가 내려가면 취소할 수 있게 signal을 넘김
+      expect.objectContaining({ signal: controller.signal }),
     )
     expect(res.scope).toBe('result')
     expect(res.notes).toEqual(['결과 인원 안에서 찾았어요.'])

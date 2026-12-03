@@ -5,6 +5,7 @@ import type { SearchReadyResponse } from '@/api/search'
 import type { GraphNode, ProjectHistory } from '../types'
 import { describeLastAction } from './explorer-status'
 import { toGraphSearchResult } from './from-search-response'
+import { splitQueryPeople } from './graph-filter'
 import { formatPeriod, projectBadge, projectMetaLabel } from './person-detail'
 
 const SAMPLE_PERSON_NODE = {
@@ -121,6 +122,42 @@ describe('graph feature utilities', () => {
     const result = toGraphSearchResult(ready)
     expect(result).not.toBeNull()
     expect(result?.condition.period).toBeNull()
+    // people 요약이 비어도 목록에 보이는 행의 사람은 다시 묻기 범위에 들어감
+    expect(result?.resultPersonIds).toEqual(['V0067'])
+  })
+
+  it('collects result person ids from people and person rows (dedup), not from non-person tables', () => {
+    const base = {
+      status: 'ready' as const,
+      sessionId: 'sess-ids',
+      total: 2,
+      context: null,
+      people: [{ personId: 'V0067', name: '김민수', roles: ['PM'] }],
+      evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+    }
+    const find = toGraphSearchResult({
+      ...base,
+      shape: { type: 'find' },
+      rows: [{ personId: 'V0067' }, { personId: 'V0090' }],
+    })
+    expect(find?.resultPersonIds).toEqual(['V0067', 'V0090'])
+
+    const projectTable = toGraphSearchResult({
+      ...base,
+      shape: { type: 'table', kind: 'project' },
+      rows: [{ projectId: 'P0768', id: 'P0768' }],
+    })
+    expect(projectTable?.resultPersonIds).toEqual(['V0067'])
+  })
+
+  it('splitQueryPeople moves filter-hidden and filter-dimmed people to excluded', () => {
+    const { visible, excluded } = splitQueryPeople(
+      ['V0001', 'V0002', 'V0003'],
+      new Set(['V0002']),
+      new Set(['V0003', 'P0768']),
+    )
+    expect(visible).toEqual(['V0001'])
+    expect(excluded).toEqual(['V0002', 'V0003'])
   })
 
   it('returns null instead of throwing when final schema validation fails', () => {

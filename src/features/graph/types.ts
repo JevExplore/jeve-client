@@ -98,6 +98,11 @@ export const searchResultSchema = z.object({
   /** 에이전트 해석 가정 · 그래프 절단 안내 */
   notes: z.array(z.string()).default([]),
   people: z.array(personSchema),
+  /**
+   * 결과에 든 사람 id 전체 — 그래프 카드(people)와 검색 행(rows)을 합친 것.
+   * people 요약 변환에 실패한 사람도 목록에는 보이므로, 그래프에서 다시 묻기의 '이 중' 범위는 이걸 씀
+   */
+  resultPersonIds: z.array(z.string()).optional(),
   /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
   graph: subgraphSchema,
 })

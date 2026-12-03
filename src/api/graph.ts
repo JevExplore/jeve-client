@@ -121,11 +121,12 @@ export async function queryGraph(
   question: string,
   resultPeople: string[],
   excluded: string[],
+  signal?: AbortSignal,
 ): Promise<QueryResult> {
   const { data } = await apiClient.post<unknown>(
     '/graph/query',
     { sessionId, question, resultPeople, excluded },
-    { timeout: SEARCH_TIMEOUT_MS },
+    { signal, timeout: SEARCH_TIMEOUT_MS },
   )
   const parsed = graphQueryEnvelopeSchema.parse(data).result
   return queryResultSchema.parse({

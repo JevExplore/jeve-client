@@ -77,6 +77,19 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   const to = parseOptionalYearMonth(ctx?.period?.to)
   const period = from || to ? { from, to } : null
 
+  // 사람 행(find · top_n · 사람 표)의 id도 모음 — people 요약이 빠진 사람도 다시 묻기 범위에 들게
+  const personRows =
+    shapeType === undefined ||
+    shapeType === 'find' ||
+    shapeType === 'top_n' ||
+    (shapeType === 'table' && response.shape?.kind === 'person')
+  const rowIds = personRows
+    ? (response.rows ?? [])
+        .map((row) => row.personId ?? (shapeType === 'table' ? undefined : row.id))
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : []
+  const resultPersonIds = [...new Set([...people.map(({ id }) => id), ...rowIds])]
+
   const parsedResult = searchResultSchema.safeParse({
     sessionId: response.sessionId,
     program,
@@ -84,6 +97,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     condition: { criteria, period },
     notes: response.notes ?? [],
     people,
+    resultPersonIds,
     graph: parsedGraph.data,
   })
   return parsedResult.success ? parsedResult.data : null

@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { queryGraph } from '@/api/graph'
@@ -11,7 +11,12 @@ import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { collapsePhases } from '../utils/collapse-phases'
-import { applyGraphFilter, facetOptions, sameGraphFilter } from '../utils/graph-filter'
+import {
+  applyGraphFilter,
+  facetOptions,
+  sameGraphFilter,
+  splitQueryPeople,
+} from '../utils/graph-filter'
 import {
   edgeLook,
   nodeLook,
@@ -47,9 +52,11 @@ export function useGraphExplorer(
   const queryTicketRef = useRef(0)
   // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
   const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
-  // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지)
-  const queryInFlightRef = useRef(false)
+  // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
+  // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
+  const queryControllerRef = useRef<AbortController | null>(null)
   const [queryPending, setQueryPending] = useState(false)
+  useEffect(() => () => queryControllerRef.current?.abort(), [])
 
   const path = useMemo(
     () => ({
@@ -292,29 +299,29 @@ export function useGraphExplorer(
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
-      if (queryInFlightRef.current) return false
+      if (queryControllerRef.current) return false
       const ticket = ++queryTicketRef.current
-      // 필터로 숨겼거나(hidden) 필터가 선을 다 끊어 흐려진(dimmed) 결과 인물은 '이 중' 범위에서 빼고 excluded로 보냄
-      // (scope=all 답에도 다시 나오지 않게, 명세 5절)
-      const isFilteredOut = (id: string) => hiddenNodes.has(id) || dimmed.has(id)
-      const allPeople = result.people.map((p) => p.id)
-      const visiblePeople = allPeople.filter((id) => !isFilteredOut(id))
-      const excludedPeople = allPeople.filter(isFilteredOut)
+      // 목록에 보이는 결과 인물 전체(그래프 카드 + 검색 행)에서 필터로 숨기거나 흐려진 사람은 빼고 excluded로
+      const allPeople = [
+        ...new Set([...result.people.map((p) => p.id), ...(result.resultPersonIds ?? [])]),
+      ]
+      const { visible, excluded } = splitQueryPeople(allPeople, hiddenNodes, dimmed)
       const askedAt = new Date()
       const askedFilter = filter
-      queryInFlightRef.current = true
+      const controller = new AbortController()
+      queryControllerRef.current = controller
       setQueryPending(true)
       void request(
-        queryGraph(result.sessionId, parsed.data, visiblePeople, excludedPeople),
+        queryGraph(result.sessionId, parsed.data, visible, excluded, controller.signal),
         (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
         (error) =>
           getApiErrorCode(error) === 'SEARCH4041'
             ? '검색 세션이 만료됐어요. 새로 검색해 주세요.'
             : (getApiErrorMessage(error) ?? '질의 결과를 불러오지 못했어요.'),
-        () => ticket === queryTicketRef.current,
+        () => ticket === queryTicketRef.current && !controller.signal.aborted,
       ).finally(() => {
-        queryInFlightRef.current = false
-        setQueryPending(false)
+        if (queryControllerRef.current === controller) queryControllerRef.current = null
+        if (!controller.signal.aborted) setQueryPending(false)
       })
       return true
     },
