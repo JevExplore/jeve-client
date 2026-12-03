@@ -174,4 +174,14 @@ describe('apiClient', () => {
     expect(adapter).not.toHaveBeenCalled()
     expect(useAuthStore.getState().accessToken).toBeNull()
   })
+
+  it('배열 쿼리 파라미터는 Spring 형식(?source=review&source=dictionary)으로 직렬화', async () => {
+    const { apiClient } = await load()
+    expect(
+      apiClient.getUri({
+        url: '/admin/changes',
+        params: { source: ['review', 'dictionary'], action: ['approve'] },
+      }),
+    ).toBe('/api/v1/admin/changes?source=review&source=dictionary&action=approve')
+  })
 })

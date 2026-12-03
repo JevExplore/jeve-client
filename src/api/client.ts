@@ -9,6 +9,8 @@ export const apiClient = axios.create({
   // 새 API에서 timeout을 빠뜨려도 무한정 기다리지 않게 기본값. 오래 걸리는 API(검토 결정, 검색)는 요청마다 따로 줌
   // 검색은 서버가 에이전트를 65초까지 기다리니 그보다 길게
   timeout: 15_000,
+  // Spring @RequestParam List는 source=review&source=auto 반복 형식을 받음 (axios 기본값 source[]=review 방지)
+  paramsSerializer: { indexes: null },
 })
 
 /**
