@@ -32,16 +32,6 @@ export interface ScreenPoint {
   z: number
 }
 
-/** 첫 장면에서 점 하나가 이웃 점들로 잠깐 뻗는 선 묶음 (누르거나 저절로) */
-export interface Burst {
-  id: number
-  originIdx: number
-  targets: number[]
-  createdAt: number
-  /** 저절로 뻗는 선은 천천히, 하나씩 차례로 */
-  slow: boolean
-}
-
 /** 랜딩 그래프 노드 — 나비 점 중 (targetBx, targetBy)에 가장 가까운 점에 붙음 */
 export interface LandingNode {
   id: string

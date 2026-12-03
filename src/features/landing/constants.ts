@@ -15,23 +15,6 @@ export const JOURNEY = {
   slowIntro: { scroll: 0.46, story: 0.32 },
 }
 
-/** 첫 장면 점 묶음 선 (누름: 빠르게 · 저절로: 천천히 한 줄씩) ms */
-export const BURST = {
-  draw: 240,
-  hold: 1000,
-  fade: 750,
-  slowDraw: 1100,
-  slowStagger: 220,
-  slowHold: 1500,
-  slowFade: 1300,
-  /** 저절로 뻗는 간격 (±600ms) · 누른 뒤 저절로 뻗기를 쉬는 시간 */
-  autoEvery: 2600,
-  autoPauseAfterClick: 4500,
-  /** 이웃으로 고를 점 거리 px */
-  minReach: 68,
-  maxReach: 240,
-}
-
 /** 점 반지름 px — 이름 붙은 노드 점은 나비 점보다 크게 */
 export const NODE_R = 5.2
 export const NODE_R_PRIMARY = 6.4

@@ -1,5 +1,4 @@
 import {
-  BURST,
   CENTER_NODE_ID,
   KEEP,
   LANDING_EDGES,
@@ -9,8 +8,8 @@ import {
   PAGE2_DOT,
   PAGE2_EDGES,
 } from '../constants'
-import type { Box, Burst, ButterflyModel, LandingEdge, LandingNode, ScreenPoint } from '../types'
-import { burstTiming, fitBounds, makeBurst } from './butterfly'
+import type { Box, ButterflyModel, LandingEdge, LandingNode, ScreenPoint } from '../types'
+import { fitBounds } from './butterfly'
 import { clamp01, lerp, smoothstep } from './math'
 
 /** 캔버스가 쓰는 토큰 값 (Canvas는 CSS 변수를 직접 못 써서 한 번 읽어 둠) */
@@ -36,15 +35,10 @@ export function readCanvasTokens(el: HTMLElement): CanvasTokens {
 export interface JourneyScene {
   model: ButterflyModel | null
   projected: ScreenPoint[]
-  bursts: Burst[]
-  nextBurstId: number
-  nextAutoAt: number
   width: number
   height: number
-  /** 첫 장면 · 둘째 장면에서 나비가 들어갈 자리 (글이 없는 쪽) */
+  /** 첫 장면엔 점 대신 사원증 SK 로고만 — 스크롤하면 이 로고 자리에서 점이 나와 흩어졌다 둘째 장면 나비로 모임 */
   heroBox: Box | null
-  /** 첫 장면엔 점 대신 사원증 SK 로고만 — 스크롤하면 로고 자리에서 점이 나와 흩어졌다 둘째 장면 나비로 모임 */
-  heroFromLogo: boolean
   p2Box: Box | null
   /** 셋째 장면 고른 노드가 바뀐 순간 (선이 새로 뻗어 나가는 애니메이션 기준) */
   selCur: string
@@ -55,13 +49,9 @@ export interface JourneyScene {
 export const emptyScene = (): JourneyScene => ({
   model: null,
   projected: [],
-  bursts: [],
-  nextBurstId: 1,
-  nextAutoAt: 0,
   width: 1440,
   height: 900,
   heroBox: null,
-  heroFromLogo: false,
   p2Box: null,
   selCur: '',
   selPrev: null,
@@ -82,19 +72,18 @@ interface Frame {
 }
 
 /** 진행도에 따른 장면별 진하기 */
-function stageAlphas(p: number, fromLogo = false) {
-  // 로고에서 시작할 땐 로고가 점으로 풀려 큰 나비로 묶인 뒤 날아오름
-  const go = fromLogo ? 0.085 : 0.02
+function stageAlphas(p: number) {
+  // 로고가 점으로 풀려 큰 나비로 묶인 뒤 날아오름
+  const go = 0.085
   return {
     migrate: smoothstep(go, 0.28 + go - 0.02, p),
     migrateLin: clamp01((p - go) / 0.26),
     /** 셋째 장면으로 빨려 들어가는 정도 */
     suction: Math.pow(smoothstep(0.64, 0.88, p), 2.05),
-    burst: 1 - smoothstep(0.06, 0.2, p),
     /** 로고가 점으로 바뀌는 정도 */
     logoDots: smoothstep(0.008, 0.03, p),
-    /** 로고 크기 점이 흩어졌다가 큰 나비로 묶이는 정도 (로고에서 시작할 때만) */
-    emerge: fromLogo ? smoothstep(0.012, 0.1, p) : 1,
+    /** 로고 크기 점이 흩어졌다가 큰 나비로 묶이는 정도 */
+    emerge: smoothstep(0.012, 0.1, p),
     page2: smoothstep(0.22, 0.34, p) * (1 - smoothstep(0.66, 0.78, p)),
     page3: smoothstep(0.75, 0.9, p),
   }
@@ -194,88 +183,6 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
 }
 
 type Fit = ReturnType<typeof fitBounds>
-
-/** 첫 장면: 쉬는 동안 저절로 뻗는 묶음을 만들고, 묶음 선을 그린 뒤 밝게 할 점을 돌려줌 */
-function drawBursts(f: Frame, burstAlpha: number) {
-  const { ctx, scene, model, now } = f
-  const { pts } = model
-  const projected = scene.projected
-  scene.bursts = scene.bursts.filter((b) => now - b.createdAt < burstTiming(b).total)
-
-  if (
-    burstAlpha > 0.99 &&
-    now >= scene.nextAutoAt &&
-    scene.bursts.filter((b) => b.slow).length < 2
-  ) {
-    const box = scene.heroBox
-    for (let tries = 0; tries < 24; tries++) {
-      const i = Math.floor(Math.random() * pts.length)
-      const pr = projected[i]
-      if (!pr || pts[i].keepRank > KEEP.hero) continue
-      if (
-        box &&
-        (pr.sx < box.left + 40 ||
-          pr.sx > box.right - 40 ||
-          pr.sy < box.top + 40 ||
-          pr.sy > box.bottom - 40)
-      )
-        continue
-      const burst = makeBurst(pts, projected, i, scene.nextBurstId++, true)
-      if (burst) scene.bursts.push(burst)
-      break
-    }
-    scene.nextAutoAt = now + BURST.autoEvery + (Math.random() - 0.5) * 1200
-  }
-
-  const lit = new Map<number, number>()
-  if (burstAlpha <= 0.01) return lit
-  for (const burst of scene.bursts) {
-    const tm = burstTiming(burst)
-    const age = now - burst.createdAt
-    const drawEnd = tm.draw + tm.stagger * Math.max(0, burst.targets.length - 1)
-    let alpha = 1
-    if (age > drawEnd + tm.hold) {
-      const fp = Math.min(1, (age - drawEnd - tm.hold) / tm.fade)
-      alpha = 1 - fp * fp
-    }
-    alpha *= burstAlpha
-    if (alpha <= 0.005) continue
-    const origin = projected[burst.originIdx]
-    const originPt = pts[burst.originIdx]
-    if (!origin || !originPt) continue
-    lit.set(burst.originIdx, Math.max(lit.get(burst.originIdx) ?? 0, alpha))
-
-    ctx.save()
-    burst.targets.forEach((tIdx, j) => {
-      const target = projected[tIdx]
-      const tPt = pts[tIdx]
-      if (!target || !tPt) return
-      const lineAge = age - j * tm.stagger
-      if (lineAge <= 0) return
-      const raw = Math.min(1, lineAge / tm.draw)
-      const eased = burst.slow ? raw * raw * (3 - 2 * raw) : 1 - Math.pow(1 - raw, 3)
-      const grad = ctx.createLinearGradient(origin.sx, origin.sy, target.sx, target.sy)
-      grad.addColorStop(0, `rgb(${originPt.r}, ${originPt.g}, ${originPt.b})`)
-      grad.addColorStop(1, `rgb(${tPt.r}, ${tPt.g}, ${tPt.b})`)
-      ctx.strokeStyle = grad
-      ctx.lineCap = 'round'
-      ctx.lineWidth = 1.9
-      ctx.globalAlpha = alpha * 0.94
-      ctx.beginPath()
-      ctx.moveTo(origin.sx, origin.sy)
-      ctx.lineTo(
-        origin.sx + (target.sx - origin.sx) * eased,
-        origin.sy + (target.sy - origin.sy) * eased,
-      )
-      ctx.stroke()
-      if (eased > 0.72) {
-        lit.set(tIdx, Math.max(lit.get(tIdx) ?? 0, alpha * smoothstep(0.72, 1, eased)))
-      }
-    })
-    ctx.restore()
-  }
-  return lit
-}
 
 /** 둘째 장면 관계는 가운데 인물에서 바깥으로 뻗게 (두 번째 고리는 바깥 노드 쪽에서) */
 const orient = (edge: LandingEdge) =>
@@ -523,12 +430,11 @@ interface DotLook {
 
 /**
  * 나비 점 전부 — 평범한 점은 이미 그린 선 뒤로(destination-over) 깔아서 빽빽한 점이 선을 가리지 않게,
- * 밝힌 점 · 노드 점은 그 위에. 밝힌 점은 자기 색으로 옅은 테두리
+ * 노드 점은 그 위에, 자기 색으로 옅은 테두리
  */
 function drawDots(
   f: Frame,
   look: DotLook,
-  lit: Map<number, number>,
   semantic: Map<number, { alpha: number; primary: boolean }>,
 ) {
   const { ctx, scene, model } = f
@@ -539,19 +445,14 @@ function drawDots(
     for (let i = 0; i < model.pts.length; i++) {
       const pt = model.pts[i]
       const pr = projected[i]
-      const boosted = lit.has(i) || semantic.has(i)
+      const boosted = semantic.has(i)
       if (boosted !== (pass === 1)) continue
       if (pt.keepRank > look.keep + fadeEdge) continue
       const rankFade = pt.keepRank <= look.keep ? 1 : 1 - (pt.keepRank - look.keep) / fadeEdge
-      const heroBoost = lit.get(i) ?? 0
       const sem = semantic.get(i)
 
       let a = look.baseAlpha * rankFade
       let r = Math.max(1.6, look.baseR * (0.86 + (pr.z + 0.6) * 0.14))
-      if (heroBoost > 0) {
-        a = Math.max(a, heroBoost)
-        r += 2.4 * heroBoost
-      }
       if (sem) {
         a = Math.max(a, sem.alpha)
         const nodeR = Math.max(r, sem.primary ? NODE_R_PRIMARY : NODE_R) + (sem.primary ? 3.8 : 1.8)
@@ -565,7 +466,6 @@ function drawDots(
         ctx.arc(pr.sx, pr.sy, r + extra, 0, Math.PI * 2)
         ctx.fill()
       }
-      if (heroBoost > 0.05) ring(heroBoost * 0.24, 5.5)
       if (sem && sem.alpha > 0.05)
         ring(sem.alpha * (sem.primary ? 0.24 : 0.16), sem.primary ? 8 : 5)
       ring(a, 0)
@@ -834,38 +734,33 @@ export function drawJourney(
   ctx.clearRect(0, 0, w, h)
   if (!model) return null
   const f: Frame = { ctx, scene, model, ...opts }
-  const a = stageAlphas(opts.p, scene.heroFromLogo)
+  const a = stageAlphas(opts.p)
 
   // 첫 장면은 글 왼쪽, 둘째 장면은 글 오른쪽에 나비 전체가 들어가게
   const p2Fit = scene.p2Box
     ? fitBounds(model.bounds, scene.p2Box)
     : { scale: Math.min(w * 0.19, h * 0.37), ox: w * 0.72, oy: h * 0.54 }
   let heroFit = scene.heroBox
-    ? fitBounds(model.bounds, scene.heroBox, 1.06, scene.heroFromLogo ? 0 : 40)
+    ? fitBounds(model.bounds, scene.heroBox, 1.06, 0)
     : { scale: Math.min(w * 0.21, h * 0.34), ox: w * 0.275, oy: h * 0.5 }
-  if (scene.heroFromLogo) {
-    // 로고 크기에서 사원증 위로 떠오르며 큰 나비로 자람 → 거기서 원래처럼 둘째 장면으로 날아감
-    const e = a.emerge
-    const grown = 1 - Math.pow(1 - e, 3)
-    heroFit = {
-      scale: lerp(heroFit.scale, p2Fit.scale * 0.62, grown),
-      ox: lerp(heroFit.ox, heroFit.ox + w * 0.06, e),
-      oy: lerp(heroFit.oy, Math.max(h * 0.3, heroFit.oy - h * 0.1), e),
-    }
+  // 로고 크기에서 사원증 위로 떠오르며 큰 나비로 자람 → 거기서 원래처럼 둘째 장면으로 날아감
+  const e = a.emerge
+  const grown = 1 - Math.pow(1 - e, 3)
+  heroFit = {
+    scale: lerp(heroFit.scale, p2Fit.scale * 0.62, grown),
+    ox: lerp(heroFit.ox, heroFit.ox + w * 0.06, e),
+    oy: lerp(heroFit.oy, Math.max(h * 0.3, heroFit.oy - h * 0.1), e),
   }
 
   const look: DotLook = {
     keep: lerp(lerp(KEEP.hero, KEEP.page2, a.migrate), KEEP.page3, a.suction),
     baseR: lerp(lerp(2.25, PAGE2_DOT.radius, a.migrate), 6.0, a.suction),
-    baseAlpha:
-      lerp(lerp(0.92, PAGE2_DOT.alpha, a.migrate), 0.24, a.suction) *
-      (scene.heroFromLogo ? a.logoDots : 1),
+    baseAlpha: lerp(lerp(0.92, PAGE2_DOT.alpha, a.migrate), 0.24, a.suction) * a.logoDots,
   }
 
   projectPoints(f, heroFit, p2Fit, a)
 
   // 1. 선을 먼저 (점이 선 위에)
-  const lit = drawBursts(f, scene.heroFromLogo ? 0 : a.burst)
   if (a.page2 > 0.01) drawPage2Edges(f, a.page2)
   // 셋째 장면 고른 노드가 바뀌면 그 순간부터 선이 새로 뻗음 (셋째 장면이 나타날 때도 처음부터)
   if (scene.selCur !== opts.selectedId) {
@@ -900,7 +795,7 @@ export function drawJourney(
       })
     }
   }
-  drawDots(f, look, lit, semantic)
+  drawDots(f, look, semantic)
 
   // 3. 글자
   if (a.page2 > 0.01) {
@@ -931,25 +826,4 @@ export function nodeAt(scene: JourneyScene, x: number, y: number) {
     }
   }
   return best
-}
-
-/** 누른 자리 가까이(56px)의 나비 점에서 묶음 선을 뻗음 (첫 장면). 저절로 뻗기는 잠깐 쉼 */
-export function burstAt(scene: JourneyScene, x: number, y: number) {
-  const model = scene.model
-  if (!model) return
-  let best = -1
-  let bestD2 = 56 * 56
-  scene.projected.forEach((pr, i) => {
-    if (model.pts[i].keepRank > KEEP.hero) return
-    const d2 = (pr.sx - x) ** 2 + (pr.sy - y) ** 2
-    if (d2 < bestD2) {
-      bestD2 = d2
-      best = i
-    }
-  })
-  if (best < 0) return
-  const burst = makeBurst(model.pts, scene.projected, best, scene.nextBurstId++, false)
-  if (!burst) return
-  scene.bursts = [burst]
-  scene.nextAutoAt = performance.now() + BURST.autoPauseAfterClick
 }

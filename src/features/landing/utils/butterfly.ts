@@ -1,13 +1,11 @@
-import { BURST, KEEP, LANDING_NODES } from '../constants'
+import { KEEP, LANDING_NODES } from '../constants'
 import type {
   Bounds,
   Box,
-  Burst,
   ButterflyData,
   ButterflyModel,
   ButterflyPoint,
   LandingNode,
-  ScreenPoint,
 } from '../types'
 import { clamp01, hash } from './math'
 
@@ -164,66 +162,4 @@ export function offsetTopIn(el: HTMLElement, stage: HTMLElement) {
     node = node.offsetParent as HTMLElement | null
   }
   return y
-}
-
-/** 묶음 선 시간 (누름 · 저절로) */
-export function burstTiming(burst: Pick<Burst, 'slow' | 'targets'>) {
-  if (!burst.slow) {
-    return {
-      draw: BURST.draw,
-      stagger: 0,
-      hold: BURST.hold,
-      fade: BURST.fade,
-      total: BURST.draw + BURST.hold + BURST.fade,
-    }
-  }
-  const stagger = BURST.slowStagger * Math.max(0, burst.targets.length - 1)
-  return {
-    draw: BURST.slowDraw,
-    stagger: BURST.slowStagger,
-    hold: BURST.slowHold,
-    fade: BURST.slowFade,
-    total: BURST.slowDraw + stagger + BURST.slowHold + BURST.slowFade,
-  }
-}
-
-/**
- * origin 점에서 여러 방향의 실제 이웃 점 2~5개로 뻗는 묶음 (누름 · 저절로 같이 씀)
- * 둘레를 6칸으로 나눠 칸마다 가까운 점 하나씩 고르고, 칸 순서를 섞어 방향이 매번 다르게
- */
-export function makeBurst(
-  pts: ButterflyPoint[],
-  projected: ScreenPoint[],
-  originIdx: number,
-  id: number,
-  slow: boolean,
-): Burst | null {
-  const origin = projected[originIdx]
-  if (!origin) return null
-  const sectorCount = 6
-  const angleOffset = Math.random() * Math.PI * 2
-  const sectors: { idx: number; dist: number }[][] = Array.from({ length: sectorCount }, () => [])
-  for (let i = 0; i < projected.length; i++) {
-    if (i === originIdx || pts[i].keepRank > KEEP.hero) continue
-    const dx = projected[i].sx - origin.sx
-    const dy = projected[i].sy - origin.sy
-    const dist = Math.hypot(dx, dy)
-    if (dist < BURST.minReach || dist > BURST.maxReach) continue
-    const shifted = (Math.atan2(dy, dx) + angleOffset + Math.PI * 4) % (Math.PI * 2)
-    sectors[Math.floor((shifted / (Math.PI * 2)) * sectorCount) % sectorCount].push({
-      idx: i,
-      dist,
-    })
-  }
-  const filled = sectors.filter((s) => s.length > 0).map((s) => s.sort((a, b) => a.dist - b.dist))
-  for (let i = filled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[filled[i], filled[j]] = [filled[j], filled[i]]
-  }
-  const targetCount = 2 + Math.floor(Math.random() * 4)
-  const targets = filled
-    .slice(0, targetCount)
-    .map((sector) => sector[Math.floor(Math.random() * Math.min(sector.length, 6))].idx)
-  if (targets.length === 0) return null
-  return { id, originIdx, targets, createdAt: performance.now(), slow }
 }

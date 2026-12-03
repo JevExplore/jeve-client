@@ -13,7 +13,7 @@ export const BADGE_TILT = -5
 
 /**
  * 나비 점 캔버스를 매 프레임 그림 (스크롤 진행도 · 고른 노드는 ref로 받아 다시 그리기 없이 반영)
- * 돌려준 ref를 캔버스 · 무대 · 장면 글 · 돋보기에 붙임. scene은 누르기 처리(burstAt · nodeAt)가 같이 씀
+ * 돌려준 ref를 캔버스 · 무대 · 장면 글 · 돋보기에 붙임. scene은 셋째 장면 누르기 처리(nodeAt)가 같이 씀
  */
 export function useJourneyCanvas(
   progress: RefObject<number>,
@@ -25,8 +25,7 @@ export function useJourneyCanvas(
   const sceneRef = useRef<JourneyScene>(emptyScene())
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  /** 첫 장면 글 · 둘째 장면 글 — 나비는 그 반대쪽 빈 자리에 */
-  const heroCopyRef = useRef<HTMLDivElement>(null)
+  /** 둘째 장면 글 — 나비는 그 반대쪽 빈 자리에 */
   const page2CopyRef = useRef<HTMLDivElement>(null)
   const loupeRef = useRef<HTMLDivElement>(null)
   /** 첫 장면 사원증 — 나비가 오른쪽 위 모서리에 앉음 */
@@ -68,10 +67,8 @@ export function useJourneyCanvas(
       canvas.style.height = `${h}px`
       scene.width = w
       scene.height = h
-      const heroCopy = heroCopyRef.current
       const page2Copy = page2CopyRef.current
       const logo = badgeLogoRef.current
-      scene.heroFromLogo = !!logo
       if (logo) {
         // 나비 점이 로고 자리에서 시작 (처음엔 안 보이고, 스크롤하면 로고 대신 나타나 흩어짐)
         // 사원증은 위 가운데를 축으로 BADGE_TILT만큼 기울어 있음 — 로고 가운데를 같이 돌려 실제 화면 자리를 구함
@@ -97,9 +94,7 @@ export function useJourneyCanvas(
           bottom: cy + lh / 2,
         }
       } else {
-        scene.heroBox = heroCopy
-          ? { left: 24, right: offsetLeftIn(heroCopy, stage) - 32, top: NAV_SPACE, bottom: h - 32 }
-          : null
+        scene.heroBox = null
       }
       scene.p2Box = page2Copy
         ? {
@@ -143,7 +138,6 @@ export function useJourneyCanvas(
     sceneRef,
     canvasRef,
     stageRef,
-    heroCopyRef,
     page2CopyRef,
     loupeRef,
     badgeRef,

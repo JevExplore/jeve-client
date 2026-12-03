@@ -4,7 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import { CENTER_NODE_ID, JOURNEY, LANDING_POINTS } from '../constants'
 import { BADGE_TILT, useJourneyCanvas } from '../hooks/useJourneyCanvas'
-import { burstAt, nodeAt } from '../utils/draw-journey'
+import { nodeAt } from '../utils/draw-journey'
 import { scrollFromStory, smoothstep, storyFromScroll } from '../utils/math'
 import { scrollToY, watchScrollProgress } from '../utils/smooth-scroll'
 import HeroBadge from './HeroBadge'
@@ -16,6 +16,9 @@ import PillButton from './PillButton'
  * 1. 나비 점 + 소개 · 2. 나비가 오른쪽으로 날아가고 돋보기가 홍길동의 관계 근거를 보여줌 · 3. 돋보기 안으로 들어가 관계망
  * 나비 점 · 선 · 이름은 캔버스(useJourneyCanvas), 글은 진행도에 따라 나타나고 사라짐
  */
+/** 이 진행도부터 셋째 장면 노드를 누를 수 있음 */
+const NETWORK_CLICK_FROM = 0.72
+
 interface HeroJourneyProps {
   /** 나비 데이터를 못 불러옴 (LandingPage가 글만 있는 화면으로 바꿈) */
   onUnavailable: () => void
@@ -32,16 +35,8 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
     selectedRef.current = selectedId
   }, [selectedId])
 
-  const {
-    sceneRef,
-    canvasRef,
-    stageRef,
-    heroCopyRef,
-    page2CopyRef,
-    loupeRef,
-    badgeRef,
-    badgeLogoRef,
-  } = useJourneyCanvas(progressRef, selectedRef, true, onUnavailable)
+  const { sceneRef, canvasRef, stageRef, page2CopyRef, loupeRef, badgeRef, badgeLogoRef } =
+    useJourneyCanvas(progressRef, selectedRef, true, onUnavailable)
 
   useEffect(() => {
     const track = trackRef.current
@@ -53,17 +48,12 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
     })
   }, [])
 
-  // 첫 장면: 나비 점을 누르면 이웃 점으로 선이 뻗음 · 셋째 장면: 노드를 누르면 그 노드 관계를 보여줌
+  // 셋째 장면: 노드를 누르면 그 노드 관계를 보여줌
   const handleCanvasClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    if (progressRef.current <= NETWORK_CLICK_FROM) return
     const rect = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
-    if (progressRef.current > 0.72) {
-      const id = nodeAt(sceneRef.current, x, y)
-      if (id) setSelectedId(id)
-    } else if (progressRef.current <= 0.18) {
-      burstAt(sceneRef.current, x, y)
-    }
+    const id = nodeAt(sceneRef.current, event.clientX - rect.left, event.clientY - rect.top)
+    if (id) setSelectedId(id)
   }
 
   // 장면 진행도 story 지점으로 스크롤
@@ -81,7 +71,7 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
   const page2Alpha = smoothstep(0.2, 0.32, progress) * (1 - smoothstep(0.64, 0.78, progress))
   const suction = Math.pow(smoothstep(0.64, 0.87, progress), 2.25)
   const page3Alpha = smoothstep(0.76, 0.91, progress)
-  const clickable = progress < 0.18 || progress > 0.72
+  const clickable = progress > NETWORK_CLICK_FROM
   const badgeActive = progress < 0.006
 
   return (
@@ -136,7 +126,6 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
         >
           <div className="my-auto grid grid-cols-12 items-center">
             <div
-              ref={heroCopyRef}
               className={cn(
                 'col-span-5 col-start-8 pl-4',
                 heroLeave < 0.65 && 'pointer-events-auto',
