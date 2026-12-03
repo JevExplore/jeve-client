@@ -356,7 +356,6 @@ function drawNetworkEdges(f: Frame, alpha: number, reveal: NetworkReveal) {
   if (reveal.prevFade > 0.01 && scene.selPrev) {
     for (const edge of LANDING_EDGES) {
       if (edge.from !== scene.selPrev && edge.to !== scene.selPrev) continue
-      if (reveal.grow.has(edge)) continue
       const length = scene.prevGrow.get(edge) ?? 0
       if (length <= 0.001) continue
       const e = ends(edge, scene.selPrev)
