@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isCancel } from 'axios'
-import { useNavigate } from 'react-router'
+import { useNavigate, useNavigation } from 'react-router'
 
 import { getApiErrorMessage } from '@/api/response'
 import { sendSearchQuestion, type NotFoundItem, type SearchReadyResponse } from '@/api/search'
@@ -66,11 +66,18 @@ export function commitInitialSearchResult(
  */
 export function useAskQuestion() {
   const navigate = useNavigate()
+  const nextLocationKey = useNavigation().location?.key
 
   const [pending, setPending] = useState(false)
   const [endState, setEndState] = useState<SearchEndFeedback | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    if (nextLocationKey) {
+      controllerRef.current?.abort()
+    }
+  }, [nextLocationKey])
 
   useEffect(() => {
     return () => {
@@ -85,7 +92,7 @@ export function useAskQuestion() {
 
   const ask = useCallback(
     async (text: string): Promise<boolean> => {
-      if (pending) return false
+      if (pending || nextLocationKey) return false
       const parsed = questionTextSchema.safeParse(text)
       if (!parsed.success) return false
 
@@ -145,7 +152,7 @@ export function useAskQuestion() {
         }
       }
     },
-    [pending, navigate],
+    [pending, nextLocationKey, navigate],
   )
 
   return { ask, pending, endState, errorMessage, clearFeedback }

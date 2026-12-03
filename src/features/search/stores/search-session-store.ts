@@ -17,6 +17,8 @@ export interface SearchSessionEntry {
 
 interface SearchSessionState {
   sessions: Record<string, SearchSessionEntry>
+  /** 현재 로그인 세션에서 삭제 진행 중이거나 완료된 기록 ID (구독 가능 상태) */
+  deletedHistoryIds: ReadonlySet<string>
   setInitialTurn: (
     key: string,
     historyId: string | null,
@@ -30,13 +32,12 @@ interface SearchSessionState {
     expectedSessionVersion?: number,
     seedEntry?: SearchSessionEntry,
   ) => boolean
+  /** 임시 키(session-*)로 시작한 세션에 실제 historyId가 생기면 키와 historyId를 함께 승격 */
+  moveSessionKey: (fromKey: string, toHistoryId: string, expectedSessionVersion?: number) => boolean
   removeByHistoryId: (historyId: string) => SearchSessionEntry[]
   restoreAfterDeleteFailure: (historyId: string, entries: SearchSessionEntry[]) => void
   isDeleted: (historyId: string) => boolean
 }
-
-/** 현재 로그인 세션에서 삭제 진행 중이거나 완료된 기록 ID — 늦게 도착한 이어 묻기가 세션을 되살리지 않게 */
-const deletedHistoryIds = new Set<string>()
 
 function isStaleSession(expectedSessionVersion?: number) {
   return (
@@ -51,20 +52,29 @@ function isStaleSession(expectedSessionVersion?: number) {
  */
 export const useSearchSessionStore = create<SearchSessionState>()((set, get) => ({
   sessions: {},
+  deletedHistoryIds: new Set<string>(),
   setInitialTurn: (key, historyId, turn, expectedSessionVersion) => {
     if (isStaleSession(expectedSessionVersion)) return
-    if (historyId) deletedHistoryIds.delete(historyId)
-    set((state) => ({
-      sessions: {
-        ...state.sessions,
-        [key]: { key, historyId, turns: [turn] },
-      },
-    }))
+    set((state) => {
+      let nextDeleted = state.deletedHistoryIds
+      if (historyId && state.deletedHistoryIds.has(historyId)) {
+        const copy = new Set(state.deletedHistoryIds)
+        copy.delete(historyId)
+        nextDeleted = copy
+      }
+      return {
+        deletedHistoryIds: nextDeleted,
+        sessions: {
+          ...state.sessions,
+          [key]: { key, historyId, turns: [turn] },
+        },
+      }
+    })
   },
   appendTurn: (key, turn, expectedSessionVersion, seedEntry) => {
     if (isStaleSession(expectedSessionVersion)) return false
-    const current = get().sessions
-    const existing = current[key]
+    const { sessions: current, deletedHistoryIds } = get()
+    const existing = Object.hasOwn(current, key) ? current[key] : undefined
     if (!existing) {
       if (!seedEntry) return false
       const seedHistoryId = seedEntry.historyId ?? turn.response.historyId ?? null
@@ -89,7 +99,7 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
       return false
     }
     set((state) => {
-      const latest = state.sessions[key]
+      const latest = Object.hasOwn(state.sessions, key) ? state.sessions[key] : undefined
       if (!latest) return state
       return {
         sessions: {
@@ -104,10 +114,30 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
     })
     return true
   },
+  moveSessionKey: (fromKey, toHistoryId, expectedSessionVersion) => {
+    if (isStaleSession(expectedSessionVersion)) return false
+    const { sessions, deletedHistoryIds } = get()
+    if (deletedHistoryIds.has(toHistoryId)) return false
+    const existing = Object.hasOwn(sessions, fromKey) ? sessions[fromKey] : undefined
+    if (!existing) return false
+    set((state) => {
+      const latest = Object.hasOwn(state.sessions, fromKey) ? state.sessions[fromKey] : undefined
+      if (!latest || state.deletedHistoryIds.has(toHistoryId)) return state
+      const rest = Object.fromEntries(Object.entries(state.sessions).filter(([k]) => k !== fromKey))
+      return {
+        sessions: {
+          ...rest,
+          [toHistoryId]: { ...latest, key: toHistoryId, historyId: toHistoryId },
+        },
+      }
+    })
+    return true
+  },
   removeByHistoryId: (historyId) => {
-    deletedHistoryIds.add(historyId)
     const removed: SearchSessionEntry[] = []
     set((state) => {
+      const nextDeleted = new Set(state.deletedHistoryIds)
+      nextDeleted.add(historyId)
       const nextEntries: Array<[string, SearchSessionEntry]> = []
       for (const [key, entry] of Object.entries(state.sessions)) {
         if (key === historyId || entry.historyId === historyId) {
@@ -116,30 +146,37 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
           nextEntries.push([key, entry])
         }
       }
-      if (removed.length === 0) return state
-      return { sessions: Object.fromEntries(nextEntries) }
+      return {
+        deletedHistoryIds: nextDeleted,
+        sessions: removed.length === 0 ? state.sessions : Object.fromEntries(nextEntries),
+      }
     })
     return removed
   },
   restoreAfterDeleteFailure: (historyId, entries) => {
-    deletedHistoryIds.delete(historyId)
-    if (entries.length === 0) return
     set((state) => {
+      const nextDeleted = new Set(state.deletedHistoryIds)
+      nextDeleted.delete(historyId)
+      if (entries.length === 0) {
+        return { deletedHistoryIds: nextDeleted }
+      }
       const next = { ...state.sessions }
       for (const entry of entries) {
-        if (!next[entry.key]) {
+        if (!Object.hasOwn(next, entry.key)) {
           next[entry.key] = entry
         }
       }
-      return { sessions: next }
+      return { deletedHistoryIds: nextDeleted, sessions: next }
     })
   },
-  isDeleted: (historyId) => deletedHistoryIds.has(historyId),
+  isDeleted: (historyId) => get().deletedHistoryIds.has(historyId),
 }))
 
 useAuthStore.subscribe((next, prev) => {
   if (next.sessionVersion !== prev.sessionVersion) {
-    deletedHistoryIds.clear()
-    useSearchSessionStore.setState({ sessions: {} })
+    useSearchSessionStore.setState({
+      sessions: {},
+      deletedHistoryIds: new Set<string>(),
+    })
   }
 })

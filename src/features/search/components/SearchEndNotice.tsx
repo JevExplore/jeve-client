@@ -66,7 +66,7 @@ export default function SearchEndNotice({ question, guide, notFound }: SearchEnd
               className="inline-flex items-center gap-1 rounded-full border border-subtle bg-subtle px-2.5 py-0.5 text-label-nav text-secondary"
             >
               <span className="font-semibold text-primary">
-                {FIELD_LABELS[item.field] ?? item.field}
+                {Object.hasOwn(FIELD_LABELS, item.field) ? FIELD_LABELS[item.field] : item.field}
               </span>
               <span>‘{item.text}’</span>
             </span>

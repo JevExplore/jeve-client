@@ -192,6 +192,28 @@ describe('search session and history isolation regressions', () => {
     expect(useSearchSessionStore.getState().sessions[id]?.turns).toHaveLength(2)
   })
 
+  it('promotes ephemeral session key to real historyId via moveSessionKey', () => {
+    const version = useAuthStore.getState().sessionVersion
+    const ephemeralKey = 'session-s-ephemeral'
+    const realHistoryId = '70000d8f-ad08-4ced-9c6b-966cfad2c889'
+    useSearchSessionStore.getState().setInitialTurn(
+      ephemeralKey,
+      null,
+      {
+        question: '임시 질문',
+        askedAt: '2026-12-03T01:00:00Z',
+        response: { ...SAMPLE_READY, sessionId: 's-ephemeral', historyId: null },
+      },
+      version,
+    )
+    const moved = useSearchSessionStore
+      .getState()
+      .moveSessionKey(ephemeralKey, realHistoryId, version)
+    expect(moved).toBe(true)
+    expect(useSearchSessionStore.getState().sessions[ephemeralKey]).toBeUndefined()
+    expect(useSearchSessionStore.getState().sessions[realHistoryId]?.historyId).toBe(realHistoryId)
+  })
+
   it('inserts new server record and updates resultCount without duplicating on hydrate', () => {
     const version = useAuthStore.getState().sessionVersion
     const id = SAMPLE_READY.historyId!

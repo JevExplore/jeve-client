@@ -6,6 +6,7 @@ import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { sendSearchQuestion, type NotFoundItem, type SearchReadyResponse } from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
+import { searchResultPath } from '@/router/paths'
 
 import { commitInitialSearchResult } from '../hooks/useAskQuestion'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
@@ -66,8 +67,8 @@ function resolvePersonId(row: Record<string, unknown>): string {
 
 /**
  * 실제 POST /api/v1/search/questions 응답(status: ready)을 표시하는 화면.
- * 선택한 턴의 sessionId로 이어 묻기(previousSessionId)를 수행하며,
- * 세션이 만료된 뒤 새 검색은 별도 세션·historyId 경로로 이동한다.
+ * 서버 appendFollowup 규약(마지막 단계 기준 저장)에 맞춰 이어 묻기는 항상 마지막 턴의 sessionId로 전송한다.
+ * 서버가 새 historyId를 발급하거나 세션 만료 후 새 검색을 시작하면 해당 기록 경로로 이동해 1:1 정합성을 유지한다.
  */
 export default function LiveSearchResultView({ session }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
@@ -80,6 +81,7 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
 
   const navigate = useNavigate()
   const appendTurn = useSearchSessionStore((state) => state.appendTurn)
+  const moveSessionKey = useSearchSessionStore((state) => state.moveSessionKey)
   const upsertServerRecord = useHistoryStore((state) => state.upsertServerRecord)
 
   useEffect(() => {
@@ -88,13 +90,15 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
     }
   }, [])
 
+  const lastIdx = session.turns.length - 1
   const activeIdx =
-    selectedTurnIdx !== null && selectedTurnIdx < session.turns.length
-      ? selectedTurnIdx
-      : session.turns.length - 1
+    selectedTurnIdx !== null && selectedTurnIdx < session.turns.length ? selectedTurnIdx : lastIdx
   const currentTurn = session.turns[activeIdx]
+  const latestTurn = session.turns[lastIdx]
+  const viewingEarlierTurn = activeIdx < lastIdx
   const response = currentTurn.response
   const shapeType = response.shape?.type ?? 'find'
+  const shapeLabel = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
   const rows = response.rows ?? []
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
@@ -114,10 +118,11 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
     setErrorMessage(null)
 
     try {
+      // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 latestTurn의 sessionId를 보냄
       const result = await sendSearchQuestion(
         {
           question: parsed.data,
-          previousSessionId: resetSession ? null : currentTurn.response.sessionId,
+          previousSessionId: resetSession ? null : latestTurn.response.sessionId,
         },
         controller.signal,
       )
@@ -135,8 +140,13 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         return
       }
 
-      // 세션 만료 후 새 검색은 기존 기록에 덧붙이지 않고 새 세션·historyId 주소로 이동
-      if (resetSession) {
+      const returnedHistoryId = result.historyId ?? null
+
+      // 1) 세션 만료 후 새 검색이거나, 서버가 Redis 연결 만료 등으로 새 기록 ID를 발급한 경우 새 주소로 이동
+      if (
+        resetSession ||
+        (session.historyId && returnedHistoryId && returnedHistoryId !== session.historyId)
+      ) {
         const nextPath = commitInitialSearchResult(parsed.data, result, sessionVersion)
         if (!nextPath) return
         setFollowUpText('')
@@ -159,12 +169,33 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
       setFollowUpText('')
       setSessionExpired(false)
 
-      const historyId = result.historyId ?? session.historyId
-      if (historyId) {
+      // 2) 임시 세션(historyId 없음)에서 이어 물었는데 실제 historyId가 발급된 경우 키와 URL을 승격
+      if (!session.historyId && returnedHistoryId) {
         const firstQuestion = session.turns[0].question || parsed.data
         upsertServerRecord(
           {
-            id: historyId,
+            id: returnedHistoryId,
+            title: firstQuestion,
+            question: firstQuestion,
+            pinned: false,
+            resultCount: result.total ?? undefined,
+            askedAt: session.turns[0].askedAt,
+            updatedAt: now,
+          },
+          sessionVersion,
+        )
+        if (moveSessionKey(session.key, returnedHistoryId, sessionVersion)) {
+          void navigate(searchResultPath(returnedHistoryId), { replace: true })
+        }
+        return
+      }
+
+      // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음)
+      if (returnedHistoryId) {
+        const firstQuestion = session.turns[0].question || parsed.data
+        upsertServerRecord(
+          {
+            id: returnedHistoryId,
             title: firstQuestion,
             question: firstQuestion,
             pinned: false,
@@ -234,7 +265,7 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
             {formatTotalBadge(response)}
           </span>
           <span className="rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
-            {SHAPE_LABELS[shapeType] ?? shapeType}
+            {shapeLabel}
           </span>
           {session.turns.length > 1 && (
             <span className="text-body-medium text-placeholder">
@@ -251,15 +282,16 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
             <button
               key={`${turn.response.sessionId}-${idx}`}
               type="button"
+              disabled={pending}
               onClick={() => {
                 setSelectedTurnIdx(idx)
-                setSessionExpired(false)
+                setEndState(null)
                 setErrorMessage(null)
               }}
               className={
                 idx === activeIdx
-                  ? 'rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand'
-                  : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary hover:text-primary'
+                  ? 'rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand disabled:opacity-60'
+                  : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary hover:text-primary disabled:opacity-60'
               }
             >
               {idx + 1}. {turn.question || '이전 질문'}
@@ -344,8 +376,8 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
         )}
       </section>
 
-      {/* 추천 후속 질문 */}
-      {followUps.length > 0 && (
+      {/* 추천 후속 질문 (마지막 턴 기준) */}
+      {!viewingEarlierTurn && followUps.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-label-nav text-placeholder">추천 후속 질문</span>
           {followUps.map((item) => (
@@ -382,31 +414,40 @@ export default function LiveSearchResultView({ session }: LiveSearchResultViewPr
       {/* 이어 묻기 입력창 */}
       <form
         onSubmit={onSubmit}
-        className="mt-auto flex items-end gap-3 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
+        className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
       >
-        <textarea
-          rows={1}
-          maxLength={QUESTION_MAX}
-          disabled={pending}
-          aria-label="결과에서 이어서 질문하기"
-          placeholder={
-            sessionExpired
-              ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
-              : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
-          }
-          value={followUpText}
-          onChange={(event) => {
-            setFollowUpText(event.target.value)
-            if (endState) setEndState(null)
-            if (errorMessage) setErrorMessage(null)
-          }}
-          onKeyDown={onKeyDown}
-          className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
-        />
-        <SendButton
-          enabled={!pending && questionTextSchema.safeParse(followUpText).success}
-          pending={pending}
-        />
+        {viewingEarlierTurn && !sessionExpired && (
+          <p className="text-label-nav text-placeholder">
+            이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
+          </p>
+        )}
+        <div className="flex items-end gap-3">
+          <textarea
+            rows={1}
+            maxLength={QUESTION_MAX}
+            disabled={pending}
+            aria-label="결과에서 이어서 질문하기"
+            placeholder={
+              sessionExpired
+                ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
+                : viewingEarlierTurn
+                  ? '마지막 결과에 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+                  : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+            }
+            value={followUpText}
+            onChange={(event) => {
+              setFollowUpText(event.target.value)
+              if (endState) setEndState(null)
+              if (errorMessage) setErrorMessage(null)
+            }}
+            onKeyDown={onKeyDown}
+            className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
+          />
+          <SendButton
+            enabled={!pending && questionTextSchema.safeParse(followUpText).success}
+            pending={pending}
+          />
+        </div>
       </form>
     </div>
   )

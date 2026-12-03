@@ -20,14 +20,21 @@ function SearchResultContent() {
   const { questionId } = useParams()
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
+  const isDeleted = useSearchSessionStore(
+    (state) => questionId !== undefined && state.deletedHistoryIds.has(questionId),
+  )
   const cachedSession = useSearchSessionStore((state) =>
-    questionId && Object.hasOwn(state.sessions, questionId)
+    questionId &&
+    !state.deletedHistoryIds.has(questionId) &&
+    Object.hasOwn(state.sessions, questionId)
       ? state.sessions[questionId]
       : undefined,
   )
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
 
-  const canReopen = Boolean(questionId && !cachedSession && UUID_PATTERN.test(questionId))
+  const canReopen = Boolean(
+    questionId && !isDeleted && !cachedSession && UUID_PATTERN.test(questionId),
+  )
 
   const reopenQuery = useQuery({
     ...historyQueries.result(querySession, questionId ?? ''),
@@ -68,6 +75,14 @@ function SearchResultContent() {
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
   }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
+
+  if (isDeleted) {
+    return (
+      <p className="flex flex-1 items-center justify-center text-body-lead text-placeholder">
+        질문 기록을 찾을 수 없어요.
+      </p>
+    )
+  }
 
   if (resolvedSession) {
     return <LiveSearchResultView key={resolvedSession.key} session={resolvedSession} />
