@@ -525,6 +525,8 @@ export class GraphController {
     const movable = new Set(cy.nodes().map((node) => node.id()))
     movable.delete(dropped.id())
     const settled = separated(cy, currentPositions(cy), movable)
+    // 열 제목도 옮긴 카드 자리로 (예전 자리에 남아 다른 카드에 덮이지 않게)
+    if (this.hasColumns) this.setColumns(settled)
     // 비켜나는 동안 다른 카드가 돌아오면 도착 자리 기준으로 놓게 (sync의 돌아온 카드 보정)
     this.layoutTargets = settled
     window.clearTimeout(this.settleTimer)

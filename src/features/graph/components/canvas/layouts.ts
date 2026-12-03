@@ -318,7 +318,10 @@ export interface ColumnHead {
   y: number
 }
 
-/** 열마다 가장 왼쪽 위 카드 모서리 위에 그 열의 종류 이름을 둠 */
+/**
+ * 종류마다 맨 위 카드(같은 높이면 왼쪽) 모서리 위에 그 열의 종류 이름을 둠
+ * — 가로 · 세로 최솟값을 따로 잡으면 카드를 끌어 옮겼을 때 다른 카드 위에 이름이 놓여서, 한 카드에 붙임
+ */
 export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead[] {
   const corners = new Map<NodeKind, Point>()
   for (const [id, p] of positions) {
@@ -326,10 +329,9 @@ export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead
     const [w, h] = CARD_SIZE[kind]
     const prev = corners.get(kind)
     const corner = { x: p.x - w / 2, y: p.y - h / 2 }
-    corners.set(
-      kind,
-      prev ? { x: Math.min(prev.x, corner.x), y: Math.min(prev.y, corner.y) } : corner,
-    )
+    if (!prev || corner.y < prev.y || (corner.y === prev.y && corner.x < prev.x)) {
+      corners.set(kind, corner)
+    }
   }
   return [...corners]
     .sort(([a], [b]) => COLUMN[a] - COLUMN[b])
