@@ -42,6 +42,8 @@ describe('withColumnHeadRoom', () => {
     const result = withColumnHeadRoom(positions, kindOfId)
     const order = [...result].sort(([, a], [, b]) => a.y - b.y).map(([id]) => id)
     expect(order).toEqual(['C1', 'C2', 'D1'])
+    // 도메인이 있던 자리는 빈칸으로 남기지 않음
+    expect(top('C2', result.get('C2')!.y) - bottom('C1', result.get('C1')!.y)).toBe(16)
   })
 
   it('종류가 하나뿐인 열이나 다른 열 카드는 그대로 둠', () => {

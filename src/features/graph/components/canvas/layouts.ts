@@ -294,17 +294,23 @@ export function withColumnHeadRoom(
   const result = new Map(positions)
   for (const stack of stacks) {
     if (new Set(stack.map((card) => card.kind)).size < 2) continue
+    // ELK가 놓은 위아래 틈은 순서대로 다시 쓰고 (섞여 있던 다른 종류 카드 자리가 빈칸으로 남지 않게)
+    stack.sort((a, b) => a.y - b.y)
+    const gaps = stack
+      .slice(1)
+      .map((card, i) => Math.max(CARD_GAP, card.y - card.h / 2 - (stack[i]!.y + stack[i]!.h / 2)))
+    let top = stack[0]!.y - stack[0]!.h / 2
     // 종류는 맨 위 카드가 먼저 나온 순서, 종류 안에서는 ELK가 놓은 순서
     const topOf = new Map<NodeKind, number>()
-    for (const card of stack) topOf.set(card.kind, Math.min(topOf.get(card.kind) ?? card.y, card.y))
+    for (const card of stack) if (!topOf.has(card.kind)) topOf.set(card.kind, card.y)
     stack.sort((a, b) => topOf.get(a.kind)! - topOf.get(b.kind)! || a.y - b.y)
-    let bottom = -Infinity
     stack.forEach((card, i) => {
-      const gap =
-        i > 0 && stack[i - 1]!.kind !== card.kind ? CARD_GAP + COLUMN_HEAD_SPACE : CARD_GAP
-      const top = i === 0 ? card.y - card.h / 2 : Math.max(card.y - card.h / 2, bottom + gap)
+      if (i > 0) {
+        top += gaps[i - 1]!
+        if (stack[i - 1]!.kind !== card.kind) top += COLUMN_HEAD_SPACE
+      }
       result.set(card.id, { x: card.x, y: top + card.h / 2 })
-      bottom = top + card.h
+      top += card.h
     })
   }
   return result
