@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
 import { CENTER_NODE_ID, JOURNEY, LANDING_POINTS } from '../constants'
-import { BADGE_TILT, useJourneyCanvas } from '../hooks/useJourneyCanvas'
+import { useJourneyCanvas } from '../hooks/useJourneyCanvas'
 import { nodeAt } from '../utils/draw-journey'
-import { scrollFromStory, smoothstep, storyFromScroll } from '../utils/math'
-import { scrollToY, watchScrollProgress } from '../utils/smooth-scroll'
-import HeroBadge from './HeroBadge'
+import { smoothstep, storyFromScroll } from '../utils/math'
+import { watchScrollProgress } from '../utils/smooth-scroll'
 import Loupe from './Loupe'
-import PillButton from './PillButton'
+
+// three.js가 커서 첫 화면 글이 먼저 뜨도록 따로 불러옴
+const HeroLanyard = lazy(() => import('./HeroLanyard'))
 
 /**
  * 랜딩 세 장면 (데스크톱) — 스크롤하면 화면에 붙은 무대에서 이어짐
@@ -35,7 +36,7 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
     selectedRef.current = selectedId
   }, [selectedId])
 
-  const { sceneRef, canvasRef, stageRef, page2CopyRef, loupeRef, badgeRef, badgeLogoRef } =
+  const { sceneRef, canvasRef, stageRef, page2CopyRef, loupeRef, badgeRef, badgeApiRef } =
     useJourneyCanvas(progressRef, selectedRef, true, onUnavailable)
 
   useEffect(() => {
@@ -54,15 +55,6 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
     const rect = event.currentTarget.getBoundingClientRect()
     const id = nodeAt(sceneRef.current, event.clientX - rect.left, event.clientY - rect.top)
     if (id) setSelectedId(id)
-  }
-
-  // 장면 진행도 story 지점으로 스크롤
-  const jumpTo = (story: number) => {
-    const frac = scrollFromStory(story, JOURNEY.slowIntro)
-    const track = trackRef.current
-    if (!track) return
-    const top = track.getBoundingClientRect().top + window.scrollY
-    scrollToY(top + Math.max(1, track.offsetHeight - window.innerHeight) * frac, 1)
   }
 
   // 글은 나비가 날아 지나가기 전에 먼저 빠짐 · 사원증은 나비가 떠난 뒤 천천히 가라앉으며 사라짐
@@ -92,28 +84,26 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
           )}
         />
 
-        {/* 1. 왼쪽 사원증 (나비가 모서리에 앉아 있음) */}
-        {/* 스크롤 전엔 캔버스 위로 올라와 마우스로 기울이고 끌 수 있음 · 스크롤하면 점 나비 아래로 */}
+        {/* 1. 왼쪽 3D 사원증 (끈이 화면 위 밖에서 내려옴, 던져도 안 잘리게 캔버스는 화면 전체) */}
+        {/* 스크롤 전엔 캔버스 위로 올라와 끌고 뒤집을 수 있음 · 스크롤하면 점 나비 아래로 가라앉으며 사라짐 */}
         <div
+          ref={badgeRef}
           className={cn(
-            'pointer-events-none absolute inset-y-0 left-[17%] flex w-[min(25rem,24vw)] items-center pt-landing-nav',
-            badgeActive ? 'z-[15]' : 'z-[5]',
+            'absolute inset-x-0 -top-[30vh] h-[130vh]',
+            badgeActive ? 'z-[15]' : 'pointer-events-none z-[5]',
           )}
+          style={{
+            opacity: 1 - smoothstep(0.1, 0.2, progress),
+            transform: `translate3d(0, ${(badgeLeave * badgeLeave * 28).toFixed(1)}vh, 0)`,
+          }}
         >
-          <HeroBadge
-            interactive={badgeActive}
-            ref={badgeRef}
-            logoRef={badgeLogoRef}
-            // 스크롤을 시작하면 로고가 살짝 커지며 사라지고, 같은 자리에서 나비 점이 나와 흩어짐
-            logoStyle={{
-              opacity: 1 - smoothstep(0.008, 0.03, progress),
-            }}
-            style={{
-              // 나비가 떠난 뒤 사원증이 아래로 툭 떨어지며 화면 밖으로 (흐려지는 건 거의 다 떨어졌을 때만)
-              opacity: 1 - smoothstep(0.2, 0.26, progress),
-              transform: `translate3d(0, ${(badgeLeave * badgeLeave * 90).toFixed(1)}vh, 0) rotate(${(BADGE_TILT + badgeLeave * badgeLeave * 14).toFixed(2)}deg)`,
-            }}
-          />
+          <Suspense fallback={null}>
+            <HeroLanyard
+              apiRef={badgeApiRef}
+              interactive={badgeActive}
+              logoAlpha={1 - smoothstep(0.008, 0.03, progress)}
+            />
+          </Suspense>
         </div>
 
         {/* 1. 오른쪽 소개 글 */}
@@ -125,12 +115,7 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
           }}
         >
           <div className="my-auto grid grid-cols-12 items-center">
-            <div
-              className={cn(
-                'col-span-5 col-start-8 pl-4',
-                heroLeave < 0.65 && 'pointer-events-auto',
-              )}
-            >
+            <div className="col-span-5 col-start-8 pl-4">
               <h1 className="text-landing-hero text-balance text-primary">
                 흩어진 이력을
                 <br />
@@ -141,14 +126,6 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
                 사람·프로젝트·고객사·기술을 그래프로 이어 관계를 따라 사람을 찾는 인재 탐색
                 서비스입니다.
               </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <PillButton arrow="up-right" onClick={() => jumpTo(JOURNEY.page2At)}>
-                  연결 흐름 보기
-                </PillButton>
-                <PillButton variant="plain" arrow="right" onClick={() => jumpTo(JOURNEY.page3At)}>
-                  유기적 관계망
-                </PillButton>
-              </div>
             </div>
           </div>
         </div>

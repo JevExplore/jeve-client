@@ -8,9 +8,6 @@ export const DESKTOP_MEDIA = '(min-width: 960px)'
 
 /** 세 장면이 이어지는 스크롤 길이 (창 높이의 몇 배) — 클래스는 HeroJourney에 h-[560vh] */
 export const JOURNEY = {
-  /** 첫 장면 버튼이 옮겨 주는 진행도 */
-  page2At: 0.32,
-  page3At: 0.95,
   /** 첫 장면 → 둘째 장면(진행도 0~story)을 스크롤 0~scroll 구간에 늘려 펼침 (나비가 천천히 날아가게) */
   slowIntro: { scroll: 0.46, story: 0.32 },
 }
@@ -169,3 +166,37 @@ export const LANDING_EDGES: LandingEdge[] = [
 
 /** 둘째 장면에 나오는 관계 (이 순서로 하나씩 그려짐) */
 export const PAGE2_EDGES = LANDING_EDGES.filter((edge) => edge.inPage2)
+
+/** 첫 장면 사원증에 무작위로 나오는 팀원 (영문 이름 · 역할 · 뒷면 증명사진) */
+export const BADGE_PEOPLE = [
+  {
+    name: '박세현',
+    en: 'PARK Seihyun',
+    roles: ['BE', 'AI'],
+    photo: '/assets/lanyard/people/park.jpg',
+  },
+  {
+    name: '문준석',
+    en: 'MOON Junseok',
+    roles: ['TL', 'Infra'],
+    photo: '/assets/lanyard/people/moon.jpg',
+  },
+  {
+    name: '황윤희',
+    en: 'HWANG Yunhui',
+    roles: ['BE', 'AI'],
+    photo: '/assets/lanyard/people/hwang.jpg',
+  },
+  {
+    name: '김영환',
+    en: 'KIM Younghwan',
+    roles: ['PM', 'Data'],
+    photo: '/assets/lanyard/people/kim.jpg',
+  },
+  {
+    name: '손기훈',
+    en: 'SON Gihun',
+    roles: ['BE', 'FE', 'Data'],
+    photo: '/assets/lanyard/people/son.jpg',
+  },
+] as const

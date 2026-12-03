@@ -1,15 +1,17 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
 import butterflyUrl from '../assets/butterfly-3d.json?url'
+import type { LanyardApi } from '../components/lanyard/Lanyard'
 import type { ButterflyData } from '../types'
 import { buildButterfly, offsetLeftIn, offsetTopIn } from '../utils/butterfly'
 import { drawJourney, emptyScene, readCanvasTokens, type JourneyScene } from '../utils/draw-journey'
+import { BADGE_LOGO } from '../utils/paint-badge'
 
 /** 헤더 높이 + 여유 — 나비가 헤더 밑으로 들어가지 않게 */
 const NAV_SPACE = 104
 
-/** 첫 장면 사원증 기울기 (deg) — HeroJourney의 사원증 rotate와 같은 값 */
-export const BADGE_TILT = -5
+/** 이 진행도까지는 흔들리는 사원증 로고 자리를 따라감 (그 뒤엔 나비가 그 자리에서 날아감) */
+const FOLLOW_LOGO_UNTIL = 0.1
 
 /**
  * 나비 점 캔버스를 매 프레임 그림 (스크롤 진행도 · 고른 노드는 ref로 받아 다시 그리기 없이 반영)
@@ -28,9 +30,9 @@ export function useJourneyCanvas(
   /** 둘째 장면 글 — 나비는 그 반대쪽 빈 자리에 */
   const page2CopyRef = useRef<HTMLDivElement>(null)
   const loupeRef = useRef<HTMLDivElement>(null)
-  /** 첫 장면 사원증 — 나비가 오른쪽 위 모서리에 앉음 */
+  /** 첫 장면 3D 사원증 컨테이너 · 카드 위 자리를 화면 자리로 바꿔 주는 api — 나비 점이 SK 로고 자리에서 나옴 */
   const badgeRef = useRef<HTMLDivElement>(null)
-  const badgeLogoRef = useRef<HTMLDivElement>(null)
+  const badgeApiRef = useRef<LanyardApi>(null)
 
   // 나비 점 데이터는 한 번만 불러와 준비
   useEffect(() => {
@@ -56,6 +58,30 @@ export function useJourneyCanvas(
     const scene = sceneRef.current
     let dpr = 1
 
+    // 사원증 SK 로고가 지금 화면 어디에 있는지 (카드가 흔들려서 매 프레임 다시 잼)
+    const updateHeroBox = () => {
+      const badge = badgeRef.current
+      const api = badgeApiRef.current
+      if (!badge || !api) return
+      const { u, v, w, h } = BADGE_LOGO
+      const center = api.project(u, v)
+      const left = api.project(u - w / 2, v)
+      const right = api.project(u + w / 2, v)
+      const top = api.project(u, v - h / 2)
+      const bottom = api.project(u, v + h / 2)
+      if (!center || !left || !right || !top || !bottom) return
+      const ox = offsetLeftIn(badge, stage)
+      const oy = offsetTopIn(badge, stage)
+      const halfW = Math.hypot(right.x - left.x, right.y - left.y) / 2
+      const halfH = Math.hypot(bottom.x - top.x, bottom.y - top.y) / 2
+      scene.heroBox = {
+        left: ox + center.x - halfW,
+        right: ox + center.x + halfW,
+        top: oy + center.y - halfH,
+        bottom: oy + center.y + halfH,
+      }
+    }
+
     const resize = () => {
       const rect = stage.getBoundingClientRect()
       const w = Math.max(320, Math.round(rect.width))
@@ -68,34 +94,7 @@ export function useJourneyCanvas(
       scene.width = w
       scene.height = h
       const page2Copy = page2CopyRef.current
-      const logo = badgeLogoRef.current
-      if (logo) {
-        // 나비 점이 로고 자리에서 시작 (처음엔 안 보이고, 스크롤하면 로고 대신 나타나 흩어짐)
-        // 사원증은 위 가운데를 축으로 BADGE_TILT만큼 기울어 있음 — 로고 가운데를 같이 돌려 실제 화면 자리를 구함
-        // (getBoundingClientRect는 스크롤 중 떨어지는 transform까지 들어가 쓰지 않음)
-        const lw = logo.offsetWidth
-        const lh = logo.offsetHeight
-        let cx = offsetLeftIn(logo, stage) + lw / 2
-        let cy = offsetTopIn(logo, stage) + lh / 2
-        const badge = badgeRef.current
-        if (badge) {
-          const px = offsetLeftIn(badge, stage) + badge.offsetWidth / 2
-          const py = offsetTopIn(badge, stage)
-          const rad = (BADGE_TILT * Math.PI) / 180
-          const dx = cx - px
-          const dy = cy - py
-          cx = px + dx * Math.cos(rad) - dy * Math.sin(rad)
-          cy = py + dx * Math.sin(rad) + dy * Math.cos(rad)
-        }
-        scene.heroBox = {
-          left: cx - lw / 2,
-          right: cx + lw / 2,
-          top: cy - lh / 2,
-          bottom: cy + lh / 2,
-        }
-      } else {
-        scene.heroBox = null
-      }
+      updateHeroBox()
       scene.p2Box = page2Copy
         ? {
             left: offsetLeftIn(page2Copy, stage) + page2Copy.offsetWidth + 56,
@@ -114,6 +113,7 @@ export function useJourneyCanvas(
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (progress.current < FOLLOW_LOGO_UNTIL) updateHeroBox()
       const loupe = drawJourney(ctx, scene, {
         tokens,
         now,
@@ -142,6 +142,6 @@ export function useJourneyCanvas(
     page2CopyRef,
     loupeRef,
     badgeRef,
-    badgeLogoRef,
+    badgeApiRef,
   }
 }
