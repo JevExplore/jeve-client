@@ -45,7 +45,7 @@ export default function AliasDictionaryPage() {
         failure={
           dictionary.isDenied ? (
             '별칭 사전을 볼 권한이 없어요.'
-          ) : dictionary.isError && dictionary.entries.length === 0 ? (
+          ) : dictionary.isError && !dictionary.hasLoaded ? (
             <>
               별칭 사전을 불러오지 못했어요.
               <Button
@@ -61,7 +61,7 @@ export default function AliasDictionaryPage() {
         notice={
           dictionary.isError &&
           !dictionary.isDenied &&
-          dictionary.entries.length > 0 && (
+          dictionary.hasLoaded && (
             <ReloadFailedAlert
               listName="별칭 사전"
               reloading={dictionary.isRetrying}

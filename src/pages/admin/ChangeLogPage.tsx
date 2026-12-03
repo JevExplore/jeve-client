@@ -52,7 +52,7 @@ export default function ChangeLogPage() {
         failure={
           log.isDenied ? (
             '처리 내역을 볼 권한이 없어요.'
-          ) : log.isError && log.loadedCount === 0 ? (
+          ) : log.isError && !log.hasLoaded ? (
             <>
               처리 내역을 불러오지 못했어요.
               <Button variant="secondary" disabled={log.isRetrying} onClick={log.retry}>
@@ -64,7 +64,7 @@ export default function ChangeLogPage() {
         notice={
           log.isError &&
           !log.isDenied &&
-          log.loadedCount > 0 && (
+          log.hasLoaded && (
             <ReloadFailedAlert
               listName="처리 내역"
               reloading={log.isRetrying}
