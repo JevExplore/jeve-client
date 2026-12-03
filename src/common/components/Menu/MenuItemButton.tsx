@@ -25,13 +25,17 @@ export default function MenuItemButton({ item, onSelect }: MenuItemButtonProps) 
         !item.disabled && (danger ? 'text-brand' : 'text-primary'),
       )}
     >
-      <Icon
-        name={item.icon}
-        size={16}
-        className={
-          item.disabled ? 'text-disabled' : danger ? 'text-icon-brand' : 'text-icon-default'
-        }
-      />
+      {item.icon ? (
+        <Icon
+          name={item.icon}
+          size={16}
+          className={
+            item.disabled ? 'text-disabled' : danger ? 'text-icon-brand' : 'text-icon-default'
+          }
+        />
+      ) : (
+        <span aria-hidden className="size-4 shrink-0" />
+      )}
       <span className="truncate">{item.label}</span>
       {item.hint && <span className="ml-auto shrink-0 text-small text-disabled">{item.hint}</span>}
     </button>

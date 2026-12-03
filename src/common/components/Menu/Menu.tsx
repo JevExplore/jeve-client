@@ -15,7 +15,8 @@ import MenuItemButton from './MenuItemButton'
 
 export interface MenuItem {
   label: string
-  icon: IconName
+  /** 없으면 아이콘 자리만 비워 둠 (고른 항목에만 체크를 붙이는 필터 메뉴) */
+  icon?: IconName
   onSelect: () => void
   /** danger: 삭제처럼 되돌릴 수 없는 일 (빨강) */
   tone?: 'default' | 'danger'
