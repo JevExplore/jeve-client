@@ -247,7 +247,16 @@ export class GraphController {
       (removed.nodes().nonempty() || restored.length > 0)
     ) {
       // 다시 배치하지 않아도 열 제목은 지금 카드로 (마지막 프로젝트를 끄면 '프로젝트' 제목이 남지 않게)
-      this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
+      // 끌어 놓은 뒤 비켜나는 중인 카드는 도착할 자리로 (멈춘 뒤 제목이 중간 자리에 남지 않게)
+      this.setColumns(
+        new Map(
+          cy
+            .nodes()
+            .map(
+              (node) => [node.id(), this.layoutTargets?.get(node.id()) ?? node.position()] as const,
+            ),
+        ),
+      )
     }
     if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
   }
