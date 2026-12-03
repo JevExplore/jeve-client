@@ -52,6 +52,10 @@ export default function ChangeLogPage() {
         tab={log.tab}
         onTabChange={log.setTab}
         counts={log.counts}
+        filters={log.filters}
+        onFilterChange={log.setFilter}
+        actors={log.actors}
+        isFiltered={log.isFiltered}
         listRef={listRef}
         items={log.pageItems}
         selectedId={selected?.id ?? null}
