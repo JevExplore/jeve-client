@@ -1,51 +1,169 @@
-import { mockQueryGraph } from '@/mocks/graph-query'
-import { mockPersonDetail } from '@/mocks/person-detail'
-import { MOCK_TALENT_GRAPH } from '@/mocks/talent-graph'
+import { z } from 'zod'
+
+import { apiClient } from '@/api/client'
+import { apiResponseSchema } from '@/api/response'
+import { SEARCH_TIMEOUT_MS } from '@/api/search'
 
 import {
+  graphEdgeSchema,
+  graphNodeSchema,
   personDetailSchema,
   queryResultSchema,
+  queryScopeSchema,
   subgraphSchema,
+  type Person,
   type PersonDetail,
   type QueryResult,
   type Subgraph,
 } from '../types'
 
-/**
- * 한 노드와 바로 이어진 이웃 (GraphDB의 1단계 이웃 질의)
- * TODO: 그래프 API가 나오면 서버 질의로 교체 — 응답은 지금처럼 subgraphSchema로 검사
- */
-export async function getNeighbors(id: string): Promise<Subgraph> {
-  const edges = MOCK_TALENT_GRAPH.edges.filter((e) => e.source === id || e.target === id)
-  const ids = new Set(edges.flatMap((e) => [e.source, e.target]))
-  return subgraphSchema.parse({
-    nodes: MOCK_TALENT_GRAPH.nodes.filter((n) => ids.has(n.id)),
-    edges,
-  })
+const neighborsApiSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  edges: z.array(graphEdgeSchema),
+  total: z.number().int().nonnegative().optional(),
+  truncated: z.boolean().optional(),
+})
+const neighborsEnvelopeSchema = apiResponseSchema(neighborsApiSchema)
+
+const graphQueryApiSchema = z.object({
+  scope: queryScopeSchema,
+  notes: z.array(z.string()).optional().default([]),
+  items: z.array(
+    z.object({
+      personId: z.string(),
+      label: z.string(),
+      inResult: z.boolean(),
+      edgeIds: z.array(z.string()).optional().default([]),
+    }),
+  ),
+  evidence: subgraphSchema,
+})
+const graphQueryEnvelopeSchema = apiResponseSchema(graphQueryApiSchema)
+
+const projectPeriodApiSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+})
+
+const projectItemApiSchema = z.object({
+  code: z.string().nullable(),
+  inHouse: z.boolean().optional(),
+  name: z.string(),
+  phase: z.string().nullable().optional(),
+  period: projectPeriodApiSchema.nullable().optional(),
+  role: z.string().optional().default(''),
+  skills: z.array(z.string()).optional().default([]),
+  sourceName: z.string().nullable().optional(),
+})
+
+const personProjectsApiSchema = z.object({
+  personId: z.string(),
+  clients: z
+    .array(
+      z.union([z.string(), z.object({ code: z.string().optional(), name: z.string().nullable() })]),
+    )
+    .optional()
+    .default([]),
+  skills: z.array(z.string()).optional().default([]),
+  reason: z.string().nullable().optional(),
+  programProjects: z.array(projectItemApiSchema).optional().default([]),
+  history: z.array(projectItemApiSchema).optional().default([]),
+})
+const personProjectsEnvelopeSchema = apiResponseSchema(personProjectsApiSchema)
+
+function toProjectHistory(
+  item: z.infer<typeof projectItemApiSchema>,
+  prefix: string,
+  index: number,
+) {
+  return {
+    id: item.code ? `${prefix}-${item.code}-${index}` : `${prefix}-pre-${index}`,
+    code: item.code ?? null,
+    inHouse: item.inHouse,
+    name: item.name,
+    phase: item.phase ?? null,
+    period: item.period ? { from: item.period.from, to: item.period.to } : null,
+    role: item.role ?? '',
+    skills: item.skills ?? [],
+    sourceName: item.sourceName ?? null,
+  }
 }
 
 /**
- * 결과 그래프에서 다시 묻기 (관계 질의) — 답에 든 사람과, 그 답을 보여 줄 노드 · 선
- * '이 중 ~'이면 결과 인물 안에서 좁히고, 아니면 그래프 전체에서 찾음 (범위는 응답의 scope)
- * @param resultPeople 지금 결과에 든 사람 id (필터로 숨긴 사람 빼고)
- * @param excluded 필터로 숨긴 결과 인물 id
- * TODO: 그래프 질의 API가 나오면 서버 질의로 교체 — 응답은 queryResultSchema로 검사
+ * 한 노드와 바로 이어진 1단계 이웃 조회 — GET /api/v1/graph/nodes/{id}/neighbors
+ */
+export async function getNeighbors(id: string, limit = 50): Promise<Subgraph> {
+  const { data } = await apiClient.get<unknown>(
+    `/graph/nodes/${encodeURIComponent(id)}/neighbors`,
+    { params: { limit }, timeout: SEARCH_TIMEOUT_MS },
+  )
+  const parsed = neighborsEnvelopeSchema.parse(data).result
+  return subgraphSchema.parse({ nodes: parsed.nodes, edges: parsed.edges })
+}
+
+/**
+ * 결과 그래프에서 다시 묻기 (관계 질의) — POST /api/v1/graph/query
  */
 export async function queryGraph(
+  sessionId: string,
   question: string,
   resultPeople: string[],
   excluded: string[],
 ): Promise<QueryResult> {
-  return queryResultSchema.parse(mockQueryGraph(question, resultPeople, excluded))
+  const { data } = await apiClient.post<unknown>(
+    '/graph/query',
+    { sessionId, question, resultPeople, excluded },
+    { timeout: SEARCH_TIMEOUT_MS },
+  )
+  const parsed = graphQueryEnvelopeSchema.parse(data).result
+  return queryResultSchema.parse({
+    question,
+    scope: parsed.scope,
+    notes: parsed.notes,
+    items: parsed.items.map((item) => ({
+      id: item.personId,
+      label: item.label,
+      inResult: item.inResult,
+    })),
+    graph: parsed.evidence,
+  })
+}
+
+export interface GetPersonDetailOptions {
+  sessionId?: string
+  businessCode?: string
+  /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */
+  person?: Pick<Person, 'name' | 'years'>
 }
 
 /**
- * 결과 인물 한 명의 상세 — 인사 정보 · 검색한 사업의 프로젝트 · 전체 이력
- * @param businessCode 검색 결과를 묶은 사업 ('프로젝트 상세'가 이 사업 기준)
- * TODO: 인물 API가 나오면 서버 질의로 교체 — 응답은 personDetailSchema로 검사
+ * 결과 인물 한 명의 프로젝트 이력 상세 — GET /api/v1/people/{personId}
  */
-export async function getPersonDetail(id: string, businessCode: string): Promise<PersonDetail> {
-  const detail = mockPersonDetail(id, businessCode)
-  if (!detail) throw new Error(`인물을 찾을 수 없어요: ${id}`)
-  return personDetailSchema.parse(detail)
+export async function getPersonDetail(
+  id: string,
+  options: GetPersonDetailOptions = {},
+): Promise<PersonDetail> {
+  const params: Record<string, string> = {}
+  if (options.sessionId) params.sessionId = options.sessionId
+  if (options.businessCode) params.programCode = options.businessCode
+
+  const { data } = await apiClient.get<unknown>(`/people/${encodeURIComponent(id)}`, {
+    params,
+    timeout: SEARCH_TIMEOUT_MS,
+  })
+  const parsed = personProjectsEnvelopeSchema.parse(data).result
+  const clients = parsed.clients
+    .map((client) => (typeof client === 'string' ? client : (client.name ?? client.code ?? '')))
+    .filter(Boolean)
+
+  return personDetailSchema.parse({
+    id: parsed.personId,
+    name: options.person?.name ?? parsed.personId,
+    years: options.person?.years ?? null,
+    clients,
+    certificates: [],
+    skills: parsed.skills,
+    businessProjects: parsed.programProjects.map((item, i) => toProjectHistory(item, 'prog', i)),
+    history: parsed.history.map((item, i) => toProjectHistory(item, 'hist', i)),
+  })
 }

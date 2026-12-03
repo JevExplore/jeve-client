@@ -1,10 +1,10 @@
 interface ResultHeaderProps {
   title: string
   count: number
-  /** 검색 기준 요약 (예: 같은 사업 (모든 단계)) */
-  criteria: string
-  /** 고객사 · 사업 코드 (예: SK하이닉스 · 사업 B0012) */
-  scope: string
+  /** 검색 기준 요약 (예: 같은 사업 (모든 단계)). 조건이 없으면 생략 */
+  criteria?: string
+  /** 고객사 · 사업 코드 (예: SK하이닉스 · 사업 B0012). 없으면 생략 */
+  scope?: string
 }
 
 /** Figma Graph Panel / Header (82:225) — 질문 · 결과 수 · 검색 기준 */
@@ -15,14 +15,18 @@ export default function ResultHeader({ title, count, criteria, scope }: ResultHe
       <h1 title={title} className="truncate text-title-page text-primary">
         {title}
       </h1>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="max-w-44 shrink-0 truncate rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
           결과 {count}명
         </span>
-        <span className="max-w-80 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
-          검색 기준 · {criteria}
-        </span>
-        <span className="min-w-0 truncate text-body-large text-placeholder">{scope}</span>
+        {criteria && (
+          <span className="max-w-80 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
+            검색 기준 · {criteria}
+          </span>
+        )}
+        {scope && (
+          <span className="min-w-0 truncate text-body-large text-placeholder">{scope}</span>
+        )}
       </div>
     </div>
   )

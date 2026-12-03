@@ -18,7 +18,10 @@ export default function ProjectHistorySection({
   businessProjects,
   history,
 }: ProjectHistorySectionProps) {
-  const [tab, setTab] = useState<HistoryTab>('business')
+  // 사업 조건 없는 검색이면 전체 이력 탭부터 표시
+  const [tab, setTab] = useState<HistoryTab>(() =>
+    businessProjects.length > 0 ? 'business' : 'history',
+  )
 
   const tabs: TabOption<HistoryTab>[] = [
     { value: 'business', label: '프로젝트 상세', count: businessProjects.length },

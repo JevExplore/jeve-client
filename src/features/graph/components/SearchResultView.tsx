@@ -55,7 +55,25 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
   // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
   const { people } = result
-  const criteria = CRITERIA_SUMMARY[result.condition.criteria]
+  const criteria = result.condition.criteria
+    ? CRITERIA_SUMMARY[result.condition.criteria]
+    : undefined
+  const scope = [result.client, result.program ? `사업 ${result.program.code}` : null]
+    .filter(Boolean)
+    .join(' · ')
+  const businessName = result.program?.name ?? ''
+  const businessCode = result.program?.code ?? ''
+
+  const detailPerson = useMemo(() => {
+    if (!detailId) return undefined
+    const listed = people.find((person) => person.id === detailId)
+    if (listed) return { name: listed.name, years: listed.years }
+    const node = explorer.nodes.find((n) => n.id === detailId && n.kind === 'person')
+    if (node && node.kind === 'person') {
+      return { name: node.name, years: node.attrs.careerYears }
+    }
+    return undefined
+  }, [detailId, people, explorer.nodes])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -81,9 +99,9 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
     () => [
       {
         question,
-        summary: `${people.length}명 · ${criteria}`,
+        summary: criteria ? `${people.length}명 · ${criteria}` : `${people.length}명`,
         empty: people.length === 0,
-        at: new Date(askedAt),
+        at: askedAt ? new Date(askedAt) : new Date(0),
       },
       ...explorer.history.map(({ result: answer, askedAt: at }) => ({
         question: answer.question,
@@ -107,7 +125,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               title={question}
               count={people.length}
               criteria={criteria}
-              scope={`${result.client} · 사업 ${result.program.code}`}
+              scope={scope || undefined}
             />
           }
           panelButtons={
@@ -140,7 +158,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
               mode={mode}
               tidyKey={tidyKey}
               people={people}
-              businessName={result.program.name}
+              businessName={businessName}
               onOpenDetail={openDetail}
             />
           }
@@ -217,7 +235,7 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
             people={
               <PeopleList
                 people={people}
-                businessName={result.program.name}
+                businessName={businessName}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
                 onOpen={openDetail}
@@ -230,7 +248,9 @@ export default function SearchResultView({ question, askedAt, result }: SearchRe
       </div>
       <PersonDetailModal
         personId={detailId}
-        businessCode={result.program.code}
+        businessCode={businessCode}
+        sessionId={result.sessionId}
+        person={detailPerson}
         onClose={() => setDetailId(null)}
       />
     </div>

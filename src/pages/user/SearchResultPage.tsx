@@ -5,6 +5,7 @@ import { useLocation, useParams } from 'react-router'
 import { historyQueries } from '@/api/query-keys'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
+import { SearchResultView, toGraphSearchResult } from '@/features/graph'
 import { useHistoryStore } from '@/features/history'
 import {
   LiveSearchResultView,
@@ -76,11 +77,28 @@ function SearchResultContent() {
     }
   }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
 
+  const latestTurn = resolvedSession?.turns.at(-1)
+  const graphResult = useMemo(
+    () => (latestTurn ? toGraphSearchResult(latestTurn.response) : null),
+    [latestTurn],
+  )
+
   if (isDeleted) {
     return (
       <p className="flex flex-1 items-center justify-center text-body-lead text-placeholder">
         질문 기록을 찾을 수 없어요.
       </p>
+    )
+  }
+
+  if (resolvedSession && latestTurn && graphResult) {
+    return (
+      <SearchResultView
+        key={`${resolvedSession.key}:${latestTurn.response.sessionId}`}
+        question={latestTurn.question}
+        askedAt={latestTurn.askedAt}
+        result={graphResult}
+      />
     )
   }
 

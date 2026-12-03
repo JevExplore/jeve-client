@@ -262,11 +262,13 @@ export function useGraphExplorer(
       const parsed = questionTextSchema.safeParse(question)
       if (!parsed.success) return false
       const ticket = ++queryTicketRef.current
-      const people = result.people.map((p) => p.id)
+      const allPeople = result.people.map((p) => p.id)
+      const visiblePeople = allPeople.filter((id) => !hiddenNodes.has(id))
+      const excludedPeople = allPeople.filter((id) => hiddenNodes.has(id))
       const askedAt = new Date()
       const askedFilter = filter
       void request(
-        queryGraph(parsed.data, people, []),
+        queryGraph(result.sessionId, parsed.data, visiblePeople, excludedPeople),
         (answer) => dispatch({ type: 'queried', result: answer, askedAt, filter: askedFilter }),
         '질의 결과를 불러오지 못했어요.',
         () => ticket === queryTicketRef.current,
