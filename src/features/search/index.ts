@@ -1,6 +1,17 @@
+export { default as LiveSearchResultView } from './components/LiveSearchResultView'
 export { default as QuestionComposer } from './components/QuestionComposer'
 export { default as RecentSearches } from './components/RecentSearches'
-export { default as SendButton } from './components/SendButton'
+export { default as SearchEndNotice } from './components/SearchEndNotice'
 export { default as SearchGreeting } from './components/SearchGreeting'
-export { useAskQuestion } from './hooks/useAskQuestion'
+export { default as SendButton } from './components/SendButton'
+export {
+  commitInitialSearchResult,
+  useAskQuestion,
+  type SearchEndFeedback,
+} from './hooks/useAskQuestion'
 export { QUESTION_MAX, questionTextSchema } from './schemas'
+export {
+  useSearchSessionStore,
+  type SearchSessionEntry,
+  type SearchTurn,
+} from './stores/search-session-store'
