@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import type { ReviewDecision } from '@/api/reviews'
@@ -28,54 +28,48 @@ const NO_ITEMS: ReviewItem[] = []
 export default function ReviewPage() {
   const reviews = useOpenReviews()
 
-  // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (전체 오류 화면은 처음 불러오기 실패만)
-  if (reviews.isError && reviews.data === undefined) {
-    return (
-      <PageMessage>
+  // 처음 불러오기 실패 · 권한 없음이어도 제목 · 탭 · 표 틀은 그대로 두고 표 안에만 알림.
+  // 이미 받은 목록이 있으면 갱신이 실패해도 표와 고르던 값을 그대로 둠 (위 ReloadFailedAlert)
+  // 권한이 없어졌으면(403, 또는 갱신 실패로 끝난 401) 캐시도 null이라 앞 목록을 안 보여줌
+  const loadFailure =
+    reviews.data === null ? (
+      '검토 목록에 접근할 수 없어요.'
+    ) : reviews.isError && reviews.data === undefined ? (
+      <>
         검토 대기 목록을 불러오지 못했어요.
         <Button variant="secondary" onClick={() => void reviews.refetch()}>
           다시 불러오기
         </Button>
-      </PageMessage>
-    )
-  }
-
-  // 권한이 없어졌으면(403, 또는 갱신 실패로 끝난 401) 캐시도 null이라 앞 목록을 안 보여줌
-  if (reviews.data === null) {
-    return <PageMessage>검토 목록에 접근할 수 없어요.</PageMessage>
-  }
+      </>
+    ) : undefined
 
   // 처음 불러오는 중에도 제목 · 탭 · 열 이름은 그대로 그리고 표 줄만 스켈레톤 (Figma 불러오는 중 · A 뼈대 480:7279).
   // 목록이 오면 key가 바뀌어 새로 그림 (첫 카드를 여는 등 처음 상태를 받은 목록 기준으로 잡음)
   const loading = reviews.isPending
   return (
     <ReviewQueue
-      key={loading ? 'loading' : 'ready'}
+      key={loading || loadFailure !== undefined ? 'loading' : 'ready'}
       items={reviews.data ?? NO_ITEMS}
       loading={loading}
+      loadFailure={loadFailure}
       reloadFailed={reviews.isRefetchError}
       onReload={() => void reviews.refetch()}
     />
   )
 }
 
-function PageMessage({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-body-lead text-placeholder">
-      {children}
-    </div>
-  )
-}
-
 function ReviewQueue({
   items,
   loading,
+  loadFailure,
   reloadFailed,
   onReload,
 }: {
   items: ReviewItem[]
   /** 목록을 처음 불러오는 중. 목록이 와야 아는 숫자는 숨기고 표 줄은 스켈레톤 */
   loading: boolean
+  /** 목록을 못 받음 — 표 안에 보일 알림 */
+  loadFailure?: ReactNode
   /** 이미 받은 목록이 있는데 다시 받기가 실패함 (409 뒤 재조회 실패 등). 표와 고르던 값은 그대로 둠 */
   reloadFailed: boolean
   onReload: () => void
@@ -83,6 +77,8 @@ function ReviewQueue({
   // 큰 화면에서는 표 높이에 맞춰 한 페이지에 더 많이 보여줌
   const [listRef, pageSize] = useFitRowCount<HTMLUListElement>(REVIEW_PAGE_SIZE)
   const queue = useReviewQueue(items, pageSize)
+  // 처음 불러오는 중이거나 못 받았으면 숫자를 숨기고 검색 · 탭을 못 씀
+  const blocked = loading || loadFailure !== undefined
   const { selected } = queue
   const decide = useDecideReview()
   // 실패는 보낸 카드(와 그때 버전)에만 보임. 다른 카드로 옮기면 안 따라감
@@ -139,10 +135,10 @@ function ReviewQueue({
       )}
     >
       <ReviewHeader
-        total={loading ? null : queue.counts.all}
+        total={blocked ? null : queue.counts.all}
         query={queue.query}
         onQueryChange={queue.setQuery}
-        searchDisabled={loading}
+        searchDisabled={blocked}
       />
 
       {reloadFailed && <ReloadFailedAlert listName="검토 목록" onReload={onReload} />}
@@ -152,13 +148,14 @@ function ReviewQueue({
           <ReviewToolbar
             tab={queue.tab}
             onTabChange={queue.setTab}
-            counts={loading ? null : queue.counts}
+            counts={blocked ? null : queue.counts}
             longWaitOnly={queue.longWaitOnly}
             onLongWaitChange={queue.setLongWaitOnly}
-            averageConfidence={loading ? null : queue.averageConfidence}
+            averageConfidence={blocked ? null : queue.averageConfidence}
           />
         }
         loading={loading}
+        failure={loadFailure}
         listRef={listRef}
         items={queue.pageItems}
         selectedKey={selected ? reviewKey(selected) : null}
