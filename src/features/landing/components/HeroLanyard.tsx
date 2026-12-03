@@ -63,6 +63,8 @@ interface HeroLanyardProps {
   interactive: boolean
   /** 앞면 SK 로고 진하기 (스크롤하면 점으로 바뀌며 사라짐) */
   logoAlpha: number
+  /** 3D를 못 그림 (WebGL 없음) */
+  onUnavailable: () => void
 }
 
 /**
@@ -70,7 +72,12 @@ interface HeroLanyardProps {
  * 위에서 끈째 떨어져 흔들리고, 끌면 끈이 늘었다 돌아오고, 짧게 누르면 뒤집힘
  * 이름은 열 때마다 팀원(BADGE_PEOPLE) 중 한 명, 뒷면은 그 사람 증명사진 · 역할
  */
-export default function HeroLanyard({ apiRef, interactive, logoAlpha }: HeroLanyardProps) {
+export default function HeroLanyard({
+  apiRef,
+  interactive,
+  logoAlpha,
+  onUnavailable,
+}: HeroLanyardProps) {
   const [colors] = useState(readColors)
   // 열 때마다 팀원 한 명을 골라 사원증에 적음 (뒷면 증명사진은 불러온 뒤 다시 그림)
   const [member] = useState(() => BADGE_PEOPLE[Math.floor(Math.random() * BADGE_PEOPLE.length)])
@@ -116,6 +123,7 @@ export default function HeroLanyard({ apiRef, interactive, logoAlpha }: HeroLany
   return (
     <Lanyard
       apiRef={apiRef}
+      onUnavailable={onUnavailable}
       frontImage={FRONT_IMAGE}
       backImage={BACK_IMAGE}
       strapImage={STRAP_IMAGE}

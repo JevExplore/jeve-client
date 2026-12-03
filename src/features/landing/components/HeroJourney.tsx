@@ -102,6 +102,7 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
               apiRef={badgeApiRef}
               interactive={badgeActive}
               logoAlpha={1 - smoothstep(0.008, 0.03, progress)}
+              onUnavailable={onUnavailable}
             />
           </Suspense>
         </div>

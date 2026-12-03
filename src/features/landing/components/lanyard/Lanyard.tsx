@@ -41,6 +41,8 @@ export interface LanyardApi {
 
 export interface LanyardProps {
   apiRef?: Ref<LanyardApi>
+  /** WebGL을 못 만들어 카드를 그릴 수 없을 때 (그래픽 가속이 꺼진 PC 등) */
+  onUnavailable?: () => void
   paintFront?: FacePainter
   paintBack?: FacePainter
   /** 그림 함수 결과가 바뀌면 이 값을 바꿔서 다시 그리게 함 */
@@ -1047,6 +1049,7 @@ const stepSimulation = (sim: Simulation, dt: number, physics: Physics, time: num
 
 const Lanyard = ({
   apiRef,
+  onUnavailable,
   paintFront,
   paintBack,
   paintKey = '',
@@ -1084,6 +1087,10 @@ const Lanyard = ({
   const settingsRef = useRef<Settings | null>(null)
   const applyRef = useRef<(() => void) | null>(null)
   const projectRef = useRef<LanyardApi['project'] | null>(null)
+  const unavailableRef = useRef(onUnavailable)
+  useLayoutEffect(() => {
+    unavailableRef.current = onUnavailable
+  })
   useImperativeHandle(apiRef, () => ({ project: (u, v) => projectRef.current?.(u, v) ?? null }), [])
 
   // 렌더 중엔 ref를 못 고쳐서, 그리기 효과보다 먼저 도는 layout effect에서 최신 props를 넘김
@@ -1138,6 +1145,7 @@ const Lanyard = ({
         powerPreference: 'high-performance',
       })
     } catch {
+      unavailableRef.current?.()
       return undefined
     }
     renderer.setClearColor(0x000000, 0)
