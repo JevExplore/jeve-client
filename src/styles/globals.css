@@ -1,5 +1,14 @@
 @import 'tailwindcss';
 
+/* 앱 글꼴 Pretendard 가변 (400–700 한 파일, OFL — assets/fonts/pretendard/LICENSE.txt) #139 */
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url('../assets/fonts/pretendard/PretendardVariable.woff2') format('woff2-variations');
+}
+
 /*
  * JevE 디자인 토큰 — Figma "Team_SKALA" 변수에서 옮김 (Color 모드: SK Red · Classic)
  * Figma 이름 → 클래스: bg/page → bg-page, text/primary → text-primary,
@@ -7,7 +16,7 @@
  * 간격(space/N)은 Tailwind 기본 4px 단위를 그대로 사용: space/16 → p-4, gap-4
  */
 @theme {
-  --font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Pretendard Variable', ui-sans-serif, system-ui, sans-serif;
 
   /* ── Primitive ─────────────────────────────────────────────
    * Tailwind 기본 팔레트는 끄고 디자인 시스템 색만 사용 */
