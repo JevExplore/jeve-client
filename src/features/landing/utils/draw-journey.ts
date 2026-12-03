@@ -46,6 +46,10 @@ export interface JourneyScene {
   /** 첫 장면엔 점 대신 사원증 SK 로고만 — 스크롤하면 로고 자리에서 점이 나와 흩어졌다 둘째 장면 나비로 모임 */
   heroFromLogo: boolean
   p2Box: Box | null
+  /** 셋째 장면 고른 노드가 바뀐 순간 (선이 새로 뻗어 나가는 애니메이션 기준) */
+  selCur: string
+  selPrev: string | null
+  selAt: number
 }
 
 export const emptyScene = (): JourneyScene => ({
@@ -59,6 +63,9 @@ export const emptyScene = (): JourneyScene => ({
   heroBox: null,
   heroFromLogo: false,
   p2Box: null,
+  selCur: '',
+  selPrev: null,
+  selAt: 0,
 })
 
 interface Frame {
@@ -101,8 +108,11 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
   const suction = a.suction
   const p3Scale = Math.min(w * 0.36, h * 0.36)
 
-  const yaw = -0.08 * (1 - suction) + Math.sin(t * 0.5) * 0.014
-  const pitch = 0.04 * (1 - suction) + Math.cos(t * 0.65) * 0.01
+  // 셋째 장면: 관계망 전체가 천천히 입체로 흔들림
+  const yaw =
+    -0.08 * (1 - suction) + Math.sin(t * 0.5) * 0.014 + Math.sin(t * 0.21) * 0.06 * suction
+  const pitch =
+    0.04 * (1 - suction) + Math.cos(t * 0.65) * 0.01 + Math.cos(t * 0.17 + 1) * 0.035 * suction
   const cosY = Math.cos(yaw)
   const sinY = Math.sin(yaw)
   const cosX = Math.cos(pitch)
@@ -174,8 +184,11 @@ function projectPoints(f: Frame, heroFit: Fit, p2Fit: Fit, a: ReturnType<typeof 
     const dust = env * env * pt.amp * dustAmp + pt.amp * bloomAmp
     // 점마다 매 프레임 새 객체를 만들지 않고 고쳐 씀 (점 2,800개 × 60프레임)
     const point = (scene.projected[i] ??= { sx: 0, sy: 0, z: 0 })
-    point.sx = oxi + x1 * sci * persp + pt.dirX * dust
-    point.sy = oyi - y2 * sci * persp - pt.dirY * dust
+    // 셋째 장면: 점마다 제 박자로 조금씩 떠다님
+    const ph = pt.delay * 40 + pt.amp * 17
+    const drift = suction * 4.5
+    point.sx = oxi + x1 * sci * persp + pt.dirX * dust + Math.sin(t * 0.52 + ph) * drift
+    point.sy = oyi - y2 * sci * persp - pt.dirY * dust + Math.cos(t * 0.41 + ph * 1.3) * drift
     point.z = z2
   }
 }
@@ -328,38 +341,178 @@ function drawPage2Edges(f: Frame, alpha: number) {
   })
 }
 
-/** 셋째 장면 관계선 — 고른 노드와 이어진 선은 두 점 색, 나머지는 옅은 글자색 */
-function drawNetworkEdges(f: Frame, alpha: number) {
-  const { ctx, scene, model, tokens, selectedId } = f
-  const draw = (edge: LandingEdge, active: boolean) => {
-    const aIdx = model.nodePoint[edge.from]
-    const bIdx = model.nodePoint[edge.to]
-    const a = scene.projected[aIdx]
-    const b = scene.projected[bIdx]
-    const pa = model.pts[aIdx]
-    const pb = model.pts[bIdx]
-    if (!a || !b || !pa || !pb) return
-    ctx.save()
-    if (active) {
-      ctx.strokeStyle = dotGradient(ctx, a, b, pa, pb)
-      ctx.lineWidth = 1.85
-      ctx.globalAlpha = alpha * 0.92
-    } else {
-      ctx.strokeStyle = tokens.ink
-      ctx.lineWidth = 1
-      ctx.globalAlpha = alpha * 0.22 * 0.62
+const easeOut = (x: number) => 1 - Math.pow(1 - clamp01(x), 3)
+
+/** 셋째 장면 고른 노드 바뀜 — 선이 고른 노드에서 차례로 뻗어 나가는 정도 · 노드가 밝아지는 정도 */
+interface NetworkReveal {
+  /** 고른 노드에서 뻗는 선마다 자란 정도 (0~1) */
+  grow: Map<LandingEdge, number>
+  /** 노드마다 진하기 (이어진 노드 1, 나머지 0.38) */
+  emphasis: Map<string, number>
+  /** 이전에 고른 노드 선이 사라지는 정도 (1 → 0) */
+  prevFade: number
+  since: number
+}
+
+const EDGE_STAGGER = 110
+const EDGE_GROW = 620
+const linkedTo = (id: string | null) => {
+  const set = new Set<string>()
+  if (!id) return set
+  set.add(id)
+  for (const e of LANDING_EDGES) {
+    if (e.from === id || e.to === id) {
+      set.add(e.from)
+      set.add(e.to)
     }
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    ctx.moveTo(a.sx, a.sy)
-    ctx.lineTo(b.sx, b.sy)
-    ctx.stroke()
-    ctx.restore()
   }
-  const isActive = (e: LandingEdge) => e.from === selectedId || e.to === selectedId
-  // 고른 노드의 선을 나중에 그려 위로
-  LANDING_EDGES.filter((e) => !isActive(e)).forEach((e) => draw(e, false))
-  LANDING_EDGES.filter(isActive).forEach((e) => draw(e, true))
+  return set
+}
+
+function networkReveal(scene: JourneyScene, selectedId: string, now: number): NetworkReveal {
+  const since = now - scene.selAt
+  const grow = new Map<LandingEdge, number>()
+  const arrive = new Map<string, number>()
+  let i = 0
+  for (const e of LANDING_EDGES) {
+    if (e.from !== selectedId && e.to !== selectedId) continue
+    const g = easeOut((since - i * EDGE_STAGGER) / EDGE_GROW)
+    grow.set(e, g)
+    arrive.set(e.from === selectedId ? e.to : e.from, g)
+    i++
+  }
+  const now1 = linkedTo(selectedId)
+  const before = linkedTo(scene.selPrev)
+  const emphasis = new Map<string, number>()
+  for (const node of LANDING_NODES) {
+    const to = now1.has(node.id) ? 1 : 0.38
+    const from = scene.selPrev ? (before.has(node.id) ? 1 : 0.38) : 0.38
+    const k =
+      node.id === selectedId ? easeOut(since / 260) : (arrive.get(node.id) ?? easeOut(since / 480))
+    emphasis.set(node.id, lerp(from, to, k))
+  }
+  return { grow, emphasis, prevFade: scene.selPrev ? 1 - easeOut(since / 460) : 0, since }
+}
+
+/**
+ * 셋째 장면 관계선
+ * 옅은 선 전부 + 그 위로 가끔 흐르는 작은 빛 · 이전에 고른 선은 서서히 사라지고
+ * 새로 고른 노드에서 선이 하나씩 뻗어 나감 (끝에 빛나는 머리) · 다 뻗으면 빛이 고른 노드에서 바깥으로 흐름
+ */
+function drawNetworkEdges(f: Frame, alpha: number, reveal: NetworkReveal) {
+  const { ctx, scene, model, tokens, selectedId, t } = f
+  const ends = (edge: LandingEdge, rootId: string) => {
+    const rootIdx = model.nodePoint[rootId]
+    const tipIdx = model.nodePoint[edge.from === rootId ? edge.to : edge.from]
+    const a = scene.projected[rootIdx]
+    const b = scene.projected[tipIdx]
+    const pa = model.pts[rootIdx]
+    const pb = model.pts[tipIdx]
+    return a && b && pa && pb ? { a, b, pa, pb } : null
+  }
+  const dot = (x: number, y: number, r: number, color: string, a: number) => {
+    ctx.globalAlpha = a
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.save()
+  ctx.lineCap = 'round'
+
+  // 옅은 선 전부 + 흐르는 작은 빛 (선마다 박자 다르게, 쉬는 틈 있게)
+  LANDING_EDGES.forEach((edge, k) => {
+    const e = ends(edge, edge.from)
+    if (!e) return
+    ctx.strokeStyle = tokens.ink
+    ctx.lineWidth = 1
+    ctx.globalAlpha = alpha * 0.14
+    ctx.beginPath()
+    ctx.moveTo(e.a.sx, e.a.sy)
+    ctx.lineTo(e.b.sx, e.b.sy)
+    ctx.stroke()
+    const cycle = (t * 0.16 + k * 0.618) % 1.6
+    if (cycle < 1) {
+      const u = k % 2 ? cycle : 1 - cycle
+      const fade = Math.sin(Math.PI * cycle)
+      dot(lerp(e.a.sx, e.b.sx, u), lerp(e.a.sy, e.b.sy, u), 1.8, tokens.ink, alpha * 0.32 * fade)
+    }
+  })
+
+  // 이전에 고른 노드의 선 — 색이 빠지며 사라짐
+  if (reveal.prevFade > 0.01 && scene.selPrev) {
+    for (const edge of LANDING_EDGES) {
+      if (edge.from !== scene.selPrev && edge.to !== scene.selPrev) continue
+      if (reveal.grow.has(edge)) continue
+      const e = ends(edge, scene.selPrev)
+      if (!e) continue
+      ctx.strokeStyle = dotGradient(ctx, e.a, e.b, e.pa, e.pb)
+      ctx.lineWidth = 1.85
+      ctx.globalAlpha = alpha * 0.92 * reveal.prevFade
+      ctx.beginPath()
+      ctx.moveTo(e.a.sx, e.a.sy)
+      ctx.lineTo(e.b.sx, e.b.sy)
+      ctx.stroke()
+    }
+  }
+
+  // 새로 고른 노드의 선 — 고른 노드에서 바깥으로 뻗어 나감
+  let k = 0
+  for (const [edge, g] of reveal.grow) {
+    k++
+    if (g <= 0.001) continue
+    const e = ends(edge, selectedId)
+    if (!e) continue
+    const x = lerp(e.a.sx, e.b.sx, g)
+    const y = lerp(e.a.sy, e.b.sy, g)
+    ctx.strokeStyle = dotGradient(ctx, e.a, e.b, e.pa, e.pb)
+    ctx.lineWidth = 1.85 + 0.9 * Math.sin(Math.PI * g)
+    ctx.globalAlpha = alpha * 0.92
+    ctx.beginPath()
+    ctx.moveTo(e.a.sx, e.a.sy)
+    ctx.lineTo(x, y)
+    ctx.stroke()
+    const tipColor = `rgb(${e.pb.r}, ${e.pb.g}, ${e.pb.b})`
+    if (g < 0.995) {
+      // 뻗어 나가는 끝 — 빛나는 머리
+      dot(x, y, 8, tipColor, alpha * 0.2)
+      dot(x, y, 3, tipColor, alpha * 0.95)
+    } else {
+      // 다 뻗은 뒤: 고른 노드에서 바깥으로 빛이 흘러감
+      const u = ((reveal.since - EDGE_GROW) / 1000) * 0.42 + k * 0.29
+      const w = u - Math.floor(u)
+      const fade = Math.sin(Math.PI * w)
+      const px = lerp(e.a.sx, e.b.sx, w)
+      const py = lerp(e.a.sy, e.b.sy, w)
+      dot(px, py, 7, tipColor, alpha * 0.18 * fade)
+      dot(px, py, 2.6, tipColor, alpha * 0.9 * fade)
+    }
+  }
+  ctx.restore()
+}
+
+/** 고른 노드 — 누른 순간 물결이 한 번 크게 퍼지고, 그 뒤엔 은은하게 숨 쉬듯 */
+function drawSelectionRipple(f: Frame, alpha: number, since: number) {
+  const { ctx, scene, model, selectedId } = f
+  const idx = model.nodePoint[selectedId]
+  const pr = scene.projected[idx]
+  const pt = model.pts[idx]
+  if (!pr || !pt) return
+  const ring = (r: number, a: number, width: number) => {
+    if (a <= 0.005) return
+    ctx.globalAlpha = a
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.arc(pr.sx, pr.sy, r, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.save()
+  ctx.strokeStyle = `rgb(${pt.r}, ${pt.g}, ${pt.b})`
+  const pop = clamp01(since / 900)
+  ring(10 + 44 * easeOut(pop), alpha * 0.55 * (1 - pop), 2)
+  const breath = ((since + 1600) / 2600) % 1
+  ring(10 + 22 * breath, alpha * 0.28 * (1 - breath) * smoothstep(600, 1400, since), 1.4)
+  ctx.restore()
 }
 
 interface DotLook {
@@ -579,7 +732,7 @@ const REASON_SPOTS = [14, -14, 32, -32, 50, -50, 68, -68].flatMap((dy) =>
  * 셋째 장면 — 고른 노드와 이어진 관계 근거 · 노드 이름 (안 이어진 노드는 흐리게)
  * 근거는 노드 이름 · 아래 줄과 앞서 놓은 근거를 피해 선 근처 빈자리에 (없으면 선 가운데 아래)
  */
-function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Set<string>) {
+function drawNetworkLabels(f: Frame, alpha: number, baseR: number, reveal: NetworkReveal) {
   const { ctx, scene, model, tokens, selectedId } = f
   const taken: Rect[] = []
   for (const node of LANDING_NODES) {
@@ -596,6 +749,9 @@ function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Se
   const font = reasonFont(tokens.font)
   for (const edge of LANDING_EDGES) {
     if (edge.from !== selectedId && edge.to !== selectedId) continue
+    // 근거 글은 선이 거의 다 뻗었을 때 나타남
+    const shown = smoothstep(0.55, 1, reveal.grow.get(edge) ?? 1)
+    if (shown <= 0.01) continue
     const a = scene.projected[model.nodePoint[edge.from]]
     const b = scene.projected[model.nodePoint[edge.to]]
     if (!a || !b) continue
@@ -629,8 +785,8 @@ function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Se
     }
     taken.push(spot.rect)
     ctx.save()
-    ctx.globalAlpha = alpha
-    haloText(f, edge.reason, spot.x, spot.y, font, tokens.inkMuted)
+    ctx.globalAlpha = alpha * shown
+    haloText(f, edge.reason, spot.x, spot.y + (1 - shown) * 6, font, tokens.inkMuted)
     ctx.restore()
   }
   for (const node of LANDING_NODES) {
@@ -638,7 +794,7 @@ function drawNetworkLabels(f: Frame, alpha: number, baseR: number, connected: Se
       f,
       node,
       model.nodePoint[node.id],
-      alpha * (connected.has(node.id) ? 1 : 0.34),
+      alpha * (reveal.emphasis.get(node.id) ?? 0.38),
       node.id === selectedId,
       node.sub,
       baseR,
@@ -711,16 +867,18 @@ export function drawJourney(
   // 1. 선을 먼저 (점이 선 위에)
   const lit = drawBursts(f, scene.heroFromLogo ? 0 : a.burst)
   if (a.page2 > 0.01) drawPage2Edges(f, a.page2)
-  const connected = new Set<string>([opts.selectedId])
-  if (a.page3 > 0.01) {
-    for (const e of LANDING_EDGES) {
-      if (e.from === opts.selectedId || e.to === opts.selectedId) {
-        connected.add(e.from)
-        connected.add(e.to)
-      }
-    }
-    drawNetworkEdges(f, a.page3)
+  // 셋째 장면 고른 노드가 바뀌면 그 순간부터 선이 새로 뻗음 (셋째 장면이 나타날 때도 처음부터)
+  if (scene.selCur !== opts.selectedId) {
+    scene.selPrev = scene.selCur || null
+    scene.selCur = opts.selectedId
+    scene.selAt = opts.now
   }
+  if (a.page3 < 0.05) {
+    scene.selPrev = null
+    scene.selAt = opts.now
+  }
+  const reveal = networkReveal(scene, opts.selectedId, opts.now)
+  if (a.page3 > 0.01) drawNetworkEdges(f, a.page3, reveal)
 
   // 2. 점 — 장면에 나오는 노드 점은 크게
   const semantic = new Map<number, { alpha: number; primary: boolean }>()
@@ -737,7 +895,7 @@ export function drawJourney(
       const idx = model.nodePoint[node.id]
       if (idx === undefined) continue
       semantic.set(idx, {
-        alpha: a.page3 * (connected.has(node.id) ? 1 : 0.38),
+        alpha: a.page3 * (reveal.emphasis.get(node.id) ?? 0.38),
         primary: node.id === opts.selectedId,
       })
     }
@@ -749,7 +907,10 @@ export function drawJourney(
     drawPage2Reasons(f, a.page2, p2Fit.scale)
     drawPage2Labels(f, a.page2, look.baseR)
   }
-  if (a.page3 > 0.01) drawNetworkLabels(f, a.page3, look.baseR, connected)
+  if (a.page3 > 0.01) {
+    drawSelectionRipple(f, a.page3, reveal.since)
+    drawNetworkLabels(f, a.page3, look.baseR, reveal)
+  }
 
   return loupePlacement(f, p2Fit.scale)
 }
