@@ -20,6 +20,8 @@ interface FollowUpInputProps {
   onAsk: (question: string) => boolean
   /** 답을 기다리는 중이면 보내기 버튼에 진행 표시 */
   asking?: boolean
+  /** 있으면 입력·보내기를 막고 이 안내를 입력창에 보임 */
+  disabledHint?: string
   history: FollowUpHistory
   /** 질문 기록 상자가 열렸는지 (뒤 그래프를 흐리는 건 GraphPanel) */
   historyOpen: boolean
@@ -35,6 +37,7 @@ interface FollowUpInputProps {
 export default function FollowUpInput({
   onAsk,
   asking = false,
+  disabledHint,
   history,
   historyOpen,
   onHistoryOpenChange,
@@ -119,11 +122,13 @@ export default function FollowUpInput({
           onFocus={openHistory}
           onClick={openHistory}
           maxLength={QUESTION_MAX}
+          disabled={Boolean(disabledHint)}
           aria-label="이 결과에서 더 찾기"
           placeholder={
-            hasHistory
+            disabledHint ??
+            (hasHistory
               ? '이어서 물어보세요'
-              : '이 결과에서 더 찾기 · 예: 이 중 React를 써 본 사람은?'
+              : '이 결과에서 더 찾기 · 예: 이 중 React를 써 본 사람은?')
           }
           className="min-w-0 flex-1 bg-transparent text-body-large text-primary outline-none placeholder:text-placeholder"
         />
@@ -141,7 +146,10 @@ export default function FollowUpInput({
             <Icon name="chevron-down" size={14} className={cn(!open && 'rotate-180')} />
           </button>
         )}
-        <SendButton enabled={questionTextSchema.safeParse(value).success} pending={asking} />
+        <SendButton
+          enabled={!disabledHint && questionTextSchema.safeParse(value).success}
+          pending={asking}
+        />
       </form>
       {/* 입력창 뒤에 둬서 Tab이 보내기 다음 기록으로 감 (화면에는 위로 뜸) */}
       {shownHistory && (

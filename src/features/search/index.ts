@@ -1,5 +1,6 @@
 export {
   default as LiveSearchResultView,
+  type GraphTurnProps,
   type GraphTurnView,
 } from './components/LiveSearchResultView'
 export { default as QuestionComposer } from './components/QuestionComposer'

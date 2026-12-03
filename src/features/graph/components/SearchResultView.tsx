@@ -33,6 +33,14 @@ interface SearchResultViewProps {
   totalLabel?: string
   /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
   embedded?: boolean
+  /**
+   * 그래프 안 검색창 질문을 받는 곳. 주면 검색 이어 묻기로 보내 질문 기록에 꼬리 질문으로 남김 (답은 새 단계 탭)
+   * 안 주면 예전처럼 결과 그래프 위 관계 질의(/graph/query, 기록에 안 남음)
+   */
+  onAsk?: (question: string) => boolean
+  asking?: boolean
+  /** 있으면 그래프 검색창을 막고 이 안내를 보임 */
+  askDisabledHint?: string
 }
 
 /**
@@ -46,6 +54,9 @@ export default function SearchResultView({
   result,
   totalLabel,
   embedded = false,
+  onAsk,
+  asking = false,
+  askDisabledHint,
 }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -234,8 +245,9 @@ export default function SearchResultView({
               <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
             </div>
           }
-          onAsk={explorer.runQuery}
-          asking={explorer.queryPending}
+          onAsk={onAsk ?? explorer.runQuery}
+          asking={onAsk ? asking : explorer.queryPending}
+          askDisabledHint={askDisabledHint}
           history={{
             entries: historyEntries,
             current: explorer.currentTurn,

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation, useParams } from 'react-router'
 
 import { historyQueries } from '@/api/query-keys'
+import type { SearchReadyResponse } from '@/api/search'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { SearchResultView, toGraphSearchResult } from '@/features/graph'
@@ -12,6 +13,7 @@ import {
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
+  type GraphTurnProps,
   type GraphTurnView,
   type SearchSessionEntry,
   type SearchTurn,
@@ -19,26 +21,34 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function resolveGraphTurnView(
-  sessionKey: string,
-  turn: SearchTurn,
-  totalLabel: string,
-): GraphTurnView | null {
-  const graphResult = toGraphSearchResult(turn.response)
+/** 응답 하나를 그래프 결과로 한 번만 변환 (인물 id를 구할 때와 그릴 때 같은 결과를 씀) */
+const graphResults = new WeakMap<SearchReadyResponse, ReturnType<typeof toGraphSearchResult>>()
+function graphResultOf(response: SearchReadyResponse) {
+  if (!graphResults.has(response)) graphResults.set(response, toGraphSearchResult(response))
+  return graphResults.get(response) ?? null
+}
+
+function resolveGraphTurnView(turn: SearchTurn): GraphTurnView | null {
+  const graphResult = graphResultOf(turn.response)
+  return graphResult ? { personIds: new Set(graphResult.people.map(({ id }) => id)) } : null
+}
+
+/** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
+function GraphTurn({ turn, totalLabel, onAsk, asking, askDisabledHint }: GraphTurnProps) {
+  const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
-  return {
-    personIds: new Set(graphResult.people.map(({ id }) => id)),
-    node: (
-      <SearchResultView
-        key={`${sessionKey}:${turn.response.sessionId}`}
-        question={turn.question}
-        askedAt={turn.askedAt}
-        result={graphResult}
-        totalLabel={totalLabel}
-        embedded
-      />
-    ),
-  }
+  return (
+    <SearchResultView
+      question={turn.question}
+      askedAt={turn.askedAt}
+      result={graphResult}
+      totalLabel={totalLabel}
+      onAsk={onAsk}
+      asking={asking}
+      askDisabledHint={askDisabledHint}
+      embedded
+    />
+  )
 }
 
 function SearchResultContent() {
@@ -115,6 +125,7 @@ function SearchResultContent() {
         key={resolvedSession.key}
         session={resolvedSession}
         resolveGraph={resolveGraphTurnView}
+        GraphTurn={GraphTurn}
       />
     )
   }
