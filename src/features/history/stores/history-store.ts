@@ -55,8 +55,9 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
   records: [],
   hydrate: (records) => {
     const current = new Map(get().records.map((r) => [r.id, r]))
+    const { isDeleted } = useSearchSessionStore.getState()
     const merged = records
-      .filter((r) => !pendingDeletes.has(r.id))
+      .filter((r) => !pendingDeletes.has(r.id) && !isDeleted(r.id))
       .map((r) => {
         const cur = current.get(r.id)
         if (!cur) return r

@@ -9,19 +9,16 @@ import {
   useAskQuestion,
 } from '@/features/search'
 
-/** Figma User1 / Home (67:76) — 인사 · 질문 입력 · 최근 검색 (추천 질문은 범위 밖이라 뺌) */
-export default function UserHomePage() {
+function UserHomeContent() {
   const userName = useDisplayName('사용자')
   const { ask, pending, endState, errorMessage, clearFeedback } = useAskQuestion()
-  // '새 질문'을 누를 때마다 입력창을 새로 만들어 비우고 포커스
-  const { key } = useLocation()
 
   return (
     <div className="flex flex-1 items-center justify-center px-8 py-10">
       <div className="flex w-180 max-w-full flex-col items-center gap-11">
         <SearchGreeting userName={userName} />
         <div className="flex w-full flex-col gap-3">
-          <QuestionComposer key={key} onAsk={ask} pending={pending} onDraftChange={clearFeedback} />
+          <QuestionComposer onAsk={ask} pending={pending} onDraftChange={clearFeedback} />
           {endState && (
             <SearchEndNotice
               question={endState.question}
@@ -42,4 +39,10 @@ export default function UserHomePage() {
       </div>
     </div>
   )
+}
+
+/** Figma User1 / Home (67:76) — 인사 · 질문 입력 · 최근 검색. '새 질문'마다 리마운트해 진행 중인 요청을 취소 */
+export default function UserHomePage() {
+  const { key } = useLocation()
+  return <UserHomeContent key={key} />
 }

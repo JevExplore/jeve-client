@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 
 import { historyQueries } from '@/api/query-keys'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
@@ -16,16 +16,14 @@ import {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/**
- * User1 검색 결과 — 실시간 검색 결과 · 이어 묻기 · 저장된 기록 다시 열기
- * (관계 그래프 인터랙션은 jeve-graphdb#77 그래프 API 3종 배포 후 별도 연결)
- */
-export default function SearchResultPage() {
+function SearchResultContent() {
   const { questionId } = useParams()
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
   const cachedSession = useSearchSessionStore((state) =>
-    questionId ? state.sessions[questionId] : undefined,
+    questionId && Object.hasOwn(state.sessions, questionId)
+      ? state.sessions[questionId]
+      : undefined,
   )
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
 
@@ -36,11 +34,14 @@ export default function SearchResultPage() {
     enabled: canReopen,
   })
 
+  // 재조회가 실패(SEARCH4043/4091 등)하면 이전 성공 캐시 데이터를 가리지 않고 오류 안내로 전환
+  const replayData = reopenQuery.isError ? undefined : reopenQuery.data
+
   // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
   const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
     const base: SearchSessionEntry | null =
       cachedSession ??
-      (questionId && reopenQuery.data
+      (questionId && replayData
         ? {
             key: questionId,
             historyId: questionId,
@@ -52,7 +53,7 @@ export default function SearchResultPage() {
                   (reopenQuery.dataUpdatedAt > 0
                     ? new Date(reopenQuery.dataUpdatedAt).toISOString()
                     : ''),
-                response: reopenQuery.data,
+                response: replayData,
               },
             ],
           }
@@ -66,7 +67,7 @@ export default function SearchResultPage() {
       ...base,
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
-  }, [cachedSession, questionId, reopenQuery.data, reopenQuery.dataUpdatedAt, record])
+  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
 
   if (resolvedSession) {
     return <LiveSearchResultView key={resolvedSession.key} session={resolvedSession} />
@@ -175,4 +176,13 @@ export default function SearchResultPage() {
       질문 기록을 찾을 수 없어요.
     </p>
   )
+}
+
+/**
+ * User1 검색 결과 — 실시간 검색 결과 · 이어 묻기 · 저장된 기록 다시 열기.
+ * 위치 키로 리마운트해 다른 기록으로 이동하면 이전 화면의 재실행 요청을 취소한다.
+ */
+export default function SearchResultPage() {
+  const { key } = useLocation()
+  return <SearchResultContent key={key} />
 }

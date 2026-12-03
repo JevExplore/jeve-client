@@ -149,6 +149,20 @@ describe('search session and history isolation regressions', () => {
       version,
     )
     expect(useHistoryStore.getState().records).toHaveLength(0)
+
+    // 삭제 전에 출발했던 목록 조회 응답이 DELETE 완료 후 도착해도 삭제된 기록을 복원하지 않음
+    useHistoryStore.getState().hydrate([
+      {
+        id,
+        title: 'SK하이닉스 프로젝트 한 사람',
+        question: 'SK하이닉스 프로젝트 한 사람',
+        pinned: false,
+        resultCount: 64,
+        askedAt: '2026-12-03T01:00:00Z',
+        updatedAt: '2026-12-03T01:00:00Z',
+      },
+    ])
+    expect(useHistoryStore.getState().records).toHaveLength(0)
   })
 
   it('restores deleted flag and session when DELETE fails so follow-ups still work', async () => {
