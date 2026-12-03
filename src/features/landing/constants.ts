@@ -6,28 +6,10 @@ export const CENTER_NODE_ID = 'hong'
 /** 데스크톱 연출을 켜는 창 너비 (이보다 좁거나 움직임 줄이기 설정이면 글만 있는 화면) */
 export const DESKTOP_MEDIA = '(min-width: 960px)'
 
-/** 세 장면이 이어지는 스크롤 길이 (창 높이의 몇 배) — 클래스는 HeroJourney에 h-[420vh] */
+/** 세 장면이 이어지는 스크롤 길이 (창 높이의 몇 배) — 클래스는 HeroJourney에 h-[560vh] */
 export const JOURNEY = {
-  /** 첫 장면 버튼이 옮겨 주는 진행도 */
-  page2At: 0.32,
-  page3At: 0.95,
-}
-
-/** 첫 장면 점 묶음 선 (누름: 빠르게 · 저절로: 천천히 한 줄씩) ms */
-export const BURST = {
-  draw: 240,
-  hold: 1000,
-  fade: 750,
-  slowDraw: 1100,
-  slowStagger: 220,
-  slowHold: 1500,
-  slowFade: 1300,
-  /** 저절로 뻗는 간격 (±600ms) · 누른 뒤 저절로 뻗기를 쉬는 시간 */
-  autoEvery: 2600,
-  autoPauseAfterClick: 4500,
-  /** 이웃으로 고를 점 거리 px */
-  minReach: 68,
-  maxReach: 240,
+  /** 첫 장면 → 둘째 장면(진행도 0~story)을 스크롤 0~scroll 구간에 늘려 펼침 (나비가 천천히 날아가게) */
+  slowIntro: { scroll: 0.46, story: 0.32 },
 }
 
 /** 점 반지름 px — 이름 붙은 노드 점은 나비 점보다 크게 */
@@ -128,8 +110,8 @@ export const LANDING_NODES: LandingNode[] = [
     targetBy: -0.78,
   },
   {
-    id: 'kim',
-    label: '김서연',
+    id: 'moon',
+    label: '문준석',
     sub: '사람 · TL',
     page2Sub: '사람 · TL',
     kind: 'person',
@@ -141,25 +123,25 @@ export const LANDING_NODES: LandingNode[] = [
   },
   {
     id: 'park',
-    label: '박지훈',
-    sub: '사람 · DevOps',
+    label: '박세현',
+    sub: '사람 · 검색 에이전트',
     kind: 'person',
     targetBx: -0.82,
     targetBy: -0.44,
   },
-  { id: 'lee', label: '이수진', sub: '사람 · PM', kind: 'person', targetBx: -0.34, targetBy: 0.74 },
+  { id: 'kim', label: '김영환', sub: '사람 · PM', kind: 'person', targetBx: -0.34, targetBy: 0.74 },
   {
-    id: 'choi',
-    label: '최민수',
-    sub: '사람 · 결제 개발',
+    id: 'hwang',
+    label: '황윤희',
+    sub: '사람 · 그래프 DB',
     kind: 'person',
     targetBx: 1.08,
     targetBy: -0.14,
   },
   {
-    id: 'jung',
-    label: '정현우',
-    sub: '사람 · 클라우드',
+    id: 'son',
+    label: '손기훈',
+    sub: '사람 · 프론트엔드',
     kind: 'person',
     targetBx: 0.74,
     targetBy: -0.56,
@@ -172,15 +154,49 @@ export const LANDING_EDGES: LandingEdge[] = [
   { from: 'hong', to: 'skill-k8s', reason: '보유 · 3년 (인프라 전환)', inPage2: true },
   { from: 'hong', to: 'proj-b', reason: '아키텍처 자문' },
   { from: 'hong', to: 'proj-c', reason: '기술 리뷰 · 금융권' },
-  { from: 'kim', to: 'proj-a', reason: '함께 참여 · TL' },
-  { from: 'kim', to: 'skill-sb', reason: '공통 기술 · Spring', inPage2: true },
-  { from: 'park', to: 'skill-k8s', reason: '공통 기술 · K8s 운영' },
-  { from: 'park', to: 'proj-c', reason: '이전 협업 · 인프라' },
-  { from: 'lee', to: 'proj-a', reason: '동일 프로젝트 · PM' },
-  { from: 'choi', to: 'proj-b', reason: '함께 참여 · 결제 코어' },
-  { from: 'jung', to: 'proj-b', reason: '클라우드 인프라' },
-  { from: 'jung', to: 'proj-c', reason: '참여 · 클라우드 전환' },
+  { from: 'moon', to: 'proj-a', reason: '함께 참여 · TL' },
+  { from: 'moon', to: 'skill-sb', reason: '공통 기술 · Spring', inPage2: true },
+  { from: 'park', to: 'skill-k8s', reason: '공통 기술 · K8s 배포' },
+  { from: 'park', to: 'proj-c', reason: '이전 협업 · 질의 분해' },
+  { from: 'kim', to: 'proj-a', reason: '동일 프로젝트 · PM' },
+  { from: 'hwang', to: 'proj-b', reason: '함께 참여 · 그래프 모델링' },
+  { from: 'son', to: 'proj-b', reason: '화면 개발 · 결제 화면' },
+  { from: 'son', to: 'proj-c', reason: '참여 · 웹 프론트' },
 ]
 
 /** 둘째 장면에 나오는 관계 (이 순서로 하나씩 그려짐) */
 export const PAGE2_EDGES = LANDING_EDGES.filter((edge) => edge.inPage2)
+
+/** 첫 장면 사원증에 무작위로 나오는 팀원 (영문 이름 · 역할 · 뒷면 증명사진) */
+export const BADGE_PEOPLE = [
+  {
+    name: '박세현',
+    en: 'PARK Seihyun',
+    roles: ['BE', 'AI'],
+    photo: '/assets/lanyard/people/park.jpg',
+  },
+  {
+    name: '문준석',
+    en: 'MOON Junseok',
+    roles: ['TL', 'Infra'],
+    photo: '/assets/lanyard/people/moon.jpg',
+  },
+  {
+    name: '황윤희',
+    en: 'HWANG Yunhui',
+    roles: ['BE', 'AI'],
+    photo: '/assets/lanyard/people/hwang.jpg',
+  },
+  {
+    name: '김영환',
+    en: 'KIM Younghwan',
+    roles: ['PM', 'Data'],
+    photo: '/assets/lanyard/people/kim.jpg',
+  },
+  {
+    name: '손기훈',
+    en: 'SON Gihun',
+    roles: ['BE', 'FE', 'Data'],
+    photo: '/assets/lanyard/people/son.jpg',
+  },
+] as const

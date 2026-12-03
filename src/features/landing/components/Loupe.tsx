@@ -24,16 +24,16 @@ export default function Loupe({ size, shadow }: LoupeProps) {
           height: pct(LENS.r * 2),
         }}
       />
+      {/* 그림자는 필터를 고정한 아래층의 진하기로만 조절 (필터 값을 매 프레임 바꾸면 커진 돋보기를 통째로 다시 그려 끊김) */}
       <img
         src={loupeUrl}
         alt=""
         width={size}
         height={size}
-        className="relative block max-w-none"
-        style={{
-          filter: `drop-shadow(${(12 * shadow).toFixed(1)}px ${(22 * shadow).toFixed(1)}px ${(26 * shadow).toFixed(1)}px var(--color-loupe-shadow))`,
-        }}
+        className="absolute inset-0 block max-w-none drop-shadow-[12px_22px_26px_var(--color-loupe-shadow)]"
+        style={{ opacity: shadow, visibility: shadow < 0.02 ? 'hidden' : 'visible' }}
       />
+      <img src={loupeUrl} alt="" width={size} height={size} className="relative block max-w-none" />
     </div>
   )
 }
