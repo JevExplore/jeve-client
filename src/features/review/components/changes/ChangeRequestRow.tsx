@@ -1,4 +1,5 @@
-import { Avatar } from '@/common/components'
+import { Avatar, TABLE_ROW } from '@/common/components'
+import { cn } from '@/common/utils/cn'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
 import { useActorLabel } from '../../hooks/useActorLabel'
@@ -19,7 +20,7 @@ export default function ChangeRequestRow({ item, showType }: ChangeRequestRowPro
     .join(' · ')
 
   return (
-    <div className="flex items-center gap-3.5 border-b border-subtle bg-surface px-3.5 py-2.75">
+    <div className={cn(TABLE_ROW, 'bg-surface')}>
       <div className="flex w-37.5 shrink-0 items-center gap-2.5">
         <Avatar name={item.person} />
         <div className="flex min-w-0 flex-col">

@@ -1,4 +1,13 @@
-import { AliasChip, Icon, Pagination, Tabs, type TabOption } from '@/common/components'
+import {
+  AliasChip,
+  Icon,
+  Pagination,
+  TABLE_CARD,
+  TABLE_ROW,
+  TableHead,
+  Tabs,
+  type TabOption,
+} from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import {
@@ -57,25 +66,22 @@ export default function DictionaryTable({
       : `${resolvedTotal}건 중 ${pageStart + 1}–${pageStart + entries.length}`
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-subtle bg-surface">
+    <section className={TABLE_CARD}>
       <Tabs
         aria-label="사전 종류"
         options={tabs}
         value={tab}
         onChange={onTabChange}
-        className="border-b border-subtle px-5 pt-3.5"
+        className="-mx-4 mb-3 border-b border-subtle px-4"
       />
 
-      <div
-        aria-hidden
-        className="flex gap-4 bg-page px-5 pt-2.5 pb-2 text-small-medium text-placeholder"
-      >
+      <TableHead>
         <span className="w-16 shrink-0">코드</span>
         <span className="w-42 shrink-0">이름</span>
         <span className="w-30 shrink-0">분류</span>
         <span className="min-w-0 flex-1">별칭</span>
         <span className="w-7 shrink-0" />
-      </div>
+      </TableHead>
 
       <ul
         className={cn(
@@ -91,7 +97,8 @@ export default function DictionaryTable({
               key={`${entry.type}:${entry.code}`}
               onClick={() => onEdit(entry.code)}
               className={cn(
-                'flex cursor-pointer items-center gap-4 border-b border-subtle px-5 py-3 transition-colors',
+                TABLE_ROW,
+                'cursor-pointer transition-colors',
                 selected ? 'bg-subtle' : 'hover:bg-surface-hover',
               )}
             >
@@ -140,7 +147,7 @@ export default function DictionaryTable({
       </ul>
 
       {onPageChange && (
-        <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
+        <footer className="flex items-center justify-between pt-3">
           <span className="text-small text-placeholder">{range}</span>
           <Pagination page={page} totalPages={Math.max(1, totalPages)} onChange={onPageChange} />
         </footer>

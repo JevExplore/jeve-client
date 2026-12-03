@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 
-import { Pagination } from '@/common/components'
+import { Pagination, TABLE_CARD, TableHead } from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { cn } from '@/common/utils/cn'
 
@@ -54,18 +54,16 @@ export default function ReviewTable({
   const showSkeleton = useShowAfter(loading, SKELETON_DELAY_MS)
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-subtle bg-surface px-4 pt-3.5 pb-3 shadow-raised">
+    <section className={TABLE_CARD}>
       {toolbar}
 
-      <div
-        aria-hidden
-        className="flex gap-3.5 rounded-control bg-page py-2.25 pr-3.5 pl-11.5 text-small-medium text-placeholder"
-      >
+      {/* 앞 선택 칸(4.5) + 간격만큼 왼쪽을 더 비움 */}
+      <TableHead className="pl-11.5">
         <span className="w-37.5 shrink-0">인물</span>
         <span className="min-w-0 flex-1">원천 표기</span>
         <span className="w-50 shrink-0">Jev 후보</span>
         <span className="w-23 shrink-0">확신도</span>
-      </div>
+      </TableHead>
 
       {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden).
           처음 불러올 때는 이 요소가 새로 생기므로 빈 채로 그렸다가 스켈레톤이 보일 때 글자를 넣음 */}

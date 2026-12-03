@@ -1,4 +1,4 @@
-import { Avatar, Icon } from '@/common/components'
+import { Avatar, Icon, TABLE_ROW } from '@/common/components'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 import { cn } from '@/common/utils/cn'
 
@@ -23,7 +23,8 @@ export default function ReviewRow({ item, selected, showType, onSelect }: Review
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        'flex w-full items-center gap-3.5 border-b border-subtle px-3.5 py-2.75 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        TABLE_ROW,
+        'w-full text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
         selected ? 'bg-page' : 'bg-surface hover:bg-surface-hover',
       )}
     >

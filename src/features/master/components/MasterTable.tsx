@@ -1,6 +1,15 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
-import { Button, Pagination, Skeleton, Tabs, type TabOption } from '@/common/components'
+import {
+  Button,
+  Pagination,
+  Skeleton,
+  TABLE_CARD,
+  TABLE_ROW,
+  TableHead,
+  Tabs,
+  type TabOption,
+} from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { cn } from '@/common/utils/cn'
 
@@ -112,24 +121,21 @@ export default function MasterTable({
     message = query.trim() ? '맞는 항목이 없어요.' : '아직 등록된 항목이 없어요.'
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-subtle bg-surface">
+    <section className={TABLE_CARD}>
       <Tabs
         aria-label="마스터 종류"
         options={tabs}
         value={tab}
         onChange={onTabChange}
-        className="border-b border-subtle px-5 pt-3.5"
+        className="-mx-4 mb-3 border-b border-subtle px-4"
       />
 
-      <div
-        aria-hidden
-        className="flex gap-4 bg-page px-5 pt-2.5 pb-2 text-small-medium text-placeholder"
-      >
+      <TableHead>
         <span className="w-16 shrink-0">코드</span>
         <span className="min-w-0 flex-1">이름</span>
         <span className="w-62.5 shrink-0">분류</span>
         <span className="w-16 shrink-0 text-right">별칭</span>
-      </div>
+      </TableHead>
 
       {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (스켈레톤은 aria-hidden) */}
       <p role="status" className="sr-only">
@@ -152,7 +158,7 @@ export default function MasterTable({
               // 줄마다 [이름, 분류] 너비 조합이 달라서 키로 씀
               key={`${name} ${category}`}
               aria-hidden
-              className="flex items-center gap-4 border-b border-subtle px-5 py-3"
+              className={TABLE_ROW}
             >
               <span className="w-16 shrink-0">
                 <Skeleton className="w-12" />
@@ -178,10 +184,7 @@ export default function MasterTable({
           </li>
         ) : (
           entries.map((entry) => (
-            <li
-              key={entry.code}
-              className="flex items-center gap-4 border-b border-subtle px-5 py-3"
-            >
+            <li key={entry.code} className={TABLE_ROW}>
               <span className="w-16 shrink-0 truncate text-body-strong text-secondary">
                 {entry.code}
               </span>
@@ -201,7 +204,7 @@ export default function MasterTable({
       </ul>
 
       {!waiting && !failed && !denied && (
-        <footer className="flex items-center justify-between border-t border-subtle px-5 py-3">
+        <footer className="flex items-center justify-between pt-3">
           <span className="text-small text-placeholder">{range}</span>
           {/* 흐린 동안(새로 받는 중)은 앞 목록 기준 번호라 막음. 탭을 바꾼 직후 앞 탭의 5페이지를 새 탭에 요청하지 않게 */}
           <Pagination
