@@ -217,8 +217,11 @@ const loadElk = () =>
  */
 export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
   const elk = await loadElk()
+  // 계산하는 사이 필터로 빠진 노드는 cy에서 종류를 못 찾으니 넘길 때 기억해 둠
+  const kinds = new Map<string, NodeKind>()
   const children = cy.nodes().map((n) => {
     const kind = kindOf(cy, n.id())
+    kinds.set(n.id(), kind)
     const [width, height] = CARD_SIZE[kind]
     return {
       id: n.id(),
@@ -254,7 +257,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       { x: (c.x ?? 0) + (c.width ?? 0) / 2, y: (c.y ?? 0) + (c.height ?? 0) / 2 },
     ]),
   )
-  return withColumnHeadRoom(positions, (id) => kindOf(cy, id))
+  return withColumnHeadRoom(positions, (id) => kinds.get(id)!)
 }
 
 /**
