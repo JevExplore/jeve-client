@@ -7,7 +7,7 @@ import {
   TABLE_CARD,
   TABLE_ROW,
   TableHead,
-  Tabs,
+  TableTabs,
   type TabOption,
 } from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
@@ -122,13 +122,7 @@ export default function MasterTable({
 
   return (
     <section className={TABLE_CARD}>
-      <Tabs
-        aria-label="마스터 종류"
-        options={tabs}
-        value={tab}
-        onChange={onTabChange}
-        className="-mx-4 mb-3 border-b border-subtle px-4"
-      />
+      <TableTabs aria-label="마스터 종류" options={tabs} value={tab} onChange={onTabChange} />
 
       <TableHead>
         <span className="w-16 shrink-0">코드</span>

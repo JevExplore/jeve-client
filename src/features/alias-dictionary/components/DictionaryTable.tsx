@@ -7,7 +7,7 @@ import {
   TABLE_CARD,
   TABLE_ROW,
   TableHead,
-  Tabs,
+  TableTabs,
   type TabOption,
 } from '@/common/components'
 import { cn } from '@/common/utils/cn'
@@ -75,13 +75,7 @@ export default function DictionaryTable({
 
   return (
     <section className={TABLE_CARD}>
-      <Tabs
-        aria-label="사전 종류"
-        options={tabs}
-        value={tab}
-        onChange={onTabChange}
-        className="-mx-4 mb-3 border-b border-subtle px-4"
-      />
+      <TableTabs aria-label="사전 종류" options={tabs} value={tab} onChange={onTabChange} />
 
       {notice}
       <TableHead>

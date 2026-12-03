@@ -1,12 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 
-import {
-  Pagination,
-  Segmented,
-  TABLE_CARD,
-  TableHead,
-  type SegmentedOption,
-} from '@/common/components'
+import { Pagination, TABLE_CARD, TableHead, TableTabs, type TabOption } from '@/common/components'
 import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 
@@ -58,7 +52,7 @@ export default function ChangeRequestTable({
   // 처음 불러오는 중이거나 못 받았으면 숫자 · 페이지 이동을 숨기고 탭을 못 누름
   const blocked = loading || failure !== undefined
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
-  const tabs: SegmentedOption<ReviewTab>[] = (['all', 'project', 'role', 'tech'] as const).map(
+  const tabs: TabOption<ReviewTab>[] = (['all', 'project', 'role', 'tech'] as const).map(
     (value) => ({
       value,
       label: value === 'all' ? '전체' : REVIEW_TYPE_LABEL[value],
@@ -69,9 +63,13 @@ export default function ChangeRequestTable({
   return (
     <section className={TABLE_CARD}>
       {/* 처음 불러오는 중 · 못 받았을 때는 모양만 보이고 누를 수 없음 */}
-      <div inert={blocked} className="flex items-center pb-3">
-        <Segmented aria-label="검토 유형" options={tabs} value={tab} onChange={onTabChange} />
-      </div>
+      <TableTabs
+        aria-label="검토 유형"
+        options={tabs}
+        value={tab}
+        onChange={onTabChange}
+        disabled={blocked}
+      />
       {notice}
 
       {/* 원천 표기 · 보낸 메모는 남은 폭을 반씩 나누고, 넓으면 원천 표기는 220px에서 멈춤 (나머지는 메모) */}
