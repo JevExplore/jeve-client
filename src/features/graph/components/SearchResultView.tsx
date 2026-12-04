@@ -49,7 +49,7 @@ interface SearchResultViewProps {
       question: string
       summary: string
       empty: boolean
-      askedAt: string
+      askedAt: string | null
       unavailable?: boolean
     }[]
     current: number
@@ -169,7 +169,7 @@ export default function SearchResultView({
     () =>
       turnHistory?.entries.map(({ askedAt: at, ...entry }) => ({
         ...entry,
-        at: at ? new Date(at) : new Date(0),
+        at: at === null ? null : at ? new Date(at) : new Date(0),
       })) ?? null,
     [turnHistory?.entries],
   )

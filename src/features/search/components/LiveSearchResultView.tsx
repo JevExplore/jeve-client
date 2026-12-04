@@ -46,7 +46,8 @@ export interface TurnHistoryEntry {
   summary: string
   /** 맞는 결과가 없음 */
   empty: boolean
-  askedAt: string
+  /** 다시 연 기록의 이전 질문은 물은 시각이 저장되지 않아 null */
+  askedAt: string | null
   /** 다시 연 기록의 이전 질문 — 결과가 저장되지 않아 고를 수 없음 */
   unavailable?: boolean
 }
@@ -218,7 +219,7 @@ export default function LiveSearchResultView({
     () => [
       ...earlierQuestions.map((question) => ({
         question,
-        askedAt: session.turns[0]?.askedAt ?? '',
+        askedAt: null,
         summary: EARLIER_TURN_SUMMARY,
         empty: true,
         unavailable: true,
@@ -670,7 +671,8 @@ export default function LiveSearchResultView({
         >
           {viewingEarlierTurn && !sessionExpired && (
             <p className="text-label-nav text-placeholder">
-              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에 이어집니다.
+              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에
+              이어집니다.
             </p>
           )}
           <div className="flex items-end gap-3">

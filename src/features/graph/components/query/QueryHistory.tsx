@@ -11,7 +11,8 @@ export interface HistoryEntry {
   summary: string
   /** 맞는 사람이 없음 (점을 회색으로) */
   empty: boolean
-  at: Date
+  /** 물은 시각을 모르면 null (다시 연 기록의 이전 질문) */
+  at: Date | null
   /** 고를 수 없는 줄 (다시 연 기록의 이전 질문 — 결과가 저장되지 않음) */
   unavailable?: boolean
 }
@@ -95,7 +96,7 @@ export default function QueryHistory({
           const isCurrent = index === current
           return (
             <li
-              key={`${index}:${entry.at.getTime()}:${entry.question}`}
+              key={`${index}:${entry.at?.getTime() ?? ''}:${entry.question}`}
               aria-current={isCurrent || undefined}
             >
               <button
@@ -124,12 +125,14 @@ export default function QueryHistory({
                   {isCurrent && (
                     <span className="shrink-0 text-caption-strong text-brand">지금 보는 결과</span>
                   )}
-                  <time
-                    dateTime={entry.at.toISOString()}
-                    className="shrink-0 text-caption text-placeholder"
-                  >
-                    {formatTime(entry.at)}
-                  </time>
+                  {entry.at && (
+                    <time
+                      dateTime={entry.at.toISOString()}
+                      className="shrink-0 text-caption text-placeholder"
+                    >
+                      {formatTime(entry.at)}
+                    </time>
+                  )}
                 </span>
                 <span className="flex items-center gap-1.5 pl-4">
                   <span
