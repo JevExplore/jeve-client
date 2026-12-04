@@ -115,9 +115,10 @@ function summarizeTurn(
     const label = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
     return { summary: `${formatTotalBadge(response)} · ${label}`, empty: rows.length === 0 }
   }
-  // 행에 이름이 없으면(id만) people 요약에서 이름을 찾음. 행이 비면 people로
+  // 행 + 행에 없는 people (그래프처럼 둘을 합침). 행에 이름이 없으면(id만) people 요약에서 이름을 찾음
   const people = response.people ?? []
-  const personRows = rows.length > 0 ? rows : people
+  const rowIds = new Set(rows.map(resolvePersonId).filter((id) => id !== '-'))
+  const personRows = [...rows, ...people.filter((person) => !rowIds.has(resolvePersonId(person)))]
   const count = response.total ?? personRows.length
   if (count === 0) return { summary: '0명 · 맞는 사람이 없어요', empty: true }
   const namesById = new Map(
