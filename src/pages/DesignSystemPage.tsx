@@ -56,6 +56,8 @@ const SWATCHES = [
   ['bg-data-positive', 'data/positive'],
   ['bg-data-caution', 'data/caution'],
   ['bg-data-negative', 'data/negative'],
+  ['bg-data-done', 'data/done'],
+  ['bg-data-waiting', 'data/waiting'],
   ['bg-data-idle', 'data/idle'],
 ] as const
 

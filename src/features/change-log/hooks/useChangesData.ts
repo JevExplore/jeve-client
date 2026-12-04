@@ -6,7 +6,7 @@ import { dashboardQueries } from '@/api/query-keys'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import type { ReviewType } from '@/common/types/review'
 
-import type { ChangeAction, ChangeCode, ChangeLogEntry, ChangeSource } from '../types'
+import type { ActorKind, ChangeAction, ChangeCode, ChangeLogEntry, ChangeSource } from '../types'
 
 export type ChangeLogTab = 'all' | 'review' | 'alias' | 'master'
 
@@ -16,8 +16,8 @@ export type ChangeLogPeriod = 'all' | 'today' | '7d' | '30d'
 export interface ChangeLogFilters {
   period: ChangeLogPeriod
   type: 'all' | ReviewType
-  /** 처리자 이름. 'all'이면 전체 */
-  actor: string
+  /** 처리자 갈래. 'all'이면 전체 */
+  actor: 'all' | ActorKind
 }
 
 const NO_FILTERS: ChangeLogFilters = { period: 'all', type: 'all', actor: 'all' }
@@ -88,14 +88,29 @@ function mapAction(action: string): ChangeAction {
   return 'approve'
 }
 
+/** 정규화 엔진이 스스로 별칭을 등록한 기록의 처리자 값 (사람 아이디 아님) */
+const ENGINE_ACTOR = 'jev'
+
 function resolveActor(item: ChangeItem): string {
   const named = item.actorName?.trim()
   if (named) return named
   if (item.source === 'auto') return '자동 확정'
   const raw = item.actor?.trim()
   if (!raw) return '시스템'
+  if (raw === ENGINE_ACTOR) return '자동 등록'
   if (UUID_RE.test(raw)) return '알 수 없는 관리자'
   return raw
+}
+
+/**
+ * 사람 · 시스템 갈래. 검토 결정은 늘 관리자 계정(UUID). 자동 확정은 처리자가 없음.
+ * 별칭 사전은 관리자가 등록했으면 계정(UUID, 예전 기록은 출처 user2), 엔진이 등록했으면 jev
+ */
+function resolveActorKind(item: ChangeItem): ActorKind {
+  if (item.source === 'review') return 'person'
+  if (item.source === 'auto') return 'system'
+  const raw = item.actor?.trim() ?? ''
+  return item.actorName?.trim() || UUID_RE.test(raw) || raw === 'user2' ? 'person' : 'system'
 }
 
 function mapChangeItem(item: ChangeItem): ChangeLogEntry {
@@ -167,6 +182,7 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     result,
     tag: item.source === 'auto' ? { label: '자동', tone: 'neutral' } : undefined,
     actor,
+    actorKind: resolveActorKind(item),
     detail: {
       sourceLabel: item.source === 'dictionary' ? '별칭' : '원천 표기',
       after,
@@ -221,7 +237,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
         (e) =>
           (since === null || (e.at !== null && e.at >= since)) &&
           (filters.type === 'all' || e.type === filters.type) &&
-          (filters.actor === 'all' || e.actor === filters.actor) &&
+          (filters.actor === 'all' || e.actorKind === filters.actor) &&
           (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
       ),
     [entries, since, filters.type, filters.actor, q],
@@ -239,12 +255,6 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   )
 
   const filtered = useMemo(() => matched.filter((e) => inTab(e, tab)), [matched, tab])
-
-  // 처리자 메뉴 — 지금까지 불러온 기록의 처리자 (가나다순)
-  const actors = useMemo(
-    () => [...new Set(entries.map((e) => e.actor))].sort((a, b) => a.localeCompare(b, 'ko')),
-    [entries],
-  )
 
   // 기록은 최신순으로 옴. 기간을 골랐고 이미 그 기간보다 오래된 기록까지 받았으면 더 안 불러옴
   const oldestAt = entries.reduce<number | null>(
@@ -304,7 +314,6 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
       setFilters((prev) => ({ ...prev, [key]: value }))
       setPage(1)
     },
-    actors,
     page: currentPage,
     setPage: (p: number) => {
       if (p > totalPages) loadNextBatch(p)
