@@ -135,6 +135,7 @@
   --color-data-caution: var(--color-sk-yellow);
   --color-data-negative: var(--color-sk-red);
   --color-data-idle: var(--color-gray-300);
+  --color-data-held: var(--color-gray-500); /* 수정 요청 (작성자 수정을 기다림) */
 
   /* ── Semantic: 관계 그래프 (Figma User1 / Main 그래프 · 범례) ── */
   --color-graph-person: var(--color-sk-red); /* 결과 인물 */

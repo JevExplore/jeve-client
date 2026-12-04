@@ -1,11 +1,12 @@
 import { isCancel } from 'axios'
+import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/common/stores/auth-store'
 import { tokensFor } from '@/test/tokens'
 
 import { getNeighbors } from './graph'
-import { getQuerySession, graphQueries } from './query-keys'
+import { dashboardQueries, getQuerySession, graphQueries, refreshDashboard } from './query-keys'
 
 vi.mock('./graph', () => ({ getNeighbors: vi.fn() }))
 
@@ -45,5 +46,38 @@ describe('graphQueries.neighbors 로그인 세션 경계', () => {
     expect(isCancel(error)).toBe(true)
     expect(mockGetNeighbors).not.toHaveBeenCalled()
     expect(shouldRetry(options, 0)).toBe(false)
+  })
+})
+
+describe('refreshDashboard (검토 결정 뒤 홈 요약 · 처리 내역 갱신)', () => {
+  beforeEach(() => {
+    useAuthStore.getState().signIn({ ...tokensFor('user-a'), remember: false, afterLogoutId: null })
+  })
+
+  it('홈 요약과 처리 내역 캐시를 모두 오래된 것으로 표시한다', async () => {
+    const client = new QueryClient()
+    const session = getQuerySession()
+    const summaryKey = dashboardQueries.summary(session).queryKey
+    const changesKey = dashboardQueries.changes(session).queryKey
+    client.setQueryData(summaryKey, null)
+    client.setQueryData(changesKey, null)
+
+    refreshDashboard(client, dashboardQueries.all(session))
+    await vi.waitFor(() => {
+      expect(client.getQueryState(summaryKey)?.isInvalidated).toBe(true)
+      expect(client.getQueryState(changesKey)?.isInvalidated).toBe(true)
+    })
+  })
+
+  it('다른 계정의 캐시는 건드리지 않는다', async () => {
+    const client = new QueryClient()
+    const mine = getQuerySession()
+    const other = { accountId: 'user-b', version: mine.version }
+    const otherKey = dashboardQueries.summary(other).queryKey
+    client.setQueryData(otherKey, null)
+
+    refreshDashboard(client, dashboardQueries.all(mine))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(client.getQueryState(otherKey)?.isInvalidated).toBe(false)
   })
 })

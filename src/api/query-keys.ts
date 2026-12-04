@@ -1,4 +1,9 @@
-import { hashKey, infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import {
+  hashKey,
+  infiniteQueryOptions,
+  queryOptions,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { CanceledError, isAxiosError, isCancel } from 'axios'
 
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -159,6 +164,17 @@ export const dashboardQueries = {
       getNextPageParam: (lastPage) => lastPage?.nextBefore ?? undefined,
       networkMode: 'always',
     }),
+}
+
+/**
+ * 검토 결정 뒤 홈 요약 · 처리 내역을 다시 받게 함. 기다리지 않음.
+ * 홈의 대기 · 유형별 대기는 이 캐시에서, 사이드바 · 검토 목록은 검토 목록 캐시에서 읽어서,
+ * 안 받으면 결정 직후 홈으로 돌아왔을 때 두 숫자가 신선도(30초)만큼 어긋남.
+ * 진행 중인 조회는 먼저 취소함 (결정 전에 보낸 조회 결과가 그대로 남지 않게)
+ */
+export function refreshDashboard(client: QueryClient, queryKey: readonly unknown[]) {
+  const filters = { queryKey }
+  void client.cancelQueries(filters).then(() => client.invalidateQueries(filters))
 }
 
 export const meQueries = {
