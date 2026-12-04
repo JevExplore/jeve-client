@@ -112,7 +112,9 @@ function SearchResultContent() {
     if (!base) return null
     if (!record || base.turns.length === 0) return base
 
+    // 첫 질문이 비어 있을 때만 기록으로 채움 (꼬리 질문에서 기록이 처음 생기면 기록 질문이 꼬리 질문이라 덮으면 안 됨)
     const [firstTurn, ...laterTurns] = base.turns
+    if (firstTurn.question) return base
     return {
       ...base,
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],

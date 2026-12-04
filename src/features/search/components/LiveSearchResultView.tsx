@@ -123,13 +123,15 @@ function summarizeTurn(
   const namesById = new Map(
     people.map((person) => [resolvePersonId(person), resolvePersonName(person)]),
   )
-  const names = personRows
-    .slice(0, NAMES_SHOWN)
-    .map((row) => {
-      const name = resolvePersonName(row)
-      return name === '-' ? (namesById.get(resolvePersonId(row)) ?? '-') : name
-    })
-    .filter((name) => name !== '-')
+  // 이름을 찾은 사람만 앞에서부터 세 명
+  const names: string[] = []
+  for (const row of personRows) {
+    const rowName = resolvePersonName(row)
+    const name = rowName === '-' ? namesById.get(resolvePersonId(row)) : rowName
+    if (!name || name === '-') continue
+    names.push(name)
+    if (names.length === NAMES_SHOWN) break
+  }
   const head = response.total == null ? `${count}명 이상` : `${count}명`
   const rest = Math.max(count - names.length, 0)
   const who = names.length > 0 ? ` · ${names.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}` : ''
