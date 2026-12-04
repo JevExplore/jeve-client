@@ -597,7 +597,7 @@ const BIG_WING_PATH =
 const BIG_WING_FROM = [288, 210] as const
 const BIG_WING_TO = [935, 580] as const
 /** 종이 안 자리 (왼쪽 위 모서리 기준) · 크기 — 사진처럼 S자 곡선까지 다 보이고 오른쪽 날개만 살짝 잘림 */
-const BIG_WING_AT = { x: 44, y: 324, scale: 0.72 }
+const BIG_WING_AT = { x: 44, y: 374, scale: 0.72 }
 
 /** 흰 플라스틱 케이스 · 위 덮개 · 안쪽 종이 틀을 그리고, 종이 안만 그리게 잘라 둠 (부르기 전에 save, 다 그리고 restore) */
 function skHolder(
