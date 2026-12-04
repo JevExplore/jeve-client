@@ -72,11 +72,16 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     // 고객사만 못 정한 카드는 입사 전 이력일 때만 고객사 후보로 승인함 (서버: 입사 전은 client_id, 입사 후는 project_id 필수)
     const projectIssue = card.issues.find((i) => i.field === 'project')
     const clientIssue = card.issues.find((i) => i.field === 'client')
-    const client = card.steps?.find((s) => s.field === 'client')?.text ?? text(row.client)
+    // 원문 행에 고객사가 없으면 고객사 이슈의 원문으로 (상세 패널에서 원문을 보고 후보를 고르게)
+    const client =
+      card.steps?.find((s) => s.field === 'client')?.text ||
+      text(row.client) ||
+      clientIssue?.target ||
+      ''
     source = projectIssue?.target ?? text(row.projectName)
     context = [client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
-    const pieceText = !projectIssue && clientIssue ? client || clientIssue.target || source : source
+    const pieceText = !projectIssue && clientIssue ? client || source : source
     approvesClient = !projectIssue && clientIssue !== undefined && card.preHire === true
     const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
     pieces = [

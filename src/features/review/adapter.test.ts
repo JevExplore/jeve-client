@@ -67,6 +67,18 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     expect(toDecision(item, {}, false).action).toBe('changes_requested')
   })
 
+  it('원문 행에 고객사가 없으면 고객사 이슈의 원문을 상세 정보에 보여준다', () => {
+    const item = toReviewItem(
+      card({
+        preHire: true,
+        issues: [clientIssue()],
+        context: { row: { projectName: '상담 AI' } },
+      }),
+    )
+    expect(item.raw).toContainEqual({ label: '고객사', value: 'SKT' })
+    expect(item.pieces[0].text).toBe('SKT')
+  })
+
   it('후보에 없는 코드를 보내지 않는다', () => {
     const item = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
     expect(toDecision(item, { 0: 'C9999' }, false).action).toBe('changes_requested')
