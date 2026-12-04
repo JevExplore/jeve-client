@@ -702,6 +702,19 @@ function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
   ctx.restore()
 }
 
+/** 글자 크기 size로 그렸을 때 maxW를 넘으면 들어오게 줄인 크기 (font의 %s 자리에 크기) */
+function fitSize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  size: number,
+  maxW: number,
+  font: string,
+) {
+  ctx.font = font.replace('%s', String(size))
+  const width = ctx.measureText(text).width
+  return width > maxW ? Math.floor((size * maxW) / width) : size
+}
+
 /**
  * 앞면 (실제 SK 사원증 모양) — 흰 케이스 · 위 덮개 · 종이 위에 SK 로고 · 소속 · 이름 · 크게 그은 나비 선
  * logoAlpha: 작은 SK 나비 진하기 (스크롤하면 점으로 바뀌며 사라짐)
@@ -743,13 +756,15 @@ export function paintBadgeFrontSk(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = t.ink
+  // 이름은 사원증 가로 절반을 넘게 크게, 긴 이름은 종이 안에 들어오게 줄임
+  const maxW = ix + SK_INSERT.w - SK_MARK.x - 24
   ctx.save()
-  ctx.font = `700 54px ${t.font}`
   ctx.letterSpacing = '2px'
-  ctx.fillText(person.name, SK_MARK.x - 2, 376)
+  ctx.font = `700 ${fitSize(ctx, person.name, 104, maxW, `700 %spx ${t.font}`)}px ${t.font}`
+  ctx.fillText(person.name, SK_MARK.x - 2, 420)
   ctx.restore()
-  ctx.font = `500 29px ${t.font}`
-  ctx.fillText(person.en, SK_MARK.x, 428)
+  ctx.font = `500 ${fitSize(ctx, person.en, 48, maxW, `500 %spx ${t.font}`)}px ${t.font}`
+  ctx.fillText(person.en, SK_MARK.x, 484)
   ctx.restore()
 
   skInsertEdge(ctx, t)
