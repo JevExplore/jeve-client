@@ -26,6 +26,14 @@ export const CHANGE_ACTION_TONE: Record<ChangeAction, BadgeTone> = {
   delete: 'danger',
 }
 
+/** 처리자 갈래 — 관리자 계정이 처리했는지, 시스템이 자동으로 처리했는지 */
+export type ActorKind = 'person' | 'system'
+
+export const ACTOR_KIND_LABEL: Record<ActorKind, string> = {
+  person: '관리자 처리',
+  system: '자동 처리',
+}
+
 /** 변경 전 · 후 카드 하나 */
 export interface ChangeCode {
   code?: string
@@ -53,6 +61,8 @@ export interface ChangeLogEntry {
   /** 둘째 줄 끝 꼬리표 (예: 0.3.1 배포 예정, 4행 저장) */
   tag?: { label: string; tone: BadgeTone }
   actor: string
+  /** 처리자 갈래 (처리자 필터) */
+  actorKind: ActorKind
   /** 상세 패널 */
   detail: {
     /** 원문 상자 제목 (원천 표기 · 별칭 · 마스터 항목) */

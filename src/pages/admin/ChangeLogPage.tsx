@@ -39,7 +39,6 @@ export default function ChangeLogPage() {
         counts={log.hasLoaded ? log.counts : null}
         filters={log.filters}
         onFilterChange={log.setFilter}
-        actors={log.actors}
         isFiltered={log.isFiltered}
         listRef={listRef}
         items={log.pageItems}
