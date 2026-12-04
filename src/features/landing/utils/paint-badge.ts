@@ -699,7 +699,7 @@ function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = t.orange
-  ctx.font = `500 30px ${t.font}`
+  ctx.font = `700 30px ${t.font}`
   ctx.fillText('주식회사', x, baseline)
   ctx.font = `600 18px ${t.font}`
   ctx.letterSpacing = '3px'
