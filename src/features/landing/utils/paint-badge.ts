@@ -574,7 +574,15 @@ export function paintBadgeBackMinimal(
 const SK_FACE_H = (UNIT_W * 2.36) / 1.0
 /** 안쪽 종이 자리 (단위 좌표) */
 // 아래 케이스 테두리는 옆 테두리만큼 얇게 (실제 사원증처럼 종이가 아래 끝까지)
-const SK_INSERT = { x: 32, y: 126, w: UNIT_W - 64, h: SK_FACE_H - 126 - 40, r: 14 }
+const SK_INSERT_INSET = 32
+const SK_INSERT_TOP = 126
+const SK_INSERT = {
+  x: SK_INSERT_INSET,
+  y: SK_INSERT_TOP,
+  w: UNIT_W - SK_INSERT_INSET * 2,
+  h: SK_FACE_H - SK_INSERT_TOP - SK_INSERT_INSET,
+  r: 14,
+}
 /** 왼쪽 위 SK 로고 — 로고 전체 높이와 왼쪽 위 자리 (단위 좌표, 원본 로고 30 높이 기준) */
 const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
