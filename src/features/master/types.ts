@@ -22,9 +22,3 @@ export const HAS_ALIASES: MasterType[] = ['client', 'tech', 'role']
  * 서버 응답 스키마(`src/api/masters.ts`)에서 그대로 가져옴 (칸이 바뀌면 스키마 한 곳만 고침)
  */
 export type MasterEntry = MasterList['entries'][number]
-
-export interface NewMasterEntry {
-  name: string
-  category: string
-  firstAlias?: string
-}

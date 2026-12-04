@@ -10,3 +10,6 @@ export const topicParticle = (word: string) => (hasFinalConsonant(word) ? '은' 
 
 /** 이/가 — 'Kubernetes'가, '제안서 작성'이 */
 export const subjectParticle = (word: string) => (hasFinalConsonant(word) ? '이' : '가')
+
+/** 을/를 — '신한은행'을, 'Kubernetes'를 */
+export const objectParticle = (word: string) => (hasFinalConsonant(word) ? '을' : '를')

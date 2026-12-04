@@ -1,55 +1,146 @@
 import { useState, type FormEvent } from 'react'
 
+import type { CreatableMasterType, MasterConflict, MasterCreated } from '@/api/masters'
+import { getMasterConflict } from '@/api/masters'
+import { getApiErrorMessage } from '@/api/response'
 import { Button, Icon, SelectField, TextField } from '@/common/components'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { subjectParticle } from '@/common/utils/korean'
 
-import { MASTER_TYPE_LABEL, type MasterEntry, type MasterType, type NewMasterEntry } from '../types'
+import { useCreateMaster } from '../hooks/useCreateMaster'
+import { useMasterList } from '../hooks/useMasterList'
+import { HAS_ALIASES, MASTER_TYPE_LABEL } from '../types'
+
+/** 고르기 칸 목록을 한 번에 받는 줄 수 (서버 최대. 고객사 60 · 기술 150 · 역할 20 · 도메인 10) */
+const OPTION_PAGE_SIZE = 200
+
+/** 역할 그룹 목록을 못 받았을 때 (서버 설명의 지금 값) */
+const ROLE_GROUPS = ['관리', '설계', '실무', '자문', '품질']
 
 interface MasterAddPanelProps {
-  type: MasterType
-  /** 새로 붙을 코드 (예: S0151) */
-  code: string
-  /** 지금 목록 개수 */
-  count: number
-  categories: string[]
-  /** 별칭 사전이 있는 종류면 첫 별칭 칸을 보여줌 */
-  withAlias: boolean
-  findSameName: (name: string) => MasterEntry | null
-  onAdd: (entry: NewMasterEntry) => void
+  type: CreatableMasterType
+  /** 처음 이름 칸 (검토에서 열면 원천 표기) */
+  initialName?: string
+  onCreated: (created: MasterCreated, aliasError: string | null) => void
   onClose: () => void
+  /** Esc로 닫기. 대화 상자 안에서는 대화 상자가 Esc를 받아서 끔 */
+  closeOnEscape?: boolean
+  /** 같은 이름 · 별칭이 이미 있을 때 그 마스터를 바로 고르게 함 (검토 고르기 창) */
+  onPickExisting?: (conflict: MasterConflict) => void
 }
 
-/** Figma Master Side Panel (116:2449) — 새 항목 추가. 코드는 자동, 추가한 뒤에는 고칠 수 없음 */
+const uniqueSorted = (values: string[]) =>
+  [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
+
+/**
+ * Figma Master Side Panel (116:2449) — 새 마스터 추가.
+ * 코드는 서버가 종류별 다음 번호로 매기고, 추가한 뒤에는 고치거나 지울 수 없음
+ */
 export default function MasterAddPanel({
   type,
-  code,
-  count,
-  categories,
-  withAlias,
-  findSameName,
-  onAdd,
+  initialName = '',
+  onCreated,
   onClose,
+  closeOnEscape = true,
+  onPickExisting,
 }: MasterAddPanelProps) {
   const label = MASTER_TYPE_LABEL[type]
-  const [name, setName] = useState('')
+  const create = useCreateMaster()
+
+  const [name, setName] = useState(initialName)
+  const [displayName, setDisplayName] = useState(initialName)
+  const [abbr, setAbbr] = useState('')
+  const [domainId, setDomainId] = useState('')
+  const [clientId, setClientId] = useState('')
+  const [contractStart, setContractStart] = useState('')
+  const [contractEnd, setContractEnd] = useState('')
   const [category, setCategory] = useState('')
+  const [roleGroup, setRoleGroup] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [koName, setKoName] = useState('')
   const [firstAlias, setFirstAlias] = useState('')
 
-  const same = name.trim() ? findSameName(name) : null
-  const needsCategory = categories.length > 0
-  const canAdd = name.trim() !== '' && !same && (!needsCategory || category !== '')
+  // 고르기 칸 목록 — 종류에 필요한 것만 받음
+  const listOf = (listType: 'client' | 'domain' | 'tech' | 'role', enabled: boolean) => ({
+    params: { type: listType, query: '', page: 0, size: OPTION_PAGE_SIZE },
+    options: { enabled },
+  })
+  const clientsQuery = listOf('client', type === 'project')
+  const clients = useMasterList(clientsQuery.params, clientsQuery.options).data?.entries ?? []
+  const domainsQuery = listOf('domain', type === 'project' || type === 'client')
+  const domains = useMasterList(domainsQuery.params, domainsQuery.options).data?.entries ?? []
+  const techQuery = listOf('tech', type === 'tech')
+  const techs = useMasterList(techQuery.params, techQuery.options).data?.entries ?? []
+  const roleQuery = listOf('role', type === 'role')
+  const roles = useMasterList(roleQuery.params, roleQuery.options).data?.entries ?? []
 
-  useEscapeKey(true, onClose)
+  const techCategories = uniqueSorted(techs.map((entry) => entry.category))
+  const roleGroups = uniqueSorted(roles.map((entry) => entry.category))
+
+  useEscapeKey(closeOnEscape && !create.isPending, onClose)
+
+  /** 프로젝트: 고객사를 고르면 그 고객사 도메인으로 맞춤 (마스터 목록의 고객사 category가 도메인 이름) */
+  const pickClient = (code: string) => {
+    setClientId(code)
+    const domainName = clients.find((entry) => entry.code === code)?.category
+    const domain = domains.find((entry) => entry.name === domainName)
+    if (domain) setDomainId(domain.code)
+  }
+
+  const periodInvalid = Boolean(contractStart && contractEnd && contractStart > contractEnd)
+  const filled = (() => {
+    if (!name.trim()) return false
+    switch (type) {
+      case 'project':
+        return Boolean(clientId && domainId && contractStart && contractEnd) && !periodInvalid
+      case 'client':
+        return Boolean(displayName.trim() && domainId)
+      case 'tech':
+        return Boolean(category)
+      case 'role':
+        return Boolean(roleGroup)
+    }
+  })()
+
+  const conflict = create.isError ? getMasterConflict(create.error) : null
+  const errorText = create.isError
+    ? conflict
+      ? `이미 ${conflict.code} ${conflict.name}${subjectParticle(conflict.name)} 있어요${
+          conflict.matchedBy === 'alias' ? ' (별칭 사전에 같은 표기가 있음)' : ''
+        }.`
+      : (getApiErrorMessage(create.error) ?? `${label} 추가에 실패했어요. 다시 시도해 주세요.`)
+    : null
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!canAdd) return
-    onAdd({ name, category, firstAlias: firstAlias.trim() || undefined })
+    if (!filled || create.isPending) return
+    const optional = (value: string) => value.trim() || undefined
+    create.mutate(
+      {
+        body: {
+          type,
+          name: name.trim(),
+          ...(type === 'client' && {
+            displayName: displayName.trim(),
+            abbr: optional(abbr),
+            domainId,
+          }),
+          ...(type === 'project' && { clientId, domainId, contractStart, contractEnd }),
+          ...(type === 'tech' && { category }),
+          ...(type === 'role' && {
+            roleGroup,
+            fullName: optional(fullName),
+            koName: optional(koName),
+          }),
+        },
+        firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
+      },
+      { onSuccess: ({ created, aliasError }) => onCreated(created, aliasError) },
+    )
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex h-full flex-col">
+    <form noValidate onSubmit={submit} className="flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <h2 className="truncate text-title-panel text-primary">새 {label} 추가</h2>
@@ -63,7 +154,7 @@ export default function MasterAddPanel({
           </button>
         </div>
         <p className="truncate text-body text-secondary">
-          {label} 목록 {count.toLocaleString('ko-KR')}개 다음 번호로 등록돼요.
+          저장하면 {label} 목록 다음 번호로 등록돼요.
         </p>
       </header>
 
@@ -72,46 +163,154 @@ export default function MasterAddPanel({
           <h3 className="text-label-nav text-primary">코드</h3>
           <p className="flex h-11 items-center gap-2.5 rounded-md border border-subtle bg-page px-3.5">
             <Icon name="lock" size={16} className="text-icon-default" />
-            <span className="text-label-nav text-secondary">{code} (자동)</span>
+            <span className="text-label-nav text-secondary">저장할 때 자동으로 매겨져요</span>
           </p>
         </section>
 
         <TextField
-          label="이름"
+          label={type === 'client' ? '정식 이름' : '이름'}
           leadingIcon="pencil"
-          placeholder={`${label} 이름을 입력하세요`}
+          placeholder={type === 'client' ? '공시된 회사 이름' : `${label} 이름을 입력하세요`}
+          maxLength={300}
           value={name}
           onChange={(event) => setName(event.target.value)}
-          errorText={
-            same ? `이미 ${same.code} ${same.name}${subjectParticle(same.name)} 있어요.` : undefined
-          }
+          data-autofocus
         />
 
-        {needsCategory && (
+        {type === 'client' && (
+          <>
+            <TextField
+              label="표시 이름"
+              leadingIcon="pencil"
+              placeholder="화면에 보일 이름"
+              maxLength={200}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+            <TextField
+              label="약어 (선택)"
+              leadingIcon="pencil"
+              placeholder="예: KBI"
+              maxLength={30}
+              value={abbr}
+              onChange={(event) => setAbbr(event.target.value)}
+            />
+          </>
+        )}
+
+        {type === 'project' && (
+          <SelectField
+            label="고객사"
+            leadingIcon="sliders"
+            placeholder={`${clients.length}곳 중 선택`}
+            options={clients.map((entry) => ({
+              value: entry.code,
+              label: `${entry.name} (${entry.code})`,
+            }))}
+            value={clientId}
+            onChange={(event) => pickClient(event.target.value)}
+          />
+        )}
+
+        {(type === 'project' || type === 'client') && (
+          <SelectField
+            label="도메인"
+            leadingIcon="sliders"
+            placeholder={`${domains.length}개 도메인 중 선택`}
+            options={domains.map((entry) => ({ value: entry.code, label: entry.name }))}
+            value={domainId}
+            onChange={(event) => setDomainId(event.target.value)}
+          />
+        )}
+
+        {type === 'project' && (
+          <div className="flex gap-3">
+            <TextField
+              label="계약 시작일"
+              type="date"
+              value={contractStart}
+              onChange={(event) => setContractStart(event.target.value)}
+            />
+            <TextField
+              label="계약 종료일"
+              type="date"
+              value={contractEnd}
+              min={contractStart || undefined}
+              onChange={(event) => setContractEnd(event.target.value)}
+              errorText={periodInvalid ? '시작일보다 뒤여야 해요.' : undefined}
+            />
+          </div>
+        )}
+
+        {type === 'tech' && (
           <SelectField
             label="분류"
             leadingIcon="sliders"
-            placeholder={`${categories.length}개 분류 중 선택`}
-            options={categories}
+            placeholder={`${techCategories.length}개 분류 중 선택`}
+            options={techCategories}
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           />
         )}
 
-        {withAlias && (
+        {type === 'role' && (
+          <>
+            <SelectField
+              label="그룹"
+              leadingIcon="sliders"
+              placeholder="그룹 선택"
+              options={roleGroups.length > 0 ? roleGroups : ROLE_GROUPS}
+              value={roleGroup}
+              onChange={(event) => setRoleGroup(event.target.value)}
+            />
+            <TextField
+              label="전체 이름 (선택)"
+              leadingIcon="pencil"
+              placeholder="예: Project Manager"
+              maxLength={100}
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+            />
+            <TextField
+              label="한글 이름 (선택)"
+              leadingIcon="pencil"
+              placeholder="예: 프로젝트관리자"
+              maxLength={100}
+              value={koName}
+              onChange={(event) => setKoName(event.target.value)}
+            />
+          </>
+        )}
+
+        {HAS_ALIASES.includes(type) && (
           <TextField
             label="첫 별칭 (선택)"
             leadingIcon="plus"
             placeholder="같은 뜻의 다른 표기"
+            maxLength={200}
             value={firstAlias}
             onChange={(event) => setFirstAlias(event.target.value)}
           />
         )}
 
+        {errorText && (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-control bg-brand-subtle px-3 py-2.5 text-small text-brand"
+          >
+            {errorText}
+            {conflict && onPickExisting && conflict.type === type && (
+              <Button variant="secondary" size="small" onClick={() => onPickExisting(conflict)}>
+                {conflict.code} 고르기
+              </Button>
+            )}
+          </div>
+        )}
+
         <p className="flex gap-2 rounded-control bg-page px-3 py-2.5 text-small text-secondary">
           <Icon name="alert-circle" size={16} className="mt-0.5 shrink-0 text-icon-default" />
-          추가한 항목은 정규화와 GraphDB에 같은 코드로 배포돼서, 나중에 고치거나 지울 수 없어요.
-          이름과 분류를 한 번 더 확인해 주세요.
+          추가한 항목은 정규화와 GraphDB에 같은 코드로 쓰여서, 나중에 고치거나 지울 수 없어요.
+          이름과 칸을 한 번 더 확인해 주세요.
         </p>
       </div>
 
@@ -119,8 +318,8 @@ export default function MasterAddPanel({
         <Button variant="secondary" className="flex-1" onClick={onClose}>
           취소
         </Button>
-        <Button type="submit" className="h-12 flex-1" disabled={!canAdd}>
-          추가하기
+        <Button type="submit" className="h-12 flex-1" disabled={!filled || create.isPending}>
+          {create.isPending ? '추가하는 중…' : '추가하기'}
         </Button>
       </footer>
     </form>
