@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { Button, Dialog, Icon, SearchField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { cn } from '@/common/utils/cn'
-import { MASTER_TYPE_LABEL, useMasterList } from '@/features/master'
+import { MASTER_TYPE_LABEL, MasterAddPanel, useMasterList } from '@/features/master'
 
 /** 한 번에 받는 줄 수. 더 있으면 검색어로 좁히게 안내 */
 const PAGE_SIZE = 50
@@ -73,6 +73,8 @@ function PickerBody({
   requestLabel,
 }: Omit<MasterPickerDialogProps, 'open'> & { titleId: string }) {
   const label = MASTER_TYPE_LABEL[masterType]
+  // 마스터에 없으면 여기서 새로 만들고 바로 그 항목으로 고름
+  const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebouncedValue(query.trim(), QUERY_DEBOUNCE_MS)
   const [selected, setSelected] = useState<PickedMaster | null>(null)
@@ -95,6 +97,28 @@ function PickerBody({
   else if (list.isError && !list.data) message = `마스터 ${label} 목록을 불러오지 못했어요.`
   else if (list.data === null) message = '마스터 데이터에 접근할 수 없어요.'
   else if (entries.length === 0) message = '맞는 항목이 없어요.'
+
+  if (creating) {
+    return (
+      // 추가 칸은 자기 여백이 있어서 대화 상자 여백을 지움
+      <div className="-m-7 flex min-h-0 flex-col">
+        <MasterAddPanel
+          type={masterType}
+          initialName={source}
+          closeOnEscape={false}
+          onCreated={(created) =>
+            onPick({ code: created.code, name: created.name, category: created.category })
+          }
+          onClose={() => setCreating(false)}
+          // 이미 있으면 목록으로 돌아가 그 코드로 찾아 줌 (줄을 눌러 확인하고 고름)
+          onPickExisting={(conflict) => {
+            setCreating(false)
+            setQuery(conflict.code)
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <>
@@ -205,6 +229,9 @@ function PickerBody({
         >
           {requestLabel}
         </button>
+        <Button variant="secondary" onClick={() => setCreating(true)}>
+          <Icon name="plus" size={16} />새 {label} 만들기
+        </Button>
         <Button variant="secondary" className="w-28" onClick={onClose}>
           취소
         </Button>
