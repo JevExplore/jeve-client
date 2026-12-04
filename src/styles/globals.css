@@ -134,6 +134,7 @@
   --color-data-positive: var(--color-green-500);
   --color-data-caution: var(--color-sk-yellow);
   --color-data-negative: var(--color-sk-red);
+  --color-data-done: var(--color-sk-navy); /* 사람이 검토해 끝낸 것 (자동 확정 초록과 나눔) */
   --color-data-idle: var(--color-gray-300);
 
   /* ── Semantic: 관계 그래프 (Figma User1 / Main 그래프 · 범례) ── */

@@ -17,7 +17,7 @@ export default function NormalizationProgressCard({
 
   const segments = [
     { key: 'auto', value: autoConfirmed, className: 'bg-data-positive' },
-    { key: 'reviewed', value: reviewed, className: 'bg-data-negative' },
+    { key: 'reviewed', value: reviewed, className: 'bg-data-done' },
     ...(inProgress > 0
       ? [{ key: 'inProgress', value: inProgress, className: 'bg-data-caution' }]
       : []),
@@ -30,7 +30,7 @@ export default function NormalizationProgressCard({
         <h2 className="text-body text-secondary">정규화 진행률</h2>
         <div className="flex gap-3.5">
           <LegendItem dotClassName="bg-data-positive">자동 확정 {format(autoConfirmed)}</LegendItem>
-          <LegendItem dotClassName="bg-data-negative">검토 완료 {format(reviewed)}</LegendItem>
+          <LegendItem dotClassName="bg-data-done">검토 완료 {format(reviewed)}</LegendItem>
           {inProgress > 0 && (
             <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}</LegendItem>
           )}
