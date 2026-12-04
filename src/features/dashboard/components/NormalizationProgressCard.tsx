@@ -11,7 +11,7 @@ export default function NormalizationProgressCard({
 }: {
   progress: NormalizationProgress
 }) {
-  const { total, autoConfirmed, reviewed, pending, inProgress = 0 } = progress
+  const { total, autoConfirmed, reviewed, pending, inProgress = 0, pendingCards } = progress
   const confirmed = autoConfirmed + reviewed
   const percent = total === 0 ? 0 : Math.floor((confirmed / total) * 1000) / 10
 
@@ -29,12 +29,18 @@ export default function NormalizationProgressCard({
       <div className="flex items-center justify-between">
         <h2 className="text-body text-secondary">정규화 진행률</h2>
         <div className="flex gap-3.5">
-          <LegendItem dotClassName="bg-data-positive">자동 확정 {format(autoConfirmed)}</LegendItem>
-          <LegendItem dotClassName="bg-data-negative">검토 완료 {format(reviewed)}</LegendItem>
+          <LegendItem dotClassName="bg-data-positive">
+            자동 확정 {format(autoConfirmed)}행
+          </LegendItem>
+          <LegendItem dotClassName="bg-data-negative">검토 완료 {format(reviewed)}행</LegendItem>
           {inProgress > 0 && (
-            <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}</LegendItem>
+            <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}행</LegendItem>
           )}
-          <LegendItem dotClassName="bg-data-idle">대기 {format(pending)}</LegendItem>
+          {/* 막대는 행 단위, 검토 대기 목록·유형별 대기는 카드 단위라 대기는 둘 다 보여 같은 숫자를 찾을 수 있게 */}
+          <LegendItem dotClassName="bg-data-idle">
+            대기 {format(pending)}행
+            {pendingCards !== undefined && <> · 카드 {format(pendingCards)}건</>}
+          </LegendItem>
         </div>
       </div>
 

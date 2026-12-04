@@ -60,13 +60,17 @@ function branchMeta(branch: string): {
   }
 }
 
-function mapSummary(summary: DashboardSummary) {
+export function mapSummary(summary: DashboardSummary) {
   const progress: NormalizationProgress = {
     total: summary.rows.total,
     autoConfirmed: summary.rows.auto,
     reviewed: summary.rows.reviewed,
     pending: summary.rows.pending,
     inProgress: summary.rows.inProgress,
+    pendingCards:
+      summary.pendingByBranch.clientProject +
+      summary.pendingByBranch.role +
+      summary.pendingByBranch.tech,
   }
 
   const hasPerBranchStats = Boolean(summary.confidenceByBranch && summary.oldestWaitingDaysByBranch)
