@@ -7,7 +7,13 @@ import {
 } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 
-import { getQuerySession, isDenied, reviewQueries } from '@/api/query-keys'
+import {
+  dashboardQueries,
+  getQuerySession,
+  isDenied,
+  refreshDashboard,
+  reviewQueries,
+} from '@/api/query-keys'
 import {
   decideReview,
   type ReviewCard,
@@ -72,6 +78,8 @@ export interface DecideReviewInput {
 interface DecideContext {
   key: ReturnType<typeof reviewQueries.open>['queryKey']
   changesRequestedKey: ReturnType<typeof reviewQueries.changesRequested>['queryKey']
+  /** 홈 요약 · 처리 내역 캐시 전체 (결정하면 대기 · 유형별 대기 · 처리 내역이 바뀜) */
+  dashboardKey: ReturnType<typeof dashboardQueries.all>
 }
 
 export function useDecideReview() {
@@ -117,9 +125,11 @@ export function useDecideReview() {
       return {
         key: reviewQueries.open(session).queryKey,
         changesRequestedKey: reviewQueries.changesRequested(session).queryKey,
+        dashboardKey: dashboardQueries.all(session),
       }
     },
     onSuccess: (_result, { item, decision }, context) => {
+      refreshDashboard(queryClient, context.dashboardKey)
       // 수정 요청을 보냈으면 수정 요청 목록 · 사이드바 개수도 다시 받음
       if (decision.action === 'changes_requested')
         refreshChangesRequested(context.changesRequestedKey)
@@ -140,6 +150,7 @@ export function useDecideReview() {
       // 수정 요청이었으면 저장됐을 수 있어서 수정 요청 목록 · 사이드바 개수도 다시 받음.
       // 기다리지 않음 (재조회가 늦어도 안내는 바로 뜨고 제출 잠금도 풀리게)
       if (isDecisionTimeout(error)) {
+        refreshDashboard(queryClient, context.dashboardKey)
         void queryClient.invalidateQueries({ queryKey: context.key, exact: true })
         if (decision.action === 'changes_requested')
           refreshChangesRequested(context.changesRequestedKey)
@@ -154,6 +165,7 @@ export function useDecideReview() {
       } else {
         // 409: 다른 관리자가 먼저 처리함. 수정 요청을 보냈을 수 있어서 수정 요청 목록도 다시 받음
         refreshChangesRequested(context.changesRequestedKey)
+        refreshDashboard(queryClient, context.dashboardKey)
       }
       // 권한 없음: 이 계정 목록을 비움 (null → 접근 안내). 409: 충돌한 버전만 빼고 최신 목록을 다시 받음
       queryClient.setQueryData<ReviewCard[] | null>(context.key, (cards) =>

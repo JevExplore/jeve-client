@@ -12,8 +12,11 @@ export default function NormalizationProgressCard({
   progress: NormalizationProgress
 }) {
   const { total, autoConfirmed, reviewed, pending, inProgress = 0, pendingCards } = progress
+  // 칸 단위(jev cells)면 건, 옛 jev는 행
+  const unit = progress.unit === 'cell' ? '건' : '행'
   const confirmed = autoConfirmed + reviewed
   const percent = total === 0 ? 0 : Math.floor((confirmed / total) * 1000) / 10
+  const rest = total - confirmed - inProgress - pending
 
   const segments = [
     { key: 'confirmed', value: confirmed, className: 'bg-data-done' },
@@ -21,6 +24,8 @@ export default function NormalizationProgressCard({
       ? [{ key: 'inProgress', value: inProgress, className: 'bg-data-caution' }]
       : []),
     { key: 'pending', value: pending, className: 'bg-data-waiting' },
+    // 전체에는 들어가지만 막대에 안 보이는 건(수정 요청 등)은 빈 칸으로 둠. 안 두면 확정·대기가 막대를 다 채워 퍼센트와 어긋남
+    ...(rest > 0 ? [{ key: 'rest', value: rest, className: 'bg-transparent' }] : []),
   ]
 
   return (
@@ -29,18 +34,29 @@ export default function NormalizationProgressCard({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 whitespace-nowrap">
         <h2 className="text-body text-secondary">정규화 진행률</h2>
         <div className="flex gap-3.5">
-          <LegendItem dotClassName="bg-data-done">확정 {format(confirmed)}행</LegendItem>
+          <LegendItem dotClassName="bg-data-done">
+            확정 {format(confirmed)}
+            {unit}
+          </LegendItem>
           {inProgress > 0 && (
-            <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}행</LegendItem>
+            <LegendItem dotClassName="bg-data-caution">
+              진행 중 {format(inProgress)}
+              {unit}
+            </LegendItem>
           )}
-          <LegendItem dotClassName="bg-data-waiting">대기 {format(pending)}행</LegendItem>
+          <LegendItem dotClassName="bg-data-waiting">
+            대기 {format(pending)}
+            {unit}
+          </LegendItem>
         </div>
       </div>
 
       <p className="flex items-end gap-2.5">
         <span className="text-title-large text-primary">{percent}%</span>
         <span className="pb-1 text-body whitespace-nowrap text-placeholder">
-          {format(total)}행 중 {format(confirmed)}행 확정
+          {format(total)}
+          {unit} 중 {format(confirmed)}
+          {unit} 확정
           {/* 막대는 행 단위, 검토 대기 목록·유형별 대기는 카드 단위라 대기 카드 수도 같이 보여 같은 숫자를 찾을 수 있게.
               범례에 붙이면 좁은 창에서 범례가 카드 밖으로 넘쳐서 여기에 둠 */}
           {pendingCards !== undefined && <> · 검토 대기 카드 {format(pendingCards)}건</>}

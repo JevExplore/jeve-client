@@ -1,7 +1,11 @@
 import type { ReviewType } from '@/common/types/review'
 
-/** 정규화 진행률 (행 기준) */
+/**
+ * 정규화 진행률. unit이 cell이면 칸(건) 단위라 pending이 검토 대기 목록·유형별 대기와 같은 숫자,
+ * row(기본)면 행 단위라 한 행에 카드가 여러 갈래로 뜨면 pendingCards가 더 큼 (옛 jev 응답)
+ */
 export interface NormalizationProgress {
+  unit?: 'row' | 'cell'
   total: number
   autoConfirmed: number
   reviewed: number

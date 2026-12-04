@@ -61,17 +61,29 @@ function branchMeta(branch: string): {
 }
 
 export function mapSummary(summary: DashboardSummary) {
-  const progress: NormalizationProgress = {
-    total: summary.rows.total,
-    autoConfirmed: summary.rows.auto,
-    reviewed: summary.rows.reviewed,
-    pending: summary.rows.pending,
-    inProgress: summary.rows.inProgress,
-    pendingCards:
-      summary.pendingByBranch.clientProject +
-      summary.pendingByBranch.role +
-      summary.pendingByBranch.tech,
-  }
+  const { cells } = summary
+  // 칸 단위(cells)가 있으면 그걸로: 대기가 검토 대기 목록·유형별 대기와 같은 숫자. 없으면(옛 jev) 행 단위 + 대기 카드 수
+  const progress: NormalizationProgress = cells
+    ? {
+        unit: 'cell',
+        total: cells.total,
+        autoConfirmed: cells.auto,
+        reviewed: cells.reviewed,
+        pending: cells.pending,
+        inProgress: cells.inProgress,
+      }
+    : {
+        unit: 'row',
+        total: summary.rows.total,
+        autoConfirmed: summary.rows.auto,
+        reviewed: summary.rows.reviewed,
+        pending: summary.rows.pending,
+        inProgress: summary.rows.inProgress,
+        pendingCards:
+          summary.pendingByBranch.clientProject +
+          summary.pendingByBranch.role +
+          summary.pendingByBranch.tech,
+      }
 
   const hasPerBranchStats = Boolean(summary.confidenceByBranch && summary.oldestWaitingDaysByBranch)
 
@@ -135,7 +147,8 @@ export function mapSummary(summary: DashboardSummary) {
 /** 관리자 홈 요약 — GET /api/v1/admin/dashboard/summary 연동 */
 export function useDashboardSummary(top = 10) {
   const session = useQuerySession()
-  const query = useQuery(dashboardQueries.summary(session, top))
+  // 탭으로 돌아오면 다시 받음 (검토 목록 · 사이드바 개수와 같게. 그동안 다른 관리자가 처리했을 수 있음)
+  const query = useQuery({ ...dashboardQueries.summary(session, top), refetchOnWindowFocus: true })
 
   const mapped = useMemo(() => {
     if (!query.data) {
