@@ -224,9 +224,10 @@ export default function LiveSearchResultView({
         empty: true,
         unavailable: true,
       })),
-      ...session.turns.map((turn) => ({
+      // 다시 연 단계의 시각은 기록의 첫 질문 시각이라, 앞 질문이 있으면 빼 둠
+      ...session.turns.map((turn, index) => ({
         question: turn.question || '이전 질문',
-        askedAt: turn.askedAt,
+        askedAt: earlierQuestions.length > 0 && index === 0 ? null : turn.askedAt,
         ...summarizeTurn(turn.response),
       })),
     ],
