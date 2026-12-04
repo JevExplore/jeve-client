@@ -12,6 +12,8 @@ export interface HistoryEntry {
   /** 맞는 사람이 없음 (점을 회색으로) */
   empty: boolean
   at: Date
+  /** 고를 수 없는 줄 (다시 연 기록의 이전 질문 — 결과가 저장되지 않음) */
+  unavailable?: boolean
 }
 
 /** 지금 보는 결과가 아닌 줄은 오래될수록 옅게 (Figma 터미널 로그 Turn 85 · 65 · 45%) */
@@ -93,20 +95,23 @@ export default function QueryHistory({
           const isCurrent = index === current
           return (
             <li
-              key={`${entry.at.getTime()}:${entry.question}`}
+              key={`${index}:${entry.at.getTime()}:${entry.question}`}
               aria-current={isCurrent || undefined}
             >
               <button
                 type="button"
+                disabled={entry.unavailable}
                 onClick={() => onPick(index)}
                 className={cn(
                   'flex w-full flex-col gap-0.75 rounded-md px-2 py-1.5 text-left transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-focus',
                   isCurrent
                     ? 'bg-brand-subtle'
-                    : cn(
-                        'hover:bg-subtle hover:opacity-100',
-                        FADE[Math.min(entries.length - 1 - index, 3)],
-                      ),
+                    : entry.unavailable
+                      ? 'cursor-default opacity-65'
+                      : cn(
+                          'hover:bg-subtle hover:opacity-100',
+                          FADE[Math.min(entries.length - 1 - index, 3)],
+                        ),
                 )}
               >
                 <span className="flex w-full items-center gap-2">

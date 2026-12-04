@@ -79,7 +79,13 @@ export const searchApiResponseSchema = z.discriminatedUnion('status', [
 export type SearchApiResponse = z.infer<typeof searchApiResponseSchema>
 
 const searchEnvelopeSchema = apiResponseSchema(searchApiResponseSchema)
-const searchReadyEnvelopeSchema = apiResponseSchema(searchReadySchema)
+/** 다시 열기 응답 — 처음 질문부터 이어 물은 질문들 (마지막이 지금 결과의 질문). 배포 전 서버는 없음 */
+export const reopenReadySchema = searchReadySchema.extend({
+  questions: z.array(z.string()).nullish(),
+})
+export type ReopenReadyResponse = z.infer<typeof reopenReadySchema>
+
+const reopenReadyEnvelopeSchema = apiResponseSchema(reopenReadySchema)
 
 export interface SearchQuestionParams {
   question: string
@@ -106,12 +112,12 @@ export async function sendSearchQuestion(
 export async function reopenSearchHistory(
   historyId: string,
   signal?: AbortSignal,
-): Promise<SearchReadyResponse> {
+): Promise<ReopenReadyResponse> {
   const { data } = await apiClient.get<unknown>(
     `/search/histories/${encodeURIComponent(historyId)}/result`,
     { signal, timeout: SEARCH_TIMEOUT_MS },
   )
-  return searchReadyEnvelopeSchema.parse(data).result
+  return reopenReadyEnvelopeSchema.parse(data).result
 }
 
 export interface HighlightSegment {

@@ -45,7 +45,13 @@ interface SearchResultViewProps {
    * 안 주면 처음 검색 + 그래프 관계 질의 기록
    */
   turnHistory?: {
-    entries: { question: string; summary: string; empty: boolean; askedAt: string }[]
+    entries: {
+      question: string
+      summary: string
+      empty: boolean
+      askedAt: string
+      unavailable?: boolean
+    }[]
     current: number
     onPick: (index: number) => void
   }

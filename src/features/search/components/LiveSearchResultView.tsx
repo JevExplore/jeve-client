@@ -47,7 +47,14 @@ export interface TurnHistoryEntry {
   /** 맞는 결과가 없음 */
   empty: boolean
   askedAt: string
+  /** 다시 연 기록의 이전 질문 — 결과가 저장되지 않아 고를 수 없음 */
+  unavailable?: boolean
 }
+
+const NO_EARLIER_QUESTIONS: string[] = []
+
+/** 다시 연 기록의 이전 질문 줄 요약 */
+const EARLIER_TURN_SUMMARY = '이전 단계 결과는 저장되지 않아 다시 볼 수 없어요'
 
 /** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
 export interface GraphTurnProps extends GraphFollowUp {
@@ -204,14 +211,25 @@ export default function LiveSearchResultView({
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
   const totalLabel = formatTotalBadge(response)
+  // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
+  const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS
+  const earlierCount = earlierQuestions.length
   const turnHistoryEntries = useMemo<TurnHistoryEntry[]>(
-    () =>
-      session.turns.map((turn) => ({
+    () => [
+      ...earlierQuestions.map((question) => ({
+        question,
+        askedAt: session.turns[0]?.askedAt ?? '',
+        summary: EARLIER_TURN_SUMMARY,
+        empty: true,
+        unavailable: true,
+      })),
+      ...session.turns.map((turn) => ({
         question: turn.question || '이전 질문',
         askedAt: turn.askedAt,
         ...summarizeTurn(turn.response),
       })),
-    [session.turns],
+    ],
+    [earlierQuestions, session.turns],
   )
   const graphView = useMemo(
     () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
@@ -421,9 +439,10 @@ export default function LiveSearchResultView({
             <span className="rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
               {shapeLabel}
             </span>
-            {session.turns.length > 1 && (
+            {earlierCount + session.turns.length > 1 && (
               <span className="text-body-medium text-placeholder">
-                총 {session.turns.length}단계 질의 중 {activeIdx + 1}단계 표시
+                총 {earlierCount + session.turns.length}단계 질의 중 {earlierCount + activeIdx + 1}
+                단계 표시
               </span>
             )}
           </div>
@@ -431,8 +450,17 @@ export default function LiveSearchResultView({
       )}
 
       {/* 다단계 이어 묻기 탭 — 그래프 화면은 그래프 안 질문 기록 상자로 단계를 고름 */}
-      {!graphView && session.turns.length > 1 && (
+      {!graphView && earlierCount + session.turns.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
+          {earlierQuestions.map((question, idx) => (
+            <span
+              key={`earlier-${idx}`}
+              title={EARLIER_TURN_SUMMARY}
+              className="rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-placeholder"
+            >
+              {idx + 1}. {question}
+            </span>
+          ))}
           {session.turns.map((turn, idx) => (
             <button
               key={`${turn.response.sessionId}-${idx}`}
@@ -445,7 +473,7 @@ export default function LiveSearchResultView({
                   : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary hover:text-primary disabled:opacity-60'
               }
             >
-              {idx + 1}. {turn.question || '이전 질문'}
+              {earlierCount + idx + 1}. {turn.question || '이전 질문'}
             </button>
           ))}
         </div>
@@ -476,7 +504,13 @@ export default function LiveSearchResultView({
             totalLabel={totalLabel}
             onAsk={askFromGraph}
             asking={pending}
-            turnHistory={{ entries: turnHistoryEntries, current: activeIdx, onPick: pickTurn }}
+            turnHistory={{
+              entries: turnHistoryEntries,
+              current: earlierCount + activeIdx,
+              onPick: (index) => {
+                if (index >= earlierCount) pickTurn(index - earlierCount)
+              },
+            }}
             askDisabledHint={
               viewingEarlierTurn
                 ? `마지막 단계(${lastIdx + 1}단계)에서 이어서 물어보세요`
