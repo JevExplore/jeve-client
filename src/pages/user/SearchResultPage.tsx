@@ -89,15 +89,18 @@ function SearchResultContent() {
 
   // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
   const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
+    // 다시 연 결과는 마지막 단계 것 — 질문 목록이 오면 마지막 질문이 이 결과의 질문이고 앞은 이어 물었던 질문
+    const questions = replayData?.questions?.filter((question) => question.trim()) ?? []
     const base: SearchSessionEntry | null =
       cachedSession ??
       (questionId && replayData
         ? {
             key: questionId,
             historyId: questionId,
+            earlierQuestions: questions.slice(0, -1),
             turns: [
               {
-                question: record?.question ?? '',
+                question: questions.at(-1) ?? record?.question ?? '',
                 askedAt:
                   record?.askedAt ??
                   (reopenQuery.dataUpdatedAt > 0

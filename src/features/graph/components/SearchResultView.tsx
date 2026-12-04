@@ -45,7 +45,13 @@ interface SearchResultViewProps {
    * 안 주면 처음 검색 + 그래프 관계 질의 기록
    */
   turnHistory?: {
-    entries: { question: string; summary: string; empty: boolean; askedAt: string }[]
+    entries: {
+      question: string
+      summary: string
+      empty: boolean
+      askedAt: string | null
+      unavailable?: boolean
+    }[]
     current: number
     onPick: (index: number) => void
   }
@@ -163,7 +169,7 @@ export default function SearchResultView({
     () =>
       turnHistory?.entries.map(({ askedAt: at, ...entry }) => ({
         ...entry,
-        at: at ? new Date(at) : new Date(0),
+        at: at === null ? null : at ? new Date(at) : new Date(0),
       })) ?? null,
     [turnHistory?.entries],
   )
