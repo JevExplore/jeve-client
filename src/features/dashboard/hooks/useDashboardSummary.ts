@@ -61,17 +61,30 @@ function branchMeta(branch: string): {
 }
 
 export function mapSummary(summary: DashboardSummary) {
-  const progress: NormalizationProgress = {
-    total: summary.rows.total,
-    autoConfirmed: summary.rows.auto,
-    reviewed: summary.rows.reviewed,
-    pending: summary.rows.pending,
-    inProgress: summary.rows.inProgress,
-    pendingCards:
-      summary.pendingByBranch.clientProject +
-      summary.pendingByBranch.role +
-      summary.pendingByBranch.tech,
-  }
+  const { cells } = summary
+  // 칸 단위(cells)가 있으면 그걸로: 대기가 검토 대기 목록·유형별 대기와 같은 숫자. 없으면(옛 jev) 행 단위 + 대기 카드 수
+  const progress: NormalizationProgress = cells
+    ? {
+        unit: 'cell',
+        total: cells.total,
+        autoConfirmed: cells.auto,
+        reviewed: cells.reviewed,
+        pending: cells.pending,
+        inProgress: cells.inProgress,
+        held: cells.held,
+      }
+    : {
+        unit: 'row',
+        total: summary.rows.total,
+        autoConfirmed: summary.rows.auto,
+        reviewed: summary.rows.reviewed,
+        pending: summary.rows.pending,
+        inProgress: summary.rows.inProgress,
+        pendingCards:
+          summary.pendingByBranch.clientProject +
+          summary.pendingByBranch.role +
+          summary.pendingByBranch.tech,
+      }
 
   const hasPerBranchStats = Boolean(summary.confidenceByBranch && summary.oldestWaitingDaysByBranch)
 

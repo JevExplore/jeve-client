@@ -11,7 +11,16 @@ export default function NormalizationProgressCard({
 }: {
   progress: NormalizationProgress
 }) {
-  const { total, autoConfirmed, reviewed, pending, inProgress = 0, pendingCards } = progress
+  const {
+    total,
+    autoConfirmed,
+    reviewed,
+    pending,
+    inProgress = 0,
+    pendingCards,
+    held = 0,
+  } = progress
+  const unit = progress.unit === 'cell' ? '건' : '행'
   const confirmed = autoConfirmed + reviewed
   const percent = total === 0 ? 0 : Math.floor((confirmed / total) * 1000) / 10
 
@@ -31,20 +40,33 @@ export default function NormalizationProgressCard({
         <h2 className="text-body text-secondary">정규화 진행률</h2>
         <div className="flex gap-3.5">
           <LegendItem dotClassName="bg-data-positive">
-            자동 확정 {format(autoConfirmed)}행
+            자동 확정 {format(autoConfirmed)}
+            {unit}
           </LegendItem>
-          <LegendItem dotClassName="bg-data-negative">검토 완료 {format(reviewed)}행</LegendItem>
+          <LegendItem dotClassName="bg-data-negative">
+            검토 완료 {format(reviewed)}
+            {unit}
+          </LegendItem>
           {inProgress > 0 && (
-            <LegendItem dotClassName="bg-data-caution">진행 중 {format(inProgress)}행</LegendItem>
+            <LegendItem dotClassName="bg-data-caution">
+              진행 중 {format(inProgress)}
+              {unit}
+            </LegendItem>
           )}
-          <LegendItem dotClassName="bg-data-idle">대기 {format(pending)}행</LegendItem>
+          <LegendItem dotClassName="bg-data-idle">
+            대기 {format(pending)}
+            {unit}
+          </LegendItem>
         </div>
       </div>
 
       <p className="flex items-end gap-2.5">
         <span className="text-title-large text-primary">{percent}%</span>
         <span className="pb-1 text-body whitespace-nowrap text-placeholder">
-          {format(total)}행 중 {format(confirmed)}행 확정
+          {format(total)}
+          {unit} 중 {format(confirmed)}
+          {unit} 확정
+          {held > 0 && <> · 수정 요청 {format(held)}건</>}
           {/* 막대는 행 단위, 검토 대기 목록·유형별 대기는 카드 단위라 대기 카드 수도 같이 보여 같은 숫자를 찾을 수 있게.
               범례에 붙이면 좁은 창에서 범례가 카드 밖으로 넘쳐서 여기에 둠 */}
           {pendingCards !== undefined && <> · 검토 대기 카드 {format(pendingCards)}건</>}

@@ -38,3 +38,30 @@ describe('mapSummary 진행률', () => {
     expect([progress.pending, progress.pendingCards]).toEqual([0, 0])
   })
 })
+
+describe('mapSummary 칸 단위 진행률', () => {
+  const withCells = summary({
+    cells: { total: 10167, inProgress: 0, auto: 9700, reviewed: 412, pending: 55, held: 0 },
+  })
+
+  it('cells가 있으면 칸 단위로 담고 대기가 검토 대기(유형별 대기 합)와 같다', () => {
+    const { progress, pendingByType } = mapSummary(withCells)
+    expect(progress.unit).toBe('cell')
+    expect(progress.total).toBe(10167)
+    expect(progress.pending).toBe(55)
+    expect(progress.pending).toBe(pendingByType.reduce((sum, type) => sum + type.count, 0))
+  })
+
+  it('cells가 없으면(옛 jev) 행 단위와 대기 카드 수로 돌아간다', () => {
+    const { progress } = mapSummary(summary({}))
+    expect(progress.unit).toBe('row')
+    expect([progress.pending, progress.pendingCards]).toEqual([52, 55])
+  })
+
+  it('수정 요청 건수를 따로 담는다', () => {
+    const { progress } = mapSummary(
+      summary({ cells: { total: 30, inProgress: 0, auto: 20, reviewed: 5, pending: 3, held: 2 } }),
+    )
+    expect([progress.pending, progress.held]).toEqual([3, 2])
+  })
+})

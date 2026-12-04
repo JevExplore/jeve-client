@@ -18,6 +18,17 @@ const dashboardSummaryResultSchema = z.object({
     reviewed: z.number().int().nonnegative(),
     pending: z.number().int().nonnegative(),
   }),
+  /** 칸(갈래) 단위 집계. 행 × 갈래 3칸 기준이고 pending은 검토 대기 목록의 카드 수와 같음. 옛 jev에는 없음 */
+  cells: z
+    .object({
+      total: z.number().int().nonnegative(),
+      inProgress: z.number().int().nonnegative().default(0),
+      auto: z.number().int().nonnegative(),
+      reviewed: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+      held: z.number().int().nonnegative().default(0),
+    })
+    .optional(),
   pendingByBranch: z.object({
     clientProject: z.number().int().nonnegative().default(0),
     tech: z.number().int().nonnegative().default(0),
