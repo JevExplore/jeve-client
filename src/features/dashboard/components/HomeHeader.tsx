@@ -19,7 +19,7 @@ export default function HomeHeader({ adminName }: HomeHeaderProps) {
         <p className="text-body-lead text-secondary">오늘도 좋은 하루입니다.</p>
       </div>
 
-      <div className="flex h-10.5 shrink-0 items-center gap-2 rounded-control border border-subtle bg-surface pr-4 pl-3.5">
+      <div className="flex shrink-0 items-center gap-2">
         <Icon name="calendar" size={18} className="text-icon-default" />
         <span className="text-body-medium text-primary">{today}</span>
       </div>
