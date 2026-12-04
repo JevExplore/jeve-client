@@ -79,6 +79,18 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     expect(toDecision(item, { 0: 'C0001' }, false).action).toBe('changes_requested')
   })
 
+  it('프로젝트명이 공백뿐이면 고객사 표기를 원문으로 쓰고 프로젝트명 줄은 없앤다', () => {
+    const item = toReviewItem(
+      card({
+        preHire: true,
+        issues: [clientIssue()],
+        context: { row: { projectName: '   ' } },
+      }),
+    )
+    expect(item.source).toBe('SKT')
+    expect(item.raw.map((r) => r.label)).not.toContain('프로젝트명')
+  })
+
   it('고객사 표기가 공백뿐이면 이슈의 원문을 쓴다', () => {
     const item = toReviewItem(
       card({

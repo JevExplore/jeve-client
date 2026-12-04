@@ -81,7 +81,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
       ''
     // 고객사·프로젝트 카드의 context.row에는 고객사·프로젝트명 칸이 없음 (jev가 판정 대상이라 빼고 줌. 역할·기술 카드에만 있음)
     // → 원천 프로젝트명은 프로젝트 이슈의 target뿐. 고객사만 못 정한 카드는 원천 프로젝트명이 없어서 고객사 표기를 원문으로 보여줌
-    const projectName = projectIssue?.target ?? text(row.projectName)
+    // 공백뿐인 프로젝트명은 없는 것으로 (고객사 원문 대체와 프로젝트명 줄 표시 판단 전에 정리)
+    const projectName = projectIssue?.target?.trim() || text(row.projectName).trim()
     const clientOnly = !projectIssue && clientIssue !== undefined
     source = projectName || (clientOnly ? client : '')
     // 원문이 고객사 표기면 설명 줄에 같은 표기를 또 쓰지 않음

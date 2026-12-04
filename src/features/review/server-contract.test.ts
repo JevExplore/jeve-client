@@ -121,4 +121,33 @@ describe('서버 응답 → 검토 카드 → 결정 (고객사만 못 정한 �
       note: "목록에 없는 표기: 'SKT'",
     })
   })
+
+  it('preHire가 null이거나 없어도 목록은 열리고 승인은 수정 요청으로 간다', async () => {
+    const withNull = {
+      ...clientOnlyCard(true),
+      card: { ...clientOnlyCard(true).card, preHire: null },
+    }
+    const { preHire: _omitted, ...withoutPreHire } = clientOnlyCard(true).card
+    vi.mocked(apiClient.get).mockResolvedValue(
+      listResponse(withNull, { ...clientOnlyCard(true), taskId: 102, card: withoutPreHire }),
+    )
+
+    const reviews = await getReviews('open')
+    expect(reviews).toHaveLength(2)
+    for (const review of reviews) {
+      const item = toReviewItem(review)
+      expect(item.approvesClient).toBe(false)
+      expect(toDecision(item, { 0: 'C0001' }, false).action).toBe('changes_requested')
+    }
+  })
+
+  it('preHire가 불리언이 아니면 목록을 받을 때 오류로 드러난다', async () => {
+    const wrong = {
+      ...clientOnlyCard(true),
+      card: { ...clientOnlyCard(true).card, preHire: 'true' },
+    }
+    vi.mocked(apiClient.get).mockResolvedValue(listResponse(wrong))
+
+    await expect(getReviews('open')).rejects.toThrow()
+  })
 })
