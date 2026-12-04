@@ -429,8 +429,8 @@ export default function LiveSearchResultView({
         </div>
       )}
 
-      {/* 다단계 이어 묻기 탭 */}
-      {session.turns.length > 1 && (
+      {/* 다단계 이어 묻기 탭 — 그래프 화면은 그래프 안 질문 기록 상자로 단계를 고름 */}
+      {!graphView && session.turns.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           {session.turns.map((turn, idx) => (
             <button
