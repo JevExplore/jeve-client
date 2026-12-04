@@ -71,7 +71,6 @@ export function mapSummary(summary: DashboardSummary) {
         reviewed: cells.reviewed,
         pending: cells.pending,
         inProgress: cells.inProgress,
-        held: cells.held,
       }
     : {
         unit: 'row',

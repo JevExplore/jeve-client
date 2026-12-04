@@ -57,17 +57,4 @@ describe('mapSummary 칸 단위 진행률', () => {
     expect(progress.unit).toBe('row')
     expect([progress.pending, progress.pendingCards]).toEqual([52, 55])
   })
-
-  it('수정 요청 건수를 따로 담고 대기에는 넣지 않는다 (검토 대기 목록에는 열린 카드만 나옴)', () => {
-    const { progress } = mapSummary(
-      summary({
-        cells: { total: 10167, inProgress: 0, auto: 9698, reviewed: 412, pending: 55, held: 2 },
-      }),
-    )
-    expect([progress.pending, progress.held]).toEqual([55, 2])
-    // 확정(자동 + 검토 완료)과 대기, 수정 요청을 더하면 전체 (막대 칸이 전체를 채움)
-    expect(
-      progress.autoConfirmed + progress.reviewed + progress.pending + (progress.held ?? 0),
-    ).toBe(progress.total)
-  })
 })

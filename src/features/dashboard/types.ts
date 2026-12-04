@@ -6,8 +6,6 @@ import type { ReviewType } from '@/common/types/review'
  */
 export interface NormalizationProgress {
   unit?: 'row' | 'cell'
-  /** 작성자에게 수정을 요청해 둔 건 (cell 단위일 때만) */
-  held?: number
   total: number
   autoConfirmed: number
   reviewed: number
