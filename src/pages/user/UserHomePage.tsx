@@ -11,14 +11,14 @@ import {
 
 function UserHomeContent() {
   const userName = useDisplayName('사용자')
-  const { ask, pending, endState, errorMessage, clearFeedback } = useAskQuestion()
+  const { ask, pending, endState, errorMessage, clearError } = useAskQuestion()
 
   return (
     <div className="flex flex-1 items-center justify-center px-8 py-10">
       <div className="flex w-180 max-w-full flex-col items-center gap-11">
         <SearchGreeting userName={userName} />
         <div className="flex w-full flex-col gap-3">
-          <QuestionComposer onAsk={ask} pending={pending} onDraftChange={clearFeedback} />
+          <QuestionComposer onAsk={ask} pending={pending} onDraftChange={clearError} />
           {endState && (
             <SearchEndNotice
               question={endState.question}

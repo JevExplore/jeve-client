@@ -584,7 +584,7 @@ export default function LiveSearchResultView({
               value={followUpText}
               onChange={(event) => {
                 setFollowUpText(event.target.value)
-                if (endState) setEndState(null)
+                // 검색 안내는 다음 질문을 보낼 때까지 둠 (안내를 보면서 표현을 고쳐 쓰게)
                 if (errorMessage) setErrorMessage(null)
               }}
               onKeyDown={onKeyDown}
