@@ -64,6 +64,7 @@ interface BadgeTokens {
   blue: string
   red: string
   orange: string
+  orangeDeep: string
   white: string
   navy50: string
   peach50: string
@@ -89,6 +90,7 @@ function readTokens(): BadgeTokens {
     blue: read('--color-sk-blue'),
     red: read('--color-sk-red'),
     orange: read('--color-sk-orange'),
+    orangeDeep: read('--color-orange-700'),
     white: read('--color-white'),
     navy50: read('--color-navy-50'),
     peach50: read('--color-peach-50'),
@@ -692,16 +694,16 @@ function skMark(ctx: CanvasRenderingContext2D, t: BadgeTokens, wingAlpha: number
 
 /** 로고 옆 소속 — SK 글자 옆에 주식회사, 그 아래 SKALA (실제 사원증의 "주식회사 / AX" 자리) */
 function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
-  // 실제 사원증처럼 'SK' 글자와 같은 줄(아래 끝 맞춤), 나비 오른쪽 날개 끝 바로 아래 — 주황
+  // 실제 사원증처럼 'SK' 글자와 같은 줄(아래 끝 맞춤), 나비 오른쪽 날개 끝 바로 아래 — 진한 주황
   const x = SK_MARK.x + SK_AFFILIATION_X * SK_MARK_K
   const baseline = SK_MARK.y + SK_MARK.h
   ctx.save()
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = t.orange
+  ctx.fillStyle = t.orangeDeep
   ctx.font = `700 30px ${t.font}`
   ctx.fillText('주식회사', x, baseline)
-  ctx.font = `600 18px ${t.font}`
+  ctx.font = `800 18px ${t.font}`
   ctx.letterSpacing = '3px'
   ctx.fillText('SKALA', x + 1, baseline + 26)
   ctx.restore()
