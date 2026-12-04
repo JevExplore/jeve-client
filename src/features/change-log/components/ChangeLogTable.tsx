@@ -15,7 +15,7 @@ import { useShowAfter } from '@/common/hooks/useShowAfter'
 import { REVIEW_TYPE_LABEL, type ReviewType } from '@/common/types/review'
 
 import type { ChangeLogFilters, ChangeLogPeriod, ChangeLogTab } from '../hooks/useChangesData'
-import type { ChangeLogEntry } from '../types'
+import { ACTOR_KIND_LABEL, type ActorKind, type ChangeLogEntry } from '../types'
 import ChangeLogRow from './ChangeLogRow'
 
 /** 응답이 빠르면 뼈대 줄이 번쩍이지 않게 잠깐 뒤에 보임 (다른 표와 같음) */
@@ -42,8 +42,6 @@ interface ChangeLogTableProps {
   counts: Record<ChangeLogTab, number> | null
   filters: ChangeLogFilters
   onFilterChange: <K extends keyof ChangeLogFilters>(key: K, value: ChangeLogFilters[K]) => void
-  /** 처리자 메뉴에 넣을 이름 */
-  actors: string[]
   /** 기간 · 유형 · 처리자 중 하나라도 거르는 중 */
   isFiltered?: boolean
   items: ChangeLogEntry[]
@@ -76,7 +74,6 @@ export default function ChangeLogTable({
   counts,
   filters,
   onFilterChange,
-  actors,
   isFiltered,
   items,
   selectedId,
@@ -116,9 +113,10 @@ export default function ChangeLogTable({
     { value: 'role', label: REVIEW_TYPE_LABEL.role },
     { value: 'tech', label: REVIEW_TYPE_LABEL.tech },
   ]
-  const actorOptions: FilterOption<string>[] = [
-    { value: 'all', label: '전체 처리자' },
-    ...actors.map((name) => ({ value: name, label: name })),
+  const actorOptions: FilterOption<'all' | ActorKind>[] = [
+    { value: 'all', label: '전체' },
+    { value: 'person', label: ACTOR_KIND_LABEL.person },
+    { value: 'system', label: ACTOR_KIND_LABEL.system },
   ]
   const range = total === 0 ? '0건' : `${total}건 중 ${pageStart + 1}–${pageStart + items.length}`
 

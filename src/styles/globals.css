@@ -60,9 +60,11 @@
   --color-green-50: #eef6e8;
   --color-green-500: #6db33f;
   --color-green-700: #3f7a1f;
+  --color-green-muted: #67a64b; /* 정규화 진행률 확정 (data-positive보다 톤 다운) */
   --color-yellow-50: #fff4d6;
   --color-yellow-700: #9a6b00;
   --color-navy-50: #e8edf6;
+  --color-red-muted: #d4404f; /* 정규화 진행률 대기 (SK 레드보다 톤 다운) */
   --color-orange-500: #f26a2a; /* 로그인 물결 그라데이션 끝 (Figma Brand Shape) */
   --color-orange-700: #d9531e; /* 랜딩 SK 사원증 '주식회사 · SKALA' (실제 사원증의 진한 주황) */
   --color-orange-300: #f79a6c; /* 결과 인물 머리글자 그라데이션의 밝은 쪽 (Figma Graph Node / Person) */
@@ -134,6 +136,8 @@
   --color-data-positive: var(--color-green-500);
   --color-data-caution: var(--color-sk-yellow);
   --color-data-negative: var(--color-sk-red);
+  --color-data-done: var(--color-green-muted); /* 확정 (자동 확정 + 검토 완료) */
+  --color-data-waiting: var(--color-red-muted); /* 확정 전 대기 */
   --color-data-idle: var(--color-gray-300);
 
   /* ── Semantic: 관계 그래프 (Figma User1 / Main 그래프 · 범례) ── */

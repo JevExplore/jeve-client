@@ -10,17 +10,33 @@ const BASELINE = 164
 const PLOT_HEIGHT = 150
 const STEP = 25
 
-/** 점들을 부드러운 곡선으로 잇는 path (Catmull-Rom → 베지어) */
+/**
+ * 점들을 부드러운 곡선으로 잇는 path — 단조 보간 (Fritsch–Carlson, d3 curveMonotoneX와 같음).
+ * 이웃한 두 점 사이에서 곡선이 두 값 밖으로 나가지 않아 0인 날 사이에서 0 아래로 안 내려감
+ */
 function smoothPath(points: { x: number; y: number }[]) {
+  const n = points.length
+  if (n === 0) return ''
+  if (n === 1) return `M ${points[0].x} ${points[0].y}`
+  const dx = points.slice(1).map((p, i) => p.x - points[i].x)
+  const secant = points.slice(1).map((p, i) => (p.y - points[i].y) / dx[i])
+  const tangent = points.map((_, i) => {
+    if (i === 0) return secant[0]
+    if (i === n - 1) return secant[n - 2]
+    const [m0, m1] = [secant[i - 1], secant[i]]
+    // 오르다 내리거나 평평한 곳은 기울기 0 (넘치지 않게)
+    if (m0 * m1 <= 0) return 0
+    const w0 = 2 * dx[i] + dx[i - 1]
+    const w1 = dx[i] + 2 * dx[i - 1]
+    return (w0 + w1) / (w0 / m0 + w1 / m1)
+  })
   return points.reduce((d, p, i) => {
     if (i === 0) return `M ${p.x} ${p.y}`
-    const p0 = points[i - 2] ?? points[i - 1]
-    const p1 = points[i - 1]
-    const p2 = p
-    const p3 = points[i + 1] ?? p
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }
-    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }
-    return `${d} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`
+    const prev = points[i - 1]
+    const third = dx[i - 1] / 3
+    const c1 = { x: prev.x + third, y: prev.y + tangent[i - 1] * third }
+    const c2 = { x: p.x - third, y: p.y - tangent[i] * third }
+    return `${d} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p.x} ${p.y}`
   }, '')
 }
 
