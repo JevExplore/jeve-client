@@ -664,6 +664,14 @@ function skHolder(
   shade.addColorStop(1, 'transparent')
   ctx.fillStyle = shade
   ctx.fillRect(x, y, iw, 16)
+  // 빛이 왼쪽 위에서 와서 왼쪽 가장자리에도 아주 옅게
+  const side = ctx.createLinearGradient(x, 0, x + 6, 0)
+  side.addColorStop(0, t.border)
+  side.addColorStop(1, 'transparent')
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = side
+  ctx.fillRect(x, y, 6, ih)
+  ctx.globalAlpha = 1
 }
 
 /** 종이 테두리 (안을 다 그린 뒤 덮음) */
