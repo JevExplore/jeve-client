@@ -576,8 +576,8 @@ const SK_INSERT = { x: 32, y: 126, w: UNIT_W - 64, h: SK_FACE_H - 126 - 40, r: 1
 /** 왼쪽 위 SK 로고 — 로고 전체 높이와 왼쪽 위 자리 (단위 좌표, 원본 로고 30 높이 기준) */
 const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
-/** 원본 로고(30 높이)에서 '주식회사'가 시작하는 가로 자리 — 'SK' 글자(0~21.5) 오른쪽, 실제 사원증 사진 기준 */
-const SK_AFFILIATION_X = 26
+/** 원본 로고(30 높이)에서 '주식회사'가 시작하는 가로 자리 — 'SK' 글자(0~21.5) 오른쪽, 오른쪽 날개 아래 끝(26에서 19.75)에 안 닿는 곳 */
+const SK_AFFILIATION_X = 30
 /** SK 사원증 앞면의 나비 자리 (카드 앞면 비율 0~1) — 스크롤하면 여기서 나비 점이 나옴 */
 const SK_LOGO = {
   u: (SK_MARK.x + (WINGS_BOX[0] + WINGS_BOX[2] / 2) * SK_MARK_K) / UNIT_W,
@@ -690,18 +690,18 @@ function skMark(ctx: CanvasRenderingContext2D, t: BadgeTokens, wingAlpha: number
 
 /** 로고 옆 소속 — SK 글자 옆에 주식회사, 그 아래 SKALA (실제 사원증의 "주식회사 / AX" 자리) */
 function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
-  // 실제 사원증처럼 'SK' 글자와 같은 줄, 나비 오른쪽 날개 바로 아래 (날개 아래 끝에 안 닿게)
+  // 실제 사원증처럼 'SK' 글자와 같은 줄(아래 끝 맞춤), 나비 오른쪽 날개 끝 바로 아래 — 주황
   const x = SK_MARK.x + SK_AFFILIATION_X * SK_MARK_K
-  const baseline = SK_MARK.y + SK_MARK.h + 4
+  const baseline = SK_MARK.y + SK_MARK.h
   ctx.save()
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = t.red
-  ctx.font = `500 31px ${t.font}`
+  ctx.fillStyle = t.orange
+  ctx.font = `500 30px ${t.font}`
   ctx.fillText('주식회사', x, baseline)
   ctx.font = `600 18px ${t.font}`
   ctx.letterSpacing = '3px'
-  ctx.fillText('SKALA', x + 32, baseline + 25)
+  ctx.fillText('SKALA', x + 30, baseline + 26)
   ctx.restore()
 }
 
