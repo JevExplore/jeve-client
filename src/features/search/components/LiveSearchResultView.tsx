@@ -107,19 +107,33 @@ function summarizeTurn(
 ): Omit<TurnHistoryEntry, 'question' | 'askedAt'> {
   const shapeType = response.shape?.type ?? 'find'
   const rows = response.rows ?? []
-  const count = response.total ?? rows.length
-  if (shapeType !== 'find' && shapeType !== 'top_n') {
+  const isPeople =
+    shapeType === 'find' ||
+    shapeType === 'top_n' ||
+    (shapeType === 'table' && response.shape?.kind === 'person')
+  if (!isPeople) {
     const label = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
     return { summary: `${formatTotalBadge(response)} · ${label}`, empty: rows.length === 0 }
   }
-  if (rows.length === 0) return { summary: '0명 · 맞는 사람이 없어요', empty: true }
-  const names = rows.slice(0, NAMES_SHOWN).map(resolvePersonName)
+  // 행에 이름이 없으면(id만) people 요약에서 이름을 찾음. 행이 비면 people로
+  const people = response.people ?? []
+  const personRows = rows.length > 0 ? rows : people
+  const count = response.total ?? personRows.length
+  if (count === 0) return { summary: '0명 · 맞는 사람이 없어요', empty: true }
+  const namesById = new Map(
+    people.map((person) => [resolvePersonId(person), resolvePersonName(person)]),
+  )
+  const names = personRows
+    .slice(0, NAMES_SHOWN)
+    .map((row) => {
+      const name = resolvePersonName(row)
+      return name === '-' ? (namesById.get(resolvePersonId(row)) ?? '-') : name
+    })
+    .filter((name) => name !== '-')
+  const head = response.total == null ? `${count}명 이상` : `${count}명`
   const rest = Math.max(count - names.length, 0)
-  const head = response.total == null ? `${rows.length}명 이상` : `${count}명`
-  return {
-    summary: `${head} · ${names.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`,
-    empty: false,
-  }
+  const who = names.length > 0 ? ` · ${names.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}` : ''
+  return { summary: `${head}${who}`, empty: false }
 }
 
 function formatCell(value: unknown): string {
