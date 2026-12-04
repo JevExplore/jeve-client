@@ -53,6 +53,7 @@ export default function ChangeLogPage() {
         hasMore={log.hasMore}
         canLoadMore={log.canLoadMore}
         isLoadingMore={log.isLoadingMore}
+        loading={log.isPending}
         failure={
           log.isDenied ? (
             '처리 내역을 볼 권한이 없어요.'
