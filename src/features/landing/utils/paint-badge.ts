@@ -703,7 +703,7 @@ function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
   ctx.fillText('주식회사', x, baseline)
   ctx.font = `600 18px ${t.font}`
   ctx.letterSpacing = '3px'
-  ctx.fillText('SKALA', x + 30, baseline + 26)
+  ctx.fillText('SKALA', x + 1, baseline + 26)
   ctx.restore()
 }
 
