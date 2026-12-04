@@ -659,17 +659,11 @@ function skHolder(
     ctx.globalAlpha = 1
   }
   ctx.clip()
-  // 빛이 왼쪽 위에서 와서 케이스 테두리가 종이 위 · 왼쪽 가장자리에 그림자를 드리움
   const shade = ctx.createLinearGradient(0, y, 0, y + 16)
   shade.addColorStop(0, t.border)
   shade.addColorStop(1, 'transparent')
   ctx.fillStyle = shade
   ctx.fillRect(x, y, iw, 16)
-  const sideShade = ctx.createLinearGradient(x, 0, x + 12, 0)
-  sideShade.addColorStop(0, t.border)
-  sideShade.addColorStop(1, 'transparent')
-  ctx.fillStyle = sideShade
-  ctx.fillRect(x, y, 12, ih)
 }
 
 /** 종이 테두리 (안을 다 그린 뒤 덮음) */
