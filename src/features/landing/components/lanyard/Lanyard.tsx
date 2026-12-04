@@ -217,7 +217,7 @@ const CARD_SIZES: Record<string, [number, number]> = {
   portrait: [1.6, 2.25],
   landscape: [2.25, 1.6],
   /** JevE 추가 — 실제 사원증 케이스처럼 좁고 긴 카드 */
-  tall: [1.0, 2.5],
+  tall: [1.0, 2.36],
 }
 const ANCHORS: Record<string, number> = { left: 0.27, center: 0.5, right: 0.73 }
 const THICKNESS = 0.034

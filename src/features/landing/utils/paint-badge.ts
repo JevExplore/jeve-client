@@ -64,6 +64,7 @@ interface BadgeTokens {
   blue: string
   red: string
   orange: string
+  orangeDeep: string
   white: string
   navy50: string
   peach50: string
@@ -89,6 +90,7 @@ function readTokens(): BadgeTokens {
     blue: read('--color-sk-blue'),
     red: read('--color-sk-red'),
     orange: read('--color-sk-orange'),
+    orangeDeep: read('--color-orange-700'),
     white: read('--color-white'),
     navy50: read('--color-navy-50'),
     peach50: read('--color-peach-50'),
@@ -568,13 +570,26 @@ export function paintBadgeBackMinimal(
 
 /* ───────────── 실제 SK 사원증 모양 (좁고 긴 흰 케이스 · 위 덮개 · 안쪽 종이) ───────────── */
 
-/** Lanyard 'tall' 카드 비율 (1.0 × 2.5)과 같은 앞면 높이 */
-const SK_FACE_H = (UNIT_W * 2.5) / 1.0
+/** Lanyard 'tall' 카드 비율 (1.0 × 2.36, 실제 사원증 케이스 사진 비율)과 같은 앞면 높이 */
+const SK_FACE_H = (UNIT_W * 2.36) / 1.0
 /** 안쪽 종이 자리 (단위 좌표) */
-const SK_INSERT = { x: 32, y: 140, w: UNIT_W - 64, h: SK_FACE_H - 140 - 40, r: 14 }
+// 아래 케이스 테두리는 옆 테두리만큼 얇게 (실제 사원증처럼 종이가 아래 끝까지)
+const SK_INSERT_INSET = 32
+const SK_INSERT_TOP = 126
+const SK_INSERT = {
+  x: SK_INSERT_INSET,
+  y: SK_INSERT_TOP,
+  w: UNIT_W - SK_INSERT_INSET * 2,
+  h: SK_FACE_H - SK_INSERT_TOP - SK_INSERT_INSET,
+  r: 14,
+}
 /** 왼쪽 위 SK 로고 — 로고 전체 높이와 왼쪽 위 자리 (단위 좌표, 원본 로고 30 높이 기준) */
-const SK_MARK = { x: 58, y: 170, h: 64 }
+const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
+/** 원본 로고(30 높이)에서 '주식회사'가 시작하는 가로 자리 — 'SK' 글자(0~21.5) 오른쪽, 오른쪽 날개 아래 끝(26에서 19.75)에 안 닿는 곳 */
+const SK_AFFILIATION_X = 30
+/** 이름 폭 — 사원증 가로(UNIT_W)의 절반 */
+const NAME_W = UNIT_W * 0.5
 /** SK 사원증 앞면의 나비 자리 (카드 앞면 비율 0~1) — 스크롤하면 여기서 나비 점이 나옴 */
 const SK_LOGO = {
   u: (SK_MARK.x + (WINGS_BOX[0] + WINGS_BOX[2] / 2) * SK_MARK_K) / UNIT_W,
@@ -597,7 +612,7 @@ const BIG_WING_PATH =
 const BIG_WING_FROM = [288, 210] as const
 const BIG_WING_TO = [935, 580] as const
 /** 종이 안 자리 (왼쪽 위 모서리 기준) · 크기 — 사진처럼 S자 곡선까지 다 보이고 오른쪽 날개만 살짝 잘림 */
-const BIG_WING_AT = { x: 44, y: 324, scale: 0.72 }
+const BIG_WING_AT = { x: 40, y: 336, scale: 0.75 }
 
 /** 흰 플라스틱 케이스 · 위 덮개 · 안쪽 종이 틀을 그리고, 종이 안만 그리게 잘라 둠 (부르기 전에 save, 다 그리고 restore) */
 function skHolder(
@@ -626,7 +641,7 @@ function skHolder(
   ctx.restore()
 
   // 위 덮개 (끈 고리 구멍이 지나감) — 아래에 옅은 그림자
-  const flap = { x: w * 0.2, y: -20, w: w * 0.6, h: 100 }
+  const flap = { x: w * 0.23, y: -20, w: w * 0.54, h: 80 }
   ctx.save()
   ctx.shadowColor = t.border
   ctx.shadowBlur = 10
@@ -657,6 +672,14 @@ function skHolder(
   shade.addColorStop(1, 'transparent')
   ctx.fillStyle = shade
   ctx.fillRect(x, y, iw, 16)
+  // 빛이 왼쪽 위에서 와서 왼쪽 가장자리에도 아주 옅게
+  const side = ctx.createLinearGradient(x, 0, x + 6, 0)
+  side.addColorStop(0, t.border)
+  side.addColorStop(1, 'transparent')
+  ctx.globalAlpha = 0.4
+  ctx.fillStyle = side
+  ctx.fillRect(x, y, 6, ih)
+  ctx.globalAlpha = 1
 }
 
 /** 종이 테두리 (안을 다 그린 뒤 덮음) */
@@ -687,19 +710,26 @@ function skMark(ctx: CanvasRenderingContext2D, t: BadgeTokens, wingAlpha: number
 
 /** 로고 옆 소속 — SK 글자 옆에 주식회사, 그 아래 SKALA (실제 사원증의 "주식회사 / AX" 자리) */
 function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
-  const x = SK_MARK.x + 38.4 * SK_MARK_K + 8
-  const baseline = SK_MARK.y + SK_MARK.h - 4
+  // 실제 사원증처럼 'SK' 글자와 같은 줄(아래 끝 맞춤), 나비 오른쪽 날개 끝 바로 아래 — 진한 주황
+  const x = SK_MARK.x + SK_AFFILIATION_X * SK_MARK_K
+  const baseline = SK_MARK.y + SK_MARK.h
   ctx.save()
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = t.red
-  ctx.font = `500 27px ${t.font}`
-  ctx.letterSpacing = '1px'
+  ctx.fillStyle = t.orangeDeep
+  ctx.font = `700 30px ${t.font}`
   ctx.fillText('주식회사', x, baseline)
-  ctx.font = `600 18px ${t.font}`
+  ctx.font = `800 18px ${t.font}`
   ctx.letterSpacing = '3px'
-  ctx.fillText('SKALA', x, baseline + 28)
+  ctx.fillText('SKALA', x + 1, baseline + 26)
   ctx.restore()
+}
+
+/** 글자 크기 size로 그렸을 때 maxW를 넘으면 들어오게 줄인 크기 (font의 %s 자리에 크기) */
+/** text가 width 폭이 되는 글자 크기 (font의 %s 자리에 크기) */
+function sizeForWidth(ctx: CanvasRenderingContext2D, text: string, width: number, font: string) {
+  ctx.font = font.replace('%s', '100')
+  return Math.floor((100 * width) / ctx.measureText(text).width)
 }
 
 /**
@@ -743,13 +773,18 @@ export function paintBadgeFrontSk(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = t.ink
+  // 이름은 사원증 가로 절반 넘게(이름 길이와 상관없이 같은 폭), 영문 이름은 사진 비율
   ctx.save()
-  ctx.font = `700 54px ${t.font}`
   ctx.letterSpacing = '2px'
-  ctx.fillText(person.name, SK_MARK.x - 2, 376)
+  const nameFont = `700 %spx ${t.font}`
+  const nameSize = sizeForWidth(ctx, person.name, NAME_W, nameFont)
+  ctx.font = nameFont.replace('%s', String(nameSize))
+  ctx.fillText(person.name, SK_MARK.x - 2, 362)
   ctx.restore()
-  ctx.font = `500 29px ${t.font}`
-  ctx.fillText(person.en, SK_MARK.x, 428)
+  const enFont = `500 %spx ${t.font}`
+  const enSize = Math.min(36, sizeForWidth(ctx, person.en, NAME_W, enFont))
+  ctx.font = enFont.replace('%s', String(enSize))
+  ctx.fillText(person.en, SK_MARK.x + 2, 412)
   ctx.restore()
 
   skInsertEdge(ctx, t)
@@ -776,7 +811,7 @@ export function paintBadgeBackSk(
   skHolder(ctx, t, w, h, false)
 
   // 증명사진 4:5 — 가운데, 둥근 모서리 · 옅은 테두리
-  const photo = { w: 256, h: 320, y: iy + 56, r: 12 }
+  const photo = { w: 232, h: 290, y: iy + 48, r: 12 }
   const px = cx - photo.w / 2
   ctx.save()
   roundRect(ctx, px, photo.y, photo.w, photo.h, photo.r)
@@ -797,14 +832,14 @@ export function paintBadgeBackSk(
   ctx.save()
   ctx.font = `700 56px ${t.font}`
   ctx.letterSpacing = '2px'
-  ctx.fillText(person.name, cx + 1, photo.y + photo.h + 84)
+  ctx.fillText(person.name, cx + 1, photo.y + photo.h + 80)
   ctx.restore()
   ctx.fillStyle = t.secondary
   ctx.font = `500 26px ${t.font}`
-  ctx.fillText(person.en, cx, photo.y + photo.h + 124)
+  ctx.fillText(person.en, cx, photo.y + photo.h + 118)
 
   // 빨강 → 주황 짧은 줄
-  const ruleY = photo.y + photo.h + 156
+  const ruleY = photo.y + photo.h + 148
   const rule = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0)
   rule.addColorStop(0, t.red)
   rule.addColorStop(1, t.orange)
@@ -816,14 +851,14 @@ export function paintBadgeBackSk(
   ctx.fillStyle = t.red
   ctx.font = `700 16px ${t.font}`
   ctx.letterSpacing = '2.4px'
-  ctx.fillText('ROLE', cx + 1.2, ruleY + 62)
+  ctx.fillText('ROLE', cx + 1.2, ruleY + 56)
   ctx.restore()
   ctx.font = `700 24px ${t.font}`
-  const chipH = 54
+  const chipH = 52
   const gap = 10
   const widths = person.roles.map((role) => ctx.measureText(role).width + 40)
   let x = cx - (widths.reduce((sum, cw) => sum + cw, 0) + gap * (widths.length - 1)) / 2
-  const chipY = ruleY + 82
+  const chipY = ruleY + 74
   ctx.textBaseline = 'middle'
   ctx.lineWidth = 2
   for (const [i, role] of person.roles.entries()) {
