@@ -578,8 +578,8 @@ const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
 /** 원본 로고(30 높이)에서 '주식회사'가 시작하는 가로 자리 — 'SK' 글자(0~21.5) 오른쪽, 오른쪽 날개 아래 끝(26에서 19.75)에 안 닿는 곳 */
 const SK_AFFILIATION_X = 30
-/** 이름 폭 — 사원증 가로(UNIT_W)의 절반 조금 넘게 */
-const NAME_W = UNIT_W * 0.54
+/** 이름 폭 — 사원증 가로(UNIT_W)의 절반 */
+const NAME_W = UNIT_W * 0.5
 /** SK 사원증 앞면의 나비 자리 (카드 앞면 비율 0~1) — 스크롤하면 여기서 나비 점이 나옴 */
 const SK_LOGO = {
   u: (SK_MARK.x + (WINGS_BOX[0] + WINGS_BOX[2] / 2) * SK_MARK_K) / UNIT_W,
@@ -764,7 +764,7 @@ export function paintBadgeFrontSk(
   ctx.fillText(person.name, SK_MARK.x - 2, 362)
   ctx.restore()
   const enFont = `500 %spx ${t.font}`
-  const enSize = Math.min(38, sizeForWidth(ctx, person.en, NAME_W, enFont))
+  const enSize = Math.min(36, sizeForWidth(ctx, person.en, NAME_W, enFont))
   ctx.font = enFont.replace('%s', String(enSize))
   ctx.fillText(person.en, SK_MARK.x + 2, 412)
   ctx.restore()
