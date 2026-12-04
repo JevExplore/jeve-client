@@ -114,7 +114,7 @@ export default function ChangeLogTable({
     { value: 'tech', label: REVIEW_TYPE_LABEL.tech },
   ]
   const actorOptions: FilterOption<'all' | ActorKind>[] = [
-    { value: 'all', label: '전체 처리자' },
+    { value: 'all', label: '전체' },
     { value: 'person', label: ACTOR_KIND_LABEL.person },
     { value: 'system', label: ACTOR_KIND_LABEL.system },
   ]
