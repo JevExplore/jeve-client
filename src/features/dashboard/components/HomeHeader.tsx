@@ -13,7 +13,7 @@ export default function HomeHeader({ adminName }: HomeHeaderProps) {
   const [today] = useState(() => formatDateWithWeekday(new Date()))
 
   return (
-    <header className="flex items-center justify-between gap-4">
+    <header className="flex items-end justify-between gap-4">
       <h1 className="min-w-0 truncate text-title-page text-primary">
         안녕하세요, {adminName} 관리자님
       </h1>
