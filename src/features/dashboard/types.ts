@@ -7,6 +7,8 @@ export interface NormalizationProgress {
   reviewed: number
   pending: number
   inProgress?: number
+  /** 대기 카드 수 (갈래별). 위 값은 행 단위라 한 행에 카드가 여러 갈래로 뜨면 이 값이 더 큼. 검토 대기 목록·유형별 대기와 같은 단위 */
+  pendingCards?: number
 }
 
 /** 신뢰도별 건수 */
