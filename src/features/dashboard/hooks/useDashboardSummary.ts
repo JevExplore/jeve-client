@@ -147,7 +147,8 @@ export function mapSummary(summary: DashboardSummary) {
 /** 관리자 홈 요약 — GET /api/v1/admin/dashboard/summary 연동 */
 export function useDashboardSummary(top = 10) {
   const session = useQuerySession()
-  const query = useQuery(dashboardQueries.summary(session, top))
+  // 탭으로 돌아오면 다시 받음 (검토 목록 · 사이드바 개수와 같게. 그동안 다른 관리자가 처리했을 수 있음)
+  const query = useQuery({ ...dashboardQueries.summary(session, top), refetchOnWindowFocus: true })
 
   const mapped = useMemo(() => {
     if (!query.data) {

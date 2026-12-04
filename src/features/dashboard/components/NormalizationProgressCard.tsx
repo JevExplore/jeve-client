@@ -16,6 +16,7 @@ export default function NormalizationProgressCard({
   const unit = progress.unit === 'cell' ? '건' : '행'
   const confirmed = autoConfirmed + reviewed
   const percent = total === 0 ? 0 : Math.floor((confirmed / total) * 1000) / 10
+  const rest = total - confirmed - inProgress - pending
 
   const segments = [
     { key: 'confirmed', value: confirmed, className: 'bg-data-done' },
@@ -23,6 +24,8 @@ export default function NormalizationProgressCard({
       ? [{ key: 'inProgress', value: inProgress, className: 'bg-data-caution' }]
       : []),
     { key: 'pending', value: pending, className: 'bg-data-waiting' },
+    // 전체에는 들어가지만 막대에 안 보이는 건(수정 요청 등)은 빈 칸으로 둠. 안 두면 확정·대기가 막대를 다 채워 퍼센트와 어긋남
+    ...(rest > 0 ? [{ key: 'rest', value: rest, className: 'bg-transparent' }] : []),
   ]
 
   return (
