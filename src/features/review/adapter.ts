@@ -78,11 +78,16 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
       text(row.client) ||
       clientIssue?.target ||
       ''
-    source = projectIssue?.target ?? text(row.projectName)
-    context = [client, period].filter(Boolean).join(' · ')
+    // 고객사·프로젝트 카드의 context.row에는 고객사·프로젝트명 칸이 없음 (jev가 판정 대상이라 빼고 줌. 역할·기술 카드에만 있음)
+    // → 원천 프로젝트명은 프로젝트 이슈의 target뿐. 고객사만 못 정한 카드는 원천 프로젝트명이 없어서 고객사 표기를 원문으로 보여줌
+    const projectName = projectIssue?.target ?? text(row.projectName)
+    const clientOnly = !projectIssue && clientIssue !== undefined
+    source = projectName || (clientOnly ? client : '')
+    // 원문이 고객사 표기면 설명 줄에 같은 표기를 또 쓰지 않음
+    context = [source === client ? '' : client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
-    const pieceText = !projectIssue && clientIssue ? client || source : source
-    approvesClient = !projectIssue && clientIssue !== undefined && card.preHire === true
+    const pieceText = clientOnly ? client || source : source
+    approvesClient = clientOnly && card.preHire === true
     const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
     pieces = [
       { text: pieceText, candidates: issueForCandidates ? toCandidates(issueForCandidates) : [] },
@@ -90,7 +95,7 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     // 마스터 전체에서 고르는 건 프로젝트뿐. 고객사만 못 정한 카드는 후보에서만 고르고, 후보가 없거나 입사 후면 수정 요청
     pickFromMaster = projectIssue !== undefined
     raw.push(
-      { label: '프로젝트명', value: source },
+      { label: '프로젝트명', value: projectName },
       { label: '고객사', value: client },
       { label: '기간', value: period },
     )
