@@ -7,6 +7,7 @@ import { COLUMN_HEAD_SPACE, separated, withColumnHeadRoom } from './layouts'
 
 const kinds: Record<string, NodeKind> = {
   D1: 'domain',
+  D2: 'domain',
   C1: 'client',
   C2: 'client',
   P1: 'program',
@@ -72,6 +73,17 @@ describe('separated', () => {
     expect(result.get('C1')).toEqual({ x: 0, y: 86 })
     const d1 = result.get('D1')!
     expect(top('C1', 86) - bottom('D1', d1.y)).toBeGreaterThanOrEqual(COLUMN_HEAD_SPACE - 1e-6)
+  })
+
+  it('열 이름이 붙지 않는 카드는 카드 틈만 지켜서 제자리에 돌아옴', () => {
+    // 맨 위 고객사(C2) 아래 도메인 두 장 사이로 고객사(C1)를 다시 켬 — C1에는 열 이름이 없음
+    const restored = new Map([
+      ['C2', { x: 0, y: -100 }],
+      ['D1', { x: 0, y: 22 }],
+      ['C1', { x: 0, y: 84 }],
+      ['D2', { x: 0, y: 150 }],
+    ])
+    expect(separated(cy, restored, new Set(['C1']), true).get('C1')).toEqual({ x: 0, y: 84 })
   })
 
   it('열 배치가 아니면 카드 틈만 지킴', () => {

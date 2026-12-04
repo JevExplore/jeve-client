@@ -140,7 +140,7 @@ const OVERLAP_SLACK = 0.5
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
  * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
- * @param headRoom 열 배치 — 위아래로 놓인 다른 종류 카드 사이는 열 이름 자리만큼 띄움
+ * @param headRoom 열 배치 — 열 이름이 붙는 카드(종류마다 맨 위)와 그 위 다른 종류 카드 사이는 열 이름 자리만큼 띄움
  */
 export function separated(
   cy: Core,
@@ -154,10 +154,26 @@ export function separated(
     return { id, kind, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
   })
   type Card = (typeof cards)[number]
-  const verticalClearance = (a: Card, b: Card) =>
-    (a.h + b.h) / 2 + (headRoom && a.kind !== b.kind ? COLUMN_HEAD_SPACE : CARD_GAP)
+  // 종류마다 열 이름이 붙는 카드 (columnHeads와 같은 기준) — 카드가 움직이면 바뀌어서 매번 다시 잡음
+  const heads = new Map<NodeKind, Card>()
+  const refreshHeads = () => {
+    if (!headRoom) return
+    heads.clear()
+    for (const card of cards) {
+      const first = heads.get(card.kind)
+      if (!first || card.y < first.y || (card.y === first.y && card.x < first.x)) {
+        heads.set(card.kind, card)
+      }
+    }
+  }
+  const verticalClearance = (a: Card, b: Card) => {
+    const lower = a.y <= b.y ? b : a
+    const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
+    return (a.h + b.h) / 2 + (needsHead ? COLUMN_HEAD_SPACE : CARD_GAP)
+  }
   let settledAll = false
   for (let round = 0; round < 50; round++) {
+    refreshHeads()
     let moved = false
     for (let i = 0; i < cards.length; i++) {
       for (let j = i + 1; j < cards.length; j++) {
@@ -193,6 +209,7 @@ export function separated(
   }
   // 고정 카드 사이에 끼어 위아래로 번갈아 밀리기만 했으면, 아직 겹치는 카드는 같은 줄 카드들 오른쪽 빈자리로
   if (!settledAll) {
+    refreshHeads()
     for (const card of cards) {
       if (!card.move) continue
       const sameRow = cards.filter(
