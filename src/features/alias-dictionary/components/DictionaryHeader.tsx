@@ -15,17 +15,12 @@ export default function DictionaryHeader({
   onAdd,
 }: DictionaryHeaderProps) {
   return (
-    <header className="flex items-end justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <h1 className="text-title-page text-primary">별칭 사전</h1>
-          <span className="rounded-full bg-subtle py-0.75 pr-2.5 pl-2 text-small-medium text-secondary">
-            dictionary {version}
-          </span>
-        </div>
-        <p className="truncate text-body-large text-secondary">
-          제각각 적힌 표기를 표준 코드 하나로 확정하는 목록
-        </p>
+    <header className="flex items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <h1 className="text-title-page text-primary">별칭 사전</h1>
+        <span className="rounded-full bg-subtle py-0.75 pr-2.5 pl-2 text-small-medium text-secondary">
+          dictionary {version}
+        </span>
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5">

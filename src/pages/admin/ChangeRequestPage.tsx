@@ -75,7 +75,6 @@ function ChangeRequestList({
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-7 pt-7 pb-6">
       <ReviewHeader
         title="수정 요청"
-        description="작성자에게 수정을 요청한 표기예요. 작성자가 원천을 고치면 검토 대기에 다시 올라와요."
         total={blocked ? null : list.counts.all}
         query={list.query}
         searchLabel="이름 · 표기 · 코드 · 메모 · 보낸 사람 검색"

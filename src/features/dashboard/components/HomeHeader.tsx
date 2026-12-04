@@ -14,10 +14,9 @@ export default function HomeHeader({ adminName }: HomeHeaderProps) {
 
   return (
     <header className="flex items-center justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h1 className="truncate text-title-page text-primary">안녕하세요, {adminName} 관리자님</h1>
-        <p className="text-body-lead text-secondary">오늘도 좋은 하루입니다.</p>
-      </div>
+      <h1 className="min-w-0 truncate text-title-page text-primary">
+        안녕하세요, {adminName} 관리자님
+      </h1>
 
       <div className="flex shrink-0 items-center gap-2">
         <Icon name="calendar" size={18} className="text-icon-default" />
