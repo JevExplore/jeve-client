@@ -578,6 +578,8 @@ const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
 /** 원본 로고(30 높이)에서 '주식회사'가 시작하는 가로 자리 — 'SK' 글자(0~21.5) 오른쪽, 오른쪽 날개 아래 끝(26에서 19.75)에 안 닿는 곳 */
 const SK_AFFILIATION_X = 30
+/** 이름 폭 — 사원증 가로(UNIT_W)의 절반 조금 넘게 */
+const NAME_W = UNIT_W * 0.54
 /** SK 사원증 앞면의 나비 자리 (카드 앞면 비율 0~1) — 스크롤하면 여기서 나비 점이 나옴 */
 const SK_LOGO = {
   u: (SK_MARK.x + (WINGS_BOX[0] + WINGS_BOX[2] / 2) * SK_MARK_K) / UNIT_W,
@@ -706,16 +708,10 @@ function skAffiliation(ctx: CanvasRenderingContext2D, t: BadgeTokens) {
 }
 
 /** 글자 크기 size로 그렸을 때 maxW를 넘으면 들어오게 줄인 크기 (font의 %s 자리에 크기) */
-function fitSize(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  size: number,
-  maxW: number,
-  font: string,
-) {
-  ctx.font = font.replace('%s', String(size))
-  const width = ctx.measureText(text).width
-  return width > maxW ? Math.floor((size * maxW) / width) : size
+/** text가 width 폭이 되는 글자 크기 (font의 %s 자리에 크기) */
+function sizeForWidth(ctx: CanvasRenderingContext2D, text: string, width: number, font: string) {
+  ctx.font = font.replace('%s', '100')
+  return Math.floor((100 * width) / ctx.measureText(text).width)
 }
 
 /**
@@ -759,15 +755,18 @@ export function paintBadgeFrontSk(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = t.ink
-  // 이름 크기 · 간격은 실제 사원증 사진 비율. 긴 이름은 종이 안에 들어오게 줄임
-  const maxW = ix + SK_INSERT.w - SK_MARK.x - 24
+  // 이름은 사원증 가로 절반 넘게(이름 길이와 상관없이 같은 폭), 영문 이름은 사진 비율
   ctx.save()
   ctx.letterSpacing = '2px'
-  ctx.font = `700 ${fitSize(ctx, person.name, 58, maxW, `700 %spx ${t.font}`)}px ${t.font}`
-  ctx.fillText(person.name, SK_MARK.x - 2, 346)
+  const nameFont = `700 %spx ${t.font}`
+  const nameSize = sizeForWidth(ctx, person.name, NAME_W, nameFont)
+  ctx.font = nameFont.replace('%s', String(nameSize))
+  ctx.fillText(person.name, SK_MARK.x - 2, 362)
   ctx.restore()
-  ctx.font = `500 ${fitSize(ctx, person.en, 31, maxW, `500 %spx ${t.font}`)}px ${t.font}`
-  ctx.fillText(person.en, SK_MARK.x + 2, 390)
+  const enFont = `500 %spx ${t.font}`
+  const enSize = Math.min(38, sizeForWidth(ctx, person.en, NAME_W, enFont))
+  ctx.font = enFont.replace('%s', String(enSize))
+  ctx.fillText(person.en, SK_MARK.x + 2, 412)
   ctx.restore()
 
   skInsertEdge(ctx, t)
