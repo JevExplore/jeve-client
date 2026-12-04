@@ -121,6 +121,9 @@ export interface ReviewDecision {
   note?: string
   itemIds?: string[]
   projectId?: string
+  /** 입사 전 이력의 고객사 확정 (preHire와 함께) */
+  clientId?: string
+  preHire?: boolean
   registerAlias?: boolean
   aliases?: { text: string; itemId: string }[]
 }

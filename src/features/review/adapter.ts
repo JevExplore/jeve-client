@@ -64,10 +64,12 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
   let pieces: ReviewPiece[]
   // '목록에 없음'에서 마스터 전체를 찾아 고를 수 있는지 (프로젝트 projectId, 역할·기술 itemIds 둘 다 후보 밖 마스터 코드를 받음)
   let pickFromMaster: boolean
+  let approvesClient = false
   const raw: ReviewItem['raw'] = []
 
   if (type === 'project') {
-    // 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게, 프로젝트 이슈가 없으면 후보 없음(수정 요청)
+    // 프로젝트 이슈가 있으면 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게 한다.
+    // 고객사만 못 정한 카드는 입사 전 이력일 때만 고객사 후보로 승인함 (서버: 입사 전은 client_id, 입사 후는 project_id 필수)
     const projectIssue = card.issues.find((i) => i.field === 'project')
     const clientIssue = card.issues.find((i) => i.field === 'client')
     const client = card.steps?.find((s) => s.field === 'client')?.text ?? text(row.client)
@@ -75,8 +77,12 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     context = [client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
     const pieceText = !projectIssue && clientIssue ? client || clientIssue.target || source : source
-    pieces = [{ text: pieceText, candidates: projectIssue ? toCandidates(projectIssue) : [] }]
-    // 고객사만 못 정한 카드는 고를 프로젝트가 없어서 지금처럼 수정 요청
+    approvesClient = !projectIssue && clientIssue !== undefined && card.preHire === true
+    const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
+    pieces = [
+      { text: pieceText, candidates: issueForCandidates ? toCandidates(issueForCandidates) : [] },
+    ]
+    // 마스터 전체에서 고르는 건 프로젝트뿐. 고객사만 못 정한 카드는 후보에서만 고르고, 후보가 없거나 입사 후면 수정 요청
     pickFromMaster = projectIssue !== undefined
     raw.push(
       { label: '프로젝트명', value: source },
@@ -134,6 +140,7 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     rawNote: text(row.achievement) || undefined,
     pieces,
     pickFromMaster,
+    approvesClient,
   }
 }
 
@@ -186,7 +193,10 @@ export function toDecision(
   }
 
   if (item.type === 'project') {
-    return { ...base, action: 'approve', projectId: String(choices[0]) }
+    const code = String(choices[0])
+    return item.approvesClient
+      ? { ...base, action: 'approve', clientId: code, preHire: true }
+      : { ...base, action: 'approve', projectId: code }
   }
 
   const chosen = item.pieces.flatMap((piece, index) => {
