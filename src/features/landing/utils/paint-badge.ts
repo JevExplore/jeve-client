@@ -571,8 +571,8 @@ export function paintBadgeBackMinimal(
 /** Lanyard 'tall' 카드 비율 (1.0 × 2.36, 실제 사원증 케이스 사진 비율)과 같은 앞면 높이 */
 const SK_FACE_H = (UNIT_W * 2.36) / 1.0
 /** 안쪽 종이 자리 (단위 좌표) */
-// 아래 케이스 테두리도 위와 비슷하게 두꺼움 (사진 기준 종이 비율 1 : 2.07)
-const SK_INSERT = { x: 32, y: 126, w: UNIT_W - 64, h: SK_FACE_H - 126 - 130, r: 14 }
+// 아래 케이스 테두리는 옆 테두리만큼 얇게 (실제 사원증처럼 종이가 아래 끝까지)
+const SK_INSERT = { x: 32, y: 126, w: UNIT_W - 64, h: SK_FACE_H - 126 - 40, r: 14 }
 /** 왼쪽 위 SK 로고 — 로고 전체 높이와 왼쪽 위 자리 (단위 좌표, 원본 로고 30 높이 기준) */
 const SK_MARK = { x: 58, y: 159, h: 66 }
 const SK_MARK_K = SK_MARK.h / 30
@@ -600,7 +600,7 @@ const BIG_WING_PATH =
 const BIG_WING_FROM = [288, 210] as const
 const BIG_WING_TO = [935, 580] as const
 /** 종이 안 자리 (왼쪽 위 모서리 기준) · 크기 — 사진처럼 S자 곡선까지 다 보이고 오른쪽 날개만 살짝 잘림 */
-const BIG_WING_AT = { x: 40, y: 301, scale: 0.66 }
+const BIG_WING_AT = { x: 40, y: 336, scale: 0.75 }
 
 /** 흰 플라스틱 케이스 · 위 덮개 · 안쪽 종이 틀을 그리고, 종이 안만 그리게 잘라 둠 (부르기 전에 save, 다 그리고 restore) */
 function skHolder(
@@ -764,10 +764,10 @@ export function paintBadgeFrontSk(
   ctx.save()
   ctx.letterSpacing = '2px'
   ctx.font = `700 ${fitSize(ctx, person.name, 58, maxW, `700 %spx ${t.font}`)}px ${t.font}`
-  ctx.fillText(person.name, SK_MARK.x - 2, 332)
+  ctx.fillText(person.name, SK_MARK.x - 2, 346)
   ctx.restore()
   ctx.font = `500 ${fitSize(ctx, person.en, 31, maxW, `500 %spx ${t.font}`)}px ${t.font}`
-  ctx.fillText(person.en, SK_MARK.x + 2, 375)
+  ctx.fillText(person.en, SK_MARK.x + 2, 390)
   ctx.restore()
 
   skInsertEdge(ctx, t)
@@ -794,8 +794,7 @@ export function paintBadgeBackSk(
   skHolder(ctx, t, w, h, false)
 
   // 증명사진 4:5 — 가운데, 둥근 모서리 · 옅은 테두리
-  // 종이가 짧아서(사진 기준 1 : 2.07) 사진 · 간격을 줄임
-  const photo = { w: 208, h: 260, y: iy + 40, r: 12 }
+  const photo = { w: 232, h: 290, y: iy + 48, r: 12 }
   const px = cx - photo.w / 2
   ctx.save()
   roundRect(ctx, px, photo.y, photo.w, photo.h, photo.r)
@@ -816,14 +815,14 @@ export function paintBadgeBackSk(
   ctx.save()
   ctx.font = `700 56px ${t.font}`
   ctx.letterSpacing = '2px'
-  ctx.fillText(person.name, cx + 1, photo.y + photo.h + 74)
+  ctx.fillText(person.name, cx + 1, photo.y + photo.h + 80)
   ctx.restore()
   ctx.fillStyle = t.secondary
   ctx.font = `500 26px ${t.font}`
-  ctx.fillText(person.en, cx, photo.y + photo.h + 110)
+  ctx.fillText(person.en, cx, photo.y + photo.h + 118)
 
   // 빨강 → 주황 짧은 줄
-  const ruleY = photo.y + photo.h + 136
+  const ruleY = photo.y + photo.h + 148
   const rule = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0)
   rule.addColorStop(0, t.red)
   rule.addColorStop(1, t.orange)
@@ -835,14 +834,14 @@ export function paintBadgeBackSk(
   ctx.fillStyle = t.red
   ctx.font = `700 16px ${t.font}`
   ctx.letterSpacing = '2.4px'
-  ctx.fillText('ROLE', cx + 1.2, ruleY + 50)
+  ctx.fillText('ROLE', cx + 1.2, ruleY + 56)
   ctx.restore()
   ctx.font = `700 24px ${t.font}`
-  const chipH = 48
+  const chipH = 52
   const gap = 10
   const widths = person.roles.map((role) => ctx.measureText(role).width + 40)
   let x = cx - (widths.reduce((sum, cw) => sum + cw, 0) + gap * (widths.length - 1)) / 2
-  const chipY = ruleY + 66
+  const chipY = ruleY + 74
   ctx.textBaseline = 'middle'
   ctx.lineWidth = 2
   for (const [i, role] of person.roles.entries()) {
