@@ -248,6 +248,7 @@ export default function ReviewDetailPanel({
               pickFromMaster={item.pickFromMaster}
               picked={picked[0]}
               onRepick={() => setPickerIndex(0)}
+              notListedReason={item.approvesClient ? '후보에 맞는 고객사가 없을 때' : undefined}
             />
           )}
 

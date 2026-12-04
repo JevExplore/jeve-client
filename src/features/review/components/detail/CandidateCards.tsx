@@ -16,6 +16,8 @@ interface CandidateCardsProps {
   picked?: PickedMaster | null
   /** 고른 프로젝트 칸의 '다시 고르기' — 마스터 고르기를 다시 엶 */
   onRepick?: () => void
+  /** '목록에 없음 · 수정 요청' 칸의 설명 (고객사 후보 카드는 고객사 기준으로) */
+  notListedReason?: string
 }
 
 const candidateValue = (c: ReviewCandidate) => c.code ?? c.label
@@ -29,6 +31,7 @@ export default function CandidateCards({
   pickFromMaster = false,
   picked,
   onRepick,
+  notListedReason = '마스터에 맞는 프로젝트가 없을 때',
 }: CandidateCardsProps) {
   const options = [
     ...candidates.map((c) => ({
@@ -55,7 +58,7 @@ export default function CandidateCards({
         : {
             value: 'not-listed',
             title: '목록에 없음 · 작성자에게 수정 요청',
-            reason: '마스터에 맞는 프로젝트가 없을 때',
+            reason: notListedReason,
             score: '–',
           },
   ]
