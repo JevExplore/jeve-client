@@ -39,10 +39,26 @@ export interface GraphTurnView {
   personIds: ReadonlySet<string>
 }
 
+/** 그래프 안 질문 기록 상자 한 줄 = 검색 단계 하나 (처음 질문 + 꼬리 질문) */
+export interface TurnHistoryEntry {
+  question: string
+  /** 몇 명 · 누구 (사람이 아닌 답은 결과 수 · 답 모양) */
+  summary: string
+  /** 맞는 결과가 없음 */
+  empty: boolean
+  askedAt: string
+}
+
 /** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
 export interface GraphTurnProps extends GraphFollowUp {
   turn: SearchTurn
   totalLabel: string
+  /** 질문 기록 상자: 이 세션의 단계들. 고르면 그 단계 탭으로 감 */
+  turnHistory: {
+    entries: TurnHistoryEntry[]
+    current: number
+    onPick: (index: number) => void
+  }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
   askDisabledHint?: string
 }
@@ -80,6 +96,47 @@ function formatTotalBadge(response: SearchReadyResponse): string {
     return isPeople ? `${shown}명 이상` : `${shown}건 이상`
   }
   return isPeople ? `결과 ${response.total}명` : `결과 ${response.total}건`
+}
+
+/** 질문 기록 상자에 보이는 이름 수 */
+const NAMES_SHOWN = 3
+
+/** 질문 기록 한 줄 요약 — 사람 답은 몇 명 · 누구, 아니면 결과 수 · 답 모양 */
+function summarizeTurn(
+  response: SearchReadyResponse,
+): Omit<TurnHistoryEntry, 'question' | 'askedAt'> {
+  const shapeType = response.shape?.type ?? 'find'
+  const rows = response.rows ?? []
+  const isPeople =
+    shapeType === 'find' ||
+    shapeType === 'top_n' ||
+    (shapeType === 'table' && response.shape?.kind === 'person')
+  if (!isPeople) {
+    const label = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
+    return { summary: `${formatTotalBadge(response)} · ${label}`, empty: rows.length === 0 }
+  }
+  // 행 + 행에 없는 people (그래프처럼 둘을 합침). 행에 이름이 없으면(id만) people 요약에서 이름을 찾음
+  const people = response.people ?? []
+  const rowIds = new Set(rows.map(resolvePersonId).filter((id) => id !== '-'))
+  const personRows = [...rows, ...people.filter((person) => !rowIds.has(resolvePersonId(person)))]
+  const count = response.total ?? personRows.length
+  if (count === 0) return { summary: '0명 · 맞는 사람이 없어요', empty: true }
+  const namesById = new Map(
+    people.map((person) => [resolvePersonId(person), resolvePersonName(person)]),
+  )
+  // 이름을 찾은 사람만 앞에서부터 세 명
+  const names: string[] = []
+  for (const row of personRows) {
+    const rowName = resolvePersonName(row)
+    const name = rowName === '-' ? namesById.get(resolvePersonId(row)) : rowName
+    if (!name || name === '-') continue
+    names.push(name)
+    if (names.length === NAMES_SHOWN) break
+  }
+  const head = response.total == null ? `${count}명 이상` : `${count}명`
+  const rest = Math.max(count - names.length, 0)
+  const who = names.length > 0 ? ` · ${names.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}` : ''
+  return { summary: `${head}${who}`, empty: false }
 }
 
 function formatCell(value: unknown): string {
@@ -147,6 +204,15 @@ export default function LiveSearchResultView({
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
   const totalLabel = formatTotalBadge(response)
+  const turnHistoryEntries = useMemo<TurnHistoryEntry[]>(
+    () =>
+      session.turns.map((turn) => ({
+        question: turn.question || '이전 질문',
+        askedAt: turn.askedAt,
+        ...summarizeTurn(turn.response),
+      })),
+    [session.turns],
+  )
   const graphView = useMemo(
     () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
     [resolveGraph, GraphTurn, currentTurn],
@@ -306,6 +372,14 @@ export default function LiveSearchResultView({
     return true
   }
 
+  /** 단계 탭 · 질문 기록 상자에서 단계 고르기 (답을 기다리는 중에는 안 바뀜) */
+  const pickTurn = (index: number) => {
+    if (pending) return
+    setSelectedTurnIdx(index)
+    setEndState(null)
+    setErrorMessage(null)
+  }
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     void submitFollowUp(followUpText, sessionExpired)
@@ -356,19 +430,15 @@ export default function LiveSearchResultView({
         </div>
       )}
 
-      {/* 다단계 이어 묻기 탭 */}
-      {session.turns.length > 1 && (
+      {/* 다단계 이어 묻기 탭 — 그래프 화면은 그래프 안 질문 기록 상자로 단계를 고름 */}
+      {!graphView && session.turns.length > 1 && (
         <div className="flex flex-wrap items-center gap-2">
           {session.turns.map((turn, idx) => (
             <button
               key={`${turn.response.sessionId}-${idx}`}
               type="button"
               disabled={pending}
-              onClick={() => {
-                setSelectedTurnIdx(idx)
-                setEndState(null)
-                setErrorMessage(null)
-              }}
+              onClick={() => pickTurn(idx)}
               className={
                 idx === activeIdx
                   ? 'rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand disabled:opacity-60'
@@ -406,6 +476,7 @@ export default function LiveSearchResultView({
             totalLabel={totalLabel}
             onAsk={askFromGraph}
             asking={pending}
+            turnHistory={{ entries: turnHistoryEntries, current: activeIdx, onPick: pickTurn }}
             askDisabledHint={
               viewingEarlierTurn
                 ? `마지막 단계(${lastIdx + 1}단계)에서 이어서 물어보세요`

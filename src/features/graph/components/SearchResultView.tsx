@@ -18,6 +18,7 @@ import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
 import PeopleList from './people/PeopleList'
+import type { FollowUpHistory } from './query/FollowUpInput'
 import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
 import PanelOpenButton from './side/PanelOpenButton'
@@ -39,6 +40,15 @@ interface SearchResultViewProps {
    */
   onAsk?: (question: string) => boolean
   asking?: boolean
+  /**
+   * 질문 기록 상자를 검색 단계(처음 질문 + 꼬리 질문)로 채움. onAsk와 같이 줌 (그래프 안 질문이 새 단계로 쌓임)
+   * 안 주면 처음 검색 + 그래프 관계 질의 기록
+   */
+  turnHistory?: {
+    entries: { question: string; summary: string; empty: boolean; askedAt: string }[]
+    current: number
+    onPick: (index: number) => void
+  }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 */
   askDisabledHint?: string
 }
@@ -56,6 +66,7 @@ export default function SearchResultView({
   embedded = false,
   onAsk,
   asking = false,
+  turnHistory,
   askDisabledHint,
 }: SearchResultViewProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
@@ -146,6 +157,31 @@ export default function SearchResultView({
     ],
     [question, askedAt, people.length, countSummary, criteria, explorer.history],
   )
+
+  // 질문 기록 상자: 검색 단계를 받으면 단계들(고르면 그 단계 탭), 아니면 처음 검색 + 관계 질의 (고르면 그때 그래프로)
+  const turnEntries = useMemo<HistoryEntry[] | null>(
+    () =>
+      turnHistory?.entries.map(({ askedAt: at, ...entry }) => ({
+        ...entry,
+        at: at ? new Date(at) : new Date(0),
+      })) ?? null,
+    [turnHistory?.entries],
+  )
+  const history: FollowUpHistory =
+    turnHistory && turnEntries
+      ? { entries: turnEntries, current: turnHistory.current, onPick: turnHistory.onPick }
+      : {
+          entries: historyEntries,
+          current: explorer.currentTurn,
+          // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
+          onPick: (turn) => {
+            // 지금 보는 후속 질문을 다시 고르면 그대로 (뒤로 가기에 같은 단계가 쌓이지 않게)
+            if (turn > 0 && turn === explorer.currentTurn) return
+            const asked = explorer.history[turn - 1]
+            if (asked) setFilter(asked.filter)
+            explorer.restore(turn)
+          },
+        }
 
   return (
     <div
@@ -248,18 +284,7 @@ export default function SearchResultView({
           onAsk={onAsk ?? explorer.runQuery}
           asking={onAsk ? asking : explorer.queryPending}
           askDisabledHint={askDisabledHint}
-          history={{
-            entries: historyEntries,
-            current: explorer.currentTurn,
-            // 후속 질문 기록은 물었을 때의 필터도 되돌림 (기록의 인원과 그래프가 맞게). 첫 줄은 처음으로와 같음
-            onPick: (turn) => {
-              // 지금 보는 후속 질문을 다시 고르면 그대로 (뒤로 가기에 같은 단계가 쌓이지 않게)
-              if (turn > 0 && turn === explorer.currentTurn) return
-              const asked = explorer.history[turn - 1]
-              if (asked) setFilter(asked.filter)
-              explorer.restore(turn)
-            },
-          }}
+          history={history}
         />
         {/* 결과 인물 목록에 없는 질의 답을 키보드로 고르는 칸 (Tab으로 들어올 때만 보임). 그래프 → 오른쪽 패널 순서 사이 */}
         {outsideMatches.length > 0 && (
