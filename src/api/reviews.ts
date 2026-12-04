@@ -30,6 +30,8 @@ const cardSchema = z.looseObject({
   steps: z
     .array(z.looseObject({ field: z.string().optional(), text: z.string().optional() }))
     .optional(),
+  /** 입사 전 이력인지 (jev는 true · false · 모르면 null). 고객사만 못 정한 카드의 승인 방식을 가르므로 값 모양을 검사함 */
+  preHire: z.boolean().nullish(),
   periodStart: z.string().nullish(),
   periodEnd: z.string().nullish(),
   trace: z.looseObject({ time: z.string().optional() }).optional(),
@@ -121,6 +123,9 @@ export interface ReviewDecision {
   note?: string
   itemIds?: string[]
   projectId?: string
+  /** 입사 전 이력의 고객사 확정 (preHire와 함께) */
+  clientId?: string
+  preHire?: boolean
   registerAlias?: boolean
   aliases?: { text: string; itemId: string }[]
 }

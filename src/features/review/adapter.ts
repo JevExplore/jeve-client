@@ -64,22 +64,41 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
   let pieces: ReviewPiece[]
   // '목록에 없음'에서 마스터 전체를 찾아 고를 수 있는지 (프로젝트 projectId, 역할·기술 itemIds 둘 다 후보 밖 마스터 코드를 받음)
   let pickFromMaster: boolean
+  let approvesClient = false
   const raw: ReviewItem['raw'] = []
 
   if (type === 'project') {
-    // 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게, 프로젝트 이슈가 없으면 후보 없음(수정 요청)
+    // 프로젝트 이슈가 있으면 프로젝트 후보만. 고객사 이슈의 후보(C...)를 projectId로 보내지 않게 한다.
+    // 고객사만 못 정한 카드는 입사 전 이력일 때만 고객사 후보로 승인함 (서버: 입사 전은 client_id, 입사 후는 project_id 필수)
     const projectIssue = card.issues.find((i) => i.field === 'project')
     const clientIssue = card.issues.find((i) => i.field === 'client')
-    const client = card.steps?.find((s) => s.field === 'client')?.text ?? text(row.client)
-    source = projectIssue?.target ?? text(row.projectName)
-    context = [client, period].filter(Boolean).join(' · ')
+    // 원문 행에 고객사가 없으면 고객사 이슈의 원문으로 (상세 패널에서 원문을 보고 후보를 고르게)
+    // 공백뿐인 표기는 없는 것으로 (뒤 값으로 넘어가서 이슈의 원문이 가려지지 않게)
+    const client =
+      card.steps?.find((s) => s.field === 'client')?.text?.trim() ||
+      text(row.client).trim() ||
+      clientIssue?.target?.trim() ||
+      ''
+    // 고객사·프로젝트 카드의 context.row에는 고객사·프로젝트명 칸이 없음 (jev가 판정 대상이라 빼고 줌. 역할·기술 카드에만 있음)
+    // → 원천 프로젝트명은 프로젝트 이슈의 target뿐. 고객사만 못 정한 카드는 원천 프로젝트명이 없어서 고객사 표기를 원문으로 보여줌
+    // 공백뿐인 프로젝트명은 없는 것으로 (고객사 원문 대체와 프로젝트명 줄 표시 판단 전에 정리)
+    const projectName = projectIssue?.target?.trim() || text(row.projectName).trim()
+    const clientOnly = !projectIssue && clientIssue !== undefined
+    source = projectName || (clientOnly ? client : '')
+    // 원문이 고객사 표기면 설명 줄에 같은 표기를 또 쓰지 않음
+    context = [source === client ? '' : client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
-    const pieceText = !projectIssue && clientIssue ? client || clientIssue.target || source : source
-    pieces = [{ text: pieceText, candidates: projectIssue ? toCandidates(projectIssue) : [] }]
-    // 고객사만 못 정한 카드는 고를 프로젝트가 없어서 지금처럼 수정 요청
+    const pieceText = clientOnly ? client || source : source
+    // NEW_CLIENT(처음 보는 고객사)는 마스터에 등록할 대상이라 마스터 후보로 승인하지 않음 (jev는 후보 없이 주지만 계약으로 막아 둠)
+    approvesClient = clientOnly && card.preHire === true && clientIssue.reason !== 'NEW_CLIENT'
+    const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
+    pieces = [
+      { text: pieceText, candidates: issueForCandidates ? toCandidates(issueForCandidates) : [] },
+    ]
+    // 마스터 전체에서 고르는 건 프로젝트뿐. 고객사만 못 정한 카드는 후보에서만 고르고, 후보가 없거나 입사 후면 수정 요청
     pickFromMaster = projectIssue !== undefined
     raw.push(
-      { label: '프로젝트명', value: source },
+      { label: '프로젝트명', value: projectName },
       { label: '고객사', value: client },
       { label: '기간', value: period },
     )
@@ -134,6 +153,7 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     rawNote: text(row.achievement) || undefined,
     pieces,
     pickFromMaster,
+    approvesClient,
   }
 }
 
@@ -186,7 +206,10 @@ export function toDecision(
   }
 
   if (item.type === 'project') {
-    return { ...base, action: 'approve', projectId: String(choices[0]) }
+    const code = String(choices[0])
+    return item.approvesClient
+      ? { ...base, action: 'approve', clientId: code, preHire: true }
+      : { ...base, action: 'approve', projectId: code }
   }
 
   const chosen = item.pieces.flatMap((piece, index) => {
