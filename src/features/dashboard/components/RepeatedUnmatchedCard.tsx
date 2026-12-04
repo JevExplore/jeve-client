@@ -28,8 +28,8 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
             key={`${item.typeLabel}:${item.alias}`}
             className="flex h-10.5 items-center gap-3 border-b border-divider last:border-b-0"
           >
-            {/* 표기 칸이 설명 칸보다 남는 폭을 두 배로 가져감 */}
-            <span className="min-w-37.5 flex-2">
+            {/* 표기 칸 폭은 고정 (Solution Architect 정도까지 안 잘림). 남는 폭은 설명 칸이 가져감 */}
+            <span className="w-48 shrink-0">
               <span className="inline-block max-w-full truncate rounded-sm bg-brand-subtle px-2 py-0.75 align-middle text-body-medium text-brand">
                 {item.alias}
               </span>
