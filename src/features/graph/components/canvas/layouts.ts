@@ -125,6 +125,9 @@ export function currentPositions(cy: Core): Map<string, Point> {
 /** 카드 사이 최소 틈 (열 배치 ELK의 같은 열 카드 간격도 이 값 — 다르면 열 카드를 겹친 걸로 보고 밀어냄) */
 const CARD_GAP = 16
 
+/** 열 이름이 들어갈 자리 (카드 위) */
+export const COLUMN_HEAD_SPACE = 30
+
 /** 벌리는 동안 이보다 덜 겹친 건 다 벌어진 걸로 봄 px (소수점 계산 오차만) */
 const POSITION_EPSILON = 1e-6
 
@@ -137,18 +140,40 @@ const OVERLAP_SLACK = 0.5
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
  * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
+ * @param headRoom 열 배치 — 열 이름이 붙는 카드(종류마다 맨 위)와 그 위 다른 종류 카드 사이는 열 이름 자리만큼 띄움
  */
 export function separated(
   cy: Core,
   positions: Map<string, Point>,
   movable?: Set<string>,
+  headRoom = false,
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
-    const [w, h] = CARD_SIZE[kindOf(cy, id)]
-    return { id, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
+    const kind = kindOf(cy, id)
+    const [w, h] = CARD_SIZE[kind]
+    return { id, kind, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
   })
+  type Card = (typeof cards)[number]
+  // 종류마다 열 이름이 붙는 카드 (columnHeads와 같은 기준) — 카드가 움직이면 바뀌어서 매번 다시 잡음
+  const heads = new Map<NodeKind, Card>()
+  const refreshHeads = () => {
+    if (!headRoom) return
+    heads.clear()
+    for (const card of cards) {
+      const first = heads.get(card.kind)
+      if (!first || card.y < first.y || (card.y === first.y && card.x < first.x)) {
+        heads.set(card.kind, card)
+      }
+    }
+  }
+  const verticalClearance = (a: Card, b: Card) => {
+    const lower = a.y <= b.y ? b : a
+    const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
+    return (a.h + b.h) / 2 + (needsHead ? COLUMN_HEAD_SPACE : CARD_GAP)
+  }
   let settledAll = false
   for (let round = 0; round < 50; round++) {
+    refreshHeads()
     let moved = false
     for (let i = 0; i < cards.length; i++) {
       for (let j = i + 1; j < cards.length; j++) {
@@ -158,7 +183,7 @@ export function separated(
         const dx = b.x - a.x
         const dy = b.y - a.y
         const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
-        const overY = (a.h + b.h) / 2 + CARD_GAP - Math.abs(dy)
+        const overY = verticalClearance(a, b) - Math.abs(dy)
         if (overX <= POSITION_EPSILON || overY <= POSITION_EPSILON) continue
         // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
         const push =
@@ -184,12 +209,13 @@ export function separated(
   }
   // 고정 카드 사이에 끼어 위아래로 번갈아 밀리기만 했으면, 아직 겹치는 카드는 같은 줄 카드들 오른쪽 빈자리로
   if (!settledAll) {
+    refreshHeads()
     for (const card of cards) {
       if (!card.move) continue
       const sameRow = cards.filter(
         (other) =>
           other !== card &&
-          Math.abs(card.y - other.y) < (card.h + other.h) / 2 + CARD_GAP - OVERLAP_SLACK,
+          Math.abs(card.y - other.y) < verticalClearance(card, other) - OVERLAP_SLACK,
       )
       const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
       if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other) - OVERLAP_SLACK)) {
@@ -214,8 +240,11 @@ const loadElk = () =>
  */
 export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
   const elk = await loadElk()
+  // 계산하는 사이 필터로 빠진 노드는 cy에서 종류를 못 찾으니 넘길 때 기억해 둠
+  const kinds = new Map<string, NodeKind>()
   const children = cy.nodes().map((n) => {
     const kind = kindOf(cy, n.id())
+    kinds.set(n.id(), kind)
     const [width, height] = CARD_SIZE[kind]
     return {
       id: n.id(),
@@ -245,12 +274,63 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     },
   })
   // ELK는 왼쪽 위, Cytoscape는 가운데 좌표라서 카드 크기의 절반만큼 옮김
-  return new Map(
+  const positions = new Map(
     (graph.children ?? []).map((c) => [
       c.id,
       { x: (c.x ?? 0) + (c.width ?? 0) / 2, y: (c.y ?? 0) + (c.height ?? 0) / 2 },
     ]),
   )
+  return withColumnHeadRoom(positions, (id) => kinds.get(id)!)
+}
+
+/**
+ * 한 열에 종류가 여럿이면 (도메인 · 고객사) 종류끼리 모아 위아래로 쌓고, 사이에 열 이름 자리를 띄움
+ * — ELK는 열 이름을 모르니 아래 종류의 이름이 위 종류 카드에 덮이지 않게
+ * @returns 노드 가운데 좌표
+ */
+export function withColumnHeadRoom(
+  positions: Map<string, Point>,
+  kindOfId: (id: string) => NodeKind,
+): Map<string, Point> {
+  const cards = [...positions].map(([id, p]) => {
+    const kind = kindOfId(id)
+    const [w, h] = CARD_SIZE[kind]
+    return { id, kind, x: p.x, y: p.y, w, h }
+  })
+  // 같은 열 번호에서 가로로 겹치는 카드끼리 한 줄기 (ELK가 한 열 번호를 여러 층에 나눠 놓기도 해서)
+  const stacks: (typeof cards)[] = []
+  for (const card of cards) {
+    const stack = stacks.find(
+      ([first]) =>
+        COLUMN[first!.kind] === COLUMN[card.kind] &&
+        Math.abs(first!.x - card.x) < (first!.w + card.w) / 2,
+    )
+    if (stack) stack.push(card)
+    else stacks.push([card])
+  }
+  const result = new Map(positions)
+  for (const stack of stacks) {
+    if (new Set(stack.map((card) => card.kind)).size < 2) continue
+    // ELK가 놓은 위아래 틈은 순서대로 다시 쓰고 (섞여 있던 다른 종류 카드 자리가 빈칸으로 남지 않게)
+    stack.sort((a, b) => a.y - b.y)
+    const gaps = stack
+      .slice(1)
+      .map((card, i) => Math.max(CARD_GAP, card.y - card.h / 2 - (stack[i]!.y + stack[i]!.h / 2)))
+    let top = stack[0]!.y - stack[0]!.h / 2
+    // 종류는 맨 위 카드가 먼저 나온 순서, 종류 안에서는 ELK가 놓은 순서
+    const topOf = new Map<NodeKind, number>()
+    for (const card of stack) if (!topOf.has(card.kind)) topOf.set(card.kind, card.y)
+    stack.sort((a, b) => topOf.get(a.kind)! - topOf.get(b.kind)! || a.y - b.y)
+    stack.forEach((card, i) => {
+      if (i > 0) {
+        top += gaps[i - 1]!
+        if (stack[i - 1]!.kind !== card.kind) top += COLUMN_HEAD_SPACE
+      }
+      result.set(card.id, { x: card.x, y: top + card.h / 2 })
+      top += card.h
+    })
+  }
+  return result
 }
 
 export function presetLayout(cy: Core, positions: Map<string, Point>, animate: boolean): Layouts {
@@ -270,10 +350,10 @@ export interface ColumnHead {
   y: number
 }
 
-/** 열 이름이 들어갈 자리 (카드 위) */
-export const COLUMN_HEAD_SPACE = 30
-
-/** 열마다 가장 왼쪽 위 카드 모서리 위에 그 열의 종류 이름을 둠 */
+/**
+ * 종류마다 맨 위 카드(같은 높이면 왼쪽) 모서리 위에 그 열의 종류 이름을 둠
+ * — 가로 · 세로 최솟값을 따로 잡으면 카드를 끌어 옮겼을 때 다른 카드 위에 이름이 놓여서, 한 카드에 붙임
+ */
 export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead[] {
   const corners = new Map<NodeKind, Point>()
   for (const [id, p] of positions) {
@@ -281,10 +361,9 @@ export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead
     const [w, h] = CARD_SIZE[kind]
     const prev = corners.get(kind)
     const corner = { x: p.x - w / 2, y: p.y - h / 2 }
-    corners.set(
-      kind,
-      prev ? { x: Math.min(prev.x, corner.x), y: Math.min(prev.y, corner.y) } : corner,
-    )
+    if (!prev || corner.y < prev.y || (corner.y === prev.y && corner.x < prev.x)) {
+      corners.set(kind, corner)
+    }
   }
   return [...corners]
     .sort(([a], [b]) => COLUMN[a] - COLUMN[b])
