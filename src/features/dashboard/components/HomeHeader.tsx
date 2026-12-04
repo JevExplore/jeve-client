@@ -13,7 +13,8 @@ export default function HomeHeader({ adminName }: HomeHeaderProps) {
   const [today] = useState(() => formatDateWithWeekday(new Date()))
 
   return (
-    <header className="flex items-end justify-between gap-4">
+    // 아래 설명 문구를 뺀 뒤로 카드 사이 간격(gap-4)이 넓어 보여서 인사 줄 아래만 8px 붙임
+    <header className="-mb-2 flex items-end justify-between gap-4">
       <h1 className="min-w-0 truncate text-title-page text-primary">
         안녕하세요, {adminName} 관리자님
       </h1>
