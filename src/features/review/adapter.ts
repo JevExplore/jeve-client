@@ -73,10 +73,11 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     const projectIssue = card.issues.find((i) => i.field === 'project')
     const clientIssue = card.issues.find((i) => i.field === 'client')
     // 원문 행에 고객사가 없으면 고객사 이슈의 원문으로 (상세 패널에서 원문을 보고 후보를 고르게)
+    // 공백뿐인 표기는 없는 것으로 (뒤 값으로 넘어가서 이슈의 원문이 가려지지 않게)
     const client =
-      card.steps?.find((s) => s.field === 'client')?.text ||
-      text(row.client) ||
-      clientIssue?.target ||
+      card.steps?.find((s) => s.field === 'client')?.text?.trim() ||
+      text(row.client).trim() ||
+      clientIssue?.target?.trim() ||
       ''
     // 고객사·프로젝트 카드의 context.row에는 고객사·프로젝트명 칸이 없음 (jev가 판정 대상이라 빼고 줌. 역할·기술 카드에만 있음)
     // → 원천 프로젝트명은 프로젝트 이슈의 target뿐. 고객사만 못 정한 카드는 원천 프로젝트명이 없어서 고객사 표기를 원문으로 보여줌
@@ -87,7 +88,8 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     context = [source === client ? '' : client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
     const pieceText = clientOnly ? client || source : source
-    approvesClient = clientOnly && card.preHire === true
+    // NEW_CLIENT(처음 보는 고객사)는 마스터에 등록할 대상이라 마스터 후보로 승인하지 않음 (jev는 후보 없이 주지만 계약으로 막아 둠)
+    approvesClient = clientOnly && card.preHire === true && clientIssue.reason !== 'NEW_CLIENT'
     const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
     pieces = [
       { text: pieceText, candidates: issueForCandidates ? toCandidates(issueForCandidates) : [] },

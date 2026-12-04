@@ -67,6 +67,34 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     expect(toDecision(item, {}, false).action).toBe('changes_requested')
   })
 
+  it('새 고객사(NEW_CLIENT)는 후보가 있어도 승인하지 않고 수정 요청이다', () => {
+    const item = toReviewItem(
+      card({
+        preHire: true,
+        issues: [{ ...clientIssue(), reason: 'NEW_CLIENT' }],
+      }),
+    )
+    expect(item.approvesClient).toBe(false)
+    expect(item.pieces[0].candidates).toEqual([])
+    expect(toDecision(item, { 0: 'C0001' }, false).action).toBe('changes_requested')
+  })
+
+  it('고객사 표기가 공백뿐이면 이슈의 원문을 쓴다', () => {
+    const item = toReviewItem(
+      card({
+        preHire: true,
+        issues: [clientIssue()],
+        steps: [{ field: 'client', text: '   ' }],
+        context: { row: { client: '  ' } },
+      }),
+    )
+    expect(item.source).toBe('SKT')
+    expect(item.raw).toContainEqual({ label: '고객사', value: 'SKT' })
+    expect(toDecision(item, { 0: 'not-listed' }, false)).toMatchObject({
+      note: "목록에 없는 표기: 'SKT'",
+    })
+  })
+
   it('원문 행에 고객사가 없으면 고객사 이슈의 원문을 상세 정보에 보여준다', () => {
     const item = toReviewItem(
       card({
