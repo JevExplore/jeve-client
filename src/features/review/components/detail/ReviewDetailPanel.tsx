@@ -72,6 +72,8 @@ export default function ReviewDetailPanel({
   const [picked, setPicked] = useState<Record<number, PickedMaster>>({})
   /** 마스터 고르기를 연 조각 번호 */
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
+  /** 고르기 창에서 새 마스터를 만들었는데 첫 별칭을 못 넣었을 때 안내 (창이 닫혀도 남게) */
+  const [pickNotice, setPickNotice] = useState<string | null>(null)
   const shownItem = withPicked(item, picked)
 
   const pieceMode = isPieceMode(item)
@@ -106,10 +108,11 @@ export default function ReviewDetailPanel({
     )
 
   /** 마스터 고르기에서 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
-  const pickMaster = (master: PickedMaster) => {
+  const pickMaster = (master: PickedMaster, aliasError?: string | null) => {
     if (pickerIndex === null) return
     const index = pickerIndex
     setPickerIndex(null)
+    setPickNotice(aliasError ?? null)
     const isCandidate = item.pieces[index]?.candidates?.some((c) => c.code === master.code)
     if (isCandidate) dropPicked(index)
     else setPicked((prev) => ({ ...prev, [index]: master }))
@@ -291,6 +294,11 @@ export default function ReviewDetailPanel({
       </div>
 
       <footer className="flex flex-col items-center gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
+        {pickNotice && (
+          <p role="status" className="w-full text-small text-secondary">
+            {pickNotice}
+          </p>
+        )}
         {errorMessage && (
           <p role="alert" className="w-full text-small text-error">
             {errorMessage}

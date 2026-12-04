@@ -4,7 +4,13 @@ import { CREATABLE_MASTER_TYPES, type CreatableMasterType } from '@/api/masters'
 import { SidePanel } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 import { objectParticle } from '@/common/utils/korean'
-import { MasterAddPanel, MasterHeader, MasterTable, useMasterData } from '@/features/master'
+import {
+  MasterAddPanel,
+  MasterHeader,
+  MasterTable,
+  useCreatingMaster,
+  useMasterData,
+} from '@/features/master'
 import type { MasterType } from '@/features/master'
 
 const isCreatable = (type: MasterType): type is CreatableMasterType =>
@@ -18,6 +24,8 @@ export default function MasterPage() {
   /** 방금 추가한 결과 안내 (첫 별칭을 못 넣었으면 그 안내) */
   const [notice, setNotice] = useState<string | null>(null)
   const open = adding && isCreatable(tab)
+  // 저장하는 동안은 탭을 바꾸지 않음 (추가 칸이 사라지면 만든 결과 안내를 놓침)
+  const saving = useCreatingMaster()
 
   return (
     // 오른쪽 패널(360px)이 열리면 그만큼 비워 둠 (패널과 같은 속도로)
@@ -52,6 +60,7 @@ export default function MasterPage() {
       <MasterTable
         tab={tab}
         onTabChange={(next) => {
+          if (saving) return
           setAdding(false)
           master.setTab(next)
         }}
@@ -77,6 +86,7 @@ export default function MasterPage() {
             // 열 때마다 · 종류가 바뀔 때마다 빈 칸으로 시작
             key={`${tab}-${adding}`}
             type={tab}
+            active={open}
             onCreated={(created, aliasError) => {
               setAdding(false)
               // 새 항목이 바로 보이게 코드로 검색

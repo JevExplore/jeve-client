@@ -5,6 +5,7 @@ import { getMasterConflict } from '@/api/masters'
 import { getApiErrorMessage } from '@/api/response'
 import { Button, Icon, SelectField, TextField } from '@/common/components'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
+import { useAuthStore } from '@/common/stores/auth-store'
 import { subjectParticle } from '@/common/utils/korean'
 
 import { useCreateMaster } from '../hooks/useCreateMaster'
@@ -27,6 +28,8 @@ interface MasterAddPanelProps {
   closeOnEscape?: boolean
   /** 같은 이름 · 별칭이 이미 있을 때 그 마스터를 바로 고르게 함 (검토 고르기 창) */
   onPickExisting?: (conflict: MasterConflict) => void
+  /** 칸이 보이는지. 닫혀 있는 동안은 고르기 칸 목록을 받지 않음 (마스터 데이터 화면은 닫혀도 그려 둠) */
+  active?: boolean
 }
 
 const uniqueSorted = (values: string[]) =>
@@ -43,6 +46,7 @@ export default function MasterAddPanel({
   onClose,
   closeOnEscape = true,
   onPickExisting,
+  active = true,
 }: MasterAddPanelProps) {
   const label = MASTER_TYPE_LABEL[type]
   const create = useCreateMaster()
@@ -65,26 +69,35 @@ export default function MasterAddPanel({
     params: { type: listType, query: '', page: 0, size: OPTION_PAGE_SIZE },
     options: { enabled },
   })
-  const clientsQuery = listOf('client', type === 'project')
+  const clientsQuery = listOf('client', active && type === 'project')
   const clients = useMasterList(clientsQuery.params, clientsQuery.options).data?.entries ?? []
-  const domainsQuery = listOf('domain', type === 'project' || type === 'client')
+  const domainsQuery = listOf('domain', active && (type === 'project' || type === 'client'))
   const domains = useMasterList(domainsQuery.params, domainsQuery.options).data?.entries ?? []
-  const techQuery = listOf('tech', type === 'tech')
+  const techQuery = listOf('tech', active && type === 'tech')
   const techs = useMasterList(techQuery.params, techQuery.options).data?.entries ?? []
-  const roleQuery = listOf('role', type === 'role')
+  const roleQuery = listOf('role', active && type === 'role')
   const roles = useMasterList(roleQuery.params, roleQuery.options).data?.entries ?? []
 
   const techCategories = uniqueSorted(techs.map((entry) => entry.category))
   const roleGroups = uniqueSorted(roles.map((entry) => entry.category))
 
+  // 저장 중에는 닫지 않음 (닫으면 만든 결과 안내 · 자동 선택을 놓침)
+  const close = () => {
+    if (!create.isPending) onClose()
+  }
   useEscapeKey(closeOnEscape && !create.isPending, onClose)
 
-  /** 프로젝트: 고객사를 고르면 그 고객사 도메인으로 맞춤 (마스터 목록의 고객사 category가 도메인 이름) */
+  /**
+   * 프로젝트: 따로 고르지 않았으면 고른 고객사의 도메인으로 채움 (마스터 목록의 고객사 category가 도메인 이름).
+   * 도메인 목록이 고객사보다 늦게 와도 맞게 그릴 때마다 계산
+   */
+  const clientDomainName = clients.find((entry) => entry.code === clientId)?.category
+  const clientDomainId = domains.find((entry) => entry.name === clientDomainName)?.code ?? ''
+  const selectedDomainId = domainId || (type === 'project' ? clientDomainId : '')
   const pickClient = (code: string) => {
     setClientId(code)
-    const domainName = clients.find((entry) => entry.code === code)?.category
-    const domain = domains.find((entry) => entry.name === domainName)
-    if (domain) setDomainId(domain.code)
+    // 고객사를 바꾸면 그 고객사 도메인으로 다시 채움
+    setDomainId('')
   }
 
   const periodInvalid = Boolean(contractStart && contractEnd && contractStart > contractEnd)
@@ -92,7 +105,9 @@ export default function MasterAddPanel({
     if (!name.trim()) return false
     switch (type) {
       case 'project':
-        return Boolean(clientId && domainId && contractStart && contractEnd) && !periodInvalid
+        return (
+          Boolean(clientId && selectedDomainId && contractStart && contractEnd) && !periodInvalid
+        )
       case 'client':
         return Boolean(displayName.trim() && domainId)
       case 'tech':
@@ -125,7 +140,12 @@ export default function MasterAddPanel({
             abbr: optional(abbr),
             domainId,
           }),
-          ...(type === 'project' && { clientId, domainId, contractStart, contractEnd }),
+          ...(type === 'project' && {
+            clientId,
+            domainId: selectedDomainId,
+            contractStart,
+            contractEnd,
+          }),
           ...(type === 'tech' && { category }),
           ...(type === 'role' && {
             roleGroup,
@@ -134,6 +154,7 @@ export default function MasterAddPanel({
           }),
         },
         firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
+        sessionVersion: useAuthStore.getState().sessionVersion,
       },
       { onSuccess: ({ created, aliasError }) => onCreated(created, aliasError) },
     )
@@ -147,7 +168,8 @@ export default function MasterAddPanel({
           <button
             type="button"
             aria-label="닫기"
-            onClick={onClose}
+            onClick={close}
+            disabled={create.isPending}
             className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
           >
             <Icon name="x" />
@@ -218,7 +240,7 @@ export default function MasterAddPanel({
             leadingIcon="sliders"
             placeholder={`${domains.length}개 도메인 중 선택`}
             options={domains.map((entry) => ({ value: entry.code, label: entry.name }))}
-            value={domainId}
+            value={selectedDomainId}
             onChange={(event) => setDomainId(event.target.value)}
           />
         )}
@@ -315,7 +337,7 @@ export default function MasterAddPanel({
       </div>
 
       <footer className="flex gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
-        <Button variant="secondary" className="flex-1" onClick={onClose}>
+        <Button variant="secondary" className="flex-1" onClick={close} disabled={create.isPending}>
           취소
         </Button>
         <Button type="submit" className="h-12 flex-1" disabled={!filled || create.isPending}>

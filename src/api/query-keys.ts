@@ -92,6 +92,8 @@ export const reviewQueries = {
 
 export const masterQueries = {
   all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
+  /** 새 마스터 추가 요청 (저장 중이면 추가 칸을 못 닫게 어디서든 셈) */
+  create: (session: QuerySession) => [...masterQueries.all(session), 'create'] as const,
   /**
    * 마스터 목록 한 페이지 (종류 · 검색어 · 페이지).
    * 권한이 없으면 오류 대신 null로 저장하고, 받아 둔 다른 탭 · 페이지 목록도 지움 (다른 탭으로 가도 예전 목록이 안 보이게)

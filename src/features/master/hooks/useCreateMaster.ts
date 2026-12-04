@@ -1,15 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { addDictionaryAlias } from '@/api/dictionary'
 import { createMaster, type MasterCreateBody, type MasterCreated } from '@/api/masters'
 import { dashboardQueries, dictionaryQueries, masterQueries } from '@/api/query-keys'
 import { getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
+import { useAuthStore } from '@/common/stores/auth-store'
 
 export interface CreateMasterInput {
   body: MasterCreateBody
   /** 고객사 · 기술 · 역할만. 만든 뒤 별칭 사전에 따로 넣음 */
   firstAlias?: string
+  /** 추가를 누른 때의 로그인 세션 번호. 그사이 로그아웃 · 다른 계정 로그인이면 보내지 않음 */
+  sessionVersion: number
 }
 
 export interface CreateMasterResult {
@@ -18,22 +21,42 @@ export interface CreateMasterResult {
   aliasError: string | null
 }
 
+/** 지금 이 세션에서 마스터를 저장하는 중인지 (저장 중에는 추가 칸을 닫거나 탭을 못 바꾸게) */
+export function useCreatingMaster() {
+  const session = useQuerySession()
+  return useIsMutating({ mutationKey: masterQueries.create(session), exact: true }) > 0
+}
+
 /** 마스터 추가 (+ 첫 별칭). 성공하면 마스터 · 별칭 사전 · 홈 요약을 다시 받음 */
 export function useCreateMaster() {
   const session = useQuerySession()
   const queryClient = useQueryClient()
+  const isCurrentSession = (version: number) => useAuthStore.getState().sessionVersion === version
 
   return useMutation({
-    mutationFn: async ({ body, firstAlias }: CreateMasterInput): Promise<CreateMasterResult> => {
+    mutationKey: masterQueries.create(session),
+    mutationFn: async ({
+      body,
+      firstAlias,
+      sessionVersion,
+    }: CreateMasterInput): Promise<CreateMasterResult> => {
+      if (!isCurrentSession(sessionVersion)) {
+        throw new Error('로그인 세션이 바뀌어서 보내지 않았어요. 다시 추가해 주세요.')
+      }
       const created = await createMaster(body)
       let aliasError: string | null = null
       if (firstAlias && body.type !== 'project') {
-        try {
-          await addDictionaryAlias({ type: body.type, code: created.code, alias: firstAlias })
-        } catch (error) {
-          aliasError = `${created.code}는 만들었는데 첫 별칭은 넣지 못했어요. ${
-            getApiErrorMessage(error) ?? '별칭 사전에서 다시 넣어 주세요.'
-          }`
+        // 마스터를 만드는 사이 계정이 바뀌었으면 첫 별칭은 다른 계정으로 보내지 않음
+        if (!isCurrentSession(sessionVersion)) {
+          aliasError = `${created.code}는 만들었는데 로그인 세션이 바뀌어서 첫 별칭은 넣지 않았어요. 별칭 사전에서 넣어 주세요.`
+        } else {
+          try {
+            await addDictionaryAlias({ type: body.type, code: created.code, alias: firstAlias })
+          } catch (error) {
+            aliasError = `${created.code}는 만들었는데 첫 별칭은 넣지 못했어요. ${
+              getApiErrorMessage(error) ?? '별칭 사전에서 다시 넣어 주세요.'
+            }`
+          }
         }
       }
       return { created, aliasError }
