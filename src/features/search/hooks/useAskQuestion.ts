@@ -85,10 +85,8 @@ export function useAskQuestion() {
     }
   }, [])
 
-  const clearFeedback = useCallback(() => {
-    setEndState(null)
-    setErrorMessage(null)
-  }, [])
+  // 검색 안내(endState)는 다음 질문을 보낼 때까지 둠 — 안내를 보면서 표현을 고쳐 쓰게
+  const clearError = useCallback(() => setErrorMessage(null), [])
 
   const ask = useCallback(
     async (text: string): Promise<boolean> => {
@@ -155,5 +153,5 @@ export function useAskQuestion() {
     [pending, nextLocationKey, navigate],
   )
 
-  return { ask, pending, endState, errorMessage, clearFeedback }
+  return { ask, pending, endState, errorMessage, clearError }
 }
