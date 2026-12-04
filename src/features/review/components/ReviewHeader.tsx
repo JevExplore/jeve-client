@@ -3,7 +3,6 @@ import { SearchField } from '@/common/components'
 interface ReviewHeaderProps {
   /** 기본은 검토 대기. 수정 요청 화면도 같은 틀을 씀 */
   title?: string
-  description?: string
   /** 남은 개수. 목록을 처음 불러오는 중이면 null (숫자를 안 보임) */
   total: number | null
   query: string
@@ -19,7 +18,6 @@ interface ReviewHeaderProps {
 /** 검토 대기 · 수정 요청 제목 · 개수 · 검색 */
 export default function ReviewHeader({
   title = '검토 대기',
-  description = 'Jev가 확정하지 못한 표기를 확인하고 승인해 주세요.',
   total,
   query,
   searchLabel = '이름 · 표기 · 코드 검색',
@@ -28,17 +26,14 @@ export default function ReviewHeader({
   searchDisabled,
 }: ReviewHeaderProps) {
   return (
-    <header className="flex items-end justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-title-page text-primary">{title}</h1>
-          {total !== null && (
-            <span className="rounded-full bg-brand-subtle px-2 py-0.5 text-small-strong text-brand">
-              {total}
-            </span>
-          )}
-        </div>
-        <p className="truncate text-body-large text-placeholder">{description}</p>
+    <header className="flex items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <h1 className="text-title-page text-primary">{title}</h1>
+        {total !== null && (
+          <span className="rounded-full bg-brand-subtle px-2 py-0.5 text-small-strong text-brand">
+            {total}
+          </span>
+        )}
       </div>
       <SearchField
         aria-label={searchLabel}
