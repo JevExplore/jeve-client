@@ -514,7 +514,7 @@ export default function LiveSearchResultView({
             }}
             askDisabledHint={
               viewingEarlierTurn
-                ? `마지막 단계(${lastIdx + 1}단계)에서 이어서 물어보세요`
+                ? `마지막 단계(${earlierCount + lastIdx + 1}단계)에서 이어서 물어보세요`
                 : undefined
             }
           />
@@ -671,7 +671,7 @@ export default function LiveSearchResultView({
         >
           {viewingEarlierTurn && !sessionExpired && (
             <p className="text-label-nav text-placeholder">
-              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({lastIdx + 1}단계)에
+              이전 단계를 보고 있어요. 이어 묻기는 마지막 결과({earlierCount + lastIdx + 1}단계)에
               이어집니다.
             </p>
           )}
