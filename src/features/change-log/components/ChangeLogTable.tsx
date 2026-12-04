@@ -158,6 +158,11 @@ export default function ChangeLogTable({
         <span className="w-16 shrink-0">처리자</span>
       </TableHead>
 
+      {/* 화면 읽기 도구 알림. 늘 그려 두고 글자만 바꿔야 바뀔 때 바로 읽힘 (뼈대 줄은 aria-hidden) */}
+      <p role="status" className="sr-only">
+        {showSkeleton ? '처리 내역을 불러오는 중이에요.' : ''}
+      </p>
+
       <ul
         ref={listRef}
         aria-busy={waiting}
