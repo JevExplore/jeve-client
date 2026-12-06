@@ -157,11 +157,19 @@ export const dashboardQueries = {
     infiniteQueryOptions({
       queryKey: [...dashboardQueries.all(session), 'changes', 'infinite', limit, filter] as const,
       initialPageParam: undefined as string | undefined,
-      queryFn: async ({ pageParam, signal }): Promise<ChangesList | null> => {
+      queryFn: async ({ pageParam, signal, client, queryKey }): Promise<ChangesList | null> => {
         try {
           return await getChanges({ ...filter, limit, before: pageParam }, signal)
         } catch (error) {
           if (signal.aborted || !isDenied(error)) throw error
+          // 다른 조건(탭 · 기간 · 검색어)으로 받아 둔 처리 내역도 지움. 안 지우면 그 탭으로 돌아갈 때 권한 없이 다시 보임.
+          // 지금 쿼리는 빼고 지움 (같이 지워지면 null을 저장하기 전에 취소됨)
+          const current = hashKey(queryKey)
+          client.removeQueries({
+            queryKey: [...dashboardQueries.all(session), 'changes', 'infinite'],
+            type: 'inactive',
+            predicate: (query) => query.queryHash !== current,
+          })
           return null
         }
       },
