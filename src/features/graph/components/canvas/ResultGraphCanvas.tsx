@@ -45,7 +45,7 @@ const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
  * 범례는 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
  * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
  */
-const NARROW_WIDTH_REM = 56
+const NARROW_WIDTH_REM = 64
 const STACKED_HEAD_REM = 72
 const STACKED_TOP = 170
 const NARROW_BOTTOM = 140

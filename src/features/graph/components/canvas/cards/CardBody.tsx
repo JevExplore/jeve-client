@@ -8,6 +8,22 @@ const personSub = ({ attrs }: GraphNodeOf<'person'>) =>
 
 /** 카드 안쪽 — 종류마다 글자 순서가 다름 (기술은 SkillCard가 따로 그림). 코드는 노드 id */
 export default function CardBody({ node }: { node: CanvasNode }) {
+  if (node.cluster) {
+    const { hubName, sampleNames, count } = node.cluster
+    const samples =
+      sampleNames.length > 0
+        ? `${sampleNames.slice(0, 2).join(', ')}${count > 2 ? ' 외' : ''}`
+        : '눌러서 펼치기'
+    return (
+      <>
+        <CardLines title={hubName} sub={samples} />
+        <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-caption-strong text-on-brand tabular-nums">
+          +{count}
+        </span>
+      </>
+    )
+  }
+
   switch (node.kind) {
     case 'person':
       return <CardLines title={node.name} sub={personSub(node)} />

@@ -92,7 +92,23 @@ export default function SearchResultView({
   // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
   // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
+  // 단, 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
+  const { selectedScope } = explorer
+  const scopedPeople = useMemo(
+    () =>
+      selectedScope ? people.filter((person) => selectedScope.personIds.has(person.id)) : people,
+    [people, selectedScope],
+  )
+  // 프로젝트·기술·묶음을 새로 고르면 오른쪽 패널이 열려 있을 때 결과 인물 탭으로 자연스럽게 전환
+  const [prevScopeLabel, setPrevScopeLabel] = useState<string | null>(null)
+  const nextScopeLabel = selectedScope?.label ?? null
+  if (nextScopeLabel !== prevScopeLabel) {
+    setPrevScopeLabel(nextScopeLabel)
+    if (nextScopeLabel !== null && panelOpen && panelTab !== 'people') {
+      setPanelTab('people')
+    }
+  }
   const criteria = result.condition.criteria
     ? CRITERIA_SUMMARY[result.condition.criteria]
     : undefined
@@ -269,6 +285,9 @@ export default function SearchResultView({
               onModeChange={setMode}
               pathOnly={explorer.pathOnly}
               onPathOnlyChange={explorer.setPathOnly}
+              clustered={explorer.clustered}
+              canCluster={explorer.canCluster}
+              onClusteredChange={explorer.setClustered}
               onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               notice={explorer.queryNotice}
@@ -314,7 +333,7 @@ export default function SearchResultView({
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}
             filterCount={offCount}
-            peopleCount={people.length}
+            peopleCount={scopedPeople.length}
             focusOnOpen={panelToggled}
             filter={
               <FilterContent
@@ -327,10 +346,19 @@ export default function SearchResultView({
             }
             people={
               <PeopleList
-                people={people}
+                people={scopedPeople}
                 businessName={businessName}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
+                scope={
+                  selectedScope
+                    ? {
+                        label: selectedScope.label,
+                        totalCount: people.length,
+                        onClear: () => explorer.select(null),
+                      }
+                    : null
+                }
                 onOpen={openDetail}
                 onHover={hovered.hover}
                 onUnhover={hovered.unhover}
