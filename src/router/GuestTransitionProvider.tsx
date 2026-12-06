@@ -135,9 +135,16 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
           }
 
           const chunkTimedOut = !chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS
-          if (chunk.failed || chunkTimedOut) {
+          // 실패: 같은 문서에서 다시 받으면 실패가 남아 있을 수 있어 문서를 새로 요청
+          if (chunk.failed) {
             finishWave()
             window.location.assign(to)
+            return
+          }
+          // 시간 초과: 받던 청크를 그대로 쓰게 물결만 걷고 라우터로 이동 (화면은 Suspense 대기 표시)
+          if (chunkTimedOut) {
+            finishWave()
+            void navigate(to)
             return
           }
 
