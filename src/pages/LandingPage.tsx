@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
 
 import {
   DESKTOP_MEDIA,
@@ -14,13 +15,21 @@ import { PATHS } from '@/router/paths'
 
 /** 로그인 전 첫 화면 (jeve-landing-demo를 옮김) — 로그인한 사람은 GuestOnly가 역할 첫 화면으로 보냄 */
 export default function LandingPage() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
   const wide = useMediaQuery(DESKTOP_MEDIA)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const { transitioning, notifyRouteMounted } = useGuestTransition()
+  const fromWave =
+    (location.state as { fromWaveTransition?: unknown } | null)?.fromWaveTransition === true
   // 나비 데이터를 못 불러오면 빈 장면 대신 글만 있는 화면으로
   const [unavailable, setUnavailable] = useState(false)
   const handleUnavailable = useCallback(() => setUnavailable(true), [])
   const animated = wide && !reducedMotion && !unavailable
+
+  useLayoutEffect(() => {
+    if (navigationType === 'PUSH' && fromWave) window.scrollTo(0, 0)
+  }, [location.key, navigationType, fromWave])
 
   const markLandingReady = useCallback(() => {
     notifyRouteMounted(PATHS.LANDING)
