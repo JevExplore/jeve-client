@@ -15,7 +15,6 @@ export interface PersonClusterMeta {
   memberIds: string[]
   sampleNames: string[]
   count: number
-  hasResult: boolean
 }
 
 export interface CollapsedPeopleGraph extends CollapsedGraph {
@@ -111,8 +110,6 @@ export interface CollapsePeopleOptions {
   openClusters: ReadonlySet<string>
   /** 강조 근거 선 id (근거와 비근거 선을 따로 묶음) */
   evidence: ReadonlySet<string>
-  /** 검색 결과에 든 사람 id (묶음 카드 스타일 강조용) */
-  resultIds: ReadonlySet<string>
   /** 묶기 활성화 여부 (false면 후보 계산만 하고 노드는 그대로 반환) */
   enabled: boolean
   /** 현재 선택된 사람 id (이웃 확장 직후 자동 묶기가 켜져도 선택된 사람이 속한 그룹은 펼쳐 둠) */
@@ -133,7 +130,6 @@ export function collapsePeople(
   {
     openClusters,
     evidence,
-    resultIds,
     enabled,
     selectedPersonId = null,
     keepSeparate,
@@ -181,7 +177,6 @@ export function collapsePeople(
       memberIds,
       sampleNames: members.slice(0, 3).map((member) => member.name),
       count: members.length,
-      hasResult: memberIds.some((id) => resultIds.has(id)),
     }
     clusters.set(cid, meta)
     syntheticNodes.push({

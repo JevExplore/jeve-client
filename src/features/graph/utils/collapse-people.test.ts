@@ -70,7 +70,6 @@ describe('collapsePeople', () => {
     const result = collapsePeople(nodes, edges, {
       openClusters: new Set(),
       evidence: new Set(['E-1', 'E-2', 'E-3', 'E-B1']),
-      resultIds: new Set(['P-1', 'P-2', 'P-3', 'P-BRIDGE']),
       enabled: true,
     })
 
@@ -103,7 +102,6 @@ describe('collapsePeople', () => {
     const result = collapsePeople(nodes, edges, {
       openClusters: new Set(['PRJ-1']),
       evidence: new Set(),
-      resultIds: new Set(['P-1', 'P-2', 'P-3']),
       enabled: true,
     })
 
@@ -134,7 +132,6 @@ describe('collapsePeople', () => {
     const result = collapsePeople(nodes, edges, {
       openClusters: new Set(),
       evidence: new Set(),
-      resultIds: new Set(['P-1', 'P-2', 'P-3', 'P-4', 'P-5', 'P-6']),
       enabled: true,
       selectedPersonId: 'P-1',
     })
@@ -167,7 +164,6 @@ describe('collapsePeople', () => {
     const result = collapsePeople(nodes, edges, {
       openClusters: new Set(),
       evidence: new Set(),
-      resultIds: new Set(['P-1', 'P-2', 'P-3', 'P-MULTI']),
       enabled: true,
       keepSeparate: new Set(['P-MULTI']),
     })

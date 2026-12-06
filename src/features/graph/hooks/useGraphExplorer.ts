@@ -148,7 +148,6 @@ export function useGraphExplorer(
       collapsePeople(phaseCollapsed.nodes, phaseCollapsed.edges, {
         openClusters: state.openClusters,
         evidence: (phaseQuery ?? phasePath).edges,
-        resultIds,
         enabled: clusteringEnabled,
         selectedPersonId,
         keepSeparate,
@@ -159,7 +158,6 @@ export function useGraphExplorer(
       state.openClusters,
       phaseQuery,
       phasePath,
-      resultIds,
       clusteringEnabled,
       selectedPersonId,
       keepSeparate,
@@ -214,13 +212,9 @@ export function useGraphExplorer(
     () =>
       collapsed.nodes.map((node) => {
         const cluster = collapsed.clusters.get(node.id)
-        const card: CardKind = cluster
-          ? cluster.hasResult
-            ? 'result'
-            : 'person'
-          : node.kind === 'person' && resultIds.has(node.id)
-            ? 'result'
-            : node.kind
+        // 묶음 카드는 사람 카드 모양 (테두리는 묶음 색이 덮어서 결과 인물 여부로 나누지 않음)
+        const card: CardKind =
+          !cluster && node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node.id, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
