@@ -84,7 +84,9 @@ export function useJourneyCanvas(
       }
     }
 
+    let needsRedraw = false
     const resize = () => {
+      needsRedraw = true
       const rect = stage.getBoundingClientRect()
       const w = Math.max(320, Math.round(rect.width))
       const h = Math.max(320, Math.round(rect.height))
@@ -114,7 +116,8 @@ export function useJourneyCanvas(
     const start = performance.now()
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
-      if (paused?.current) return
+      if (paused?.current && !needsRedraw) return
+      needsRedraw = false
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       if (progress.current < FOLLOW_LOGO_UNTIL) updateHeroBox()
       const loupe = drawJourney(ctx, scene, {
