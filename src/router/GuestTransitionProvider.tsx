@@ -80,12 +80,15 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
       const tokens = readWaveTokens()
       const timing = createWaveTiming(to)
-      const chunkReady = preloadGuestPage(to).catch(() => {})
-
-      let chunkLoaded = false
-      void chunkReady.finally(() => {
-        chunkLoaded = true
-      })
+      const chunk = { ready: false, failed: false }
+      void preloadGuestPage(to).then(
+        () => {
+          chunk.ready = true
+        },
+        () => {
+          chunk.failed = true
+        },
+      )
 
       let width = window.innerWidth
       let height = window.innerHeight
@@ -125,12 +128,13 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
             covered = true
           }
 
-          if (!chunkLoaded && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS) {
+          if (chunk.failed || (!chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS)) {
             finish()
+            void navigate(to)
             return
           }
 
-          if (elapsed >= timing.coverDoneAt && chunkLoaded) {
+          if (elapsed >= timing.coverDoneAt && chunk.ready) {
             phase = 'mount'
             mountStartAt = now
             mountedTargetRef.current = null
@@ -142,7 +146,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
         }
 
         if (phase === 'mount') {
-          // 대상 페이지의 useLayoutEffect 마운트 신호를 받은 뒤 디졸브 시작
+          // 대상 페이지의 마운트(랜딩은 3D 첫 프레임) 신호를 받은 뒤 디졸브 시작
           if (resized) drawWaveDissolve(ctx, width, height, 0, timing, tokens)
           if (mountedTargetRef.current === to || now - mountStartAt >= MAX_MOUNT_WAIT_MS) {
             phase = 'dissolve'
@@ -153,14 +157,13 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
         }
 
         const dissolveProgress = (now - dissolveStartAt) / WAVE_DISSOLVE_MS
-        drawWaveDissolve(ctx, width, height, dissolveProgress, timing, tokens)
-
-        if (dissolveProgress < 1) {
-          rafRef.current = requestAnimationFrame(frame)
+        if (dissolveProgress >= 1) {
+          finish()
           return
         }
 
-        finish()
+        drawWaveDissolve(ctx, width, height, dissolveProgress, timing, tokens)
+        rafRef.current = requestAnimationFrame(frame)
       }
 
       rafRef.current = requestAnimationFrame(frame)
