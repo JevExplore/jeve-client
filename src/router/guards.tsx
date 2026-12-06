@@ -13,6 +13,7 @@ import { logout } from '@/api/session'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
 import type { UserRole } from '@/common/types/auth'
+import GuestTransitionProvider from '@/router/GuestTransitionProvider'
 import { homePathOf, PATHS } from '@/router/paths'
 
 /**
@@ -78,5 +79,9 @@ export function GuestOnly() {
       !useHistoryStore.getState().records.some((record) => record.id === questionId)
     return <Navigate to={allowed && !missingResult ? from : home} replace />
   }
-  return <Outlet />
+  return (
+    <GuestTransitionProvider>
+      <Outlet />
+    </GuestTransitionProvider>
+  )
 }
