@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useLocation, useNavigate } from 'react-router'
 
 import { DESKTOP_MEDIA } from '@/features/landing/constants'
+import { loadHeroLanyard } from '@/features/landing/load-hero-lanyard'
 import {
   GuestTransitionContext,
   preloadGuestPage,
   type GuestTransitionTarget,
 } from '@/router/guest-transition-context'
+import { PATHS } from '@/router/paths'
 import {
   createWaveTiming,
   drawWaveCover,
@@ -91,6 +93,9 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
           chunk.failed = true
         },
       )
+      if (to === PATHS.LANDING) {
+        void loadHeroLanyard().catch(() => {})
+      }
 
       let width = window.innerWidth
       let height = window.innerHeight

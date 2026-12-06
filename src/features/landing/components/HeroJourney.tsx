@@ -13,6 +13,7 @@ import { cn } from '@/common/utils/cn'
 
 import { CENTER_NODE_ID, JOURNEY, LANDING_POINTS } from '../constants'
 import { useJourneyCanvas } from '../hooks/useJourneyCanvas'
+import { loadHeroLanyard } from '../load-hero-lanyard'
 import { nodeAt } from '../utils/draw-journey'
 import { smoothstep, storyFromScroll } from '../utils/math'
 import { watchScrollProgress } from '../utils/smooth-scroll'
@@ -31,7 +32,7 @@ function UnavailableLanyard({ onUnavailable }: { onUnavailable: () => void }) {
 // memo: 사원증이 사라진 뒤 스크롤마다 다시 렌더되어 3D 루프가 깨어나지 않게 (넘기는 값이 같으면 건너뜀)
 const HeroLanyard = memo(
   lazy<ComponentType<HeroLanyardProps>>(() =>
-    import('./HeroLanyard').catch(() => ({ default: UnavailableLanyard })),
+    loadHeroLanyard().catch(() => ({ default: UnavailableLanyard })),
   ),
 )
 
