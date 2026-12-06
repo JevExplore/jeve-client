@@ -144,4 +144,38 @@ describe('collapsePeople', () => {
     expect(result.nodes.some((n) => n.id === 'P-1')).toBe(true)
     expect(result.clusters.get(personClusterId('PRJ-2'))?.count).toBe(3)
   })
+
+  it('단계 접기 전 복수 프로젝트 참여자(keepSeparate)는 사업 하나로 접혀도 묶음에 넣지 않는다', () => {
+    const nodes: GraphNode[] = [
+      {
+        id: 'PRG-1',
+        kind: 'program',
+        name: 'A은행 차세대 사업',
+        attrs: { type: '단계형', client: null, phaseCount: 2, start: '2024-01', end: '2025-12' },
+      },
+      makePerson('P-1', '김민수'),
+      makePerson('P-2', '이서연'),
+      makePerson('P-3', '박지훈'),
+      makePerson('P-MULTI', '홍길동'),
+    ]
+    const edges: GraphEdge[] = [
+      makeParticipated('E-1', 'P-1', 'PRG-1'),
+      makeParticipated('E-2', 'P-2', 'PRG-1'),
+      makeParticipated('E-3', 'P-3', 'PRG-1'),
+      makeParticipated('E-4', 'P-MULTI', 'PRG-1'),
+    ]
+
+    const result = collapsePeople(nodes, edges, {
+      openClusters: new Set(),
+      evidence: new Set(),
+      resultIds: new Set(['P-1', 'P-2', 'P-3', 'P-MULTI']),
+      enabled: true,
+      keepSeparate: new Set(['P-MULTI']),
+    })
+
+    const cid = personClusterId('PRG-1')
+    expect(result.clusters.get(cid)?.count).toBe(3)
+    expect(result.bridgeIds.has('P-MULTI')).toBe(true)
+    expect(result.nodes.some((n) => n.id === 'P-MULTI')).toBe(true)
+  })
 })

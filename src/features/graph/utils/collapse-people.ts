@@ -28,8 +28,6 @@ export interface CollapsedPeopleGraph extends CollapsedGraph {
   bridgeIds: Set<string>
   /** 묶을 수 있는 그룹이 하나라도 있는지 (툴바 '묶어 보기' 표시 기준) */
   canCluster: boolean
-  /** 현재 화면 대상 사람 수 (임계치 자동 전환 기준) */
-  personCount: number
 }
 
 export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
@@ -40,16 +38,19 @@ const PRIMARY_HUB_KINDS = new Set<NodeKind>(['project', 'program', 'client', 'do
 interface PartitionResult {
   groups: Map<string, GraphNode[]>
   bridgeIds: Set<string>
-  personCount: number
 }
 
 /**
  * 사람 노드마다 연결된 허브를 조사해 묶음 후보와 다리 인재로 나눔
- * - 주 허브(프로젝트·사업·고객사·도메인)가 2개 이상이면 다리 인재 → 묶지 않고 바깥에 노출
+ * - keepSeparate에 포함되거나 주 허브(프로젝트·사업·고객사·도메인)가 2개 이상이면 다리 인재 → 묶지 않고 바깥에 노출
  * - 주 허브가 1개면 그 허브에 배정
  * - 주 허브 없이 기술 허브만 1개면 그 기술 허브에 배정
  */
-function partitionPeople(nodes: GraphNode[], edges: GraphEdge[]): PartitionResult {
+function partitionPeople(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  keepSeparate?: ReadonlySet<string>,
+): PartitionResult {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const people = nodes.filter((node) => node.kind === 'person')
   const hubsOf = new Map<string, Map<string, GraphNode>>()
@@ -76,8 +77,12 @@ function partitionPeople(nodes: GraphNode[], edges: GraphEdge[]): PartitionResul
     const hubs = [...(hubsOf.get(person.id)?.values() ?? [])]
     const primaryHubs = hubs.filter((hub) => PRIMARY_HUB_KINDS.has(hub.kind))
 
-    // 프로젝트·사업 등 주 허브가 2개 이상이거나 기술만 여러 개면 교차 참여자(다리 인재)로 남겨 둠
-    if (primaryHubs.length > 1 || (primaryHubs.length === 0 && hubs.length > 1)) {
+    // 단계 접기 전 기준 복수 프로젝트 참여자이거나, 주 허브가 2개 이상이거나 기술만 여러 개면 교차 참여자(다리 인재)로 남겨 둠
+    if (
+      keepSeparate?.has(person.id) ||
+      primaryHubs.length > 1 ||
+      (primaryHubs.length === 0 && hubs.length > 1)
+    ) {
       bridgeIds.add(person.id)
       continue
     }
@@ -89,7 +94,7 @@ function partitionPeople(nodes: GraphNode[], edges: GraphEdge[]): PartitionResul
     else groups.set(chosen.id, [person])
   }
 
-  return { groups, bridgeIds, personCount: people.length }
+  return { groups, bridgeIds }
 }
 
 /** 묶음 카드와 허브·기술을 잇는 대표 선 이름 */
@@ -122,6 +127,8 @@ export interface CollapsePeopleOptions {
   enabled: boolean
   /** 현재 선택된 사람 id (이웃 확장 직후 자동 묶기가 켜져도 선택된 사람이 속한 그룹은 펼쳐 둠) */
   selectedPersonId?: string | null
+  /** 단계 접기 전 기준으로 복수 프로젝트에 참여한 사람 id (사업으로 접혀도 묶음에 넣지 않고 개별 유지) */
+  keepSeparate?: ReadonlySet<string>
   /** 필터로 끈 역할 */
   offRoles?: ReadonlySet<string>
 }
@@ -139,10 +146,11 @@ export function collapsePeople(
     resultIds,
     enabled,
     selectedPersonId = null,
+    keepSeparate,
     offRoles = new Set(),
   }: CollapsePeopleOptions,
 ): CollapsedPeopleGraph {
-  const { groups, bridgeIds, personCount } = partitionPeople(nodes, edges)
+  const { groups, bridgeIds } = partitionPeople(nodes, edges, keepSeparate)
   const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
 
   if (!enabled || !canCluster) {
@@ -154,7 +162,6 @@ export function collapsePeople(
       hubOfPerson: new Map(),
       bridgeIds: enabled ? bridgeIds : new Set(),
       canCluster,
-      personCount,
       remap: (sets) => sets,
     }
   }
@@ -213,7 +220,6 @@ export function collapsePeople(
       hubOfPerson,
       bridgeIds,
       canCluster,
-      personCount,
       remap: (sets) => sets,
     }
   }
@@ -280,7 +286,6 @@ export function collapsePeople(
     hubOfPerson,
     bridgeIds,
     canCluster,
-    personCount,
     remap,
   }
 }
