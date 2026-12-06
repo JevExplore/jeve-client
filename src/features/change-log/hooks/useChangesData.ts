@@ -293,10 +293,13 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   // 탭 숫자는 서버 건수 (탭만 빼고 기간 · 검색어를 건 전체 수). 유형 · 처리자를 걸었으면
   // 서버 건수에 안 들어가서, 지금 탭만 받은 기록 기준으로 세고 다른 탭 숫자는 비움
   const serverCounts = result.data?.pages[0]?.counts
+  // 탭을 바꿔 새로 받는 동안은 받은 기록 기준 숫자를 비움 (앞 탭에서 센 숫자가 새 탭에 붙지 않게)
+  const isPlaceholderData = result.isPlaceholderData
   const counts = useMemo<Partial<Record<ChangeLogTab, number>>>(() => {
-    if (localFiltered) return { [tab]: filtered.length }
-    return serverCounts ? tabCounts(serverCounts) : { [tab]: filtered.length }
-  }, [localFiltered, serverCounts, tab, filtered.length])
+    if (!localFiltered && serverCounts) return tabCounts(serverCounts)
+    if (isPlaceholderData) return {}
+    return { [tab]: filtered.length }
+  }, [localFiltered, serverCounts, isPlaceholderData, tab, filtered.length])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
