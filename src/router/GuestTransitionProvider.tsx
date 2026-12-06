@@ -40,8 +40,10 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
       cancelAnimationFrame(rafRef.current)
       activeRef.current = false
       const canvas = canvasRef.current
-      const ctx = canvas?.getContext('2d')
-      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
       setTransitioning(false)
     }
 
@@ -103,7 +105,8 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
       syncSize()
 
       const finish = () => {
-        ctx.clearRect(0, 0, width, height)
+        canvas.width = 0
+        canvas.height = 0
         activeRef.current = false
         setTransitioning(false)
       }
@@ -128,7 +131,13 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
             covered = true
           }
 
-          if (chunk.failed || (!chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS)) {
+          if (chunk.failed) {
+            finish()
+            window.location.assign(to)
+            return
+          }
+
+          if (!chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS) {
             finish()
             void navigate(to)
             return
@@ -138,7 +147,6 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
             phase = 'mount'
             mountStartAt = now
             mountedTargetRef.current = null
-            window.scrollTo(0, 0)
             void navigate(to, { state: { fromWaveTransition: true } })
           }
           rafRef.current = requestAnimationFrame(frame)
