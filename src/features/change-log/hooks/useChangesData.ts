@@ -352,7 +352,8 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     },
     totalPages,
     pageStart,
-    pageItems: isDenied ? [] : filtered.slice(pageStart, pageStart + pageSize),
+    // 조건을 바꿔 새로 받는 동안은 앞 조건의 행을 안 보여 줌 (눌러서 다른 탭 기록을 열지 않게). 탭 숫자만 남김
+    pageItems: isDenied || isPlaceholderData ? [] : filtered.slice(pageStart, pageStart + pageSize),
     // 전체 건수는 서버 건수 (안 받은 기록까지). 유형 · 처리자로 거르면 받은 기록 기준
     filteredCount: (!localFiltered && counts[tab]) || filtered.length,
     /** 한 번이라도 목록을 받음 (0건 응답도). 그 뒤 실패는 갱신 실패로 봄 */
@@ -366,7 +367,7 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     canLoadMore,
     isLoadingMore: isFetchingNextPage,
     // 조건을 바꿔 새로 받는 동안(앞 결과를 보여 주는 중)도 불러오는 중으로
-    isPending: result.isPending || result.isPlaceholderData,
+    isPending: result.isPending || isPlaceholderData,
     isError: result.isError,
     isDenied,
     isRetrying: result.isFetching,
