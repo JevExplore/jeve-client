@@ -11,11 +11,7 @@ import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
-import {
-  collapsePeople,
-  PERSON_CLUSTER_THRESHOLD,
-  personClusterHubId,
-} from '../utils/collapse-people'
+import { collapsePeople, PERSON_CLUSTER_THRESHOLD } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
 import {
   applyGraphFilter,
@@ -127,6 +123,11 @@ export function useGraphExplorer(
         ? false
         : shownPersonCount > PERSON_CLUSTER_THRESHOLD
 
+  const selectedPersonId =
+    state.selectedId && state.nodes.get(state.selectedId)?.kind === 'person'
+      ? state.selectedId
+      : null
+
   const collapsed = useMemo(
     () =>
       collapsePeople(phaseCollapsed.nodes, phaseCollapsed.edges, {
@@ -134,6 +135,7 @@ export function useGraphExplorer(
         evidence: (phaseQuery ?? phasePath).edges,
         resultIds,
         enabled: clusteringEnabled,
+        selectedPersonId,
         offRoles,
       }),
     [
@@ -143,6 +145,7 @@ export function useGraphExplorer(
       phasePath,
       resultIds,
       clusteringEnabled,
+      selectedPersonId,
       offRoles,
     ],
   )
@@ -254,39 +257,46 @@ export function useGraphExplorer(
   // 프로젝트·사업·기술·고객사·묶음 카드를 골랐을 때 오른쪽 결과 인물 패널을 그 관련 인원으로 좁힘 (개별 사람 선택 시엔 전체 목록 유지)
   const selectedScope = useMemo<{ label: string; personIds: ReadonlySet<string> } | null>(() => {
     if (!selected) return null
+    const byId = new Map(phaseCollapsed.nodes.map((n) => [n.id, n]))
+    // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
+    if (state.selectedCluster?.hubId === selected) {
+      return {
+        label: state.selectedCluster.hubName,
+        personIds: new Set(state.selectedCluster.memberIds.filter((id) => byId.has(id))),
+      }
+    }
     const cluster = collapsed.clusters.get(selected)
     if (cluster) {
       return { label: cluster.hubName, personIds: new Set(cluster.memberIds) }
     }
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
+    const hubIds = new Set([selected])
+    // 사업을 눌러 단계 프로젝트가 펼쳐지면 참여 선이 각 프로젝트로 옮겨가므로 IN_PROGRAM 프로젝트까지 포함
+    if (node.kind === 'program') {
+      for (const edge of phaseCollapsed.edges) {
+        if (edge.type === 'IN_PROGRAM' && edge.target === selected) hubIds.add(edge.source)
+      }
+    } else if (node.kind === 'client' || node.kind === 'domain') {
+      // 고객사·도메인에 이어진 프로젝트/사업(및 그 하위 단계 프로젝트)까지 모음
+      for (const edge of phaseCollapsed.edges) {
+        if (edge.source === selected) hubIds.add(edge.target)
+        else if (edge.target === selected) hubIds.add(edge.source)
+      }
+      for (const edge of phaseCollapsed.edges) {
+        if (edge.type === 'IN_PROGRAM' && hubIds.has(edge.target)) hubIds.add(edge.source)
+      }
+    }
     const personIds = new Set<string>()
-    const byId = new Map(phaseCollapsed.nodes.map((n) => [n.id, n]))
-    // 직접 이어진 사람 (프로젝트·사업·기술)
     for (const edge of phaseCollapsed.edges) {
-      if (edge.source === selected && byId.get(edge.target)?.kind === 'person') {
+      if (hubIds.has(edge.source) && byId.get(edge.target)?.kind === 'person') {
         personIds.add(edge.target)
-      } else if (edge.target === selected && byId.get(edge.source)?.kind === 'person') {
+      } else if (hubIds.has(edge.target) && byId.get(edge.source)?.kind === 'person') {
         personIds.add(edge.source)
       }
     }
-    // 고객사·도메인처럼 프로젝트/사업을 거쳐 사람과 이어진 경우 2-hop 프로젝트 참여자까지 모음
-    if (personIds.size === 0 && (node.kind === 'client' || node.kind === 'domain')) {
-      const linkedHubs = new Set<string>()
-      for (const edge of phaseCollapsed.edges) {
-        if (edge.source === selected) linkedHubs.add(edge.target)
-        else if (edge.target === selected) linkedHubs.add(edge.source)
-      }
-      for (const edge of phaseCollapsed.edges) {
-        if (linkedHubs.has(edge.source) && byId.get(edge.target)?.kind === 'person') {
-          personIds.add(edge.target)
-        } else if (linkedHubs.has(edge.target) && byId.get(edge.source)?.kind === 'person') {
-          personIds.add(edge.source)
-        }
-      }
-    }
     return { label: node.name, personIds }
-  }, [selected, collapsed.clusters, state.nodes, phaseCollapsed])
+  }, [selected, state.selectedCluster, collapsed.clusters, state.nodes, phaseCollapsed])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
     if (near) return [...near]
@@ -392,9 +402,17 @@ export function useGraphExplorer(
     fitKey: state.queryVersion + state.revealVersion,
     /** 그래프에서 노드를 누름 — 묶음 카드면 해당 그룹을 펼치고, 일반 노드면 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
-      const clusterHub = personClusterHubId(id)
-      if (clusterHub) {
-        dispatch({ type: 'openCluster', hubId: clusterHub, filter })
+      const cluster = collapsed.clusters.get(id)
+      if (cluster) {
+        dispatch({
+          type: 'openCluster',
+          cluster: {
+            hubId: cluster.hubId,
+            hubName: cluster.hubName,
+            memberIds: cluster.memberIds,
+          },
+          filter,
+        })
         return
       }
       queryTicketRef.current++

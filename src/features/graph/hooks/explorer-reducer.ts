@@ -34,6 +34,13 @@ export type LastAction =
   | { type: 'failed'; message: string }
   | { type: 'reset' }
 
+/** '+N' 묶음 카드를 눌러 펼쳤을 때 오른쪽 결과 인물 목록을 그 묶음 구성원으로만 좁히기 위한 정보 */
+export interface SelectedCluster {
+  hubId: string
+  hubName: string
+  memberIds: string[]
+}
+
 export interface ExplorerState {
   /** 지금까지 받아 온 노드 · 선 (펼치거나 질의로 받은 것 포함) */
   nodes: Map<string, GraphNode>
@@ -41,6 +48,8 @@ export interface ExplorerState {
   /** 화면에 펼쳐 둔 노드 — 필터로 숨긴 사람도 들어 있음 (그릴 때 거름) */
   visible: Set<string>
   selectedId: string | null
+  /** 묶음 카드 클릭으로 선택한 경우 그 묶음 구성원 정보 (일반 노드 선택 · 해제 시 비움) */
+  selectedCluster: SelectedCluster | null
   query: ActiveQuery | null
   /** 답을 받은 후속 질문 (오래된 것부터). 처음으로를 눌러도 남음 */
   history: HistoryTurn[]
@@ -66,7 +75,14 @@ export interface ExplorerState {
 // 필터도 함께 — 질문 기록으로 돌아가면 필터가 그때 것으로 바뀌어서, 되돌릴 때 필터도 되돌려야 그래프와 맞음
 type Snapshot = Pick<
   ExplorerState,
-  'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened' | 'openClusters'
+  | 'nodes'
+  | 'edges'
+  | 'visible'
+  | 'selectedId'
+  | 'selectedCluster'
+  | 'query'
+  | 'opened'
+  | 'openClusters'
 > & { filter: GraphFilter }
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
@@ -78,7 +94,7 @@ type ExplorerAction =
   /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
-  | { type: 'openCluster'; hubId: string; filter: GraphFilter }
+  | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
   /** 툴바 '묶어 보기' 토글 */
   | { type: 'setClusterMode'; mode: 'on' | 'off' }
   | { type: 'expanded'; id: string; neighbors: NeighborsResult }
@@ -97,6 +113,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   edges: new Map(graph.edges.map((e) => [e.id, e])),
   visible: new Set(graph.nodes.map((n) => n.id)),
   selectedId: null,
+  selectedCluster: null,
   query: null,
   history: [],
   queryVersion: 0,
@@ -133,6 +150,7 @@ const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
       edges: state.edges,
       visible: state.visible,
       selectedId: state.selectedId,
+      selectedCluster: state.selectedCluster,
       query: state.query,
       opened: state.opened,
       openClusters: state.openClusters,
@@ -158,6 +176,7 @@ function showQuery(state: ExplorerState, result: QueryResult, turn: number): Exp
   return {
     ...state,
     selectedId: null,
+    selectedCluster: null,
     query: {
       question: result.question,
       scope: result.scope,
@@ -181,6 +200,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return {
         ...state,
         selectedId: action.id,
+        selectedCluster: null,
         openClusters,
         revealVersion:
           action.reveal || action.openClusterHub ? state.revealVersion + 1 : state.revealVersion,
@@ -188,10 +208,11 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     }
     case 'openCluster': {
       const openClusters = new Set(state.openClusters)
-      openClusters.add(action.hubId)
+      openClusters.add(action.cluster.hubId)
       return {
         ...state,
-        selectedId: action.hubId,
+        selectedId: action.cluster.hubId,
+        selectedCluster: action.cluster,
         openClusters,
         revealVersion: state.revealVersion + 1,
         back: pushBack(state, action.filter),
@@ -203,14 +224,16 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         clusterMode: action.mode,
         openClusters: new Set(),
         selectedId: null,
+        selectedCluster: null,
         queryVersion: state.queryVersion + 1,
       }
     case 'pick':
       // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
-      // 목록에서 고른 사람을 그래프에서 처음 누른 건 펼치기라 단계로 남김
+      // 단, 묶음 클릭 직후 해당 허브 자체를 누른 경우는 묶음 범위를 풀고 허브 전체를 선택해야 하므로 통과시킴
       if (
         action.repeated &&
         action.id === state.selectedId &&
+        state.selectedCluster === null &&
         (state.query === null || state.pathOnly)
       ) {
         return { ...state, revealVersion: state.revealVersion + 1 }
@@ -219,6 +242,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       return {
         ...state,
         selectedId: action.id,
+        selectedCluster: null,
         // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
         query: state.pathOnly ? state.query : null,
         revealVersion: state.revealVersion + 1,
@@ -288,6 +312,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         edges: previous.edges,
         visible: previous.visible,
         selectedId: previous.selectedId,
+        selectedCluster: previous.selectedCluster,
         query: previous.query,
         opened: previous.opened,
         openClusters: previous.openClusters,
