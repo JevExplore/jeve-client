@@ -79,10 +79,15 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
         return
       }
 
+      const tokens = readWaveTokens()
+      if (Object.values(tokens).some((color) => color === '')) {
+        void navigate(to)
+        return
+      }
+
       activeRef.current = true
       setTransitioning(true)
 
-      const tokens = readWaveTokens()
       const timing = createWaveTiming(to)
       const chunk = { ready: false, failed: false }
       void preloadGuestPage(to).then(
