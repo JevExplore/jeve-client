@@ -46,21 +46,27 @@ const NETWORK_CLICK_FROM = 0.72
 interface HeroJourneyProps {
   /** 나비 데이터를 못 불러옴 (LandingPage가 글만 있는 화면으로 바꿈) */
   onUnavailable: () => void
+  /** 화면 전환 중에는 캔버스 · 사원증 상호작용을 멈춰 프레임 튐을 방지 */
+  paused?: boolean
 }
 
-export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
+export default function HeroJourney({ onUnavailable, paused = false }: HeroJourneyProps) {
   const trackRef = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState(0)
   const [selectedId, setSelectedId] = useState(CENTER_NODE_ID)
   // 캔버스는 매 프레임 ref로 읽음 (진행도가 바뀔 때마다 그리기를 다시 걸지 않게)
   const progressRef = useRef(0)
   const selectedRef = useRef(selectedId)
+  const pausedRef = useRef(paused)
   useEffect(() => {
     selectedRef.current = selectedId
   }, [selectedId])
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
 
   const { sceneRef, canvasRef, stageRef, page2CopyRef, loupeRef, badgeRef, badgeApiRef } =
-    useJourneyCanvas(progressRef, selectedRef, true, onUnavailable)
+    useJourneyCanvas(progressRef, selectedRef, true, onUnavailable, pausedRef)
 
   useEffect(() => {
     const track = trackRef.current
@@ -86,8 +92,8 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
   const page2Alpha = smoothstep(0.2, 0.32, progress) * (1 - smoothstep(0.64, 0.78, progress))
   const suction = Math.pow(smoothstep(0.64, 0.87, progress), 2.25)
   const page3Alpha = smoothstep(0.76, 0.91, progress)
-  const clickable = progress > NETWORK_CLICK_FROM
-  const badgeActive = progress < 0.006
+  const clickable = progress > NETWORK_CLICK_FROM && !paused
+  const badgeActive = progress < 0.006 && !paused
 
   return (
     <section

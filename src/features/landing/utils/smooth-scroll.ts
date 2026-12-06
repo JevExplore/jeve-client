@@ -52,6 +52,11 @@ export function scrollToY(y: number, duration = 0.85) {
   else window.scrollTo({ top: y, behavior: 'smooth' })
 }
 
+/** 화면 전환 직전 부드러운 스크롤을 멈춤 (뒤쪽 랜딩이 움직이지 않게) */
+export function pauseSmoothScroll() {
+  lenis?.stop()
+}
+
 /** el이 화면 맨 위에 닿는 순간부터 바닥이 화면 바닥에 닿을 때까지의 진행도 (0~1) */
 export function watchScrollProgress(el: HTMLElement, onProgress: (progress: number) => void) {
   const trigger = ScrollTrigger.create({
