@@ -344,6 +344,8 @@ export function useGraphExplorer(
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
   const canReset =
+    // 묶어 보기를 직접 켜거나 끈 것도 처음(인원수로 정하는 자동)과 다름
+    state.clusterMode !== 'auto' ||
     state.visible.size !== path.nodes.size ||
     state.edges.size !== path.edges.size ||
     state.selectedId !== null ||
