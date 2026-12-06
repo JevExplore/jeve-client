@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { useLocation } from 'react-router'
 
@@ -9,14 +10,25 @@ import {
   LoginForm,
   type LoginFormValues,
 } from '@/features/auth'
+import { useGuestTransition } from '@/router/guest-transition-context'
+import { PATHS } from '@/router/paths'
 
 const CARD_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1]
 
 /** Figma Login / Desktop (확정 · F1 Peach, 57:265) */
 export default function LoginPage() {
   const location = useLocation()
-  const fromWave =
-    (location.state as { fromWaveTransition?: unknown } | null)?.fromWaveTransition === true
+  const { transitioning, notifyRouteMounted } = useGuestTransition()
+  // 새로고침 · 앞으로가기에서 history state만 남아 재실행되지 않게 실제 전환 중 마운트일 때만 모션 적용
+  const [fromWave] = useState(
+    () =>
+      transitioning &&
+      (location.state as { fromWaveTransition?: unknown } | null)?.fromWaveTransition === true,
+  )
+
+  useLayoutEffect(() => {
+    notifyRouteMounted(PATHS.LOGIN)
+  }, [notifyRouteMounted])
 
   // 로그인만 함. 로그인되면 GuestOnly가 원래 가려던 주소나 역할 첫 화면으로 보냄 (이동을 한 곳에서만)
   // 실패하면 throw → LoginForm이 401 / 그 밖의 오류 문구를 보여줌
