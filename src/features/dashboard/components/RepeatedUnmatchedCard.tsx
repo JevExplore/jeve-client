@@ -30,7 +30,8 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
           >
             {/* 표기 칸과 설명 칸이 남는 폭을 반씩 나눔 (표기 칸은 150px보다 좁아지지 않음) */}
             <span className="min-w-37.5 flex-1">
-              <span className="inline-block max-w-full truncate rounded-sm bg-brand-subtle px-2 py-0.75 align-middle text-body-medium text-brand">
+              {/* 빨강은 옆 건수 막대만. 표기 칩은 회색 */}
+              <span className="inline-block max-w-full truncate rounded-sm bg-status-neutral px-2 py-0.75 align-middle text-body-medium text-primary">
                 {item.alias}
               </span>
             </span>
