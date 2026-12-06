@@ -105,7 +105,8 @@ function mapSource(source: string): ChangeSource {
 }
 
 function mapAction(action: string): ChangeAction {
-  if (action === 'alias_add') return 'add'
+  // 관리자 마스터 추가(jeve-jev#78)도 '추가'
+  if (action === 'alias_add' || action === 'master_create') return 'add'
   if (action === 'alias_deactivate') return 'deactivate'
   if (action === 'alias_block') return 'block'
   if (action === 'changes_requested') return 'edit'
@@ -152,9 +153,11 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
           ? '별칭 막힘'
           : item.action === 'changes_requested'
             ? '수정 요청'
-            : item.source === 'auto'
-              ? '자동 확정'
-              : undefined
+            : item.action === 'master_create'
+              ? '마스터 추가'
+              : item.source === 'auto'
+                ? '자동 확정'
+                : undefined
 
   const target = item.target?.trim() || item.rowId || item.id
   const resultNames = item.results.map((r) => (r.name ? `${r.id} ${r.name}` : r.id))
@@ -172,7 +175,9 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
               ? '자동 확정'
               : item.source === 'dictionary'
                 ? '별칭 사전 반영'
-                : '관리자 검토 반영',
+                : item.source === 'master'
+                  ? '마스터 추가'
+                  : '관리자 검토 반영',
         }))
       : [{ label: result, note: prefix ?? '처리 완료' }]
 
@@ -207,7 +212,12 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     actor,
     actorKind: resolveActorKind(item),
     detail: {
-      sourceLabel: item.source === 'dictionary' ? '별칭' : '원천 표기',
+      sourceLabel:
+        item.source === 'dictionary'
+          ? '별칭'
+          : item.source === 'master'
+            ? '추가한 이름'
+            : '원천 표기',
       after,
       info,
     },
