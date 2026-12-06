@@ -61,12 +61,13 @@ function resolveFill(
   }
   if (spec === 'loginBgGrad') {
     // LoginBackground의 bg-linear-148/srgb from-peach-25 via-peach-50 via-60% to-peach-150과 일치
-    const rad = ((148 - 90) * Math.PI) / 180
-    const cx = w / 2
-    const cy = h / 2
-    const dx = Math.cos(rad) * w * 0.65
-    const dy = Math.sin(rad) * h * 0.65
-    const grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy)
+    const angle = (148 * Math.PI) / 180
+    const ux = Math.sin(angle)
+    const uy = -Math.cos(angle)
+    const halfLength = (Math.abs(w * ux) + Math.abs(h * uy)) / 2
+    const dx = ux * halfLength
+    const dy = uy * halfLength
+    const grad = ctx.createLinearGradient(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy)
     grad.addColorStop(0, tokens.peach25)
     grad.addColorStop(0.6, tokens.peach50)
     grad.addColorStop(1, tokens.peach150)
