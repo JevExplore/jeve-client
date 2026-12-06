@@ -22,12 +22,13 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
       link={{ label: '검토 대기에서 보기', to: PATHS.ADMIN_REVIEW }}
       className="gap-1.5"
     >
-      <ul>
+      <ul className="@container">
         {items.map((item) => (
           <li
             key={`${item.typeLabel}:${item.alias}`}
             // 종류 · 막대+건수 · 버튼은 고정 폭, 남는 폭은 표기와 설명이 반씩. 막대+건수 칸을 넓혀 시작점을 왼쪽으로 당김
-            className="grid h-10.5 grid-cols-[3.5rem_minmax(150px,1fr)_11.25rem_minmax(0,1fr)_6rem] items-center gap-3 border-b border-divider last:border-b-0"
+            // 카드가 600px보다 좁으면 막대+건수 칸을 120px로 줄여 버튼이 넘치지 않게
+            className="grid h-10.5 grid-cols-[3.5rem_minmax(150px,1fr)_7.5rem_minmax(0,1fr)_6rem] items-center gap-3 border-b border-divider last:border-b-0 @min-[600px]:grid-cols-[3.5rem_minmax(150px,1fr)_11.25rem_minmax(0,1fr)_6rem]"
           >
             {/* 종류는 테두리 칩. 표기 칩(회색 바탕)과 겹쳐 보이지 않게 outline */}
             <span>
