@@ -101,11 +101,12 @@ export default function SearchResultView({
     [people, selectedScope],
   )
   // 프로젝트·기술·묶음을 새로 고르면 오른쪽 패널이 열려 있을 때 결과 인물 탭으로 자연스럽게 전환
-  const [prevScopeLabel, setPrevScopeLabel] = useState<string | null>(null)
-  const nextScopeLabel = selectedScope?.label ?? null
-  if (nextScopeLabel !== prevScopeLabel) {
-    setPrevScopeLabel(nextScopeLabel)
-    if (nextScopeLabel !== null && panelOpen && panelTab !== 'people') {
+  // 이름이 아니라 id로 비교 (펼친 묶음 → 같은 허브 전체처럼 이름이 같아도 범위가 바뀌면 전환)
+  const [prevScopeId, setPrevScopeId] = useState<string | null>(null)
+  const nextScopeId = selectedScope?.id ?? null
+  if (nextScopeId !== prevScopeId) {
+    setPrevScopeId(nextScopeId)
+    if (nextScopeId !== null && panelOpen && panelTab !== 'people') {
       setPanelTab('people')
     }
   }

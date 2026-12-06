@@ -11,7 +11,7 @@ import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
-import { collapsePeople, PERSON_CLUSTER_THRESHOLD } from '../utils/collapse-people'
+import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
 import { collectScopedPersonIds } from '../utils/scoped-people'
 import {
@@ -272,26 +272,30 @@ export function useGraphExplorer(
     [visibleQuery],
   )
   // 프로젝트·사업·기술·고객사·묶음 카드를 골랐을 때 오른쪽 결과 인물 패널을 그 관련 인원으로 좁힘 (개별 사람 선택 시엔 전체 목록 유지)
-  const selectedScope = useMemo<{ label: string; personIds: ReadonlySet<string> } | null>(() => {
+  // id는 탭 전환 비교용 — 펼친 묶음과 같은 허브 전체는 이름이 같아서 묶음 id · 허브 id로 구분
+  const selectedScope = useMemo<{
+    id: string
+    label: string
+    personIds: ReadonlySet<string>
+  } | null>(() => {
     if (!selected) return null
-    const visibleIds = new Set(phaseCollapsed.nodes.map((n) => n.id))
-    // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
-    if (state.selectedCluster?.hubId === selected) {
-      return {
-        label: state.selectedCluster.hubName,
-        personIds: new Set(state.selectedCluster.memberIds.filter((id) => visibleIds.has(id))),
-      }
-    }
     const cluster = collapsed.clusters.get(selected)
     if (cluster) {
-      return { label: cluster.hubName, personIds: new Set(cluster.memberIds) }
+      return { id: selected, label: cluster.hubName, personIds: new Set(cluster.memberIds) }
     }
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
-    return {
-      label: node.name,
-      personIds: collectScopedPersonIds(node, phaseCollapsed.nodes, phaseCollapsed.edges),
+    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐)
+    const connected = collectScopedPersonIds(node, phaseCollapsed.nodes, phaseCollapsed.edges)
+    // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
+    if (state.selectedCluster?.hubId === selected) {
+      return {
+        id: personClusterId(selected),
+        label: state.selectedCluster.hubName,
+        personIds: new Set(state.selectedCluster.memberIds.filter((id) => connected.has(id))),
+      }
     }
+    return { id: node.id, label: node.name, personIds: connected }
   }, [selected, state.selectedCluster, collapsed.clusters, state.nodes, phaseCollapsed])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
