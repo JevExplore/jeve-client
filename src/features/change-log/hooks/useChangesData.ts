@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 
-import type { ChangeItem } from '@/api/dashboard'
-import { dashboardQueries } from '@/api/query-keys'
+import type { ChangeCounts, ChangeItem } from '@/api/dashboard'
+import { dashboardQueries, type ChangesFilter } from '@/api/query-keys'
+import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import type { ReviewType } from '@/common/types/review'
 
@@ -33,6 +34,35 @@ function periodStart(period: ChangeLogPeriod, now: number): number | null {
   if (period === 'today') return todayStart
   return todayStart - (period === '7d' ? 6 : 29) * DAY_MS
 }
+
+/** 시각(ms)을 한국 시간 ISO 문자열로 (서버 since용, 예: 2026-12-06T00:00:00+09:00) */
+function toKstIso(ms: number) {
+  return new Date(ms + KST_OFFSET_MS).toISOString().replace(/\.\d{3}Z$/, '+09:00')
+}
+
+/** 탭 → 서버 출처. 검토 승인 탭은 User2 결정과 자동 확정을 같이 봄 (mapSource와 같은 묶음) */
+const TAB_SOURCES: Record<ChangeLogTab, string[] | undefined> = {
+  all: undefined,
+  review: ['review', 'auto'],
+  alias: ['dictionary'],
+  master: ['master'],
+}
+
+/** 서버 출처별 건수 → 탭 숫자. 마스터는 정규화 서버가 아직 모르면 없음 */
+function tabCounts(counts: ChangeCounts): Partial<Record<ChangeLogTab, number>> {
+  return {
+    all: counts.all,
+    review: counts.review + counts.auto,
+    alias: counts.dictionary,
+    master: counts.master,
+  }
+}
+
+/** 검색어 입력이 멈추고 서버에 묻기까지 (ms) */
+const QUERY_DEBOUNCE_MS = 300
+
+/** 서버 검색어 최대 길이 */
+const MAX_QUERY_LENGTH = 100
 
 /** 한 페이지 행 수 기본값 (Figma 시안의 9건). 실제로는 표 높이에 맞춰 바뀜 */
 export const DEFAULT_PAGE_SIZE = 9
@@ -66,12 +96,6 @@ function formatKstParts(iso?: string | null): { time: string; date: string; full
     date: `${month}월 ${day}일`,
     full: `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')} ${hour}:${minute}`,
   }
-}
-
-function parseTime(iso?: string | null): number | null {
-  if (!iso) return null
-  const ms = new Date(iso).getTime()
-  return Number.isNaN(ms) ? null : ms
 }
 
 function mapSource(source: string): ChangeSource {
@@ -173,7 +197,6 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     id: item.id,
     time,
     date,
-    at: parseTime(item.at),
     type,
     source,
     action,
@@ -191,15 +214,47 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
   }
 }
 
-const inTab = (entry: ChangeLogEntry, tab: ChangeLogTab) => {
-  if (tab === 'all') return true
-  return entry.source === tab
-}
-
-/** 관리자 처리 내역 — GET /api/v1/admin/changes 커서 페이지네이션 연동 */
+/**
+ * 관리자 처리 내역 — GET /api/v1/admin/changes 커서 페이지네이션 연동.
+ * 탭 · 기간 · 검색어는 서버가 거르고(#132) 탭 숫자도 서버 건수. 유형 · 처리자 갈래는 서버가 아직 안 받아서 받은 기록 안에서 거름
+ */
 export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
   const session = useQuerySession()
-  const result = useInfiniteQuery(dashboardQueries.changesInfinite(session, limit))
+
+  const [tab, setTab] = useState<ChangeLogTab>('all')
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<ChangeLogFilters>(NO_FILTERS)
+  const [page, setPage] = useState(1)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 기간 기준 시각. 화면을 열어 둔 동안에도 1분마다 갱신 (자정이 지나면 '오늘'이 바뀜)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  // 기간 시작은 한국 시간 0시라 하루 동안 같은 값 (1분마다 다시 묻지 않음)
+  const since = periodStart(filters.period, now)
+  // 100자로 자를 때 이모지 반쪽이 남으면 주소 인코딩이 깨져서 지움 (마스터 검색과 같음)
+  const trimmedQuery = query
+    .trim()
+    .slice(0, MAX_QUERY_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+  const q = useDebouncedValue(trimmedQuery, QUERY_DEBOUNCE_MS)
+  const serverFilter = useMemo<ChangesFilter>(
+    () => ({
+      source: TAB_SOURCES[tab],
+      since: since === null ? undefined : toKstIso(since),
+      q: q || undefined,
+    }),
+    [tab, since, q],
+  )
+  // 조건을 바꾸는 동안 앞 결과(탭 숫자 포함)를 두고 표만 불러오는 중으로
+  const result = useInfiniteQuery({
+    ...dashboardQueries.changesInfinite(session, serverFilter, limit),
+    placeholderData: keepPreviousData,
+  })
 
   const entries = useMemo(() => {
     const seen = new Set<string>()
@@ -216,64 +271,40 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   const isDenied = Boolean(result.data?.pages.some((page) => page === null))
 
-  const [tab, setTab] = useState<ChangeLogTab>('all')
-  const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<ChangeLogFilters>(NO_FILTERS)
-  const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  // 기간 기준 시각. 화면을 열어 둔 동안에도 1분마다 갱신 (자정이 지나면 '오늘'이 바뀜)
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const since = periodStart(filters.period, now)
-  const q = query.trim().toLowerCase()
-  // 탭을 뺀 조건 (기간 · 유형 · 처리자 · 검색어) — 탭 숫자도 이 조건으로 셈
-  const matched = useMemo(
+  // 유형 · 처리자 갈래만 여기서 거름 (탭 · 기간 · 검색어는 서버가 이미 거름)
+  const localFiltered = filters.type !== 'all' || filters.actor !== 'all'
+  const filtered = useMemo(
     () =>
       entries.filter(
         (e) =>
-          (since === null || (e.at !== null && e.at >= since)) &&
           (filters.type === 'all' || e.type === filters.type) &&
-          (filters.actor === 'all' || e.actorKind === filters.actor) &&
-          (!q || [e.target, e.result, e.actor, e.prefix ?? ''].join(' ').toLowerCase().includes(q)),
+          (filters.actor === 'all' || e.actorKind === filters.actor),
       ),
-    [entries, since, filters.type, filters.actor, q],
+    [entries, filters.type, filters.actor],
   )
 
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(
-        (['all', 'review', 'alias', 'master'] as const).map((t) => [
-          t,
-          matched.filter((e) => inTab(e, t)).length,
-        ]),
-      ) as Record<ChangeLogTab, number>,
-    [matched],
-  )
-
-  const filtered = useMemo(() => matched.filter((e) => inTab(e, tab)), [matched, tab])
-
-  // 기록은 최신순으로 옴. 기간을 골랐고 이미 그 기간보다 오래된 기록까지 받았으면 더 안 불러옴
-  const oldestAt = entries.reduce<number | null>(
-    (oldest, e) => (e.at !== null && (oldest === null || e.at < oldest) ? e.at : oldest),
-    null,
-  )
-  const coveredPeriod = since !== null && oldestAt !== null && oldestAt < since
+  // 탭 숫자는 서버 건수 (탭만 빼고 기간 · 검색어를 건 전체 수). 유형 · 처리자를 걸었으면
+  // 서버 건수에 안 들어가서, 지금 탭만 받은 기록 기준으로 세고 다른 탭 숫자는 비움
+  const serverCounts = result.data?.pages[0]?.counts
+  // 탭을 바꿔 새로 받는 동안은 받은 기록 기준 숫자를 비움 (앞 탭에서 센 숫자가 새 탭에 붙지 않게)
+  const isPlaceholderData = result.isPlaceholderData
+  const counts = useMemo<Partial<Record<ChangeLogTab, number>>>(() => {
+    if (!localFiltered && serverCounts) return tabCounts(serverCounts)
+    if (isPlaceholderData) return {}
+    return { [tab]: filtered.length }
+  }, [localFiltered, serverCounts, isPlaceholderData, tab, filtered.length])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, totalPages)
   const pageStart = (currentPage - 1) * pageSize
 
   // 마지막 쪽에 오면 서버 다음 묶음을 이어서 불러옴 (더 보기 버튼 대신).
-  // 같은 탭 · 검색에서 맞는 기록 수가 그대로면 다시 안 부름. 맞는 기록이 없는 탭을 열 때
-  // 이력을 끝까지 받지 않게 (오래된 기록까지 찾는 건 서버가 탭 · 검색어를 받으면, #132)
+  // 같은 조건에서 맞는 기록 수가 그대로면 다시 안 부름. 유형 · 처리자로 거른 기록이 없을 때
+  // 이력을 끝까지 받지 않게 (탭 · 기간 · 검색어는 서버가 거름)
   // 다시 조회 중일 때는 기다림 (fetchNextPage가 진행 중인 재조회를 취소하면 새 처리 건이 안 들어옴).
   // 어느 요청이든 실패하면 멈춤 (최신 묶음 재조회 실패를 다음 묶음 성공이 덮지 않게)
   const { fetchStatus, isFetchingNextPage, isFetchNextPageError, isSuccess } = result
-  const hasNextPage = Boolean(result.hasNextPage) && !coveredPeriod
+  const hasNextPage = Boolean(result.hasNextPage)
   const { fetchNextPage, refetch } = result
   const atLastPage = currentPage >= totalPages
   const autoKey = [tab, q, filters.period, filters.type, filters.actor, filtered.length].join(
@@ -321,8 +352,10 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     },
     totalPages,
     pageStart,
-    pageItems: isDenied ? [] : filtered.slice(pageStart, pageStart + pageSize),
-    filteredCount: filtered.length,
+    // 조건을 바꿔 새로 받는 동안은 앞 조건의 행을 안 보여 줌 (눌러서 다른 탭 기록을 열지 않게). 탭 숫자만 남김
+    pageItems: isDenied || isPlaceholderData ? [] : filtered.slice(pageStart, pageStart + pageSize),
+    // 전체 건수는 서버 건수 (안 받은 기록까지). 유형 · 처리자로 거르면 받은 기록 기준
+    filteredCount: (!localFiltered && counts[tab]) || filtered.length,
     /** 한 번이라도 목록을 받음 (0건 응답도). 그 뒤 실패는 갱신 실패로 봄 */
     hasLoaded: result.data !== undefined,
     // 권한이 없어졌으면 받아 둔 기록 · 상세를 감추고 표 안 안내만
@@ -333,7 +366,8 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
     isFiltered: filters.period !== 'all' || filters.type !== 'all' || filters.actor !== 'all',
     canLoadMore,
     isLoadingMore: isFetchingNextPage,
-    isPending: result.isPending,
+    // 조건을 바꿔 새로 받는 동안(앞 결과를 보여 주는 중)도 불러오는 중으로
+    isPending: result.isPending || isPlaceholderData,
     isError: result.isError,
     isDenied,
     isRetrying: result.isFetching,

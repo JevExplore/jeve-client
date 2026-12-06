@@ -39,7 +39,7 @@ interface ChangeLogTableProps {
   tab: ChangeLogTab
   onTabChange: (tab: ChangeLogTab) => void
   /** 첫 응답을 받기 전이면 null (탭 배지 '–') */
-  counts: Record<ChangeLogTab, number> | null
+  counts: Partial<Record<ChangeLogTab, number>> | null
   filters: ChangeLogFilters
   onFilterChange: <K extends keyof ChangeLogFilters>(key: K, value: ChangeLogFilters[K]) => void
   /** 기간 · 유형 · 처리자 중 하나라도 거르는 중 */

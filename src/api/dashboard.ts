@@ -91,12 +91,24 @@ const changeItemSchema = z.object({
   cursor: z.string().nullable().optional(),
 })
 
+/** 출처별 건수 (source만 빼고 나머지 조건을 건 것). 정규화 서버가 아직 모르는 출처는 없을 수 있음 */
+const changeCountsSchema = z.object({
+  all: z.number().int().nonnegative(),
+  review: z.number().int().nonnegative().default(0),
+  auto: z.number().int().nonnegative().default(0),
+  dictionary: z.number().int().nonnegative().default(0),
+  master: z.number().int().nonnegative().optional(),
+})
+
 const changesListSchema = apiResponseSchema(
   z.object({
     changes: z.array(changeItemSchema),
     nextBefore: z.string().nullable().optional(),
+    counts: changeCountsSchema.optional(),
   }),
 )
+
+export type ChangeCounts = z.infer<typeof changeCountsSchema>
 
 export type ChangeItem = z.infer<typeof changeItemSchema>
 export type ChangesList = z.infer<typeof changesListSchema>['result']
@@ -118,15 +130,27 @@ export interface ChangesListParams {
   limit?: number
   /** 다음 페이지 커서 */
   before?: string
+  /** 출처 (review · auto · dictionary · master). 여럿이면 OR */
+  source?: string[]
+  /** 이 시각 이후 (ISO-8601, 시간대 포함) */
+  since?: string
+  /** 표기 · 결과 코드 · 이름 · 처리자 · 사람 ID 검색 (최대 100자) */
+  q?: string
 }
 
-/** jeve-server GET /api/v1/admin/changes (ADMIN) */
+/** jeve-server GET /api/v1/admin/changes (ADMIN). 조건은 서버가 먼저 걸고 그 결과로 커서를 줌 */
 export async function getChanges(
-  { limit = 100, before }: ChangesListParams = {},
+  { limit = 100, before, source, since, q }: ChangesListParams = {},
   signal?: AbortSignal,
 ) {
   const { data } = await apiClient.get<unknown>('/admin/changes', {
-    params: { limit, before: before || undefined },
+    params: {
+      limit,
+      before: before || undefined,
+      source: source?.length ? source : undefined,
+      since: since || undefined,
+      q: q || undefined,
+    },
     signal,
     timeout: REQUEST_TIMEOUT_MS,
   })
