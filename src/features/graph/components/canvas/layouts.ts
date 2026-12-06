@@ -173,16 +173,23 @@ export function separated(
       }
     }
   }
-  const connectedWithLabel = (aId: string, bId: string) => {
-    const edges = cy.getElementById(aId).edgesWith(cy.getElementById(bId))
-    return edges.some((edge) => {
-      const type = edge.data('type') as string | undefined
-      const label = (edge.data('label') as string | undefined) ?? ''
-      return type !== 'HAS_SKILL' && (label.trim().length > 0 || type !== undefined)
-    })
-  }
+  // 라벨이 붙는 선으로 연결된 쌍을 한 번만 모아 두고, 반복문 안에서는 집합 조회만 함
+  const labeledNeighbors = new Map<string, Set<string>>()
+  cy.edges().forEach((edge) => {
+    const type = edge.data('type') as string | undefined
+    const label = String(edge.data('label') ?? '').trim()
+    if (type === 'HAS_SKILL' || label.length === 0) return
+    const source = edge.source().id()
+    const target = edge.target().id()
+    let fromSource = labeledNeighbors.get(source)
+    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
+    fromSource.add(target)
+    let fromTarget = labeledNeighbors.get(target)
+    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
+    fromTarget.add(source)
+  })
   const gapBetween = (a: Card, b: Card) =>
-    connectedWithLabel(a.id, b.id) ? LABEL_EDGE_GAP : CARD_GAP
+    labeledNeighbors.get(a.id)?.has(b.id) ? LABEL_EDGE_GAP : CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
     const lower = a.y <= b.y ? b : a
     const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower

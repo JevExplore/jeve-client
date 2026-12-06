@@ -589,8 +589,8 @@ export class GraphController {
       const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
       const hasLabeledEdge = dragged.edgesWith(other).some((edge) => {
         const type = edge.data('type') as string | undefined
-        const label = (edge.data('label') as string | undefined) ?? ''
-        return type !== 'HAS_SKILL' && (label.trim().length > 0 || type !== undefined)
+        const label = String(edge.data('label') ?? '').trim()
+        return type !== 'HAS_SKILL' && label.length > 0
       })
       const gap = hasLabeledEdge ? LABEL_PUSH_GAP : PUSH_GAP
       const dx = q.x - p.x
