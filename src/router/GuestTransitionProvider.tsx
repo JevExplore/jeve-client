@@ -33,6 +33,8 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rafRef = useRef(0)
   const activeRef = useRef(false)
+  /** 시간 초과로 물결 없이 넘긴 이동의 목적지. 끝나기 전에 같은 곳을 또 누르면 이력이 두 번 쌓여서 막음 */
+  const pendingFallbackRef = useRef<GuestTransitionTarget | null>(null)
   const mountedTargetRef = useRef<GuestTransitionTarget | null>(null)
   const [transitioning, setTransitioning] = useState(false)
 
@@ -67,7 +69,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
   const navigateWithWave = useCallback(
     (to: GuestTransitionTarget) => {
-      if (activeRef.current || location.pathname === to) return
+      if (activeRef.current || pendingFallbackRef.current === to || location.pathname === to) return
 
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const wide = window.matchMedia(DESKTOP_MEDIA).matches
@@ -143,8 +145,12 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
           }
           // 시간 초과: 받던 청크를 그대로 쓰게 물결만 걷고 라우터로 이동 (화면은 Suspense 대기 표시)
           if (chunkTimedOut) {
+            pendingFallbackRef.current = to
             finishWave()
-            void navigate(to)
+            const clearPending = () => {
+              pendingFallbackRef.current = null
+            }
+            void Promise.resolve(navigate(to)).then(clearPending, clearPending)
             return
           }
 
