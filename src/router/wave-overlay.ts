@@ -2,7 +2,7 @@ import type { GuestTransitionTarget } from '@/router/guest-transition-context'
 import { PATHS } from '@/router/paths'
 
 /** globals.css 디자인 토큰에서 읽은 물결 전환 색 (하드코딩 금지) */
-export interface WaveTokens {
+interface WaveTokens {
   skRed: string
   red550: string
   orange500: string
@@ -15,7 +15,7 @@ export interface WaveTokens {
 type LayerSpec = 'peach150' | 'brandWaveGrad' | 'loginBgGrad' | 'page'
 
 /** 물결 전환 기본 시간 (ms) · 마지막 겹이 대상 배경으로 녹아드는 시간 (ms) */
-export const WAVE_DURATION_MS = 1050
+const WAVE_DURATION_MS = 1050
 export const WAVE_DISSOLVE_MS = 240
 
 /** 물결 곡선을 이루는 제어 구간 수 */
@@ -77,7 +77,7 @@ function resolveFill(
   return tokens.page
 }
 
-export interface WaveTiming {
+interface WaveTiming {
   layers: readonly [LayerSpec, LayerSpec, LayerSpec]
   pointDelays: number[]
   layerStep: number
