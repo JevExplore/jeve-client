@@ -12,7 +12,6 @@ const CLUSTER_PREFIX = 'cluster:person:'
 export interface PersonClusterMeta {
   hubId: string
   hubName: string
-  hubKind: Exclude<NodeKind, 'person'>
   memberIds: string[]
   sampleNames: string[]
   count: number
@@ -24,8 +23,6 @@ export interface CollapsedPeopleGraph extends CollapsedGraph {
   clusters: Map<string, PersonClusterMeta>
   /** 묶인 사람 id → 그 사람이 속한 허브 id (목록에서 사람을 고를 때 해당 묶음을 여는 데 씀) */
   hubOfPerson: Map<string, string>
-  /** 여러 프로젝트·사업에 걸쳐 있어 묶지 않고 바깥에 남긴 다리 인재 id */
-  bridgeIds: Set<string>
   /** 묶을 수 있는 그룹이 하나라도 있는지 (툴바 '묶어 보기' 표시 기준) */
   canCluster: boolean
 }
@@ -34,11 +31,6 @@ export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
 
 /** 주 허브(프로젝트 · 사업 · 고객사 · 도메인)와 보조 허브(기술)를 구분 */
 const PRIMARY_HUB_KINDS = new Set<NodeKind>(['project', 'program', 'client', 'domain'])
-
-interface PartitionResult {
-  groups: Map<string, GraphNode[]>
-  bridgeIds: Set<string>
-}
 
 /**
  * 사람 노드마다 연결된 허브를 조사해 묶음 후보와 다리 인재로 나눔
@@ -50,7 +42,7 @@ function partitionPeople(
   nodes: GraphNode[],
   edges: GraphEdge[],
   keepSeparate?: ReadonlySet<string>,
-): PartitionResult {
+): Map<string, GraphNode[]> {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const people = nodes.filter((node) => node.kind === 'person')
   const hubsOf = new Map<string, Map<string, GraphNode>>()
@@ -71,7 +63,6 @@ function partitionPeople(
   }
 
   const groups = new Map<string, GraphNode[]>()
-  const bridgeIds = new Set<string>()
 
   for (const person of people) {
     const hubs = [...(hubsOf.get(person.id)?.values() ?? [])]
@@ -83,7 +74,6 @@ function partitionPeople(
       primaryHubs.length > 1 ||
       (primaryHubs.length === 0 && hubs.length > 1)
     ) {
-      bridgeIds.add(person.id)
       continue
     }
 
@@ -94,7 +84,7 @@ function partitionPeople(
     else groups.set(chosen.id, [person])
   }
 
-  return { groups, bridgeIds }
+  return groups
 }
 
 /** 묶음 카드와 허브·기술을 잇는 대표 선 이름 */
@@ -150,7 +140,7 @@ export function collapsePeople(
     offRoles = new Set(),
   }: CollapsePeopleOptions,
 ): CollapsedPeopleGraph {
-  const { groups, bridgeIds } = partitionPeople(nodes, edges, keepSeparate)
+  const groups = partitionPeople(nodes, edges, keepSeparate)
   const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
 
   if (!enabled || !canCluster) {
@@ -160,7 +150,6 @@ export function collapsePeople(
       labels: new Map(),
       clusters: new Map(),
       hubOfPerson: new Map(),
-      bridgeIds: enabled ? bridgeIds : new Set(),
       canCluster,
       remap: (sets) => sets,
     }
@@ -189,7 +178,6 @@ export function collapsePeople(
     const meta: PersonClusterMeta = {
       hubId,
       hubName: hub.name,
-      hubKind: hub.kind,
       memberIds,
       sampleNames: members.slice(0, 3).map((member) => member.name),
       count: members.length,
@@ -218,7 +206,6 @@ export function collapsePeople(
       labels: new Map(),
       clusters,
       hubOfPerson,
-      bridgeIds,
       canCluster,
       remap: (sets) => sets,
     }
@@ -284,7 +271,6 @@ export function collapsePeople(
     labels,
     clusters,
     hubOfPerson,
-    bridgeIds,
     canCluster,
     remap,
   }

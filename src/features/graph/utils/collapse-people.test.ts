@@ -77,7 +77,6 @@ describe('collapsePeople', () => {
     const cid = personClusterId('PRJ-1')
     expect(result.canCluster).toBe(true)
     expect(result.clusters.get(cid)?.count).toBe(3)
-    expect(result.bridgeIds.has('P-BRIDGE')).toBe(true)
     expect(result.nodes.some((n) => n.id === cid)).toBe(true)
     expect(result.nodes.some((n) => n.id === 'P-BRIDGE')).toBe(true)
     expect(result.nodes.some((n) => n.id === 'P-1')).toBe(false)
@@ -175,7 +174,6 @@ describe('collapsePeople', () => {
 
     const cid = personClusterId('PRG-1')
     expect(result.clusters.get(cid)?.count).toBe(3)
-    expect(result.bridgeIds.has('P-MULTI')).toBe(true)
     expect(result.nodes.some((n) => n.id === 'P-MULTI')).toBe(true)
   })
 })
