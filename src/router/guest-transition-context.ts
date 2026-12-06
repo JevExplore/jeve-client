@@ -11,6 +11,8 @@ export interface GuestTransitionContextValue {
   navigateWithWave: (to: GuestTransitionTarget) => void
   /** 대상 화면의 lazy 번들을 미리 받아 둠 (전환 직후 깜빡임 방지) */
   preload: (to: GuestTransitionTarget) => void
+  /** 대상 화면이 DOM에 마운트됐음을 알려 디졸브를 시작하게 함 */
+  notifyRouteMounted: (path: GuestTransitionTarget) => void
 }
 
 export const GuestTransitionContext = createContext<GuestTransitionContextValue | null>(null)
@@ -35,12 +37,6 @@ export function preloadGuestPage(to: GuestTransitionTarget): Promise<unknown> {
 
 export function useGuestTransition(): GuestTransitionContextValue {
   const ctx = use(GuestTransitionContext)
-  if (!ctx) {
-    return {
-      transitioning: false,
-      navigateWithWave: () => {},
-      preload: () => {},
-    }
-  }
+  if (!ctx) throw new Error('GuestTransitionProvider가 필요합니다.')
   return ctx
 }

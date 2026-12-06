@@ -15,10 +15,15 @@ import {
   WAVE_DISSOLVE_MS,
 } from '@/router/wave-overlay'
 
+/** 청크 프리로드 응답 대기 상한 (ms) — 초과 시 오버레이를 정리해 화면 잠김 방지 */
+const MAX_CHUNK_WAIT_MS = 5000
+/** 대상 화면 마운트 신호 대기 상한 (ms) — 에러 바운더리 등 예외 상황 대비 */
+const MAX_MOUNT_WAIT_MS = 2000
+
 /**
  * 랜딩(`/`) ↔ 로그인(`/login`) 사이의 오른쪽 → 왼쪽 3겹 물결 전환을 관리.
  * - 움직임 줄이기 설정이거나 좁은 창(HeroStatic)에서는 즉시 이동
- * - 전환 중에는 뒤쪽 랜딩 캔버스/스크롤을 멈추고, 화면이 완전히 덮인 시점에 라우트를 바꿔 프레임 튐을 방지
+ * - 전환 중에는 뒤쪽 랜딩 캔버스/스크롤과 포인터 입력을 막고, 화면이 완전히 덮인 시점에 라우트를 바꿔 프레임 튐을 방지
  */
 export default function GuestTransitionProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
@@ -26,6 +31,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rafRef = useRef(0)
   const activeRef = useRef(false)
+  const mountedTargetRef = useRef<GuestTransitionTarget | null>(null)
   const [transitioning, setTransitioning] = useState(false)
 
   useEffect(() => {
@@ -49,6 +55,10 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
   const preload = useCallback((to: GuestTransitionTarget) => {
     void preloadGuestPage(to).catch(() => {})
+  }, [])
+
+  const notifyRouteMounted = useCallback((path: GuestTransitionTarget) => {
+    mountedTargetRef.current = path
   }, [])
 
   const navigateWithWave = useCallback(
@@ -89,10 +99,16 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
       }
       syncSize()
 
+      const finish = () => {
+        ctx.clearRect(0, 0, width, height)
+        activeRef.current = false
+        setTransitioning(false)
+      }
+
       const startAt = performance.now()
       let phase: 'cover' | 'mount' | 'dissolve' = 'cover'
       let covered = false
-      let mountFrames = 0
+      let mountStartAt = 0
       let dissolveStartAt = 0
 
       const frame = (now: number) => {
@@ -109,9 +125,15 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
             covered = true
           }
 
+          if (!chunkLoaded && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS) {
+            finish()
+            return
+          }
+
           if (elapsed >= timing.coverDoneAt && chunkLoaded) {
             phase = 'mount'
-            mountFrames = 0
+            mountStartAt = now
+            mountedTargetRef.current = null
             window.scrollTo(0, 0)
             void navigate(to, { state: { fromWaveTransition: true } })
           }
@@ -120,10 +142,9 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
         }
 
         if (phase === 'mount') {
-          // 대상 화면 마운트 · 첫 페인트가 끝날 때까지 마지막 겹으로 가려 둠 (2프레임)
+          // 대상 페이지의 useLayoutEffect 마운트 신호를 받은 뒤 디졸브 시작
           if (resized) drawWaveDissolve(ctx, width, height, 0, timing, tokens)
-          mountFrames += 1
-          if (mountFrames >= 2) {
+          if (mountedTargetRef.current === to || now - mountStartAt >= MAX_MOUNT_WAIT_MS) {
             phase = 'dissolve'
             dissolveStartAt = now
           }
@@ -139,9 +160,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
           return
         }
 
-        ctx.clearRect(0, 0, width, height)
-        activeRef.current = false
-        setTransitioning(false)
+        finish()
       }
 
       rafRef.current = requestAnimationFrame(frame)
@@ -150,8 +169,8 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
   )
 
   const value = useMemo(
-    () => ({ transitioning, navigateWithWave, preload }),
-    [transitioning, navigateWithWave, preload],
+    () => ({ transitioning, navigateWithWave, preload, notifyRouteMounted }),
+    [transitioning, navigateWithWave, preload, notifyRouteMounted],
   )
 
   return (
@@ -160,11 +179,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className={
-          transitioning
-            ? 'pointer-events-none fixed inset-0 z-100 size-full'
-            : 'pointer-events-none fixed inset-0 z-100 hidden size-full'
-        }
+        className={`fixed inset-0 z-100 size-full ${transitioning ? 'pointer-events-auto' : 'hidden'}`}
       />
     </GuestTransitionContext>
   )
