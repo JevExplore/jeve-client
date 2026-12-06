@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GraphEdge, GraphNode } from '../types'
-import {
-  collapsePeople,
-  isPersonClusterId,
-  personClusterHubId,
-  personClusterId,
-} from './collapse-people'
+import { collapsePeople, personClusterId } from './collapse-people'
 
 const makePerson = (id: string, name: string): GraphNode => ({
   id,
@@ -80,8 +75,6 @@ describe('collapsePeople', () => {
     })
 
     const cid = personClusterId('PRJ-1')
-    expect(isPersonClusterId(cid)).toBe(true)
-    expect(personClusterHubId(cid)).toBe('PRJ-1')
     expect(result.canCluster).toBe(true)
     expect(result.clusters.get(cid)?.count).toBe(3)
     expect(result.bridgeIds.has('P-BRIDGE')).toBe(true)
@@ -117,5 +110,38 @@ describe('collapsePeople', () => {
 
     expect(result.clusters.size).toBe(0)
     expect(result.nodes.filter((n) => n.kind === 'person')).toHaveLength(3)
+  })
+
+  it('현재 선택된 사람이 속한 그룹은 묶지 않고 그대로 펼쳐 둔다', () => {
+    const nodes: GraphNode[] = [
+      makeProject('PRJ-1', 'A은행 차세대'),
+      makeProject('PRJ-2', 'B카드 결제'),
+      makePerson('P-1', '김민수'),
+      makePerson('P-2', '이서연'),
+      makePerson('P-3', '박지훈'),
+      makePerson('P-4', '최하은'),
+      makePerson('P-5', '정준석'),
+      makePerson('P-6', '강세현'),
+    ]
+    const edges: GraphEdge[] = [
+      makeParticipated('E-1', 'P-1', 'PRJ-1'),
+      makeParticipated('E-2', 'P-2', 'PRJ-1'),
+      makeParticipated('E-3', 'P-3', 'PRJ-1'),
+      makeParticipated('E-4', 'P-4', 'PRJ-2'),
+      makeParticipated('E-5', 'P-5', 'PRJ-2'),
+      makeParticipated('E-6', 'P-6', 'PRJ-2'),
+    ]
+
+    const result = collapsePeople(nodes, edges, {
+      openClusters: new Set(),
+      evidence: new Set(),
+      resultIds: new Set(['P-1', 'P-2', 'P-3', 'P-4', 'P-5', 'P-6']),
+      enabled: true,
+      selectedPersonId: 'P-1',
+    })
+
+    expect(result.clusters.has(personClusterId('PRJ-1'))).toBe(false)
+    expect(result.nodes.some((n) => n.id === 'P-1')).toBe(true)
+    expect(result.clusters.get(personClusterId('PRJ-2'))?.count).toBe(3)
   })
 })

@@ -34,20 +34,8 @@ export interface CollapsedPeopleGraph extends CollapsedGraph {
 
 export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
 
-export const isPersonClusterId = (id: string) => id.startsWith(CLUSTER_PREFIX)
-
-export const personClusterHubId = (id: string) =>
-  isPersonClusterId(id) ? id.slice(CLUSTER_PREFIX.length) : null
-
 /** 주 허브(프로젝트 · 사업 · 고객사 · 도메인)와 보조 허브(기술)를 구분 */
 const PRIMARY_HUB_KINDS = new Set<NodeKind>(['project', 'program', 'client', 'domain'])
-const HUB_PRIORITY: Record<Exclude<NodeKind, 'person'>, number> = {
-  project: 0,
-  program: 1,
-  client: 2,
-  domain: 3,
-  skill: 4,
-}
 
 interface PartitionResult {
   groups: Map<string, GraphNode[]>
@@ -88,31 +76,13 @@ function partitionPeople(nodes: GraphNode[], edges: GraphEdge[]): PartitionResul
     const hubs = [...(hubsOf.get(person.id)?.values() ?? [])]
     const primaryHubs = hubs.filter((hub) => PRIMARY_HUB_KINDS.has(hub.kind))
 
-    // 프로젝트·사업 등 주 허브가 2개 이상이면 교차 참여자(다리 인재)로 남겨 둠
-    if (primaryHubs.length >= 2) {
+    // 프로젝트·사업 등 주 허브가 2개 이상이거나 기술만 여러 개면 교차 참여자(다리 인재)로 남겨 둠
+    if (primaryHubs.length > 1 || (primaryHubs.length === 0 && hubs.length > 1)) {
       bridgeIds.add(person.id)
       continue
     }
 
-    let chosen: GraphNode | undefined
-    if (primaryHubs.length === 1) {
-      chosen = primaryHubs[0]
-    } else if (hubs.length === 1) {
-      chosen = hubs[0]
-    } else if (hubs.length > 1) {
-      // 기술만 여러 개인 경우 가장 우선순위가 높은 허브 하나를 택하지 않고 교차 인재로 남김
-      const sorted = [...hubs].sort(
-        (a, b) =>
-          HUB_PRIORITY[a.kind as Exclude<NodeKind, 'person'>] -
-          HUB_PRIORITY[b.kind as Exclude<NodeKind, 'person'>],
-      )
-      if (sorted[0] && sorted[1] && sorted[0].kind === sorted[1].kind) {
-        bridgeIds.add(person.id)
-        continue
-      }
-      chosen = sorted[0]
-    }
-
+    const chosen = primaryHubs[0] ?? hubs[0]
     if (!chosen) continue
     const list = groups.get(chosen.id)
     if (list) list.push(person)
@@ -150,6 +120,8 @@ export interface CollapsePeopleOptions {
   resultIds: ReadonlySet<string>
   /** 묶기 활성화 여부 (false면 후보 계산만 하고 노드는 그대로 반환) */
   enabled: boolean
+  /** 현재 선택된 사람 id (이웃 확장 직후 자동 묶기가 켜져도 선택된 사람이 속한 그룹은 펼쳐 둠) */
+  selectedPersonId?: string | null
   /** 필터로 끈 역할 */
   offRoles?: ReadonlySet<string>
 }
@@ -161,7 +133,14 @@ export interface CollapsePeopleOptions {
 export function collapsePeople(
   nodes: GraphNode[],
   edges: GraphEdge[],
-  { openClusters, evidence, resultIds, enabled, offRoles = new Set() }: CollapsePeopleOptions,
+  {
+    openClusters,
+    evidence,
+    resultIds,
+    enabled,
+    selectedPersonId = null,
+    offRoles = new Set(),
+  }: CollapsePeopleOptions,
 ): CollapsedPeopleGraph {
   const { groups, bridgeIds, personCount } = partitionPeople(nodes, edges)
   const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
@@ -189,6 +168,7 @@ export function collapsePeople(
 
   for (const [hubId, members] of groups) {
     if (members.length < MIN_CLUSTER_MEMBERS || openClusters.has(hubId)) continue
+    if (selectedPersonId && members.some((member) => member.id === selectedPersonId)) continue
     const hub = byId.get(hubId)
     if (!hub || hub.kind === 'person') continue
 
