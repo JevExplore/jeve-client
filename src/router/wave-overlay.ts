@@ -87,19 +87,20 @@ export interface WaveTiming {
 }
 
 export function createWaveTiming(target: GuestTransitionTarget): WaveTiming {
-  const maxPointDelay = WAVE_DURATION_MS * 0.28
+  const maxPointDelay = WAVE_DURATION_MS * 0.25
   const pointDelays = Array.from({ length: NUM_POINTS + 1 }, (_, i) => {
     const norm = i / NUM_POINTS
     return (Math.sin(norm * Math.PI * 1.65 + 0.4) * 0.5 + 0.5) * maxPointDelay
   })
-  const layerStep = WAVE_DURATION_MS * 0.13
-  const baseDur = WAVE_DURATION_MS * 0.58
+  const layerStep = WAVE_DURATION_MS * 0.12
+  const coverDoneAt = WAVE_DURATION_MS
+  const baseDur = coverDoneAt - layerStep * 2 - Math.max(...pointDelays)
   return {
     layers: target === PATHS.LOGIN ? LAYERS.toLogin : LAYERS.toLanding,
     pointDelays,
     layerStep,
     baseDur,
-    coverDoneAt: layerStep * 2 + maxPointDelay + baseDur,
+    coverDoneAt,
   }
 }
 
