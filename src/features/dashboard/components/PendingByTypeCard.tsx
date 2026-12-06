@@ -52,8 +52,13 @@ export default function PendingByTypeCard({
           <table className="w-full table-fixed border-collapse">
             <thead>
               <tr className="border-b border-divider text-left text-small text-placeholder">
-                <th className="w-38 pb-2.5 font-normal">유형</th>
-                <th className="w-16 pb-2.5 font-normal">대기</th>
+                {/* 유형 · 대기 두 칸만 있으면 반씩. 고정 폭이면 표 폭에 맞춰 늘어나며 대기 칸이 오른쪽으로 밀림 */}
+                <th className={cn('pb-2.5 font-normal', showOverallSummary ? 'w-1/2' : 'w-38')}>
+                  유형
+                </th>
+                <th className={cn('pb-2.5 font-normal', showOverallSummary ? 'w-1/2' : 'w-16')}>
+                  대기
+                </th>
                 {!showOverallSummary && (
                   <>
                     <th className="w-47 pb-2.5 font-normal">신뢰도 분포</th>
