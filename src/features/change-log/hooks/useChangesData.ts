@@ -98,12 +98,6 @@ function formatKstParts(iso?: string | null): { time: string; date: string; full
   }
 }
 
-function parseTime(iso?: string | null): number | null {
-  if (!iso) return null
-  const ms = new Date(iso).getTime()
-  return Number.isNaN(ms) ? null : ms
-}
-
 function mapSource(source: string): ChangeSource {
   if (source === 'dictionary') return 'alias'
   if (source === 'master') return 'master'
@@ -203,7 +197,6 @@ function mapChangeItem(item: ChangeItem): ChangeLogEntry {
     id: item.id,
     time,
     date,
-    at: parseTime(item.at),
     type,
     source,
     action,

@@ -47,8 +47,6 @@ export interface ChangeLogEntry {
   time: string
   /** 11월 15일 */
   date: string
-  /** 처리 시각 (ms). 모르면 null — 기간 필터에서 빠짐 */
-  at: number | null
   type: ReviewType
   source: ChangeSource
   action: ChangeAction
