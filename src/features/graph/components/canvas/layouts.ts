@@ -193,7 +193,9 @@ export function separated(
   const verticalClearance = (a: Card, b: Card) => {
     const lower = a.y <= b.y ? b : a
     const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
-    return (a.h + b.h) / 2 + (needsHead ? COLUMN_HEAD_SPACE : gapBetween(a, b))
+    // 열 제목 자리와 역할 라벨 간격 중 큰 쪽 (열 배치에서도 라벨이 숨지 않게)
+    const gap = Math.max(gapBetween(a, b), needsHead ? COLUMN_HEAD_SPACE : 0)
+    return (a.h + b.h) / 2 + gap
   }
   let settledAll = false
   for (let round = 0; round < 50; round++) {
