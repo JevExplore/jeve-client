@@ -29,7 +29,19 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
   const [transitioning, setTransitioning] = useState(false)
 
   useEffect(() => {
+    const cancelWave = () => {
+      if (!activeRef.current) return
+      cancelAnimationFrame(rafRef.current)
+      activeRef.current = false
+      const canvas = canvasRef.current
+      const ctx = canvas?.getContext('2d')
+      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height)
+      setTransitioning(false)
+    }
+
+    window.addEventListener('popstate', cancelWave)
     return () => {
+      window.removeEventListener('popstate', cancelWave)
       cancelAnimationFrame(rafRef.current)
       activeRef.current = false
     }
@@ -79,16 +91,23 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
       const startAt = performance.now()
       let phase: 'cover' | 'mount' | 'dissolve' = 'cover'
+      let covered = false
       let mountFrames = 0
       let dissolveStartAt = 0
 
       const frame = (now: number) => {
         if (!activeRef.current) return
-        if (window.innerWidth !== width || window.innerHeight !== height) syncSize()
+        const resized = window.innerWidth !== width || window.innerHeight !== height
+        if (resized) syncSize()
 
         if (phase === 'cover') {
           const elapsed = now - startAt
-          drawWaveCover(ctx, width, height, elapsed, timing, tokens)
+          if (elapsed < timing.coverDoneAt) {
+            drawWaveCover(ctx, width, height, elapsed, timing, tokens)
+          } else if (!covered || resized) {
+            drawWaveDissolve(ctx, width, height, 0, timing, tokens)
+            covered = true
+          }
 
           if (elapsed >= timing.coverDoneAt && chunkLoaded) {
             phase = 'mount'
@@ -102,7 +121,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
         if (phase === 'mount') {
           // 대상 화면 마운트 · 첫 페인트가 끝날 때까지 마지막 겹으로 가려 둠 (2프레임)
-          drawWaveDissolve(ctx, width, height, 0, timing, tokens)
+          if (resized) drawWaveDissolve(ctx, width, height, 0, timing, tokens)
           mountFrames += 1
           if (mountFrames >= 2) {
             phase = 'dissolve'

@@ -20,10 +20,16 @@ let landingChunkPromise: Promise<unknown> | null = null
 
 export function preloadGuestPage(to: GuestTransitionTarget): Promise<unknown> {
   if (to === PATHS.LOGIN) {
-    loginChunkPromise ??= import('@/pages/LoginPage')
+    loginChunkPromise ??= import('@/pages/LoginPage').catch((error: unknown) => {
+      loginChunkPromise = null
+      throw error
+    })
     return loginChunkPromise
   }
-  landingChunkPromise ??= import('@/pages/LandingPage')
+  landingChunkPromise ??= import('@/pages/LandingPage').catch((error: unknown) => {
+    landingChunkPromise = null
+    throw error
+  })
   return landingChunkPromise
 }
 
