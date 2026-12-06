@@ -172,4 +172,35 @@ describe('collapsePeople', () => {
     expect(result.clusters.get(cid)?.count).toBe(3)
     expect(result.nodes.some((n) => n.id === 'P-MULTI')).toBe(true)
   })
+
+  it('두 묶음 사이 협업 선은 양쪽 끝 사람을 모두 센다', () => {
+    const workedWith = (id: string, source: string, target: string): GraphEdge => ({
+      id,
+      source,
+      target,
+      type: 'WORKED_WITH',
+      attrs: { sharedProjectCount: 1, sharedProjects: [], overlapDays: 180 },
+    })
+    const nodes: GraphNode[] = [
+      makeProject('PRJ-A', 'A은행 차세대'),
+      makeProject('PRJ-B', 'B카드 결제'),
+      ...['A1', 'A2', 'A3', 'B1', 'B2', 'B3'].map((id) => makePerson(`P-${id}`, id)),
+    ]
+    const edges: GraphEdge[] = [
+      ...['A1', 'A2', 'A3'].map((id) => makeParticipated(`E-${id}`, `P-${id}`, 'PRJ-A')),
+      ...['B1', 'B2', 'B3'].map((id) => makeParticipated(`E-${id}`, `P-${id}`, 'PRJ-B')),
+      workedWith('W-1', 'P-A1', 'P-B1'),
+      workedWith('W-2', 'P-A1', 'P-B2'),
+    ]
+
+    const result = collapsePeople(nodes, edges, {
+      openClusters: new Set(),
+      evidence: new Set(),
+      enabled: true,
+    })
+
+    const bundled = result.edges.find((edge) => edge.type === 'WORKED_WITH')
+    expect(bundled).toBeDefined()
+    expect(result.labels.get(bundled!.id)).toBe('협업 · 3명')
+  })
 })

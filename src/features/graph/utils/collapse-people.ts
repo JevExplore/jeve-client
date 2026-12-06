@@ -227,17 +227,18 @@ export function collapsePeople(
     }
     const id = `${source}~${edge.type}~${target}${evidence.has(edge.id) ? '~근거' : ''}`
     edgeOf.set(edge.id, id)
-    const personId = merged.has(edge.source) ? edge.source : edge.target
+    // 양쪽 끝이 다 묶인 사람이면(묶음 ↔ 묶음 협업) 두 사람을 다 셈
+    const personIds = [edge.source, edge.target].filter((pid) => merged.has(pid))
     const otherId = source === merged.get(edge.source) ? target : source
     const entry = bundled.get(id)
     if (entry) {
       entry.members.push(edge)
-      entry.people.add(personId)
+      for (const pid of personIds) entry.people.add(pid)
     } else {
       bundled.set(id, {
         first: { ...edge, id, source, target },
         members: [edge],
-        people: new Set([personId]),
+        people: new Set(personIds),
         targetHubId: otherId,
       })
     }
