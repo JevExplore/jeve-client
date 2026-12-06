@@ -57,7 +57,6 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
             <Button
               size="small"
               variant={item.action === 'add-to-dictionary' ? 'tonal' : 'secondary'}
-              className="w-24"
             >
               {ACTION_LABEL[item.action]}
             </Button>
