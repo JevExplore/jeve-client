@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
-import { COLUMN_HEAD_SPACE, separated, withColumnHeadRoom } from './layouts'
+import { COLUMN_HEAD_SPACE, LABEL_EDGE_GAP, separated, withColumnHeadRoom } from './layouts'
 
 const kinds: Record<string, NodeKind> = {
   D1: 'domain',
@@ -88,5 +88,38 @@ describe('separated', () => {
 
   it('열 배치가 아니면 카드 틈만 지킴', () => {
     expect(separated(cy, positions, new Set(['D1']), false)).toEqual(positions)
+  })
+
+  it('라벨이 붙는 선으로 연결된 카드는 글씨가 보일 간격만큼 밀어냄', () => {
+    const linkedCy = cytoscape({
+      headless: true,
+      elements: [
+        { data: { id: 'PR1', kind: 'project' } },
+        { data: { id: 'U1', kind: 'person' } },
+        { data: { id: 'S1', kind: 'skill' } },
+        {
+          data: {
+            id: 'E1',
+            source: 'U1',
+            target: 'PR1',
+            type: 'PARTICIPATED_IN',
+            label: '아키텍트',
+          },
+        },
+        { data: { id: 'E2', source: 'U1', target: 'S1', type: 'HAS_SKILL', label: '' } },
+      ],
+    })
+    // 프로젝트와 사람을 30px 틈으로 가까이 끌어 놓음 → LABEL_EDGE_GAP 이상 밀려나야 함
+    const close = new Map([
+      ['PR1', { x: 0, y: 0 }],
+      ['U1', { x: 0, y: (CARD_SIZE.project[1] + CARD_SIZE.person[1]) / 2 + 30 }],
+      ['S1', { x: 400, y: 0 }],
+    ])
+    const result = separated(linkedCy, close, new Set(['U1']), false)
+    const gap =
+      result.get('U1')!.y -
+      CARD_SIZE.person[1] / 2 -
+      (result.get('PR1')!.y + CARD_SIZE.project[1] / 2)
+    expect(gap).toBeGreaterThanOrEqual(LABEL_EDGE_GAP - 1e-6)
   })
 })
