@@ -1,4 +1,4 @@
-import { Button } from '@/common/components'
+import { Badge, Button } from '@/common/components'
 import { PATHS } from '@/router/paths'
 
 import type { RepeatedUnmatched, UnmatchedAction } from '../types'
@@ -26,17 +26,20 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
         {items.map((item) => (
           <li
             key={`${item.typeLabel}:${item.alias}`}
-            className="flex h-10.5 items-center gap-3 border-b border-divider last:border-b-0"
+            // 종류 · 막대+건수 · 버튼은 고정 폭, 남는 폭은 표기와 설명이 반씩
+            className="grid h-10.5 grid-cols-[3.5rem_minmax(150px,1fr)_7.5rem_minmax(0,1fr)_6rem] items-center gap-3 border-b border-divider last:border-b-0"
           >
-            {/* 표기 칸과 설명 칸이 남는 폭을 반씩 나눔 (표기 칸은 150px보다 좁아지지 않음) */}
-            <span className="min-w-37.5 flex-1">
+            {/* 종류는 테두리 칩. 표기 칩(회색 바탕)과 겹쳐 보이지 않게 outline */}
+            <span>
+              <Badge tone="outline">{item.typeLabel}</Badge>
+            </span>
+            <span className="min-w-0">
               {/* 빨강은 옆 건수 막대만. 표기 칩은 회색 */}
               <span className="inline-block max-w-full truncate rounded-sm bg-status-neutral px-2 py-0.75 align-middle text-body-medium text-primary">
                 {item.alias}
               </span>
             </span>
-            <span className="w-14 shrink-0 text-small text-secondary">{item.typeLabel}</span>
-            <span className="flex w-30 shrink-0 items-center gap-2">
+            <span className="flex items-center gap-2">
               {/* 건수가 많을수록 길고 진한 막대 */}
               <span
                 aria-hidden
@@ -48,7 +51,7 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
               />
               <span className="text-body-strong text-primary">{item.count}건</span>
             </span>
-            <span className="min-w-0 flex-1 truncate text-body text-secondary">{item.hint}</span>
+            <span className="min-w-0 truncate text-body text-secondary">{item.hint}</span>
             {/* TODO: 검토 대기 화면이 나오면 각 행동을 연결 */}
             <Button
               size="small"
