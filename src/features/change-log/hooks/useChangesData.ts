@@ -242,7 +242,13 @@ export function useChangesData(pageSize = DEFAULT_PAGE_SIZE, limit = 100) {
 
   // 기간 시작은 한국 시간 0시라 하루 동안 같은 값 (1분마다 다시 묻지 않음)
   const since = periodStart(filters.period, now)
-  const q = useDebouncedValue(query.trim().slice(0, MAX_QUERY_LENGTH), QUERY_DEBOUNCE_MS)
+  // 100자로 자를 때 이모지 반쪽이 남으면 주소 인코딩이 깨져서 지움 (마스터 검색과 같음)
+  const trimmedQuery = query
+    .trim()
+    .slice(0, MAX_QUERY_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+  const q = useDebouncedValue(trimmedQuery, QUERY_DEBOUNCE_MS)
   const serverFilter = useMemo<ChangesFilter>(
     () => ({
       source: TAB_SOURCES[tab],
