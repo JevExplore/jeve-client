@@ -34,26 +34,26 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
   const mountedTargetRef = useRef<GuestTransitionTarget | null>(null)
   const [transitioning, setTransitioning] = useState(false)
 
-  useEffect(() => {
-    const cancelWave = () => {
-      if (!activeRef.current) return
-      cancelAnimationFrame(rafRef.current)
-      activeRef.current = false
-      const canvas = canvasRef.current
-      if (canvas) {
-        canvas.width = 0
-        canvas.height = 0
-      }
-      setTransitioning(false)
+  const finishWave = useCallback(() => {
+    if (!activeRef.current) return
+    cancelAnimationFrame(rafRef.current)
+    activeRef.current = false
+    const canvas = canvasRef.current
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
     }
-
-    window.addEventListener('popstate', cancelWave)
-    return () => {
-      window.removeEventListener('popstate', cancelWave)
-      cancelAnimationFrame(rafRef.current)
-      activeRef.current = false
-    }
+    setTransitioning(false)
   }, [])
+
+  useEffect(() => {
+    window.addEventListener('popstate', finishWave)
+    return () => {
+      window.removeEventListener('popstate', finishWave)
+      cancelAnimationFrame(rafRef.current)
+      activeRef.current = false
+    }
+  }, [finishWave])
 
   const preload = useCallback((to: GuestTransitionTarget) => {
     void preloadGuestPage(to).catch(() => {})
@@ -104,13 +104,6 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
       }
       syncSize()
 
-      const finish = () => {
-        canvas.width = 0
-        canvas.height = 0
-        activeRef.current = false
-        setTransitioning(false)
-      }
-
       const startAt = performance.now()
       let phase: 'cover' | 'mount' | 'dissolve' = 'cover'
       let covered = false
@@ -131,15 +124,10 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
             covered = true
           }
 
-          if (chunk.failed) {
-            finish()
+          const chunkTimedOut = !chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS
+          if (chunk.failed || chunkTimedOut) {
+            finishWave()
             window.location.assign(to)
-            return
-          }
-
-          if (!chunk.ready && elapsed >= timing.coverDoneAt + MAX_CHUNK_WAIT_MS) {
-            finish()
-            void navigate(to)
             return
           }
 
@@ -166,7 +154,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
         const dissolveProgress = (now - dissolveStartAt) / WAVE_DISSOLVE_MS
         if (dissolveProgress >= 1) {
-          finish()
+          finishWave()
           return
         }
 
@@ -176,7 +164,7 @@ export default function GuestTransitionProvider({ children }: { children: ReactN
 
       rafRef.current = requestAnimationFrame(frame)
     },
-    [location.pathname, navigate],
+    [finishWave, location.pathname, navigate],
   )
 
   const value = useMemo(
