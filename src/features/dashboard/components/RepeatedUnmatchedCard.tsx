@@ -26,8 +26,8 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
         {items.map((item) => (
           <li
             key={`${item.typeLabel}:${item.alias}`}
-            // 종류 · 막대+건수 · 버튼은 고정 폭, 남는 폭은 표기와 설명이 반씩
-            className="grid h-10.5 grid-cols-[3.5rem_minmax(150px,1fr)_7.5rem_minmax(0,1fr)_6rem] items-center gap-3 border-b border-divider last:border-b-0"
+            // 종류 · 막대+건수 · 버튼은 고정 폭, 남는 폭은 표기와 설명이 반씩. 막대+건수 칸을 넓혀 시작점을 왼쪽으로 당김
+            className="grid h-10.5 grid-cols-[3.5rem_minmax(150px,1fr)_11.25rem_minmax(0,1fr)_6rem] items-center gap-3 border-b border-divider last:border-b-0"
           >
             {/* 종류는 테두리 칩. 표기 칩(회색 바탕)과 겹쳐 보이지 않게 outline */}
             <span>
@@ -43,7 +43,8 @@ export default function RepeatedUnmatchedCard({ items }: { items: RepeatedUnmatc
               {/* 건수가 많을수록 길고 진한 막대 */}
               <span
                 aria-hidden
-                className="h-1.5 w-16 origin-left rounded-full bg-data-negative"
+                // 막대 자리는 64px로 고정해 건수가 줄마다 같은 자리에 섬
+                className="h-1.5 w-16 shrink-0 origin-left rounded-full bg-data-negative"
                 style={{
                   transform: `scaleX(${item.count / max})`,
                   opacity: 0.25 + 0.75 * (item.count / max),
