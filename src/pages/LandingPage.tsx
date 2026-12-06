@@ -22,9 +22,13 @@ export default function LandingPage() {
   const handleUnavailable = useCallback(() => setUnavailable(true), [])
   const animated = wide && !reducedMotion && !unavailable
 
-  useLayoutEffect(() => {
+  const markLandingReady = useCallback(() => {
     notifyRouteMounted(PATHS.LANDING)
   }, [notifyRouteMounted])
+
+  useLayoutEffect(() => {
+    if (!animated) markLandingReady()
+  }, [animated, markLandingReady])
 
   // 부드러운 스크롤은 랜딩에 있는 동안만 (다른 화면으로 가면 끔)
   useEffect(() => (animated ? startSmoothScroll() : undefined), [animated])
@@ -37,7 +41,11 @@ export default function LandingPage() {
       <LandingHeader />
       <main>
         {animated ? (
-          <HeroJourney onUnavailable={handleUnavailable} paused={transitioning} />
+          <HeroJourney
+            onUnavailable={handleUnavailable}
+            paused={transitioning}
+            onReady={markLandingReady}
+          />
         ) : (
           <HeroStatic />
         )}

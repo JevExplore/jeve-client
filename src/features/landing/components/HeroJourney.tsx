@@ -48,9 +48,11 @@ interface HeroJourneyProps {
   onUnavailable: () => void
   /** 화면 전환 중에는 캔버스 · 사원증 상호작용을 멈춰 프레임 튐을 방지 */
   paused?: boolean
+  /** 3D 사원증 첫 프레임이 준비되면 호출 */
+  onReady?: () => void
 }
 
-export default function HeroJourney({ onUnavailable, paused = false }: HeroJourneyProps) {
+export default function HeroJourney({ onUnavailable, paused = false, onReady }: HeroJourneyProps) {
   const trackRef = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState(0)
   const [selectedId, setSelectedId] = useState(CENTER_NODE_ID)
@@ -132,6 +134,7 @@ export default function HeroJourney({ onUnavailable, paused = false }: HeroJourn
               interactive={badgeActive}
               logoAlpha={1 - smoothstep(0.008, 0.03, progress)}
               onUnavailable={onUnavailable}
+              onReady={onReady}
             />
           </Suspense>
         </div>

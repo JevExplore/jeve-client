@@ -65,6 +65,8 @@ export interface HeroLanyardProps {
   logoAlpha: number
   /** 3D를 못 그림 (WebGL 없음) */
   onUnavailable: () => void
+  /** 첫 3D 프레임이 그려진 직후 호출 */
+  onReady?: () => void
 }
 
 /**
@@ -77,6 +79,7 @@ export default function HeroLanyard({
   interactive,
   logoAlpha,
   onUnavailable,
+  onReady,
 }: HeroLanyardProps) {
   const [colors] = useState(readColors)
   // 열 때마다 팀원 한 명을 골라 사원증에 적음 (뒷면 증명사진은 불러온 뒤 다시 그림)
@@ -124,6 +127,7 @@ export default function HeroLanyard({
     <Lanyard
       apiRef={apiRef}
       onUnavailable={onUnavailable}
+      onReady={onReady}
       frontImage={FRONT_IMAGE}
       backImage={BACK_IMAGE}
       strapImage={STRAP_IMAGE}
