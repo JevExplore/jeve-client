@@ -52,6 +52,10 @@ export interface ExplorerState {
   pathOnly: boolean
   /** 눌러서 연 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 (사업이나 그 프로젝트를 누르면 엶) */
   opened: Set<string>
+  /** 사람 노드 묶기 방식 — auto면 임계치(15명) 초과 시 자동 묶기, on/off는 사용자가 직접 지정 */
+  clusterMode: 'auto' | 'on' | 'off'
+  /** 눌러서 펼친 사람 묶음의 허브 id */
+  openClusters: Set<string>
   /** 뒤로 가기 — 노드를 펼치거나 질의하기 직전 모습 (최근 것이 끝) */
   back: Snapshot[]
   last: LastAction
@@ -62,17 +66,21 @@ export interface ExplorerState {
 // 필터도 함께 — 질문 기록으로 돌아가면 필터가 그때 것으로 바뀌어서, 되돌릴 때 필터도 되돌려야 그래프와 맞음
 type Snapshot = Pick<
   ExplorerState,
-  'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened'
+  'nodes' | 'edges' | 'visible' | 'selectedId' | 'query' | 'opened' | 'openClusters'
 > & { filter: GraphFilter }
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
 
 type ExplorerAction =
-  /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김 */
-  | { type: 'select'; id: string | null; reveal?: boolean }
+  /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김. openClusterHub가 있으면 묶음을 함께 엶 */
+  | { type: 'select'; id: string | null; reveal?: boolean; openClusterHub?: string }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
+  /** 사람 묶음 카드를 눌러 펼침 */
+  | { type: 'openCluster'; hubId: string; filter: GraphFilter }
+  /** 툴바 '묶어 보기' 토글 */
+  | { type: 'setClusterMode'; mode: 'on' | 'off' }
   | { type: 'expanded'; id: string; neighbors: NeighborsResult }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
@@ -95,6 +103,8 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   revealVersion: 0,
   pathOnly: false,
   opened: new Set(),
+  clusterMode: 'auto',
+  openClusters: new Set(),
   back: [],
   last: { type: 'none' },
 })
@@ -125,6 +135,7 @@ const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
       selectedId: state.selectedId,
       query: state.query,
       opened: state.opened,
+      openClusters: state.openClusters,
       filter,
     },
   ].slice(-BACK_LIMIT)
@@ -163,11 +174,36 @@ function showQuery(state: ExplorerState, result: QueryResult, turn: number): Exp
 
 export function explorerReducer(state: ExplorerState, action: ExplorerAction): ExplorerState {
   switch (action.type) {
-    case 'select':
+    case 'select': {
+      const openClusters = action.openClusterHub
+        ? new Set([...state.openClusters, action.openClusterHub])
+        : state.openClusters
       return {
         ...state,
         selectedId: action.id,
-        revealVersion: action.reveal ? state.revealVersion + 1 : state.revealVersion,
+        openClusters,
+        revealVersion:
+          action.reveal || action.openClusterHub ? state.revealVersion + 1 : state.revealVersion,
+      }
+    }
+    case 'openCluster': {
+      const openClusters = new Set(state.openClusters)
+      openClusters.add(action.hubId)
+      return {
+        ...state,
+        selectedId: action.hubId,
+        openClusters,
+        revealVersion: state.revealVersion + 1,
+        back: pushBack(state, action.filter),
+      }
+    }
+    case 'setClusterMode':
+      return {
+        ...state,
+        clusterMode: action.mode,
+        openClusters: new Set(),
+        selectedId: null,
+        queryVersion: state.queryVersion + 1,
       }
     case 'pick':
       // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
@@ -254,6 +290,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         selectedId: previous.selectedId,
         query: previous.query,
         opened: previous.opened,
+        openClusters: previous.openClusters,
         back: state.back.slice(0, -1),
         queryVersion: state.queryVersion + 1,
         last: { type: 'none' },
