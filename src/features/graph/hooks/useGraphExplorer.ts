@@ -13,6 +13,7 @@ import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
 import { collapsePeople, PERSON_CLUSTER_THRESHOLD } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
+import { collectScopedPersonIds } from '../utils/scoped-people'
 import {
   applyGraphFilter,
   facetOptions,
@@ -128,6 +129,20 @@ export function useGraphExplorer(
       ? state.selectedId
       : null
 
+  // 단계 프로젝트가 사업 하나로 접히기 전에 복수 프로젝트 참여자를 미리 판별해 묶음에 들어가지 않게 함
+  const keepSeparate = useMemo(() => {
+    const projectsByPerson = new Map<string, Set<string>>()
+    for (const edge of shown.edges) {
+      if (edge.type !== 'PARTICIPATED_IN') continue
+      const projects = projectsByPerson.get(edge.source) ?? new Set<string>()
+      projects.add(edge.target)
+      projectsByPerson.set(edge.source, projects)
+    }
+    return new Set(
+      [...projectsByPerson].filter(([, projects]) => projects.size > 1).map(([id]) => id),
+    )
+  }, [shown.edges])
+
   const collapsed = useMemo(
     () =>
       collapsePeople(phaseCollapsed.nodes, phaseCollapsed.edges, {
@@ -136,6 +151,7 @@ export function useGraphExplorer(
         resultIds,
         enabled: clusteringEnabled,
         selectedPersonId,
+        keepSeparate,
         offRoles,
       }),
     [
@@ -146,6 +162,7 @@ export function useGraphExplorer(
       resultIds,
       clusteringEnabled,
       selectedPersonId,
+      keepSeparate,
       offRoles,
     ],
   )
@@ -257,12 +274,12 @@ export function useGraphExplorer(
   // 프로젝트·사업·기술·고객사·묶음 카드를 골랐을 때 오른쪽 결과 인물 패널을 그 관련 인원으로 좁힘 (개별 사람 선택 시엔 전체 목록 유지)
   const selectedScope = useMemo<{ label: string; personIds: ReadonlySet<string> } | null>(() => {
     if (!selected) return null
-    const byId = new Map(phaseCollapsed.nodes.map((n) => [n.id, n]))
+    const visibleIds = new Set(phaseCollapsed.nodes.map((n) => n.id))
     // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
     if (state.selectedCluster?.hubId === selected) {
       return {
         label: state.selectedCluster.hubName,
-        personIds: new Set(state.selectedCluster.memberIds.filter((id) => byId.has(id))),
+        personIds: new Set(state.selectedCluster.memberIds.filter((id) => visibleIds.has(id))),
       }
     }
     const cluster = collapsed.clusters.get(selected)
@@ -271,31 +288,10 @@ export function useGraphExplorer(
     }
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
-    const hubIds = new Set([selected])
-    // 사업을 눌러 단계 프로젝트가 펼쳐지면 참여 선이 각 프로젝트로 옮겨가므로 IN_PROGRAM 프로젝트까지 포함
-    if (node.kind === 'program') {
-      for (const edge of phaseCollapsed.edges) {
-        if (edge.type === 'IN_PROGRAM' && edge.target === selected) hubIds.add(edge.source)
-      }
-    } else if (node.kind === 'client' || node.kind === 'domain') {
-      // 고객사·도메인에 이어진 프로젝트/사업(및 그 하위 단계 프로젝트)까지 모음
-      for (const edge of phaseCollapsed.edges) {
-        if (edge.source === selected) hubIds.add(edge.target)
-        else if (edge.target === selected) hubIds.add(edge.source)
-      }
-      for (const edge of phaseCollapsed.edges) {
-        if (edge.type === 'IN_PROGRAM' && hubIds.has(edge.target)) hubIds.add(edge.source)
-      }
+    return {
+      label: node.name,
+      personIds: collectScopedPersonIds(node, phaseCollapsed.nodes, phaseCollapsed.edges),
     }
-    const personIds = new Set<string>()
-    for (const edge of phaseCollapsed.edges) {
-      if (hubIds.has(edge.source) && byId.get(edge.target)?.kind === 'person') {
-        personIds.add(edge.target)
-      } else if (hubIds.has(edge.target) && byId.get(edge.source)?.kind === 'person') {
-        personIds.add(edge.source)
-      }
-    }
-    return { label: node.name, personIds }
   }, [selected, state.selectedCluster, collapsed.clusters, state.nodes, phaseCollapsed])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
