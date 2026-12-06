@@ -51,9 +51,16 @@ interface HeroJourneyProps {
   paused?: boolean
   /** 3D 사원증 첫 프레임이 준비되면 호출 */
   onReady?: () => void
+  /** 사원증 위에서 떨어지는 등장 연출 사용 여부 */
+  badgeIntro?: boolean
 }
 
-export default function HeroJourney({ onUnavailable, paused = false, onReady }: HeroJourneyProps) {
+export default function HeroJourney({
+  onUnavailable,
+  paused = false,
+  onReady,
+  badgeIntro = true,
+}: HeroJourneyProps) {
   const trackRef = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState(0)
   const [selectedId, setSelectedId] = useState(CENTER_NODE_ID)
@@ -136,6 +143,7 @@ export default function HeroJourney({ onUnavailable, paused = false, onReady }: 
               logoAlpha={1 - smoothstep(0.008, 0.03, progress)}
               onUnavailable={onUnavailable}
               onReady={onReady}
+              intro={badgeIntro}
             />
           </Suspense>
         </div>

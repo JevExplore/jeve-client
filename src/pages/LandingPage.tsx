@@ -22,6 +22,8 @@ export default function LandingPage() {
   const { transitioning, notifyRouteMounted } = useGuestTransition()
   const fromWave =
     (location.state as { fromWaveTransition?: unknown } | null)?.fromWaveTransition === true
+  // 물결 전환 복귀 시에는 사원증이 화면 위 밖에서 떨어지지 않고 디졸브 시점에 바로 보이게
+  const [skipBadgeIntro] = useState(() => transitioning && navigationType === 'PUSH' && fromWave)
   // 나비 데이터를 못 불러오면 빈 장면 대신 글만 있는 화면으로
   const [unavailable, setUnavailable] = useState(false)
   const handleUnavailable = useCallback(() => setUnavailable(true), [])
@@ -54,6 +56,7 @@ export default function LandingPage() {
             onUnavailable={handleUnavailable}
             paused={transitioning}
             onReady={markLandingReady}
+            badgeIntro={!skipBadgeIntro}
           />
         ) : (
           <HeroStatic />
