@@ -100,12 +100,9 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
               )}
             </div>
           ) : (
-            // 이름 없이 점만 — 올리면 이름이 보이게 (말풍선은 결과 인물만)
-            <div className="group relative flex size-4 items-center justify-center">
-              <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float transition-transform group-hover:scale-150" />
-              <span className="absolute top-full mt-0.5 hidden rounded-xs bg-surface/95 px-1.5 text-caption whitespace-nowrap text-secondary shadow-float group-hover:block">
-                {node.name}
-              </span>
+            // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
+            <div className="flex size-4 items-center justify-center">
+              <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float" />
             </div>
           )}
         </div>
