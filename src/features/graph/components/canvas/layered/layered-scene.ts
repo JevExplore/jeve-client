@@ -237,7 +237,7 @@ export class LayeredScene {
     overlay.addEventListener('wheel', this.onWheel, { passive: false })
     host.addEventListener('contextmenu', this.onContextMenu)
     overlay.addEventListener('contextmenu', this.onContextMenu)
-    this.loop()
+    this.invalidate()
   }
 
   configure({ handlers, insets }: { handlers: Handlers; insets: Insets }) {
@@ -255,12 +255,10 @@ export class LayeredScene {
       this.layoutKey = nextKey
       const layout = layoutLayers(nodes, edges)
       this.laidOut = layout.positions
-      // 판이 줄어들면 이전에 가장자리로 옮겨 둔 카드가 전체 보기 밖으로 나가지 않게 새 맞춤 범위 안으로 보정
-      const maxX = Math.max(0, layout.halfX - PLANE_GROW.x - FIT_PAD.x)
-      const maxZ = Math.max(0, layout.halfZ - PLANE_GROW.z - FIT_PAD.z)
+      // 판이 줄어들면 이전에 가장자리로 옮겨 둔 카드가 판 밖으로 나가지 않게 새 판 경계 안으로 보정
       for (const pin of this.pinned.values()) {
-        pin.x = THREE.MathUtils.clamp(pin.x, -maxX, maxX)
-        pin.z = THREE.MathUtils.clamp(pin.z, -maxZ, maxZ)
+        pin.x = THREE.MathUtils.clamp(pin.x, -layout.halfX, layout.halfX)
+        pin.z = THREE.MathUtils.clamp(pin.z, -layout.halfZ, layout.halfZ)
       }
       this.goal = this.withPins()
       // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
@@ -309,7 +307,7 @@ export class LayeredScene {
     )
     this.updateEdges()
     if (first) this.fit([], false)
-    this.dirty = true
+    this.invalidate()
   }
 
   /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 */
@@ -331,6 +329,13 @@ export class LayeredScene {
         ),
         new THREE.Vector3(this.half.x - PLANE_GROW.x, Math.max(...ys), this.half.z - PLANE_GROW.z),
       )
+      // 직접 판 가장자리로 옮겨 둔 카드도 전체 맞춤 안에 들어오게 포함
+      for (const id of this.pinned.keys()) {
+        const p = this.goal.get(id)
+        if (!p) continue
+        box.expandByPoint(new THREE.Vector3(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z))
+        box.expandByPoint(new THREE.Vector3(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z))
+      }
     } else {
       for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
       box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
@@ -432,13 +437,13 @@ export class LayeredScene {
   /** 말풍선을 붙일 노드 (없으면 숨김) — 매 그림마다 그 노드 위로 옮김 */
   attachTooltip(el: HTMLElement | null, id: string | null) {
     this.tooltip = el && id ? { el, id } : null
-    this.dirty = true
+    this.invalidate()
   }
 
   /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 오른쪽으로 옮김 */
   attachCollapse(el: HTMLElement | null, id: string | null) {
     this.collapse = el && id ? { el, id } : null
-    this.dirty = true
+    this.invalidate()
   }
 
   resize() {
@@ -448,11 +453,12 @@ export class LayeredScene {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     for (const batch of Object.values(this.batches)) batch.material.resolution.set(w, h)
-    this.dirty = true
+    this.invalidate()
   }
 
   destroy() {
     cancelAnimationFrame(this.frame)
+    this.frame = 0
     this.host.removeEventListener('pointerdown', this.onPointerDown)
     this.overlay.removeEventListener('pointerdown', this.onNodePointerDown)
     this.overlay.removeEventListener('click', this.onOverlayClick, true)
@@ -486,7 +492,7 @@ export class LayeredScene {
       this.phi = next.phi
       this.radius = next.radius
     }
-    this.dirty = true
+    this.invalidate()
   }
 
   private disposePlanes() {
@@ -605,7 +611,7 @@ export class LayeredScene {
     if (g) this.goal.set(drag.id, { ...g, x, z })
     this.overlay.style.cursor = 'grabbing'
     this.updateEdges()
-    this.dirty = true
+    this.invalidate()
   }
 
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
@@ -650,7 +656,7 @@ export class LayeredScene {
       this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
       this.host.style.cursor = 'grabbing'
     }
-    this.dirty = true
+    this.invalidate()
   }
 
   private onPointerUp = (event: PointerEvent) => {
@@ -681,12 +687,21 @@ export class LayeredScene {
       MIN_RADIUS,
       MAX_RADIUS,
     )
-    this.dirty = true
+    this.invalidate()
   }
 
-  /** 카메라 · 노드를 목표로 조금씩 옮기고, 움직임이 있을 때만 그림 */
+  private scheduleFrame() {
+    if (!this.frame) this.frame = requestAnimationFrame(this.loop)
+  }
+
+  private invalidate() {
+    this.dirty = true
+    this.scheduleFrame()
+  }
+
+  /** 카메라 · 노드를 목표로 조금씩 옮기고, 움직임이 있을 때만 다음 프레임을 예약 */
   private loop = () => {
-    this.frame = requestAnimationFrame(this.loop)
+    this.frame = 0
     let cameraMoving = false
     let nodesMoving = false
 
@@ -703,7 +718,11 @@ export class LayeredScene {
         Math.abs(v.theta - this.theta) < 0.001 &&
         Math.abs(v.phi - this.phi) < 0.001
       ) {
-        this.moveCamera(v, false)
+        this.view = null
+        this.target.copy(v.target)
+        this.theta = v.theta
+        this.phi = v.phi
+        this.radius = v.radius
       }
     }
 
@@ -732,6 +751,7 @@ export class LayeredScene {
     this.camera.updateMatrixWorld()
     this.renderer.render(this.scene, this.camera)
     this.placeOverlay()
+    if (this.view || nodesMoving) this.scheduleFrame()
   }
 
   /** 카드 · 층 이름표 · 말풍선을 화면 좌표로 옮김 (가까운 것은 크고 또렷하게) */
