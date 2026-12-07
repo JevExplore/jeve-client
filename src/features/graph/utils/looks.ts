@@ -1,5 +1,6 @@
 import type { CardKind } from '../constants'
 import type { GraphEdge, GraphNode } from '../types'
+import type { PersonClusterMeta } from './collapse-people'
 import type { IdSets } from './collapse-phases'
 
 /** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 흐리게(dim) · 보통 */
@@ -11,6 +12,8 @@ export type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 export type CanvasNode = GraphNode & {
   card: CardKind
   look: NodeLook
+  /** 사람 묶음 카드 메타 정보 */
+  cluster?: PersonClusterMeta
 }
 
 /** 그래프에 그릴 선 — 관계 이름 · 표시까지 정해 둔 것 */

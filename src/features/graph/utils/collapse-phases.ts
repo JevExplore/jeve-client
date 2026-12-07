@@ -26,7 +26,7 @@ function bundleLabel(projects: GraphNode[], roles: string[]) {
   const where = phases.every((phase) => phase !== undefined)
     ? `${[...new Set(phases)].sort((a, b) => Number(a) - Number(b)).join('·')}차`
     : `프로젝트 ${projects.length}개`
-  return ['참여', where, ...(roles.length > 0 ? [roles.join(', ')] : [])].join(' · ')
+  return [where, ...(roles.length > 0 ? [roles.join(', ')] : [])].join(' · ')
 }
 
 /**

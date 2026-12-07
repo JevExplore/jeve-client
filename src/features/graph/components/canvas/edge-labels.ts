@@ -3,11 +3,11 @@ import type { Core, EdgeSingular } from 'cytoscape'
 import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
 
-/** 선 이름 글자 크기 px (화면 1배 기준) · 바탕 여백 px */
-export const EDGE_LABEL = { size: 13, pad: 2 } as const
+/** 선 이름 글자 크기 px (화면 1배 기준) · 바탕 여백 px — 카드 제목(13px)보다 한 단계 작게 유지 */
+export const EDGE_LABEL = { size: 11, pad: 2 } as const
 
-/** 화면을 줄여도 선 이름이 작아지지 않게 (확대 1 아래에서는 글자를 그만큼 키움) */
-export const labelSizeAt = (zoom: number) => EDGE_LABEL.size / Math.min(zoom, 1)
+/** 화면을 줄일 때도 카드보다 커지지 않도록 축소 보정 하한을 둠 (0.72 아래에서는 카드와 같이 줄어듦) */
+export const labelSizeAt = (zoom: number) => EDGE_LABEL.size / Math.min(Math.max(zoom, 0.72), 1)
 
 /**
  * 이름을 먼저 놓아 볼 자리 (고른 노드 → 이웃 방향 비율). 이웃 쪽 —
@@ -111,19 +111,34 @@ export function placeEdgeLabels(cy: Core, font: string) {
   const edges = cy.edges('.labeled').toArray() as EdgeSingular[]
   if (edges.length === 0) return
   const size = labelSizeAt(cy.zoom())
-  const height = size * 1.25 + EDGE_LABEL.pad * 2
+  const height = size + EDGE_LABEL.pad * 2
   const cards = cy.nodes().map((node) => {
     const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
     const p = node.position()
-    return rect(p.x, p.y, w + GAP * 2, h + GAP * 2)
+    return {
+      id: node.id(),
+      padded: rect(p.x, p.y, w + GAP * 2, h + GAP * 2),
+      exact: rect(p.x, p.y, w, h),
+    }
   })
   const placed: Quad[] = []
   const focus = sharedEnd(edges)
 
+  // 긴 라벨(예: '아키텍트')을 먼저 배치해 짧은 라벨('PL', 'PM')이 빈자리를 선점하지 않게 함
+  const items = edges
+    .map((edge) => {
+      const weight = edge.hasClass('path') ? 600 : 400
+      const textW = textWidth(edge.data('label') ?? '', `${weight} ${size}px ${font}`)
+      return { edge, textW, width: textW + EDGE_LABEL.pad * 2 }
+    })
+    .sort((a, b) => b.width - a.width)
+
   cy.batch(() => {
-    for (const edge of edges) {
+    for (const { edge, textW, width } of items) {
       const source = edge.source()
       const target = edge.target()
+      const sourceId = source.id()
+      const targetId = target.id()
       const s = source.position()
       const t = target.position()
       const dx = t.x - s.x
@@ -135,30 +150,37 @@ export function placeEdgeLabels(cy: Core, font: string) {
       const start = exitDistance(source.data('kind') as NodeKind, ux, uy)
       const end = length - exitDistance(target.data('kind') as NodeKind, -ux, -uy)
       const span = end - start
-      const weight = edge.hasClass('path') ? 600 : 400
-      const width =
-        textWidth(edge.data('label') ?? '', `${weight} ${size}px ${font}`) + EDGE_LABEL.pad * 2
 
-      const prefer = (focus === target.id() ? 1 - PREFER_AT : PREFER_AT) * span
+      const prefer = (focus === targetId ? 1 - PREFER_AT : PREFER_AT) * span
       /** 선을 따라 step px씩 놓아 보고 처음 빈자리 (그린 자리와 같게 정수 px) */
-      const findAlong = (step: number) => {
+      const findAlong = (step: number, tightOwnEndpoints: boolean) => {
+        const boxW = tightOwnEndpoints ? textW : width
+        const boxH = tightOwnEndpoints ? size : height
         const tries: number[] = []
-        for (let along = Math.ceil(width / 2); along <= span - width / 2; along += step) {
+        for (let along = Math.ceil(boxW / 2); along <= span - boxW / 2; along += step) {
           tries.push(along)
         }
         tries.sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer))
         for (const along of tries) {
           const center = { x: s.x + ux * (start + along), y: s.y + uy * (start + along) }
-          const box = rotated(center, ux, uy, width, height)
-          if (cards.some((card) => overlaps(box, card))) continue
+          const box = rotated(center, ux, uy, boxW, boxH)
+          if (
+            cards.some((card) => {
+              const isOwn = card.id === sourceId || card.id === targetId
+              return overlaps(box, tightOwnEndpoints && isOwn ? card.exact : card.padded)
+            })
+          ) {
+            continue
+          }
           if (placed.some((other) => overlaps(box, other))) continue
-          placed.push(box)
+          placed.push(rotated(center, ux, uy, width, height))
           return along
         }
         return null
       }
-      // 이름이 선 구간 밖으로 나가면 카드에 걸침. 10px씩으로 못 찾으면 좁은 틈일 수 있어 1px씩 한 번 더
-      const at = span > width ? (findAlong(STEP) ?? findAlong(1)) : null
+      // 이름이 선 구간 밖으로 나가면 카드에 걸침. 10px씩으로 못 찾으면 1px씩, 그래도 양 끝 카드 여백에만 걸리면 실제 글자 영역 기준으로 한 번 더
+      const at =
+        span > textW ? (findAlong(STEP, false) ?? findAlong(1, false) ?? findAlong(1, true)) : null
       if (at === null) {
         edge.addClass('crowded')
       } else {

@@ -24,20 +24,25 @@ export function fcoseLayout(
   addedCount: number,
   animate: boolean,
   fixed?: NodeCollection,
+  preservePositions = false,
 ): Layouts {
   return cy.layout({
     name: 'fcose',
     quality: 'proof',
     animate,
     animationDuration: 500,
-    // 고정할 노드가 있으면 지금 자리에서 이어서 (처음부터 섞으면 고정이 무의미)
-    randomize: !fixed && addedCount > 4,
+    // 고정할 노드가 있거나 클러스터 펼침 직후면 지금 자리에서 이어서 (전체가 뒤섞이지 않게)
+    randomize: !fixed && !preservePositions && addedCount > 4,
     fixedNodeConstraint: fixed?.map((node) => ({ nodeId: node.id(), position: node.position() })),
-    nodeRepulsion: () => 45000,
-    idealEdgeLength: () => 140,
-    edgeElasticity: () => 0.3,
-    nodeSeparation: 80,
-    gravity: 0.25,
+    nodeRepulsion: () => 85000,
+    // 프로젝트 반폭(100) + 사람 반폭(88) + 역할 라벨 여유(70)를 고려해 기본 선 길이를 넉넉하게 둠
+    // 공통 기술(HAS_SKILL) 선은 사람들을 프로젝트에서 멀리 끌고 가지 않게 더 길고 약하게 당김
+    idealEdgeLength: (edge: cytoscape.EdgeSingular) =>
+      edge.data('type') === 'HAS_SKILL' ? 340 : 250,
+    edgeElasticity: (edge: cytoscape.EdgeSingular) =>
+      edge.data('type') === 'HAS_SKILL' ? 0.06 : 0.38,
+    nodeSeparation: 110,
+    gravity: 0.18,
     nodeDimensionsIncludeLabels: true,
     fit: false,
   } as cytoscape.LayoutOptions)
@@ -61,8 +66,8 @@ const RING_SLOT: Record<NodeKind, number> = {
   person: 190,
   skill: 150,
 }
-/** 원과 원 사이 최소 간격 */
-const RING_GAP = 110
+/** 원과 원 사이 최소 간격 (역할 라벨이 들어갈 틈 확보) */
+const RING_GAP = 155
 
 /**
  * 정렬 (동심원) — 가운데에 고객사 · 사업, 바깥으로 프로젝트 · 사람 · 기술 원
@@ -124,6 +129,8 @@ export function currentPositions(cy: Core): Map<string, Point> {
 
 /** 카드 사이 최소 틈 (열 배치 ELK의 같은 열 카드 간격도 이 값 — 다르면 열 카드를 겹친 걸로 보고 밀어냄) */
 const CARD_GAP = 16
+/** 자유 배치에서 관계 라벨이 있는 선으로 연결된 두 카드 사이 최소 틈 (축소 상태에서도 역할 글자가 가려지지 않게) */
+export const LABEL_EDGE_GAP = 108
 
 /** 열 이름이 들어갈 자리 (카드 위) */
 export const COLUMN_HEAD_SPACE = 30
@@ -166,10 +173,29 @@ export function separated(
       }
     }
   }
+  // 라벨이 붙는 선으로 연결된 쌍을 한 번만 모아 두고, 반복문 안에서는 집합 조회만 함
+  const labeledNeighbors = new Map<string, Set<string>>()
+  cy.edges().forEach((edge) => {
+    const type = edge.data('type') as string | undefined
+    const label = String(edge.data('label') ?? '').trim()
+    if (type === 'HAS_SKILL' || label.length === 0) return
+    const source = edge.source().id()
+    const target = edge.target().id()
+    let fromSource = labeledNeighbors.get(source)
+    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
+    fromSource.add(target)
+    let fromTarget = labeledNeighbors.get(target)
+    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
+    fromTarget.add(source)
+  })
+  const gapBetween = (a: Card, b: Card) =>
+    labeledNeighbors.get(a.id)?.has(b.id) ? LABEL_EDGE_GAP : CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
     const lower = a.y <= b.y ? b : a
     const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
-    return (a.h + b.h) / 2 + (needsHead ? COLUMN_HEAD_SPACE : CARD_GAP)
+    // 열 제목 자리와 역할 라벨 간격 중 큰 쪽 (열 배치에서도 라벨이 숨지 않게)
+    const gap = Math.max(gapBetween(a, b), needsHead ? COLUMN_HEAD_SPACE : 0)
+    return (a.h + b.h) / 2 + gap
   }
   let settledAll = false
   for (let round = 0; round < 50; round++) {
@@ -182,7 +208,7 @@ export function separated(
         if (!a.move && !b.move) continue
         const dx = b.x - a.x
         const dy = b.y - a.y
-        const overX = (a.w + b.w) / 2 + CARD_GAP - Math.abs(dx)
+        const overX = (a.w + b.w) / 2 + gapBetween(a, b) - Math.abs(dx)
         const overY = verticalClearance(a, b) - Math.abs(dy)
         if (overX <= POSITION_EPSILON || overY <= POSITION_EPSILON) continue
         // 덜 겹친 쪽으로 밀어냄. 둘 다 움직일 수 있으면 반씩
@@ -217,7 +243,8 @@ export function separated(
           other !== card &&
           Math.abs(card.y - other.y) < verticalClearance(card, other) - OVERLAP_SLACK,
       )
-      const clearance = (other: (typeof cards)[number]) => (card.w + other.w) / 2 + CARD_GAP
+      const clearance = (other: (typeof cards)[number]) =>
+        (card.w + other.w) / 2 + gapBetween(card, other)
       if (sameRow.some((other) => Math.abs(card.x - other.x) < clearance(other) - OVERLAP_SLACK)) {
         card.x = sameRow.reduce((x, other) => Math.max(x, other.x + clearance(other)), card.x)
       }
@@ -267,7 +294,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       'elk.algorithm': 'layered',
       'elk.direction': 'RIGHT',
       'elk.partitioning.activate': 'true',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '64',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '116',
       'elk.spacing.nodeNode': String(CARD_GAP),
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',

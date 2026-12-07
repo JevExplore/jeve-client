@@ -11,7 +11,9 @@ import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
+import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
+import { collectScopedPersonIds } from '../utils/scoped-people'
 import {
   applyGraphFilter,
   facetOptions,
@@ -103,17 +105,82 @@ export function useGraphExplorer(
   // 필터로 끈 역할 — 역할이 여럿인 참여 선 이름에서 뺌 (선은 남은 역할로 그대로 둠)
   const offRoles = useMemo(() => new Set(filter.off.role), [filter.off.role])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
-  const collapsed = useMemo(
+  const phaseCollapsed = useMemo(
     () => collapsePhases(shown.nodes, shown.edges, state.opened, (query ?? path).edges, offRoles),
     [shown, state.opened, query, path, offRoles],
   )
+  const phasePath = useMemo(() => phaseCollapsed.remap(path), [phaseCollapsed, path])
+  const phaseQuery = useMemo(() => query && phaseCollapsed.remap(query), [phaseCollapsed, query])
+
+  // 인원이 많으면(기본 15명 초과) 같은 프로젝트·사업·기술에 단독으로 속한 사람들을 '+N' 카드로 묶음
+  const shownPersonCount = useMemo(
+    () => phaseCollapsed.nodes.filter((node) => node.kind === 'person').length,
+    [phaseCollapsed.nodes],
+  )
+  const clusteringEnabled =
+    state.clusterMode === 'on'
+      ? true
+      : state.clusterMode === 'off'
+        ? false
+        : shownPersonCount > PERSON_CLUSTER_THRESHOLD
+
+  const selectedPersonId =
+    state.selectedId && state.nodes.get(state.selectedId)?.kind === 'person'
+      ? state.selectedId
+      : null
+
+  // 단계 프로젝트가 사업 하나로 접히기 전에 복수 프로젝트 참여자를 미리 판별해 묶음에 들어가지 않게 함
+  const keepSeparate = useMemo(() => {
+    const projectsByPerson = new Map<string, Set<string>>()
+    for (const edge of shown.edges) {
+      if (edge.type !== 'PARTICIPATED_IN') continue
+      const projects = projectsByPerson.get(edge.source) ?? new Set<string>()
+      projects.add(edge.target)
+      projectsByPerson.set(edge.source, projects)
+    }
+    return new Set(
+      [...projectsByPerson].filter(([, projects]) => projects.size > 1).map(([id]) => id),
+    )
+  }, [shown.edges])
+
+  const collapsed = useMemo(
+    () =>
+      collapsePeople(phaseCollapsed.nodes, phaseCollapsed.edges, {
+        openClusters: state.openClusters,
+        evidence: (phaseQuery ?? phasePath).edges,
+        enabled: clusteringEnabled,
+        selectedPersonId,
+        keepSeparate,
+        offRoles,
+      }),
+    [
+      phaseCollapsed,
+      state.openClusters,
+      phaseQuery,
+      phasePath,
+      clusteringEnabled,
+      selectedPersonId,
+      keepSeparate,
+      offRoles,
+    ],
+  )
   const drawnIds = useMemo(() => new Set(collapsed.nodes.map((node) => node.id)), [collapsed])
-  const drawnPath = useMemo(() => collapsed.remap(path), [collapsed, path])
-  const drawnQuery = useMemo(() => query && collapsed.remap(query), [collapsed, query])
+  const drawnPath = useMemo(() => collapsed.remap(phasePath), [collapsed, phasePath])
+  const drawnQuery = useMemo(
+    () => phaseQuery && collapsed.remap(phaseQuery),
+    [collapsed, phaseQuery],
+  )
 
   // 필터 · 근거만 보기 · 묶기로 안 보이는 노드를 골라 둔 상태였다면 고른 것도 풂
   const selected = state.selectedId && drawnIds.has(state.selectedId) ? state.selectedId : null
-  const hovered = hoveredId && drawnIds.has(hoveredId) ? hoveredId : null
+  // 목록에서 묶여 있는 사람에 마우스를 올리면 그 사람이 속한 묶음 카드를 강조
+  const mappedHover = hoveredId
+    ? (collapsed
+        .remap({ nodes: new Set([hoveredId]), edges: new Set() })
+        .nodes.values()
+        .next().value ?? hoveredId)
+    : null
+  const hovered = mappedHover && drawnIds.has(mappedHover) ? mappedHover : null
   /** 그 노드와 바로 이어진 노드 (그 노드 포함) */
   const nearOf = useMemo(
     () => (id: string) => {
@@ -144,15 +211,25 @@ export function useGraphExplorer(
   const nodes = useMemo<CanvasNode[]>(
     () =>
       collapsed.nodes.map((node) => {
+        const cluster = collapsed.clusters.get(node.id)
+        // 묶음 카드는 사람 카드 모양 (테두리는 묶음 색이 덮어서 결과 인물 여부로 나누지 않음)
         const card: CardKind =
-          node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
+          !cluster && node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node.id, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
         // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
-        const dimByFilter =
-          !highlight.showPath && dimmed.has(node.id) && !highlight.near?.has(node.id)
-        return { ...node, card, look: dimByFilter && look !== 'sel' ? 'dim' : look }
+        // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)
+        const filteredOut = cluster
+          ? cluster.memberIds.every((id) => dimmed.has(id))
+          : dimmed.has(node.id)
+        const dimByFilter = !highlight.showPath && filteredOut && !highlight.near?.has(node.id)
+        return {
+          ...node,
+          card,
+          look: dimByFilter && look !== 'sel' ? 'dim' : look,
+          cluster,
+        }
       }),
     [collapsed, dimmed, highlight, resultIds],
   )
@@ -166,11 +243,14 @@ export function useGraphExplorer(
           !highlight.showPath && (dimmed.has(edge.source) || dimmed.has(edge.target))
         return {
           ...edge,
-          label: collapsed.labels.get(edge.id) ?? relationLabel(edge, offRoles),
+          label:
+            collapsed.labels.get(edge.id) ??
+            phaseCollapsed.labels.get(edge.id) ??
+            relationLabel(edge, offRoles),
           look: dimByFilter && !focused ? 'dim' : look,
         }
       }),
-    [collapsed, dimmed, highlight, offRoles],
+    [collapsed, phaseCollapsed.labels, dimmed, highlight, offRoles],
   )
 
   const visibleQuery = useMemo(
@@ -188,12 +268,46 @@ export function useGraphExplorer(
     () => (visibleQuery ? new Set(visibleQuery.items.map((item) => item.id)) : null),
     [visibleQuery],
   )
-  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물 전부
+  // 프로젝트·사업·기술·고객사·묶음 카드를 골랐을 때 오른쪽 결과 인물 패널을 그 관련 인원으로 좁힘 (개별 사람 선택 시엔 전체 목록 유지)
+  // id는 탭 전환 비교용 — 펼친 묶음과 같은 허브 전체는 이름이 같아서 묶음 id · 허브 id로 구분
+  const selectedScope = useMemo<{
+    id: string
+    label: string
+    personIds: ReadonlySet<string>
+  } | null>(() => {
+    // '+N'을 누르면 selected는 허브 id라서 묶음 id로 고를 일은 없음
+    if (!selected) return null
+    const node = state.nodes.get(selected)
+    if (!node || node.kind === 'person') return null
+    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐).
+    // 단계를 사업으로 접기 전 그래프로 셈 — 접힌 뒤엔 단계별 고객사 선이 사업으로 옮겨져 다른 고객사 인원이 섞임
+    const connected = collectScopedPersonIds(node, shown.nodes, shown.edges)
+    // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
+    if (state.selectedCluster?.hubId === selected) {
+      return {
+        id: personClusterId(selected),
+        label: state.selectedCluster.hubName,
+        personIds: new Set(state.selectedCluster.memberIds.filter((id) => connected.has(id))),
+      }
+    }
+    return { id: node.id, label: node.name, personIds: connected }
+  }, [selected, state.selectedCluster, state.nodes, shown])
+  // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
     if (near) return [...near]
-    if (visibleQuery) return visibleQuery.items.map((item) => item.id)
-    return result.people.map((p) => p.id)
-  }, [near, visibleQuery, result])
+    if (visibleQuery) return [...(drawnQuery?.nodes ?? [])]
+    return [
+      ...new Set(
+        result.people.map(
+          (p) =>
+            collapsed
+              .remap({ nodes: new Set([p.id]), edges: new Set() })
+              .nodes.values()
+              .next().value ?? p.id,
+        ),
+      ),
+    ]
+  }, [near, visibleQuery, drawnQuery, result, collapsed])
 
   /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
   const request = async <T>(
@@ -225,12 +339,15 @@ export function useGraphExplorer(
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
   const canReset =
+    // 묶어 보기를 직접 켜거나 끈 것도 처음(인원수로 정하는 자동)과 다름
+    state.clusterMode !== 'auto' ||
     state.visible.size !== path.nodes.size ||
     state.edges.size !== path.edges.size ||
     state.selectedId !== null ||
     query !== null ||
-    // 사업을 열어 단계 프로젝트를 펼친 것도 처음 그래프와 다름
-    state.opened.size > 0
+    // 사업을 열어 단계 프로젝트를 펼친 것 · 사람 묶음을 펼친 것도 처음 그래프와 다름
+    state.opened.size > 0 ||
+    state.openClusters.size > 0
   // 지금 그래프가 그 기록과 같을 때만 '지금 보는 결과'. 사람을 골랐거나, 답을 받은 뒤 노드가 더 펼쳐졌거나,
   // 필터가 그때와 다르면 어느 기록도 아님 (답을 받거나 기록으로 돌아가면 state의 nodes · edges · visible은
   // 기록에 남긴 그 객체 그대로라 같은지만 보고, 필터는 값으로 비교)
@@ -258,6 +375,8 @@ export function useGraphExplorer(
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     selectedId: selected,
+    /** 마우스를 올린 사람이 그래프에 그려진 자리 (묶여 있으면 그 묶음 카드) — 말풍선 위치 */
+    hoveredNodeId: hovered,
     status: describeLastAction(state.last, {
       nodes: state.nodes,
       query,
@@ -274,12 +393,27 @@ export function useGraphExplorer(
     queryPending,
     /** 질의 답에 든 사람 (질의 중이 아니면 null) */
     matchedIds,
+    /** 프로젝트·기술·고객사·묶음 선택 시 오른쪽 결과 인물 패널 범위 (개별 사람 선택 시 null) */
+    selectedScope,
     /** 화면을 맞출 때 꼭 보이게 할 노드 */
     focusIds,
     /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
     fitKey: state.queryVersion + state.revealVersion,
-    /** 그래프에서 노드를 누름 — 질의 강조를 끝내고, 고르고 이웃을 펼침 */
+    /** 그래프에서 노드를 누름 — 묶음 카드면 해당 그룹을 펼치고, 일반 노드면 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
+      const cluster = collapsed.clusters.get(id)
+      if (cluster) {
+        dispatch({
+          type: 'openCluster',
+          cluster: {
+            hubId: cluster.hubId,
+            hubName: cluster.hubName,
+            memberIds: cluster.memberIds,
+          },
+          filter,
+        })
+        return
+      }
       queryTicketRef.current++
       queryGate.cancel()
       dispatch({ type: 'pick', id, repeated, filter })
@@ -296,9 +430,16 @@ export function useGraphExplorer(
         `${name}의 연결을 불러오지 못했어요.`,
       )
     },
-    /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂 */
+    /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂. 묶인 사람이면 그 묶음을 함께 엶 */
     /** reveal: 그 노드로 화면을 옮김 (화면 밖에 있을 수 있는 질의 답 인물을 키보드로 고를 때) */
-    select: (id: string | null, reveal = false) => dispatch({ type: 'select', id, reveal }),
+    select: (id: string | null, reveal = false) => {
+      const openClusterHub = id ? collapsed.hubOfPerson.get(id) : undefined
+      dispatch({ type: 'select', id, reveal, openClusterHub, filter })
+    },
+    /** 사람 노드 묶기 켜짐 여부 · 툴바 토글 표시 여부 */
+    clustered: clusteringEnabled && collapsed.canCluster,
+    canCluster: collapsed.canCluster,
+    setClustered: (on: boolean) => dispatch({ type: 'setClusterMode', mode: on ? 'on' : 'off' }),
     /** 결과에서 다시 묻기 — 보낼 수 없는 질문이면 false */
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)

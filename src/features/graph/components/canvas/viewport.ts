@@ -43,8 +43,10 @@ export function fittedViewport(
   const width = cy.width() - left - right
   const height = cy.height() - top - bottom
   const fitZoom = Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM)
-  // 전체 맞춤은 하한 없이 계산한 배율 그대로 — 큰 그래프도 전부 들어오게. 고른 노드를 맞출 때만 읽히는 크기 하한
-  const zoom = centerOnFocus ? Math.max(READABLE_ZOOM, fitZoom) : fitZoom
+  // 전체 맞춤은 하한 없이 계산한 배율 그대로 — 큰 그래프도 전부 들어오게.
+  // 고른 노드를 맞출 때는 읽히는 크기(0.75)를 지키되, 묶음 펼침처럼 이웃이 10개 넘게 많으면 0.48까지 낮춰 한눈에 들어오게 함
+  const minFocusZoom = focus.length > 10 ? 0.48 : READABLE_ZOOM
+  const zoom = centerOnFocus ? Math.max(minFocusZoom, fitZoom) : fitZoom
   const pan = {
     x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
     y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,

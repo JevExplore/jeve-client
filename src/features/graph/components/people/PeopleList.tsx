@@ -13,6 +13,8 @@ interface PeopleListProps {
   onUnhover: (id: string) => void
   /** 질의 중이면 답에 든 사람 (나머지 줄은 흐리게) */
   matchedIds?: Set<string> | null
+  /** 그래프에서 프로젝트·기술·묶음 등을 골라 목록을 좁힌 상태 */
+  scope?: { label: string; totalCount: number; onClear: () => void } | null
 }
 
 /**
@@ -38,6 +40,7 @@ export default function PeopleList({
   onHover,
   onUnhover,
   matchedIds = null,
+  scope = null,
 }: PeopleListProps) {
   const listRef = useRef<HTMLUListElement>(null)
   // 말풍선을 띄운 줄. 탭을 바꾸거나 패널을 접어 목록이 내려가면 줄의 '나감'이 오지 않아 직접 지움
@@ -61,36 +64,62 @@ export default function PeopleList({
     revealInList(list, list?.querySelector('[aria-current]') ? '[aria-current]' : '[data-matched]')
   }, [selectedId, matchedIds])
 
+  const scopeBanner = scope && (
+    <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-md border border-brand-subtle bg-brand-subtle px-2.5 py-1.5">
+      <div className="min-w-0">
+        <p className="truncate text-small-strong text-primary">{scope.label}</p>
+        <p className="text-caption text-secondary tabular-nums">
+          {people.length} / {scope.totalCount}명 표시 중
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={scope.onClear}
+        className="shrink-0 rounded-sm bg-surface px-2 py-1 text-caption-strong text-brand transition-colors hover:bg-brand-faint focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        전체 보기
+      </button>
+    </div>
+  )
+
   if (people.length === 0) {
     return (
-      <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
-        조건에 맞는 사람이 없어요. 필터를 바꿔 보세요.
-      </p>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {scopeBanner}
+        <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
+          {scope
+            ? '선택한 대상에 연결된 결과 인물이 없어요.'
+            : '조건에 맞는 사람이 없어요. 필터를 바꿔 보세요.'}
+        </p>
+      </div>
     )
   }
 
   return (
-    <ul
-      ref={listRef}
-      aria-label="결과 인물"
-      className="flex min-h-0 flex-col gap-1.5 overflow-y-auto"
-    >
-      {people.map((person) => (
-        <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
-          <PersonRow
-            person={person}
-            businessName={businessName}
-            selected={person.id === selectedId}
-            dimmed={matchedIds !== null && !matchedIds.has(person.id)}
-            onOpen={() => onOpen(person.id)}
-            onHoverChange={(hovered) => {
-              hoveredRef.current = hovered ? person.id : null
-              if (hovered) onHover(person.id)
-              else onUnhover(person.id)
-            }}
-          />
-        </li>
-      ))}
-    </ul>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {scopeBanner}
+      <ul
+        ref={listRef}
+        aria-label="결과 인물"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto"
+      >
+        {people.map((person) => (
+          <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
+            <PersonRow
+              person={person}
+              businessName={businessName}
+              selected={person.id === selectedId}
+              dimmed={matchedIds !== null && !matchedIds.has(person.id)}
+              onOpen={() => onOpen(person.id)}
+              onHoverChange={(hovered) => {
+                hoveredRef.current = hovered ? person.id : null
+                if (hovered) onHover(person.id)
+                else onUnhover(person.id)
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

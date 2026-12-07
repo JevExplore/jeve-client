@@ -1,0 +1,277 @@
+import { edgeRoles, type GraphEdge, type GraphNode, type NodeKind } from '../types'
+import type { CollapsedGraph, IdSets } from './collapse-phases'
+
+/** 이 인원을 넘으면 기본으로 사람 노드를 묶어서 표시 */
+export const PERSON_CLUSTER_THRESHOLD = 15
+/** 한 허브에 최소 이 인원 이상이 단독으로 묶일 때만 묶음 카드로 합침 */
+export const MIN_CLUSTER_MEMBERS = 3
+
+const CLUSTER_PREFIX = 'cluster:person:'
+
+/** 묶인 사람 카드의 메타 정보 (카드 표시 · 클릭 펼침용) */
+export interface PersonClusterMeta {
+  hubId: string
+  hubName: string
+  memberIds: string[]
+  sampleNames: string[]
+  count: number
+}
+
+export interface CollapsedPeopleGraph extends CollapsedGraph {
+  /** 묶음 노드 id → 메타 정보 */
+  clusters: Map<string, PersonClusterMeta>
+  /** 묶인 사람 id → 그 사람이 속한 허브 id (목록에서 사람을 고를 때 해당 묶음을 여는 데 씀) */
+  hubOfPerson: Map<string, string>
+  /** 묶을 수 있는 그룹이 하나라도 있는지 (툴바 '묶어 보기' 표시 기준) */
+  canCluster: boolean
+}
+
+export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
+export const isPersonClusterId = (id: string) => id.startsWith(CLUSTER_PREFIX)
+
+/** 주 허브(프로젝트 · 사업 · 고객사 · 도메인)와 보조 허브(기술)를 구분 */
+const PRIMARY_HUB_KINDS = new Set<NodeKind>(['project', 'program', 'client', 'domain'])
+
+/**
+ * 사람 노드마다 연결된 허브를 조사해 묶음 후보와 다리 인재로 나눔
+ * - keepSeparate에 포함되거나 주 허브(프로젝트·사업·고객사·도메인)가 2개 이상이면 다리 인재 → 묶지 않고 바깥에 노출
+ * - 주 허브가 1개면 그 허브에 배정
+ * - 주 허브 없이 기술 허브만 1개면 그 기술 허브에 배정
+ */
+function partitionPeople(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  keepSeparate?: ReadonlySet<string>,
+): Map<string, GraphNode[]> {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const people = nodes.filter((node) => node.kind === 'person')
+  const hubsOf = new Map<string, Map<string, GraphNode>>()
+
+  for (const edge of edges) {
+    const a = byId.get(edge.source)
+    const b = byId.get(edge.target)
+    if (!a || !b) continue
+    if (a.kind === 'person' && b.kind !== 'person') {
+      const map = hubsOf.get(a.id) ?? new Map<string, GraphNode>()
+      map.set(b.id, b)
+      hubsOf.set(a.id, map)
+    } else if (b.kind === 'person' && a.kind !== 'person') {
+      const map = hubsOf.get(b.id) ?? new Map<string, GraphNode>()
+      map.set(a.id, a)
+      hubsOf.set(b.id, map)
+    }
+  }
+
+  const groups = new Map<string, GraphNode[]>()
+
+  for (const person of people) {
+    const hubs = [...(hubsOf.get(person.id)?.values() ?? [])]
+    const primaryHubs = hubs.filter((hub) => PRIMARY_HUB_KINDS.has(hub.kind))
+
+    // 단계 접기 전 기준 복수 프로젝트 참여자이거나, 주 허브가 2개 이상이거나 기술만 여러 개면 교차 참여자(다리 인재)로 남겨 둠
+    if (
+      keepSeparate?.has(person.id) ||
+      primaryHubs.length > 1 ||
+      (primaryHubs.length === 0 && hubs.length > 1)
+    ) {
+      continue
+    }
+
+    const chosen = primaryHubs[0] ?? hubs[0]
+    if (!chosen) continue
+    const list = groups.get(chosen.id)
+    if (list) list.push(person)
+    else groups.set(chosen.id, [person])
+  }
+
+  return groups
+}
+
+/** 묶음 카드와 허브·기술을 잇는 대표 선 이름 */
+function clusterEdgeLabel(
+  first: GraphEdge,
+  memberCount: number,
+  roles: string[],
+  isTargetHub: boolean,
+) {
+  if (first.type === 'PARTICIPATED_IN') {
+    const count = isTargetHub ? `${memberCount}명` : ''
+    const roleText = roles.length > 0 && roles.length <= 2 ? roles.join(', ') : ''
+    return [count, roleText].filter(Boolean).join(' · ') || `${memberCount}명`
+  }
+  if (first.type === 'PRE_HIRE_SERVED') return `입사 전 · ${memberCount}명`
+  // 사람–기술 연결은 항상 보유라 글자 없이 선만 이음
+  if (first.type === 'HAS_SKILL') return ''
+  if (first.type === 'WORKED_WITH') return `협업 · ${memberCount}명`
+  return `${memberCount}명`
+}
+
+export interface CollapsePeopleOptions {
+  /** 사용자가 펼쳐 둔 허브 id */
+  openClusters: ReadonlySet<string>
+  /** 강조 근거 선 id (근거와 비근거 선을 따로 묶음) */
+  evidence: ReadonlySet<string>
+  /** 묶기 활성화 여부 (false면 후보 계산만 하고 노드는 그대로 반환) */
+  enabled: boolean
+  /** 현재 선택된 사람 id (이웃 확장 직후 자동 묶기가 켜져도 선택된 사람이 속한 그룹은 펼쳐 둠) */
+  selectedPersonId?: string | null
+  /** 단계 접기 전 기준으로 복수 프로젝트에 참여한 사람 id (사업으로 접혀도 묶음에 넣지 않고 개별 유지) */
+  keepSeparate?: ReadonlySet<string>
+  /** 필터로 끈 역할 */
+  offRoles?: ReadonlySet<string>
+}
+
+/**
+ * 인원이 많을 때 같은 프로젝트·사업·기술에 단독으로 속한 사람들을 '+N' 묶음 카드로 합침.
+ * 여러 프로젝트에 걸친 교차 인재(다리 역할)는 묶지 않고 바깥에 남겨 핵심 연결이 바로 보이게 함.
+ */
+export function collapsePeople(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  {
+    openClusters,
+    evidence,
+    enabled,
+    selectedPersonId = null,
+    keepSeparate,
+    offRoles = new Set(),
+  }: CollapsePeopleOptions,
+): CollapsedPeopleGraph {
+  const groups = partitionPeople(nodes, edges, keepSeparate)
+  const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
+
+  if (!enabled || !canCluster) {
+    return {
+      nodes,
+      edges,
+      labels: new Map(),
+      clusters: new Map(),
+      hubOfPerson: new Map(),
+      canCluster,
+      remap: (sets) => sets,
+    }
+  }
+
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  // 묶인 사람 id → 묶음 노드 id
+  const merged = new Map<string, string>()
+  const hubOfPerson = new Map<string, string>()
+  const clusters = new Map<string, PersonClusterMeta>()
+  const syntheticNodes: GraphNode[] = []
+
+  for (const [hubId, members] of groups) {
+    if (members.length < MIN_CLUSTER_MEMBERS || openClusters.has(hubId)) continue
+    if (selectedPersonId && members.some((member) => member.id === selectedPersonId)) continue
+    const hub = byId.get(hubId)
+    if (!hub || hub.kind === 'person') continue
+
+    const cid = personClusterId(hubId)
+    const memberIds = members.map((member) => member.id)
+    for (const memberId of memberIds) {
+      merged.set(memberId, cid)
+      hubOfPerson.set(memberId, hubId)
+    }
+
+    const meta: PersonClusterMeta = {
+      hubId,
+      hubName: hub.name,
+      memberIds,
+      sampleNames: members.slice(0, 3).map((member) => member.name),
+      count: members.length,
+    }
+    clusters.set(cid, meta)
+    syntheticNodes.push({
+      id: cid,
+      kind: 'person',
+      name: `${hub.name} ${hub.kind === 'skill' ? '보유자' : '참여자'}`,
+      attrs: {
+        startYm: null,
+        hireYm: null,
+        careerYears: null,
+        projectCount: members.length,
+        colleagueCount: 0,
+        topSkills: [],
+      },
+    })
+  }
+
+  if (merged.size === 0) {
+    return {
+      nodes,
+      edges,
+      labels: new Map(),
+      clusters,
+      hubOfPerson,
+      canCluster,
+      remap: (sets) => sets,
+    }
+  }
+
+  const edgeOf = new Map<string, string | null>()
+  const bundled = new Map<
+    string,
+    { first: GraphEdge; members: GraphEdge[]; people: Set<string>; targetHubId: string }
+  >()
+  const kept: GraphEdge[] = []
+
+  for (const edge of edges) {
+    const source = merged.get(edge.source) ?? edge.source
+    const target = merged.get(edge.target) ?? edge.target
+    if (source === edge.source && target === edge.target) {
+      kept.push(edge)
+      continue
+    }
+    // 같은 묶음 안 사람끼리의 협업 선은 묶음 안으로 숨김
+    if (source === target) {
+      edgeOf.set(edge.id, null)
+      continue
+    }
+    // 협업은 방향이 없어서 양 끝을 정렬 (A→B · B→A 협업이 선 두 개로 나뉘지 않게)
+    const [bundleSource, bundleTarget] =
+      edge.type === 'WORKED_WITH' && source > target ? [target, source] : [source, target]
+    const id = `${bundleSource}~${edge.type}~${bundleTarget}${evidence.has(edge.id) ? '~근거' : ''}`
+    edgeOf.set(edge.id, id)
+    // 양쪽 끝이 다 묶인 사람이면(묶음 ↔ 묶음 협업) 두 사람을 다 셈
+    const personIds = [edge.source, edge.target].filter((pid) => merged.has(pid))
+    const otherId = source === merged.get(edge.source) ? target : source
+    const entry = bundled.get(id)
+    if (entry) {
+      entry.members.push(edge)
+      for (const pid of personIds) entry.people.add(pid)
+    } else {
+      bundled.set(id, {
+        first: { ...edge, id, source: bundleSource, target: bundleTarget },
+        members: [edge],
+        people: new Set(personIds),
+        targetHubId: otherId,
+      })
+    }
+  }
+
+  const labels = new Map<string, string>()
+  for (const [id, { first, members, people, targetHubId }] of bundled) {
+    const roles = [...new Set(members.flatMap(edgeRoles))].filter((role) => !offRoles.has(role))
+    const clusterMeta = clusters.get(first.source) ?? clusters.get(first.target)
+    const isTargetHub = clusterMeta?.hubId === targetHubId
+    labels.set(id, clusterEdgeLabel(first, people.size, roles, isTargetHub))
+  }
+
+  const remap = ({ nodes: nodeIds, edges: edgeIds }: IdSets): IdSets => ({
+    nodes: new Set([...nodeIds].map((id) => merged.get(id) ?? id)),
+    edges: new Set(
+      [...edgeIds]
+        .map((id) => (edgeOf.has(id) ? edgeOf.get(id) : id))
+        .filter((id): id is string => id !== null && id !== undefined),
+    ),
+  })
+
+  return {
+    nodes: [...nodes.filter((node) => !merged.has(node.id)), ...syntheticNodes],
+    edges: [...kept, ...[...bundled.values()].map(({ first }) => first)],
+    labels,
+    clusters,
+    hubOfPerson,
+    canCluster,
+    remap,
+  }
+}

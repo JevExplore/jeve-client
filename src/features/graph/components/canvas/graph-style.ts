@@ -104,22 +104,25 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
   ]
 }
 
-/** 이보다 선이 많으면 관계 이름을 숨김 (이름끼리 겹쳐 읽히지 않음) */
-const MAX_LABELED_EDGES = 12
+/** 이보다 이름 붙일 선이 많으면 관계 이름을 숨김 (겹치는 개별 이름은 edge-labels의 crowded가 따로 정리) */
+const MAX_LABELED_EDGES = 30
 
 /**
  * 선마다 표시 클래스 (경로 · 고른 노드의 선 · 흐리게 · 이름)
  * 열 배치도 선을 꺾지 않고 곧게 — 직각으로 꺾으면 세로 구간을 여러 선이 같이 써서 어디로 가는지 안 보임
  */
 export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
-  const looks = new Map(edges.map((e) => [e.id, e.look]))
+  const byId = new Map(edges.map((e) => [e.id, e]))
   const isNear = (look: CanvasEdge['look']) => look === 'near' || look === 'near-path'
-  const labeled = edges.filter((e) => isNear(e.look)).length <= MAX_LABELED_EDGES
+  const labeledCount = edges.filter((e) => isNear(e.look) && e.label.trim().length > 0).length
+  const labeled = labeledCount <= MAX_LABELED_EDGES
   cy.edges().forEach((edge) => {
-    const look = looks.get(edge.id()) ?? 'normal'
+    const info = byId.get(edge.id())
+    const look = info?.look ?? 'normal'
+    const hasLabel = (info?.label.trim().length ?? 0) > 0
     // 고른 노드의 근거 선은 빨간 점선(path)으로 그리고 이름을 붙임
     edge.removeClass('near path dim labeled crowded').addClass(look === 'near-path' ? 'path' : look)
-    if (isNear(look) && labeled) edge.addClass('labeled')
+    if (isNear(look) && hasLabel && labeled) edge.addClass('labeled')
   })
 }
 

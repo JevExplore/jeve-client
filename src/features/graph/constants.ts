@@ -50,7 +50,13 @@ export const COLUMN_LABEL: Record<NodeKind, string> = {
   domain: '도메인',
 }
 
-/** 역할이 있으면 '참여 · PM, PL', 없으면 fallback. 필터로 끈 역할은 빼고 씀 */
+/** 참여 선의 역할 이름 (역할이 있으면 역할만, 없으면 fallback). 필터로 끈 역할은 빼고 씀 */
+const onlyRoles = (edge: GraphEdge, offRoles: ReadonlySet<string>, fallback: string) => {
+  const roles = edgeRoles(edge).filter((role) => !offRoles.has(role))
+  return roles.length > 0 ? roles.join(', ') : fallback
+}
+
+/** 역할이 있으면 '입사 전 · PM, PL', 없으면 fallback. 필터로 끈 역할은 빼고 씀 */
 const withRoles = (
   prefix: string,
   edge: GraphEdge,
@@ -63,16 +69,17 @@ const withRoles = (
 
 /**
  * 선 위에 쓰는 관계 이름
- * @param offRoles 필터로 끈 역할 — 역할이 여럿인 참여 선은 남은 역할만 (PM, PL 중 PM을 끄면 '참여 · PL')
+ * @param offRoles 필터로 끈 역할 — 역할이 여럿인 참여 선은 남은 역할만 (PM, PL 중 PM을 끄면 'PL')
  */
 export function relationLabel(edge: GraphEdge, offRoles: ReadonlySet<string> = new Set()) {
   switch (edge.type) {
     case 'PARTICIPATED_IN':
-      return withRoles('참여', edge, offRoles)
+      return onlyRoles(edge, offRoles, '참여')
     case 'PRE_HIRE_SERVED':
       return withRoles('입사 전', edge, offRoles, '입사 전 참여')
     case 'HAS_SKILL':
-      return '보유'
+      // 사람–기술 연결은 항상 보유라 글자 없이 선만 이음
+      return ''
     case 'IN_PROGRAM':
       return '사업 단계'
     case 'FOR_CLIENT':

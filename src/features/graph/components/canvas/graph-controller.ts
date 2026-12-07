@@ -9,10 +9,12 @@ import cytoscape, {
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
+import { isPersonClusterId } from '../../utils/collapse-people'
 import { placeEdgeLabels } from './edge-labels'
 import { applyEdgeLooks, buildGraphStyle, readLabelFont, startDashAnimation } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
+  LABEL_EDGE_GAP,
   columnHeads,
   currentPositions,
   elkPositions,
@@ -39,10 +41,12 @@ interface GraphHandlers {
 const ZOOM_STEP = 1.25
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
-/** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 200px보다 넉넉히) */
-const RING_RADIUS = 260
+/** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
+const RING_RADIUS = 310
 /** 끄는 카드와 다른 카드 사이에 두는 틈 */
 const PUSH_GAP = 14
+/** 라벨이 있는 선으로 연결된 카드를 끌 때 역할 글자가 보이도록 띄우는 틈 */
+const LABEL_PUSH_GAP = LABEL_EDGE_GAP
 /** 놓은 뒤 겹친 카드가 비켜나는 시간 */
 const SETTLE_MS = 180
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
@@ -153,6 +157,11 @@ export class GraphController {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
+    // '+N' 묶음 카드가 빠졌으면 묶음을 펼친 것
+    const openedCluster = removed
+      .nodes()
+      .filter((node) => isPersonClusterId(node.id()))
+      .nonempty()
     // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
     if (this.hovered && !want.has(this.hovered)) this.onLeave()
     // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
@@ -191,7 +200,13 @@ export class GraphController {
         if (edge.source === this.anchorId || edge.target === this.anchorId) anchorGainedEdge = true
         cy.add({
           group: 'edges',
-          data: { id: edge.id, source: edge.source, target: edge.target, label: edge.label },
+          data: {
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            label: edge.label,
+            type: edge.type,
+          },
         })
       }
       applyEdgeLooks(cy, edges)
@@ -228,13 +243,17 @@ export class GraphController {
       }
       if (fresh.length > 0) {
         if (mode === 'fcose') {
-          // 이미 있던 카드는 그 자리 그대로 두고 새 카드만 놓음 (필터를 다시 켜 처음 나온 카드 때문에 전체가 움직이지 않게)
-          // 고른 노드를 펼친 거면 새 이웃을 그 둘레에서 시작
           const anchor = this.anchorId ? cy.getElementById(this.anchorId) : cy.collection()
           if (anchor.nonempty() && !fresh.includes(anchor.id())) {
             this.ringAround(anchor.position(), fresh)
           }
-          this.runLayout(fresh.length, new Set(fresh))
+          // 기존 카드는 그 자리 그대로 두고 새 카드만 놓음 (끌어다 둔 배치를 지킴).
+          // 묶음을 펼쳐 한꺼번에 많이 늘 때만 주변 카드도 자리를 양보해 아래로 밀리지 않게 함
+          if (openedCluster && fresh.length > 4) {
+            this.runLayout(fresh.length, undefined, false, true)
+          } else {
+            this.runLayout(fresh.length, new Set(fresh))
+          }
         } else {
           this.runLayout(fresh.length)
         }
@@ -261,23 +280,33 @@ export class GraphController {
     if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
   }
 
-  /** 새 노드를 고른 노드 둘레에 부채꼴로 놓음 — 그래프 바깥쪽을 향하게 (배치가 겹침만 다듬음) */
+  /** 새 노드를 고른 노드 둘레에 바깥쪽 부채꼴(인원이 많으면 2겹)로 놓음 */
   private ringAround(center: Point, ids: string[]) {
     const cy = this.cy
     const rest = cy.nodes().filter((n) => !ids.includes(n.id()))
     const box = rest.boundingBox()
     const outward = Math.atan2(center.y - (box.y1 + box.y2) / 2, center.x - (box.x1 + box.x2) / 2)
-    const spread = Math.min(Math.PI * 2, ids.length * 0.55)
-    ids.forEach((id, i) => {
-      const angle =
-        ids.length === 1
-          ? outward
-          : outward - spread / 2 + (spread * i) / Math.max(ids.length - 1, 1)
-      cy.getElementById(id).position({
-        x: center.x + Math.cos(angle) * RING_RADIUS,
-        y: center.y + Math.sin(angle) * RING_RADIUS,
+    const twoRings = ids.length > 6
+    const innerCount = twoRings ? Math.ceil(ids.length * 0.42) : ids.length
+    const placeArc = (group: string[], radius: number, maxSpread: number) => {
+      const spread = Math.min(maxSpread, Math.max(0.8, group.length * 0.42))
+      group.forEach((id, i) => {
+        const angle =
+          group.length === 1
+            ? outward
+            : outward - spread / 2 + (spread * i) / Math.max(group.length - 1, 1)
+        cy.getElementById(id).position({
+          x: center.x + Math.cos(angle) * radius,
+          y: center.y + Math.sin(angle) * radius,
+        })
       })
-    })
+    }
+    if (twoRings) {
+      placeArc(ids.slice(0, innerCount), RING_RADIUS, Math.PI * 1.15)
+      placeArc(ids.slice(innerCount), RING_RADIUS + 180, Math.PI * 1.35)
+    } else {
+      placeArc(ids, RING_RADIUS, Math.PI * 1.5)
+    }
   }
 
   /**
@@ -418,7 +447,13 @@ export class GraphController {
   /** 자유(fcose) 또는 열(ELK)로 배치 */
   /** @param movable 주면 이 노드만 움직이고 나머지는 그 자리에 고정 (자유 배치) */
   /** @param tidy 정렬 버튼 — 자유 배치면 동심원으로 (가운데 사업, 바깥 사람) */
-  private runLayout(addedCount: number, movable?: Set<string>, tidy = false) {
+  /** @param preservePositions true면 fcose가 무작위로 섞지 않고 현재 좌표에서 부드럽게 자리만 벌림 */
+  private runLayout(
+    addedCount: number,
+    movable?: Set<string>,
+    tidy = false,
+    preservePositions = false,
+  ) {
     const cy = this.cy
     this.layout?.stop()
     cy.stop(true)
@@ -458,7 +493,7 @@ export class GraphController {
      */
     const free = (count: number, fixed?: NodeCollection) => {
       const before = currentPositions(cy)
-      const layout = fcoseLayout(cy, count, false, fixed)
+      const layout = fcoseLayout(cy, count, false, fixed, preservePositions)
       this.layout = layout
       layout.one('layoutstop', () => {
         if (this.layout !== layout || token !== this.layoutToken || cy.destroyed()) return
@@ -551,7 +586,7 @@ export class GraphController {
     })
   }
 
-  /** 끄는 카드와 겹치는 카드를 덜 겹친 쪽으로, 겹치지 않을 만큼 부드럽게 밀어냄 */
+  /** 끄는 카드와 겹치거나 라벨 공간을 침범하는 카드를 덜 겹친 쪽으로 부드럽게 밀어냄 */
   private pushAway(dragged: NodeSingular) {
     const p = dragged.position()
     const [w, h] = CARD_SIZE[dragged.data('kind') as NodeKind]
@@ -559,10 +594,16 @@ export class GraphController {
       if (other.same(dragged)) return
       const q = other.position()
       const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
+      const hasLabeledEdge = dragged.edgesWith(other).some((edge) => {
+        const type = edge.data('type') as string | undefined
+        const label = String(edge.data('label') ?? '').trim()
+        return type !== 'HAS_SKILL' && label.length > 0
+      })
+      const gap = hasLabeledEdge ? LABEL_PUSH_GAP : PUSH_GAP
       const dx = q.x - p.x
       const dy = q.y - p.y
-      const overlapX = (w + ow) / 2 + PUSH_GAP - Math.abs(dx)
-      const overlapY = (h + oh) / 2 + PUSH_GAP - Math.abs(dy)
+      const overlapX = (w + ow) / 2 + gap - Math.abs(dx)
+      const overlapY = (h + oh) / 2 + gap - Math.abs(dy)
       if (overlapX <= 0 || overlapY <= 0) return
       const position =
         overlapX < overlapY
