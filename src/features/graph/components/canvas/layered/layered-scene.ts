@@ -669,7 +669,8 @@ export class LayeredScene {
   /** 카메라 · 노드를 목표로 조금씩 옮기고, 움직임이 있을 때만 그림 */
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop)
-    let moving = false
+    let cameraMoving = false
+    let nodesMoving = false
 
     if (this.view) {
       const v = this.view
@@ -677,7 +678,7 @@ export class LayeredScene {
       this.theta += (v.theta - this.theta) * 0.14
       this.phi += (v.phi - this.phi) * 0.14
       this.radius += (v.radius - this.radius) * 0.14
-      moving = true
+      cameraMoving = true
       if (
         this.target.distanceTo(v.target) < SETTLE &&
         Math.abs(v.radius - this.radius) < 0.5 &&
@@ -698,10 +699,10 @@ export class LayeredScene {
       p.x += dx * 0.16
       p.y += dy * 0.16
       p.z += dz * 0.16
-      moving = true
+      nodesMoving = true
     }
-    if (moving) this.updateEdges()
-    if (!moving && !this.dirty) return
+    if (nodesMoving) this.updateEdges()
+    if (!cameraMoving && !nodesMoving && !this.dirty) return
     this.dirty = false
 
     this.camera.position.set(

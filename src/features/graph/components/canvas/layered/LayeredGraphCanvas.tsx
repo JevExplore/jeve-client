@@ -36,14 +36,6 @@ interface LayeredGraphCanvasProps {
   'aria-label': string
 }
 
-function canUseWebGL() {
-  try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'))
-  } catch {
-    return false
-  }
-}
-
 /**
  * 관계 그래프 2.5D 보기 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 층에 나눠 놓음
  * 2D(GraphCanvas)와 같은 노드 · 선 · 강조를 받아서 그리기만 다름 (펼치기 · 필터 · 묶기는 useGraphExplorer 그대로)
@@ -72,15 +64,19 @@ export default function LayeredGraphCanvas({
   const tooltipRef = useRef<HTMLDivElement>(null)
   const collapseRef = useRef<HTMLButtonElement>(null)
   const [scene, setScene] = useState<LayeredScene | null>(null)
-  // WebGL을 못 쓰는 브라우저면 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
-  const [supported] = useState(canUseWebGL)
+  // WebGL 렌더러 초기화가 실패하면 화면을 깨뜨리지 않고 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
+  const [initFailed, setInitFailed] = useState(false)
 
   useLayoutEffect(() => {
-    if (!supported || !hostRef.current || !overlayRef.current) return
-    const instance = new LayeredScene(hostRef.current, overlayRef.current)
-    setScene(instance)
-    return () => instance.destroy()
-  }, [supported])
+    if (!hostRef.current || !overlayRef.current) return
+    try {
+      const instance = new LayeredScene(hostRef.current, overlayRef.current)
+      setScene(instance)
+      return () => instance.destroy()
+    } catch {
+      setInitFailed(true)
+    }
+  }, [])
 
   useLayoutEffect(() => {
     scene?.configure({ handlers: { onBackgroundTap }, insets })
@@ -188,24 +184,26 @@ export default function LayeredGraphCanvas({
         </div>
       </div>
 
-      {!supported && (
+      {initFailed && (
         <p className="absolute inset-x-0 top-1/2 text-center text-body text-secondary">
           이 브라우저에서는 2.5D 보기를 그릴 수 없어요. 자유나 줄 배치로 봐 주세요.
         </p>
       )}
 
-      {supported && (
-        <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
-          끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 화면 옮기기 · 카드 끌기 자리 옮기기 · 휠 당기기
-        </p>
-      )}
+      {scene && (
+        <>
+          <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
+            끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 화면 옮기기 · 카드 끌기 자리 옮기기 · 휠 당기기
+          </p>
 
-      <ZoomControls
-        onZoomIn={() => scene?.zoomBy(1)}
-        onZoomOut={() => scene?.zoomBy(-1)}
-        onFit={() => scene?.resetView()}
-        className="absolute right-6 bottom-5"
-      />
+          <ZoomControls
+            onZoomIn={() => scene.zoomBy(1)}
+            onZoomOut={() => scene.zoomBy(-1)}
+            onFit={() => scene.resetView()}
+            className="absolute right-6 bottom-5"
+          />
+        </>
+      )}
     </div>
   )
 }
