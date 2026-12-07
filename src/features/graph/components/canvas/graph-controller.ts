@@ -626,11 +626,11 @@ export class GraphController {
     const cy = this.cy
     const pan = cy.pan()
     this.viewport.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${cy.zoom()})`
-    // 멀리서 보면 사람 이름을 키움 (읽을 만한 확대보다 작아진 만큼, 카드 높이를 넘지 않게)
-    this.viewport.style.setProperty(
-      '--name-scale',
-      Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / cy.zoom())).toFixed(3),
-    )
+    // 멀리서 보면 카드 제목을 키움 (읽을 만한 확대보다 작아진 만큼, 카드 높이를 넘지 않게)
+    const nameScale = Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / cy.zoom()))
+    this.viewport.style.setProperty('--name-scale', nameScale.toFixed(3))
+    // 일정 이상 축소되면 작은 보조 줄(코드 · 종류)을 숨겨 제목이 카드 높이를 꽉 채우며 커지게
+    this.viewport.toggleAttribute('data-zoomed-out', nameScale > 1.25)
     for (const card of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
       const node = cy.getElementById(card.getAttribute(CARD_ID_ATTR)!)
       if (node.empty()) continue

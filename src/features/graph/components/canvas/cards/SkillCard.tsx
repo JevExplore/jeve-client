@@ -31,12 +31,17 @@ export default function SkillCard({ node, frame }: SkillCardProps) {
     >
       <span
         className={cn(
-          'absolute flex items-center justify-center bg-graph-skill-subtle px-5',
+          'absolute flex items-center justify-center bg-graph-skill-subtle px-4',
           HEXAGON,
           ring ? 'inset-0.75' : 'inset-[1.5px]',
         )}
       >
-        <span className="truncate text-body-strong text-primary">{node.name}</span>
+        <span
+          style={{ fontSize: 'calc(var(--text-title-card) * min(var(--name-scale, 1), 1.5))' }}
+          className="truncate text-title-card leading-none text-primary"
+        >
+          {node.name}
+        </span>
       </span>
     </div>
   )
