@@ -8,8 +8,8 @@ import { LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
 const SHELL: Record<CardKind, string> = {
-  result: 'rounded-full border-graph-person/45 bg-surface',
-  person: 'rounded-full border-graph-participant bg-surface',
+  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle',
+  person: 'rounded-full border-graph-participant bg-graph-participant-subtle',
   project: 'rounded-xs border-graph-project bg-graph-project-subtle',
   program: 'rounded-md border-graph-business bg-graph-business-subtle',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle',

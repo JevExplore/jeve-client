@@ -148,6 +148,8 @@
   --color-graph-skill: var(--color-sk-purple); /* 기술 */
   --color-graph-selected: var(--color-sk-teal); /* 고른 노드 테두리 (범례 색과 안 겹치게) */
   /* 카드 바탕 (테두리 색을 옅게 깐 색) */
+  --color-graph-person-subtle: var(--color-red-50); /* 결과 인물 카드 */
+  --color-graph-participant-subtle: var(--color-gray-100); /* 다른 참여자 카드 */
   --color-graph-project-subtle: var(--color-navy-50);
   --color-graph-business-subtle: var(--color-peach-50);
   --color-graph-client-subtle: var(--color-gray-100);

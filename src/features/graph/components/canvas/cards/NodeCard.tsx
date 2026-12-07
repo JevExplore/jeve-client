@@ -26,8 +26,8 @@ const NEAR: Partial<Record<CardKind, string>> = {
 }
 
 const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
-  result: 'rounded-full border-graph-person/45 bg-surface px-4.5',
-  person: 'rounded-full border-graph-participant bg-surface px-4.5',
+  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle px-4.5',
+  person: 'rounded-full border-graph-participant bg-graph-participant-subtle px-4.5',
   project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
   program: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle px-3.5',
