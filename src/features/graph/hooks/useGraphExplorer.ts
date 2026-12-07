@@ -501,6 +501,12 @@ export function useGraphExplorer(
       const pending = pendingNeighborsRef.current
       pending.delete(id)
       for (const removedId of removedNodes) pending.delete(removedId)
+      // 연 사업을 접을 때는 초기 결과에 남아 있는 단계 프로젝트의 늦은 응답이 사업을 다시 열지 않게 취소
+      if (state.opened.has(id)) {
+        for (const edge of state.edges.values()) {
+          if (edge.type === 'IN_PROGRAM' && edge.target === id) pending.delete(edge.source)
+        }
+      }
       dispatch({ type: 'collapse', id, filter })
     },
     /** 고른 노드에서 펼쳐 둔 것 중 화면에 그려진 게 있는지 */
