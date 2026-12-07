@@ -4,7 +4,6 @@ import { cn } from '@/common/utils/cn'
 
 import type { CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
-import KindMark from '../../shared/KindMark'
 import { LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
@@ -69,13 +68,12 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
         {showName || cluster ? (
           <div
             className={cn(
-              'flex max-w-56 items-center gap-1.5 border px-2.5 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color] hover:shadow-card',
+              'flex max-w-56 items-center gap-1.5 border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color] hover:shadow-card',
               SHELL[node.card],
               cluster && 'border-brand bg-surface shadow-selected',
               node.look !== 'dim' && LOOK[node.look],
             )}
           >
-            <KindMark kind={node.card} />
             <span className={cn('truncate', TEXT[node.card])}>
               {cluster ? cluster.hubName : node.name}
             </span>

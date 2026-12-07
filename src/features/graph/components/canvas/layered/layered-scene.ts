@@ -28,7 +28,7 @@ const TAP_SLOP = 5
 /** 선 굵기(px) — 2D 그래프(graph-style)와 같은 값 */
 const WIDTH = { base: 1.4, near: 2.2, path: 2 }
 /** 흐린 선 · 보통 선의 진하기 (배경색과 섞어서 흉내냄) */
-const ALPHA = { dim: 0.18, normal: 0.55 }
+const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
 
 interface Handlers {
   onBackgroundTap: () => void
@@ -215,10 +215,11 @@ export class LayeredScene {
       this.buildPlanes()
     }
 
-    const { line, near, path, page } = this.tokens
-    const mix = (alpha: number) => page.clone().lerp(line, alpha)
-    const dim = mix(ALPHA.dim)
-    const normal = mix(ALPHA.normal)
+    const { line, path, page } = this.tokens
+    const mix = (to: THREE.Color, alpha: number) => page.clone().lerp(to, alpha)
+    const dim = mix(line, ALPHA.dim)
+    const normal = mix(line, ALPHA.normal)
+    const near = mix(this.tokens.near, ALPHA.near)
     this.batches.base.set(
       edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
       (e) => (e.look === 'dim' ? dim : normal),

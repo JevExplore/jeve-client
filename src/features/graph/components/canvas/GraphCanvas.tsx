@@ -114,8 +114,9 @@ export default function GraphCanvas({
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
   const anchorNodeId = tooltipAnchorId ?? hoveredId
 
+  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 select-none">
       {/* Cytoscape가 컨테이너를 position: relative로 바꾸므로 크기는 부모를 꽉 채워서 정함 */}
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
 

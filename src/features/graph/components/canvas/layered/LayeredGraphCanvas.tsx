@@ -114,8 +114,9 @@ export default function LayeredGraphCanvas({
     counts.set(layer, (counts.get(layer) ?? 0) + 1)
   }
 
+  // select-none: 끌어서 돌릴 때 카드 · 이름표 글자가 잡히지 않게
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    <div className="absolute inset-0 overflow-hidden select-none">
       <div ref={hostRef} role="img" aria-label={ariaLabel} className="size-full cursor-grab" />
 
       <div ref={overlayRef} className="pointer-events-none absolute inset-0">
