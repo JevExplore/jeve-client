@@ -1,21 +1,28 @@
 import type { GraphEdge, GraphNode, NodeKind } from '../../../types'
 
-/** 2.5D 층 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 */
-export type LayerId = 'org' | 'work' | 'people' | 'skill'
+/** 2.5D 층 — 위에서부터 도메인 / 고객사 / 사업 · 프로젝트 / 인재 / 기술 */
+export type LayerId = 'domain' | 'client' | 'work' | 'people' | 'skill'
 
 export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
-  { id: 'org', label: '도메인 · 고객사', kinds: ['domain', 'client'] },
+  { id: 'domain', label: '도메인', kinds: ['domain'] },
+  { id: 'client', label: '고객사', kinds: ['client'] },
   { id: 'work', label: '사업 · 프로젝트', kinds: ['program', 'project'] },
   { id: 'people', label: '인재', kinds: ['person'] },
   { id: 'skill', label: '기술', kinds: ['skill'] },
 ]
 
 /** 층 높이 (월드 좌표 y) — 층 사이 간격이 같아야 위아래 연결이 고르게 보임 */
-export const LAYER_Y: Record<LayerId, number> = { org: 225, work: 75, people: -75, skill: -225 }
+export const LAYER_Y: Record<LayerId, number> = {
+  domain: 260,
+  client: 130,
+  work: 0,
+  people: -130,
+  skill: -260,
+}
 
 const LAYER_OF: Record<NodeKind, LayerId> = {
-  domain: 'org',
-  client: 'org',
+  domain: 'domain',
+  client: 'client',
   program: 'work',
   project: 'work',
   person: 'people',
@@ -156,17 +163,10 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     anchors.set(key, { x: Math.cos(angle) * ring, z: Math.sin(angle) * ring * 0.8 })
   })
 
-  // 2) 위층 — 고객사는 무리 자리, 도메인은 가운데
-  const domains = byLayer('org').filter((node) => node.kind === 'domain')
-  domains.forEach((node, i) => {
-    const angle = (i / domains.length) * Math.PI * 2
-    const r = domains.length > 1 ? 70 : 0
-    positions.set(node.id, { x: Math.cos(angle) * r, y: LAYER_Y.org, z: Math.sin(angle) * r })
-  })
-  for (const node of byLayer('org')) {
-    if (node.kind !== 'client') continue
+  // 2) 고객사 — 무리 자리
+  for (const node of byLayer('client')) {
     const anchor = anchors.get(node.id) ?? { x: 0, z: 0 }
-    positions.set(node.id, { x: anchor.x, y: LAYER_Y.org, z: anchor.z })
+    positions.set(node.id, { x: anchor.x, y: LAYER_Y.client, z: anchor.z })
   }
 
   // 3) 사업 · 프로젝트 — 무리 자리에서 사업을 먼저, 나머지는 해바라기 나선
@@ -207,8 +207,30 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       })
     })
   }
-  placeUnder('people', ['work', 'org'])
+  placeUnder('people', ['work', 'client'])
   placeUnder('skill', ['people'])
+
+  // 4-1) 도메인 — 그 도메인의 고객사 · 프로젝트 가운데 위. 고른 적 없어 선이 없으면 속성의 도메인으로 찾음
+  const domains = byLayer('domain')
+  domains.forEach((domain, i) => {
+    const below = nodes
+      .filter(
+        (node) =>
+          (neighbors.get(domain.id) ?? []).includes(node.id) ||
+          ((node.kind === 'client' || node.kind === 'project') &&
+            node.attrs.domain?.id === domain.id),
+      )
+      .map((node) => positions.get(node.id))
+      .filter((p): p is Point3 => p !== undefined && p.y !== LAYER_Y.domain)
+    if (below.length > 0) {
+      const { x, z } = mean(below)
+      positions.set(domain.id, { x, y: LAYER_Y.domain, z })
+      return
+    }
+    const angle = (i / domains.length) * Math.PI * 2
+    const r = domains.length > 1 ? 90 : 0
+    positions.set(domain.id, { x: Math.cos(angle) * r, y: LAYER_Y.domain, z: Math.sin(angle) * r })
+  })
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)
   for (const { id } of LAYERS) {

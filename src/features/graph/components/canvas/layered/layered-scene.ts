@@ -20,6 +20,8 @@ const MAX_RADIUS = 3200
 const FIT_PAD = { x: 120, z: 50 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 150
+/** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
+const FOCUS_MIN_RADIUS = 1000
 /** 움직임이 이 값보다 작으면 멈춘 것으로 봄 (그리기를 쉼) */
 const SETTLE = 0.05
 /** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
@@ -53,7 +55,8 @@ function readTokens(el: HTMLElement): Tokens {
     page: color('--background-color-page'),
     border: color('--border-color-default'),
     plane: {
-      org: color('--color-graph-client-subtle'),
+      domain: color('--background-color-subtle'),
+      client: color('--color-graph-client-subtle'),
       work: color('--color-graph-project-subtle'),
       people: color('--background-color-surface'),
       skill: color('--color-graph-skill-subtle'),
@@ -281,7 +284,7 @@ export class LayeredScene {
     const x = new THREE.Vector3(0, 1, 0).cross(z).normalize()
     const y = z.clone().cross(x)
     const center = box.getCenter(new THREE.Vector3())
-    let radius = MIN_RADIUS
+    let radius = whole ? MIN_RADIUS : FOCUS_MIN_RADIUS
     for (const sx of [box.min.x, box.max.x])
       for (const sy of [box.min.y, box.max.y])
         for (const sz of [box.min.z, box.max.z]) {

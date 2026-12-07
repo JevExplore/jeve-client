@@ -86,7 +86,7 @@ describe('layoutLayers', () => {
 
   it('종류마다 제 층 높이에 놓음', () => {
     const { positions } = layoutLayers(nodes, edges)
-    expect(positions.get('C1')!.y).toBe(LAYER_Y.org)
+    expect(positions.get('C1')!.y).toBe(LAYER_Y.client)
     expect(positions.get('P1')!.y).toBe(LAYER_Y.work)
     expect(positions.get('A')!.y).toBe(LAYER_Y.people)
     expect(positions.get('S1')!.y).toBe(LAYER_Y.skill)
@@ -137,5 +137,24 @@ describe('layoutLayers', () => {
       expect(Math.abs(p.x)).toBeLessThan(halfX)
       expect(Math.abs(p.z)).toBeLessThan(halfZ)
     }
+  })
+})
+
+describe('layoutLayers 도메인 층', () => {
+  it('도메인은 제 층에, 그 도메인 고객사 위쪽에 놓음 (선이 없어도 고객사 속성으로)', () => {
+    const domain: GraphNode = { id: 'D1', name: 'D1', kind: 'domain', attrs: {} }
+    const c1: GraphNode = {
+      id: 'C1',
+      name: 'C1',
+      kind: 'client',
+      attrs: { displayName: null, abbr: null, domain: ref('D1') },
+    }
+    const { positions } = layoutLayers(
+      [domain, c1, client('C2'), project('P1', 'C1'), project('P2', 'C2')],
+      [],
+    )
+    const d = positions.get('D1')!
+    expect(d.y).toBe(LAYER_Y.domain)
+    expect(dist(d, positions.get('C1')!)).toBeLessThan(dist(d, positions.get('C2')!))
   })
 })
