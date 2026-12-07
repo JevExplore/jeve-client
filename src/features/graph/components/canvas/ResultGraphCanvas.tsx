@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { GraphLayout } from '@/common/stores/layout-store'
 
@@ -7,6 +7,9 @@ import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import GraphCanvas from './GraphCanvas'
 import PersonTooltip from './PersonTooltip'
 import type { Insets } from './viewport'
+
+/** 2.5D는 three.js가 커서 고를 때만 불러옴 */
+const LayeredGraphCanvas = lazy(() => import('./layered/LayeredGraphCanvas'))
 
 /** 탐색 상태에서 그래프에 필요한 것만 (useGraphExplorer 반환값 전체에 묶이지 않게) */
 interface ExplorerView {
@@ -94,48 +97,54 @@ export default function ResultGraphCanvas({
     [narrow, stacked],
   )
 
+  const canvasProps = {
+    nodes: explorer.nodes,
+    edges: explorer.edges,
+    focusIds: explorer.focusIds,
+    anchorId: explorer.selectedId,
+    hoveredId: hover.hoveredId,
+    onHover: hover.hover,
+    onUnhover: hover.unhover,
+    // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
+    onNodeTap: (id: string) => {
+      if (opensDetail(id)) {
+        onOpenDetail(id)
+      } else {
+        // 그래프에서 방금 누른 노드를 또 누른 건지 (목록에서 고른 사람을 그래프에서 처음 누른 것과 구분)
+        const repeated = tappedId === id
+        setTappedId(id)
+        explorer.pick(id, repeated)
+      }
+    },
+    onBackgroundTap: () => explorer.select(null),
+    insets,
+    fitKey: explorer.fitKey,
+    tidyKey,
+    'aria-label': `결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`,
+    renderTooltip: (id: string) => {
+      const person = people.find((p) => p.id === id)
+      return (
+        person && (
+          <PersonTooltip
+            person={person}
+            businessName={businessName}
+            hint={opensDetail(id) ? '다시 누르면 상세를 볼 수 있어요' : undefined}
+          />
+        )
+      )
+    },
+  }
+
   return (
     // isolate: Cytoscape 층(z-index 1~3)이 GraphPanel의 머리 · 범례 · 입력창 위로 올라오지 않게 이 안에 가둠
     <div ref={wrapperRef} className="absolute inset-0 isolate">
-      <GraphCanvas
-        nodes={explorer.nodes}
-        edges={explorer.edges}
-        mode={mode}
-        focusIds={explorer.focusIds}
-        anchorId={explorer.selectedId}
-        hoveredId={hover.hoveredId}
-        tooltipAnchorId={explorer.hoveredNodeId}
-        onHover={hover.hover}
-        onUnhover={hover.unhover}
-        // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
-        onNodeTap={(id) => {
-          if (opensDetail(id)) {
-            onOpenDetail(id)
-          } else {
-            // 그래프에서 방금 누른 노드를 또 누른 건지 (목록에서 고른 사람을 그래프에서 처음 누른 것과 구분)
-            const repeated = tappedId === id
-            setTappedId(id)
-            explorer.pick(id, repeated)
-          }
-        }}
-        onBackgroundTap={() => explorer.select(null)}
-        insets={insets}
-        fitKey={explorer.fitKey}
-        tidyKey={tidyKey}
-        aria-label={`결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`}
-        renderTooltip={(id) => {
-          const person = people.find((p) => p.id === id)
-          return (
-            person && (
-              <PersonTooltip
-                person={person}
-                businessName={businessName}
-                hint={opensDetail(id) ? '다시 누르면 상세를 볼 수 있어요' : undefined}
-              />
-            )
-          )
-        }}
-      />
+      {mode === 'layers' ? (
+        <Suspense fallback={null}>
+          <LayeredGraphCanvas {...canvasProps} />
+        </Suspense>
+      ) : (
+        <GraphCanvas {...canvasProps} mode={mode} tooltipAnchorId={explorer.hoveredNodeId} />
+      )}
     </div>
   )
 }

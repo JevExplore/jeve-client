@@ -94,4 +94,5 @@ export function relationLabel(edge: GraphEdge, offRoles: ReadonlySet<string> = n
 export const LAYOUT_OPTIONS: SegmentedOption<GraphLayout>[] = [
   { value: 'fcose', label: '자유' },
   { value: 'elk', label: '열' },
+  { value: 'layers', label: '2.5D' },
 ]

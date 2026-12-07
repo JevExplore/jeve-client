@@ -1,4 +1,4 @@
-import type { GraphLayout } from '@/common/stores/layout-store'
+import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -10,7 +10,7 @@ import ZoomControls from './ZoomControls'
 interface GraphCanvasProps {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
-  mode: GraphLayout
+  mode: FlatGraphLayout
   /** 화면을 맞출 때 꼭 보이게 할 노드 */
   focusIds: string[]
   /** 고른 노드 — 펼친 이웃을 이 둘레에 놓고 화면을 focusIds 가운데로 맞춤 */

@@ -1,4 +1,4 @@
-import type { GraphLayout } from '@/common/stores/layout-store'
+import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import cytoscape, {
   type Core,
   type Layouts,
@@ -77,7 +77,7 @@ export class GraphController {
   private focusIds: string[] = []
   /** 고른 노드 — 새로 펼친 이웃을 이 노드 둘레에 놓고, 화면도 focusIds를 가운데 둠 */
   private anchorId: string | null = null
-  private mode: GraphLayout | null = null
+  private mode: FlatGraphLayout | null = null
   /** 마우스를 올려 둔 노드 */
   private hovered: string | null = null
   /** 사용자가 직접 끌거나 확대했는지 — 그랬으면 패널 크기가 바뀌어도 보던 화면을 그대로 둠 */
@@ -153,7 +153,7 @@ export class GraphController {
   getVersion = () => this.version
 
   /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
-  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: GraphLayout) {
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout) {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))

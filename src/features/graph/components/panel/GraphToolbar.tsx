@@ -50,7 +50,7 @@ export default function GraphToolbar({
         options={LAYOUT_OPTIONS}
         value={mode}
         onChange={onModeChange}
-        className="w-30 shadow-floating"
+        className="w-44 shadow-floating"
       />
       {/* 정렬은 켜고 끄는 버튼이 아니라서 늘 꺼진 모양 */}
       <ToggleChip size="small" aria-pressed={undefined} onClick={onTidy}>
