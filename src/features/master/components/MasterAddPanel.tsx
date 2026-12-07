@@ -365,10 +365,12 @@ function OptionListStatus({
   }
 }) {
   if (list.data === null) return <p role="alert">{label} 목록을 볼 권한이 없어요.</p>
-  if (list.isError && !list.data?.length)
+  if (list.isError)
     return (
       <div role="alert" className="flex items-center justify-between gap-2 text-small text-error">
-        {label} 목록을 불러오지 못했어요.
+        {list.data?.length
+          ? `최신 ${label} 목록을 불러오지 못했어요. 이전 목록을 표시하고 있어요.`
+          : `${label} 목록을 불러오지 못했어요.`}
         <Button
           variant="secondary"
           size="small"

@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 
+import { getQuerySession, masterQueries } from '@/api/query-keys'
 import type * as MastersApi from '@/api/masters'
 import { createMaster, getMasters } from '@/api/masters'
 import { addDictionaryAlias } from '@/api/dictionary'
@@ -76,6 +77,24 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
       })
       expect(container.querySelector('option[value="C201"]')).not.toBeNull()
     })
+    // 백그라운드 갱신만 실패하면 기존 고객사를 유지하며 재시도 경로를 제공한다.
+    vi.mocked(getMasters).mockRejectedValueOnce(new Error('refresh timeout'))
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: masterQueries.options(getQuerySession(), 'client').queryKey,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(container.textContent).toContain('이전 목록을 표시하고 있어요')
+    expect(retryButton()).toBeDefined()
+    expect(container.querySelector('option[value="C201"]')).not.toBeNull()
+    await act(async () => retryButton()!.click())
+    await vi.waitFor(async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(retryButton()).toBeUndefined()
+    })
     const [customer, programType] = container.querySelectorAll('select')
     act(() => {
       customer.value = 'C201'
@@ -85,6 +104,7 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
     })
     const submit = container.querySelector<HTMLButtonElement>('button[type=submit]')!
     expect(submit.disabled).toBe(false)
+    vi.mocked(getMasters).mockClear()
     await act(async () => submit.click())
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(created, null))
     expect(createMaster).toHaveBeenCalledExactlyOnceWith({
@@ -94,6 +114,7 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
       programType: '일반',
     })
     expect(addDictionaryAlias).not.toHaveBeenCalled()
+    expect(getMasters).not.toHaveBeenCalled()
   } finally {
     act(() => root.unmount())
     container.remove()

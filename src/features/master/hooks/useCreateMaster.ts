@@ -61,11 +61,19 @@ export function useCreateMaster() {
       }
       return { created, aliasError }
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: masterQueries.all(session) }),
-        queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) }),
-        queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) }),
-      ]),
+    onSuccess: async (_, { body }) => {
+      // 생성 전부터 진행 중이던 선택지 조회 결과가 새 항목을 빠뜨린 채 캐시에 남지 않게 한다.
+      if (body.type === 'client' || body.type === 'tech') {
+        const selection = {
+          queryKey: masterQueries.options(session, body.type).queryKey,
+          exact: true,
+        }
+        await queryClient.cancelQueries(selection)
+        await queryClient.invalidateQueries({ ...selection, refetchType: 'none' })
+      }
+      void queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) })
+      void queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) })
+      await queryClient.invalidateQueries({ queryKey: masterQueries.lists(session) })
+    },
   })
 }

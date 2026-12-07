@@ -92,6 +92,7 @@ export const reviewQueries = {
 
 export const masterQueries = {
   all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
+  lists: (session: QuerySession) => [...masterQueries.all(session), 'list'] as const,
   options: (session: QuerySession, type: Extract<MasterType, 'client' | 'domain' | 'tech'>) =>
     queryOptions({
       queryKey: [...masterQueries.all(session), 'options', type] as const,
@@ -120,7 +121,7 @@ export const masterQueries = {
    */
   list: (session: QuerySession, params: MasterListParams) =>
     queryOptions({
-      queryKey: [...masterQueries.all(session), 'list', params] as const,
+      queryKey: [...masterQueries.lists(session), params] as const,
       queryFn: async ({ signal, client, queryKey }): Promise<MasterList | null> => {
         try {
           return await getMasters(params, signal)
