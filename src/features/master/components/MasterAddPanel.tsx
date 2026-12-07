@@ -160,7 +160,14 @@ export default function MasterAddPanel({
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex h-full min-h-0 flex-col">
+    <form
+      noValidate
+      onSubmit={submit}
+      onChange={() => {
+        if (create.isError) create.reset()
+      }}
+      className="flex h-full min-h-0 flex-col"
+    >
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <h2 className="truncate text-title-panel text-primary">새 {label} 추가</h2>
@@ -179,7 +186,10 @@ export default function MasterAddPanel({
         </p>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pb-6">
+      <fieldset
+        disabled={create.isPending}
+        className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pb-6"
+      >
         <section className="flex flex-col gap-2">
           <h3 className="text-label-nav text-primary">코드</h3>
           <p className="flex h-11 items-center gap-2.5 rounded-md border border-subtle bg-page px-3.5">
@@ -338,7 +348,7 @@ export default function MasterAddPanel({
           추가한 항목은 정규화와 GraphDB에 같은 코드로 쓰여서, 나중에 고치거나 지울 수 없어요.
           이름과 칸을 한 번 더 확인해 주세요.
         </p>
-      </div>
+      </fieldset>
 
       <footer className="flex gap-2.5 border-t border-subtle px-6 pt-4 pb-5">
         <Button variant="secondary" className="flex-1" onClick={close} disabled={create.isPending}>

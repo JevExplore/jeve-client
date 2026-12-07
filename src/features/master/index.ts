@@ -1,7 +1,7 @@
 export { default as MasterAddPanel } from './components/MasterAddPanel'
 export { default as MasterHeader } from './components/MasterHeader'
 export { default as MasterTable } from './components/MasterTable'
-export { useCreateMaster, useCreatingMaster } from './hooks/useCreateMaster'
+export { useCreatingMaster } from './hooks/useCreateMaster'
 export { MASTER_PAGE_SIZE, useMasterData } from './hooks/useMasterData'
 export { useMasterList } from './hooks/useMasterList'
 export type * from './types'

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -58,6 +58,37 @@ it('마스터 표 재조회가 끝나지 않아도 등록은 바로 성공으로
   } finally {
     act(() => root.unmount())
     client.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('연결이 끊긴 상태에서는 등록을 대기시키지 않고 오류를 반환한다', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const client = new QueryClient()
+  const root = createRoot(document.createElement('div'))
+  let mutation!: ReturnType<typeof useCreateMaster>
+  function Harness() {
+    mutation = useCreateMaster()
+    return null
+  }
+  const error = new Error('offline')
+  vi.mocked(createMaster).mockReset().mockRejectedValue(error)
+  onlineManager.setOnline(false)
+  try {
+    act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Harness))))
+    await act(async () => {
+      const request = mutation.mutateAsync({
+        body: { type: 'tech', name: '테스트', category: '언어' },
+        sessionVersion: useAuthStore.getState().sessionVersion,
+      })
+      const rejected = expect(request).rejects.toBe(error)
+      await vi.waitFor(() => expect(createMaster).toHaveBeenCalledOnce())
+      await rejected
+    })
+  } finally {
+    act(() => root.unmount())
+    client.clear()
+    onlineManager.setOnline(true)
     vi.unstubAllGlobals()
   }
 })

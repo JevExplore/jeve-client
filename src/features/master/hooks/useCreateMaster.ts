@@ -35,6 +35,7 @@ export function useCreateMaster() {
 
   return useMutation({
     mutationKey: masterQueries.create(session),
+    networkMode: 'always',
     mutationFn: async ({
       body,
       firstAlias,
