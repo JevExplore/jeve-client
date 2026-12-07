@@ -2,14 +2,14 @@ import type { CanvasNode } from '../../../utils/looks'
 import { CardLines } from './CardText'
 
 /**
- * 사람 카드는 이름 한 줄만 (경력은 올렸을 때 말풍선에서 봄)
+ * 사람 카드는 이름 한 줄만, 가운데에 크게 (경력은 올렸을 때 말풍선에서 봄)
  * 멀리서 볼수록 이름을 키움 — --name-scale은 GraphController가 확대에 맞춰 넣음
  */
 function PersonName({ name }: { name: string }) {
   return (
     <span
       style={{ transform: 'scale(var(--name-scale, 1))' }}
-      className="inline-block origin-left truncate text-body-strong text-primary"
+      className="inline-block origin-center truncate text-title-panel text-primary"
     >
       {name}
     </span>

@@ -55,6 +55,8 @@ function NodeCard({ node }: { node: CanvasNode }) {
       className={cn(
         'absolute top-0 left-0 flex items-center gap-2.5 border-thick transition-[opacity,box-shadow,border-color]',
         SHELL[node.card],
+        // 사람은 이름 한 줄을 가운데에
+        (node.card === 'person' || node.card === 'result') && 'justify-center',
         node.cluster && 'justify-between border-brand bg-surface px-3.5 shadow-selected',
         LOOK[node.look],
         node.look === 'near' && !node.cluster && NEAR[node.card],
