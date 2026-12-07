@@ -87,6 +87,8 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
                   'truncate',
                   TEXT[node.card],
                   node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
+                  // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
+                  cluster && 'text-small-strong text-primary',
                 )}
               >
                 {cluster ? cluster.hubName : node.name}
