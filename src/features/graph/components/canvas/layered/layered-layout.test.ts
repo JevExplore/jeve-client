@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+
+import type { GraphEdge, GraphNode } from '../../../types'
+import { LAYER_Y, labelWidth, layoutLayers } from './layered-layout'
+
+const ref = (id: string) => ({ id, name: id })
+
+const client = (id: string): GraphNode => ({
+  id,
+  name: id,
+  kind: 'client',
+  attrs: { displayName: null, abbr: null, domain: null },
+})
+const project = (id: string, clientId: string | null): GraphNode => ({
+  id,
+  name: id,
+  kind: 'project',
+  attrs: {
+    start: null,
+    end: null,
+    client: clientId ? ref(clientId) : null,
+    domain: null,
+    program: null,
+    phase: null,
+    headcount: 1,
+  },
+})
+const person = (id: string): GraphNode => ({
+  id,
+  name: id,
+  kind: 'person',
+  attrs: {
+    startYm: null,
+    hireYm: null,
+    careerYears: null,
+    projectCount: 1,
+    colleagueCount: 0,
+    topSkills: [],
+  },
+})
+const skill = (id: string): GraphNode => ({
+  id,
+  name: id,
+  kind: 'skill',
+  attrs: { category: null },
+})
+
+const participated = (source: string, target: string): GraphEdge => ({
+  id: `${source}-${target}`,
+  type: 'PARTICIPATED_IN',
+  source,
+  target,
+  attrs: {
+    roles: [],
+    techs: [],
+    start: null,
+    end: null,
+    periods: [],
+    days: null,
+    durationMonths: null,
+    planned: false,
+  },
+})
+const hasSkill = (source: string, target: string): GraphEdge => ({
+  id: `${source}-${target}`,
+  type: 'HAS_SKILL',
+  source,
+  target,
+  attrs: { proficiency: null, projectCount: null, declared: null },
+})
+
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+  Math.hypot(a.x - b.x, a.z - b.z)
+
+describe('layoutLayers', () => {
+  const nodes = [
+    client('C1'),
+    client('C2'),
+    project('P1', 'C1'),
+    project('P2', 'C1'),
+    project('P3', 'C2'),
+    person('A'),
+    skill('S1'),
+  ]
+  const edges = [participated('A', 'P1'), participated('A', 'P2'), hasSkill('A', 'S1')]
+
+  it('종류마다 제 층 높이에 놓음', () => {
+    const { positions } = layoutLayers(nodes, edges)
+    expect(positions.get('C1')!.y).toBe(LAYER_Y.org)
+    expect(positions.get('P1')!.y).toBe(LAYER_Y.work)
+    expect(positions.get('A')!.y).toBe(LAYER_Y.people)
+    expect(positions.get('S1')!.y).toBe(LAYER_Y.skill)
+  })
+
+  it('프로젝트는 속성의 고객사 무리 가까이 모임 (고객사 선이 없어도)', () => {
+    const { positions } = layoutLayers(nodes, edges)
+    const c1 = positions.get('C1')!
+    const c2 = positions.get('C2')!
+    for (const id of ['P1', 'P2']) {
+      const p = positions.get(id)!
+      expect(dist(p, c1)).toBeLessThan(dist(p, c2))
+    }
+    const p3 = positions.get('P3')!
+    expect(dist(p3, c2)).toBeLessThan(dist(p3, c1))
+  })
+
+  it('인재는 참여한 프로젝트들 쪽 아래에 놓음', () => {
+    const { positions } = layoutLayers(nodes, edges)
+    const a = positions.get('A')!
+    expect(dist(a, positions.get('C1')!)).toBeLessThan(dist(a, positions.get('C2')!))
+  })
+
+  it('같은 층 이름표가 겹치지 않음', () => {
+    const many = Array.from({ length: 12 }, (_, i) => project(`P${i}`, 'C1'))
+    const { positions } = layoutLayers([client('C1'), ...many], [])
+    const points = many.map((node) => positions.get(node.id)!)
+    for (let i = 0; i < points.length; i++) {
+      for (let j = i + 1; j < points.length; j++) {
+        const a = points[i]!
+        const b = points[j]!
+        const width = (labelWidth(many[i]!) + labelWidth(many[j]!)) / 2
+        const apart = Math.abs(a.x - b.x) >= width - 1e-6 || Math.abs(a.z - b.z) >= 56 - 1e-6
+        expect(apart).toBe(true)
+      }
+    }
+  })
+
+  it('같은 입력이면 같은 자리', () => {
+    const first = layoutLayers(nodes, edges)
+    const second = layoutLayers([...nodes].reverse(), edges)
+    expect([...second.positions].sort()).toEqual([...first.positions].sort())
+  })
+
+  it('판은 모든 노드를 덮음', () => {
+    const { positions, halfX, halfZ } = layoutLayers(nodes, edges)
+    for (const p of positions.values()) {
+      expect(Math.abs(p.x)).toBeLessThan(halfX)
+      expect(Math.abs(p.z)).toBeLessThan(halfZ)
+    }
+  })
+})
