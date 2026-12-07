@@ -27,7 +27,7 @@ import {
   type CanvasNode,
   type Highlight,
 } from '../utils/looks'
-import { collapseTargets, explorerReducer, initialExplorerState } from './explorer-reducer'
+import { collapsePreview, explorerReducer, initialExplorerState } from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
@@ -75,10 +75,11 @@ export function useGraphExplorer(
   const expanded = useMemo(() => {
     const nodes = [...state.visible].map((id) => state.nodes.get(id)!)
     const edges = [...state.edges.values()].filter(
-      (e) => state.visible.has(e.source) && state.visible.has(e.target),
+      (e) =>
+        state.visibleEdges.has(e.id) && state.visible.has(e.source) && state.visible.has(e.target),
     )
     return { nodes, edges }
-  }, [state.visible, state.nodes, state.edges])
+  }, [state.visible, state.visibleEdges, state.nodes, state.edges])
   const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
   const applied = useMemo(
     () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
@@ -342,7 +343,7 @@ export function useGraphExplorer(
     // 묶어 보기를 직접 켜거나 끈 것도 처음(인원수로 정하는 자동)과 다름
     state.clusterMode !== 'auto' ||
     state.visible.size !== path.nodes.size ||
-    state.edges.size !== path.edges.size ||
+    state.visibleEdges.size !== path.edges.size ||
     state.selectedId !== null ||
     query !== null ||
     // 사업을 열어 단계 프로젝트를 펼친 것 · 사람 묶음을 펼친 것도 처음 그래프와 다름
@@ -359,6 +360,7 @@ export function useGraphExplorer(
     recorded.graph.nodes === state.nodes &&
     recorded.graph.edges === state.edges &&
     recorded.graph.visible === state.visible &&
+    recorded.graph.visibleEdges === state.visibleEdges &&
     recorded.graph.opened === state.opened
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
   // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
@@ -497,13 +499,27 @@ export function useGraphExplorer(
       dispatch({ type: 'collapse', id: state.selectedId, filter })
     },
     /** 고른 노드에서 펼쳐 둔 것 중 화면에 그려진 게 있는지 */
-    // 그려진 카드가 하나라도 사라질 때만 (묶음 안에 든 사람 · 필터로 숨긴 것만 펼쳤으면 눌러도 화면이 그대로라 안 띄움)
+    // 그려진 카드 · '+N' 묶음 안에 든 인물 · 선이 하나라도 사라질 때만 (필터로 숨긴 것만 펼쳤으면 안 띄움)
     // 연 사업 · 연 사람 묶음도 접을 수 있음
-    canCollapse:
-      state.selectedId !== null &&
-      (state.opened.has(state.selectedId) ||
-        state.openClusters.has(state.selectedId) ||
-        [...collapseTargets(state, state.selectedId)].some((id) => drawnIds.has(id))),
+    canCollapse: (() => {
+      if (selected === null) return false
+      if (state.opened.has(selected) || state.openClusters.has(selected)) return true
+      const { removedNodes, removedEdges } = collapsePreview(state, selected)
+      if ([...removedNodes].some((id) => drawnIds.has(id))) return true
+      if (
+        [...collapsed.clusters.values()].some(({ memberIds }) =>
+          memberIds.some((id) => removedNodes.has(id)),
+        )
+      ) {
+        return true
+      }
+      if (removedEdges.size === 0) return false
+      const drawnEdgeIds = new Set(collapsed.edges.map((edge) => edge.id))
+      const remappedEdges = collapsed.remap(
+        phaseCollapsed.remap({ nodes: new Set(), edges: removedEdges }),
+      ).edges
+      return [...remappedEdges].some((id) => drawnEdgeIds.has(id))
+    })(),
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()

@@ -102,12 +102,94 @@ describe('explorerReducer collapse', () => {
     expect([...collapsed.visible].sort()).toEqual(['PRJ-1', 'S1', 'S2'])
     const back = explorerReducer(collapsed, { type: 'back' })
     expect(back.visible.has('S3')).toBe(true)
-    expect(back.expansions.get('S1')).toEqual(['S3'])
+    expect(back.expansions.get('S1')).toEqual({
+      nodeIds: ['S1', 'S3'],
+      edgeIds: [],
+    })
   })
 
   it('펼친 게 없으면 그대로', () => {
     const collapsed = explorerReducer(expanded, { type: 'collapse', id: 'S2', filter })
     expect(collapsed).toBe(expanded)
+  })
+
+  it('두 노드에서 공통 이웃을 펼친 뒤 한쪽만 접으면 다른 쪽의 공통 이웃과 선은 남김', () => {
+    const person = (id: string) => ({
+      id,
+      kind: 'person' as const,
+      name: id,
+      attrs: {
+        startYm: null,
+        hireYm: null,
+        careerYears: null,
+        projectCount: 1,
+        colleagueCount: 0,
+        topSkills: [],
+      },
+    })
+    const hasSkill = (source: string, target: string) => ({
+      id: `${source}-HAS_SKILL-${target}`,
+      type: 'HAS_SKILL' as const,
+      source,
+      target,
+      attrs: { proficiency: null, projectCount: null, declared: null },
+    })
+
+    const initial = initialExplorerState({
+      nodes: [person('A'), person('B')],
+      edges: [],
+    })
+    const afterA = explorerReducer(explorerReducer(initial, { type: 'pick', id: 'A', filter }), {
+      type: 'expanded',
+      id: 'A',
+      neighbors: {
+        nodes: [person('A'), skill('S')],
+        edges: [hasSkill('A', 'S')],
+        total: 1,
+        truncated: false,
+      },
+    })
+    const afterB = explorerReducer(explorerReducer(afterA, { type: 'pick', id: 'B', filter }), {
+      type: 'expanded',
+      id: 'B',
+      neighbors: {
+        nodes: [person('B'), skill('S')],
+        edges: [hasSkill('B', 'S')],
+        total: 1,
+        truncated: false,
+      },
+    })
+
+    const collapsedA = explorerReducer(afterB, { type: 'collapse', id: 'A', filter })
+    expect(collapsedA.visible.has('S')).toBe(true)
+    expect(collapsedA.visibleEdges.has('B-HAS_SKILL-S')).toBe(true)
+    expect(collapsedA.visibleEdges.has('A-HAS_SKILL-S')).toBe(false)
+
+    const collapsedBoth = explorerReducer(collapsedA, { type: 'collapse', id: 'B', filter })
+    expect(collapsedBoth.visible.has('S')).toBe(false)
+    expect(collapsedBoth.visibleEdges.size).toBe(0)
+  })
+
+  it('고른 노드의 이웃 응답으로 새 노드 · 선이 들어오면 revealVersion을 올림', () => {
+    const picked = explorerReducer(initialExplorerState(baseGraph), {
+      type: 'pick',
+      id: 'PRJ-1',
+      filter,
+    })
+    const expandedOnce = explorerReducer(picked, {
+      type: 'expanded',
+      id: 'PRJ-1',
+      neighbors: neighbors('PRJ-1', 'S1'),
+    })
+    expect(expandedOnce.revealVersion).toBe(picked.revealVersion + 1)
+
+    // 같은 응답이 다시 오면 바뀐 게 없으므로 revealVersion 유지
+    const expandedSame = explorerReducer(expandedOnce, {
+      type: 'expanded',
+      id: 'PRJ-1',
+      neighbors: neighbors('PRJ-1', 'S1'),
+    })
+    expect(expandedSame.revealVersion).toBe(expandedOnce.revealVersion)
   })
 })
 
