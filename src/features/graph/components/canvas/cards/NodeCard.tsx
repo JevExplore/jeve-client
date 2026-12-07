@@ -32,7 +32,7 @@ const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
   project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
   program: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle px-3.5',
-  domain: 'rounded-md border-border-strong bg-surface px-3.5',
+  domain: 'rounded-md border-strong bg-surface px-3.5',
 }
 
 const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }

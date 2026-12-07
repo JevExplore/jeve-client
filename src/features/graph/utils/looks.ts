@@ -6,7 +6,7 @@ import type { IdSets } from './collapse-phases'
 /** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 올리거나 고른 노드와 이어진 인물(near) · 흐리게(dim) · 보통 */
 export type NodeLook = 'normal' | 'sel' | 'hit' | 'near' | 'dim'
 /** 선 표시 — 강조 경로(path) · 고른 노드의 선(near, 경로면 near-path) · 흐리게(dim) · 보통 */
-export type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
+type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 
 /** 그래프에 그릴 노드 — 카드 종류 · 표시까지 정해 둔 것 */
 export type CanvasNode = GraphNode & {

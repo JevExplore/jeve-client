@@ -1,7 +1,6 @@
 import { cn } from '@/common/utils/cn'
 
 import type { CanvasNode } from '../../../utils/looks'
-import { CardLines } from './CardText'
 
 /**
  * 사람 카드는 이름 한 줄만, 가운데에 크게 (경력은 올렸을 때 말풍선에서 봄)
@@ -32,7 +31,17 @@ export default function CardBody({ node }: { node: CanvasNode }) {
         : '눌러서 펼치기'
     return (
       <>
-        <CardLines title={hubName} sub={samples} />
+        <span className="flex min-w-0 flex-col">
+          <span
+            style={{ fontSize: 'calc(var(--text-title-card) * min(var(--name-scale, 1), 1.7))' }}
+            className="truncate text-title-card leading-tight text-primary"
+          >
+            {hubName}
+          </span>
+          <span className="truncate text-caption text-placeholder [[data-zoomed-out]_&]:hidden">
+            {samples}
+          </span>
+        </span>
         <span
           style={{ fontSize: 'calc(var(--text-small-strong) * min(var(--name-scale, 1), 1.5))' }}
           className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-small-strong leading-tight text-on-brand tabular-nums"

@@ -17,7 +17,7 @@ export interface ActiveQuery {
 }
 
 /** 질문 기록에 남은 후속 질문 하나 (기록을 누르면 이 답을 다시 강조) */
-export interface HistoryTurn {
+interface HistoryTurn {
   result: QueryResult
   askedAt: Date
   /** 답을 받았을 때 펼쳐 둔 그래프 · 열어 둔 사업. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
@@ -47,19 +47,19 @@ export type LastAction =
   | { type: 'collapsed'; id: string; removed: string[] }
 
 /** '+N' 묶음 카드를 눌러 펼쳤을 때 오른쪽 결과 인물 목록을 그 묶음 구성원으로만 좁히기 위한 정보 */
-export interface SelectedCluster {
+interface SelectedCluster {
   hubId: string
   hubName: string
   memberIds: string[]
 }
 
 /** 한 노드를 펼쳐서 받은 전체 이웃 노드 · 선 (공통 이웃을 다른 노드에서도 펼쳤는지 판별하는 데 씀) */
-export interface ExpansionRecord {
+interface ExpansionRecord {
   nodeIds: string[]
   edgeIds: string[]
 }
 
-export interface ExplorerState {
+interface ExplorerState {
   /** 지금까지 받아 온 노드 · 선 (펼치거나 질의로 받은 것 포함) */
   nodes: Map<string, GraphNode>
   edges: Map<string, GraphEdge>

@@ -9,7 +9,7 @@ const MARK: Record<CardKind, string> = {
   project: 'size-2.5 border-2 border-graph-project bg-graph-project-subtle',
   program: 'h-2.5 w-3 rounded-xs border-2 border-graph-business bg-graph-business-subtle',
   client: 'size-2.5 rounded-xs bg-graph-client',
-  domain: 'h-2.5 w-3 rounded-xs border-2 border-border-strong bg-surface',
+  domain: 'h-2.5 w-3 rounded-xs border-2 border-strong bg-surface',
   skill:
     'h-2.5 w-3 bg-graph-skill [clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]',
 }

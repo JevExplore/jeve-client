@@ -48,12 +48,3 @@ export function collectScopedPeople(
   }
   return rolesByPerson
 }
-
-/** 선택한 비인물 허브에 속한 관련 사람 id 집합 */
-export function collectScopedPersonIds(
-  selected: GraphNode,
-  nodes: readonly GraphNode[],
-  edges: readonly GraphEdge[],
-): Set<string> {
-  return new Set(collectScopedPeople(selected, nodes, edges).keys())
-}

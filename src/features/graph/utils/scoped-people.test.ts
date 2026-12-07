@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GraphEdge, GraphNode } from '../types'
-import { collectScopedPeople, collectScopedPersonIds } from './scoped-people'
+import { collectScopedPeople } from './scoped-people'
 
 const makePerson = (id: string, name: string): GraphNode => ({
   id,
@@ -54,7 +54,7 @@ const makeParticipated = (
   },
 })
 
-describe('collectScopedPersonIds', () => {
+describe('collectScopedPeople', () => {
   it('도메인 선택 시 고객사 · 사업 · 단계 프로젝트를 거쳐 참여한 인물을 모두 포함한다', () => {
     const domain: GraphNode = { id: 'D-1', kind: 'domain', name: '금융', attrs: {} }
     const client: GraphNode = {
@@ -84,8 +84,8 @@ describe('collectScopedPersonIds', () => {
       makeParticipated('E-P2', 'P-2', 'PRJ-2'),
     ]
 
-    expect([...collectScopedPersonIds(domain, nodes, edges)].sort()).toEqual(['P-1', 'P-2'])
-    expect([...collectScopedPersonIds(program, nodes, edges)]).toEqual(['P-1'])
+    expect([...collectScopedPeople(domain, nodes, edges).keys()].sort()).toEqual(['P-1', 'P-2'])
+    expect([...collectScopedPeople(program, nodes, edges).keys()]).toEqual(['P-1'])
   })
 
   it('고객사 선택 시 입사 전 참여자는 포함하되 WORKED_WITH로 이어진 무관한 동료는 제외한다', () => {
@@ -122,7 +122,7 @@ describe('collectScopedPersonIds', () => {
       },
     ]
 
-    expect([...collectScopedPersonIds(client, nodes, edges)]).toEqual(['P-PRE'])
+    expect([...collectScopedPeople(client, nodes, edges).keys()]).toEqual(['P-PRE'])
   })
 
   it('고객사 선택 시 같은 사업이라도 다른 고객사에 걸린 단계 참여자는 빼고, 고객사를 모르는 단계는 포함한다', () => {
@@ -160,8 +160,12 @@ describe('collectScopedPersonIds', () => {
       makeParticipated('E-P3', 'P-3', 'PRJ-3'),
     ]
 
-    expect([...collectScopedPersonIds(clientA, nodes, edges)].sort()).toEqual(['P-1', 'P-3'])
-    expect([...collectScopedPersonIds(program, nodes, edges)].sort()).toEqual(['P-1', 'P-2', 'P-3'])
+    expect([...collectScopedPeople(clientA, nodes, edges).keys()].sort()).toEqual(['P-1', 'P-3'])
+    expect([...collectScopedPeople(program, nodes, edges).keys()].sort()).toEqual([
+      'P-1',
+      'P-2',
+      'P-3',
+    ])
   })
 
   it('고객사 선택 시 해당 고객사 소속 연결선에서 맡은 역할만 집계하고 다른 고객사 역할은 섞지 않는다', () => {

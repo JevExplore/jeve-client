@@ -15,7 +15,7 @@ const SHELL: Record<CardKind, string> = {
   project: 'rounded-xs border-graph-project bg-graph-project-subtle',
   program: 'rounded-md border-graph-business bg-graph-business-subtle',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle',
-  domain: 'rounded-md border-border-strong bg-surface',
+  domain: 'rounded-md border-strong bg-surface',
   skill: 'rounded-full border-graph-skill/40 bg-graph-skill-subtle',
 }
 
@@ -127,7 +127,7 @@ export default function LayerNodeChip({
           ) : (
             // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
             <div className="flex size-4 items-center justify-center">
-              <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float" />
+              <span className="size-2.5 rounded-full border-2 border-on-brand bg-graph-participant shadow-float" />
             </div>
           )}
         </div>
