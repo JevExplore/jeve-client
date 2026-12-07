@@ -342,9 +342,14 @@ export class LayeredScene {
     this.applyEdgeStyles()
     this.updateEdges()
     if (layer === null) {
-      this.resetView()
+      this.fit([], true)
       return
     }
+    this.fitFocusedLayer(layer, true)
+  }
+
+  /** 집중 보기 중인 층의 노드들을 정면 위 각도로 맞춤 */
+  private fitFocusedLayer(layer: LayerId, animate = true) {
     const points = this.nodes
       .filter((node) => layerOf(node.kind) === layer)
       .map((node) => this.goal.get(node.id))
@@ -368,7 +373,7 @@ export class LayeredScene {
         theta: LAYER_VIEW.theta,
         phi: LAYER_VIEW.phi,
       },
-      true,
+      animate,
     )
   }
 
@@ -387,8 +392,12 @@ export class LayeredScene {
     }
   }
 
-  /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 */
+  /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 (층 집중 보기 중이면 그 층 기준 유지) */
   fit(ids: string[] = [], animate = true) {
+    if (this.focusedLayer !== null) {
+      this.fitFocusedLayer(this.focusedLayer, animate)
+      return
+    }
     const points = (ids.length > 0 ? ids : [...this.goal.keys()])
       .map((id) => this.goal.get(id))
       .filter((p): p is Point3 => p !== undefined)
@@ -484,8 +493,14 @@ export class LayeredScene {
     this.resetView()
   }
 
-  /** 처음 보는 각도로 돌리고 전체를 맞춤 */
+  /** 처음 보는 각도로 돌리고 전체를 맞춤 (층 집중 보기도 함께 해제) */
   resetView() {
+    if (this.focusedLayer !== null) {
+      this.focusedLayer = null
+      this.applyPlaneOpacities()
+      this.applyEdgeStyles()
+      this.updateEdges()
+    }
     this.fit([], true)
   }
 
