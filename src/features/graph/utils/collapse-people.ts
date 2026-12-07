@@ -225,7 +225,10 @@ export function collapsePeople(
       edgeOf.set(edge.id, null)
       continue
     }
-    const id = `${source}~${edge.type}~${target}${evidence.has(edge.id) ? '~근거' : ''}`
+    // 협업은 방향이 없어서 양 끝을 정렬 (A→B · B→A 협업이 선 두 개로 나뉘지 않게)
+    const [bundleSource, bundleTarget] =
+      edge.type === 'WORKED_WITH' && source > target ? [target, source] : [source, target]
+    const id = `${bundleSource}~${edge.type}~${bundleTarget}${evidence.has(edge.id) ? '~근거' : ''}`
     edgeOf.set(edge.id, id)
     // 양쪽 끝이 다 묶인 사람이면(묶음 ↔ 묶음 협업) 두 사람을 다 셈
     const personIds = [edge.source, edge.target].filter((pid) => merged.has(pid))
@@ -236,7 +239,7 @@ export function collapsePeople(
       for (const pid of personIds) entry.people.add(pid)
     } else {
       bundled.set(id, {
-        first: { ...edge, id, source, target },
+        first: { ...edge, id, source: bundleSource, target: bundleTarget },
         members: [edge],
         people: new Set(personIds),
         targetHubId: otherId,
