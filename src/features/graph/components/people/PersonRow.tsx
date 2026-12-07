@@ -43,8 +43,12 @@ export default function PersonRow({
           : 'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
       )}
     >
-      <span className="truncate text-small-strong text-primary">{person.name}</span>
-      <span className="shrink-0 text-caption text-secondary">{detail}</span>
+      <span className="min-w-0 flex-1 truncate text-small-strong text-primary">{person.name}</span>
+      {detail && (
+        <span className="max-w-[65%] truncate text-caption text-secondary" title={detail}>
+          {detail}
+        </span>
+      )}
     </button>
   )
 }
