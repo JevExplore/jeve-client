@@ -3,10 +3,10 @@ import type { GraphEdge, GraphNode } from '../types'
 import type { PersonClusterMeta } from './collapse-people'
 import type { IdSets } from './collapse-phases'
 
-/** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 흐리게(dim) · 보통 */
-export type NodeLook = 'normal' | 'sel' | 'hit' | 'dim'
+/** 노드 표시 — 고름(sel) · 질의에 맞음(hit) · 올리거나 고른 노드와 이어진 인물(near) · 흐리게(dim) · 보통 */
+export type NodeLook = 'normal' | 'sel' | 'hit' | 'near' | 'dim'
 /** 선 표시 — 강조 경로(path) · 고른 노드의 선(near, 경로면 near-path) · 흐리게(dim) · 보통 */
-export type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
+type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 
 /** 그래프에 그릴 노드 — 카드 종류 · 표시까지 정해 둔 것 */
 export type CanvasNode = GraphNode & {
@@ -38,11 +38,17 @@ export interface Highlight {
   showPath: boolean
 }
 
-export function nodeLook(id: string, { selected, near, query }: Highlight): NodeLook {
+export function nodeLook(
+  node: Pick<GraphNode, 'id' | 'kind'>,
+  { selected, focus, near, query }: Highlight,
+): NodeLook {
+  const { id } = node
   if (id === selected) return 'sel'
   // 마우스를 올리거나 고른 노드가 있으면 그 노드와 이어진 것만 또렷 (후속 질문 중에도)
   if (near && !near.has(id)) return 'dim'
   if (query?.nodes.has(id)) return 'hit'
+  // 프로젝트에 올리면 참여한 인물이 어디 있는지 보이게 (인물은 많아서 또렷하기만 해서는 안 띔)
+  if (near && id !== focus && node.kind === 'person') return 'near'
   return near || !query ? 'normal' : 'dim'
 }
 

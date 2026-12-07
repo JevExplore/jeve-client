@@ -12,10 +12,6 @@ interface GraphToolbarProps {
   /** 검색 근거(빨간 점선)만 보기 */
   pathOnly: boolean
   onPathOnlyChange: (on: boolean) => void
-  /** 사람 노드 묶기 켜짐 여부 · 묶을 그룹이 있을 때만 토글 표시 */
-  clustered?: boolean
-  canCluster?: boolean
-  onClusteredChange?: (on: boolean) => void
   /** 지금 보이는 노드를 처음부터 다시 배치 */
   onTidy: () => void
   /** 마지막 동작 (화면 읽기 도구에 알림) */
@@ -33,9 +29,6 @@ export default function GraphToolbar({
   onModeChange,
   pathOnly,
   onPathOnlyChange,
-  clustered = false,
-  canCluster = false,
-  onClusteredChange,
   onTidy,
   status,
   notice = null,
@@ -50,7 +43,7 @@ export default function GraphToolbar({
         options={LAYOUT_OPTIONS}
         value={mode}
         onChange={onModeChange}
-        className="w-30 shadow-floating"
+        className="w-44 shadow-floating"
       />
       {/* 정렬은 켜고 끄는 버튼이 아니라서 늘 꺼진 모양 */}
       <ToggleChip size="small" aria-pressed={undefined} onClick={onTidy}>
@@ -59,11 +52,6 @@ export default function GraphToolbar({
       <ToggleChip size="small" selected={pathOnly} onClick={() => onPathOnlyChange(!pathOnly)}>
         근거만 보기
       </ToggleChip>
-      {canCluster && onClusteredChange && (
-        <ToggleChip size="small" selected={clustered} onClick={() => onClusteredChange(!clustered)}>
-          묶어 보기
-        </ToggleChip>
-      )}
       <p role="status" className="sr-only">
         {status}
       </p>

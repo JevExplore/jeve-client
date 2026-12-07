@@ -31,14 +31,14 @@ export const CARD_SIZE: Record<NodeKind, [number, number]> = {
   skill: [140, 38],
 }
 
-/** 열 배치(ELK)에서 왼쪽부터 놓는 순서 */
+/** 열 배치(ELK)에서 위부터 놓는 줄 순서 (2.5D 층과 같은 순서) */
 export const COLUMN: Record<NodeKind, number> = {
-  skill: 0,
-  person: 1,
-  project: 2,
-  program: 3,
-  client: 4,
-  domain: 4,
+  domain: 0,
+  client: 1,
+  program: 2,
+  project: 3,
+  person: 4,
+  skill: 5,
 }
 
 export const COLUMN_LABEL: Record<NodeKind, string> = {
@@ -93,5 +93,6 @@ export function relationLabel(edge: GraphEdge, offRoles: ReadonlySet<string> = n
 
 export const LAYOUT_OPTIONS: SegmentedOption<GraphLayout>[] = [
   { value: 'fcose', label: '자유' },
-  { value: 'elk', label: '열' },
+  { value: 'elk', label: '줄' },
+  { value: 'layers', label: '2.5D' },
 ]

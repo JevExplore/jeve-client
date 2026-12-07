@@ -6,14 +6,16 @@ import type { NodeKind } from '../../types'
 import { EDGE_LABEL, labelSizeAt } from './edge-labels'
 
 /** 질의 경로 점선 [선, 빈칸] px */
-export const DASH = [6, 6] as const
+const DASH = [6, 6] as const
 
 /** 선 굵기 · 진하기 (graph-lab "Cytoscape + 카드" 값) */
 const EDGE = {
   normal: 1.4,
-  near: 2.2,
-  path: 2,
+  near: 2,
+  path: 1.6,
   dimOpacity: 0.14,
+  /** 근거 점선은 빨강을 옅게 (진하면 선이 많을 때 정신없음) */
+  pathOpacity: 0.5,
 }
 
 /** 노드 모양 — 카드 테두리와 비슷하게 두어야 선이 카드 가장자리에서 끝남 */
@@ -35,8 +37,9 @@ function readTokens(el: HTMLElement) {
   const css = getComputedStyle(el)
   const read = (name: string) => css.getPropertyValue(name).trim()
   return {
-    line: read('--border-color-strong'),
-    near: read('--text-color-secondary'),
+    // 선은 옅게 — 보통 선은 기본 테두리, 고른 노드의 선은 한 단계 진한 테두리
+    line: read('--border-color-default'),
+    near: read('--border-color-strong'),
     path: read('--color-graph-person'),
     surface: read('--background-color-surface'),
     font: readLabelFont(el),
@@ -91,6 +94,7 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
       selector: 'edge.path',
       style: {
         'line-color': color.path,
+        'line-opacity': EDGE.pathOpacity,
         width: EDGE.path,
         'line-style': 'dashed',
         'line-dash-pattern': [...DASH],
@@ -124,22 +128,4 @@ export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
     edge.removeClass('near path dim labeled crowded').addClass(look === 'near-path' ? 'path' : look)
     if (isNear(look) && hasLabel && labeled) edge.addClass('labeled')
   })
-}
-
-/**
- * 질의 경로 점선이 흐르게 (초당 20px — React Flow animated 선처럼)
- * 움직임 줄이기 설정이면 멈춘 점선. 돌려받은 함수로 멈춤
- */
-export function startDashAnimation(cy: Core): () => void {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {}
-  const period = DASH[0] + DASH[1]
-  let frame = 0
-  const tick = (now: number) => {
-    if (cy.destroyed()) return
-    const path = cy.edges('.path')
-    if (path.nonempty()) path.style('line-dash-offset', -((now / 50) % period))
-    frame = requestAnimationFrame(tick)
-  }
-  frame = requestAnimationFrame(tick)
-  return () => cancelAnimationFrame(frame)
 }

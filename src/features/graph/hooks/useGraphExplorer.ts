@@ -8,12 +8,12 @@ import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { questionTextSchema } from '@/features/search'
 
 import { relationLabel, type CardKind } from '../constants'
-import type { GraphFilter, SearchResult } from '../types'
+import type { GraphFilter, Person, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
 import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
-import { collectScopedPersonIds } from '../utils/scoped-people'
+import { collectScopedPeople } from '../utils/scoped-people'
 import {
   applyGraphFilter,
   facetOptions,
@@ -27,7 +27,7 @@ import {
   type CanvasNode,
   type Highlight,
 } from '../utils/looks'
-import { explorerReducer, initialExplorerState } from './explorer-reducer'
+import { collapsePreview, explorerReducer, initialExplorerState } from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
@@ -49,17 +49,21 @@ export function useGraphExplorer(
   const queryClient = useQueryClient()
   const querySession = useQuerySession()
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
-  // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
-  const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
   const queryTicketRef = useRef(0)
-  // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
-  const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
+  // 진행 중인 이웃 조회 토큰 — 같은 노드 연타 중복을 막고, 처음으로 · 뒤로 가기 · 접기 시 해당 토큰만 지워 늦은 응답을 버림
+  const pendingNeighborsRef = useRef<Map<string, symbol>>(new Map())
   // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
   // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
   const [queryPending, setQueryPending] = useState(false)
   const [queryGate] = useState(() => createQueryGate(setQueryPending))
-  useEffect(() => () => queryGate.cancel(), [queryGate])
+  useEffect(() => {
+    const pending = pendingNeighborsRef.current
+    return () => {
+      queryGate.cancel()
+      pending.clear()
+    }
+  }, [queryGate])
 
   const path = useMemo(
     () => ({
@@ -75,10 +79,11 @@ export function useGraphExplorer(
   const expanded = useMemo(() => {
     const nodes = [...state.visible].map((id) => state.nodes.get(id)!)
     const edges = [...state.edges.values()].filter(
-      (e) => state.visible.has(e.source) && state.visible.has(e.target),
+      (e) =>
+        state.visibleEdges.has(e.id) && state.visible.has(e.source) && state.visible.has(e.target),
     )
     return { nodes, edges }
-  }, [state.visible, state.nodes, state.edges])
+  }, [state.visible, state.visibleEdges, state.nodes, state.edges])
   const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
   const applied = useMemo(
     () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
@@ -117,12 +122,7 @@ export function useGraphExplorer(
     () => phaseCollapsed.nodes.filter((node) => node.kind === 'person').length,
     [phaseCollapsed.nodes],
   )
-  const clusteringEnabled =
-    state.clusterMode === 'on'
-      ? true
-      : state.clusterMode === 'off'
-        ? false
-        : shownPersonCount > PERSON_CLUSTER_THRESHOLD
+  const clusteringEnabled = shownPersonCount > PERSON_CLUSTER_THRESHOLD
 
   const selectedPersonId =
     state.selectedId && state.nodes.get(state.selectedId)?.kind === 'person'
@@ -131,6 +131,7 @@ export function useGraphExplorer(
 
   // 단계 프로젝트가 사업 하나로 접히기 전에 복수 프로젝트 참여자를 미리 판별해 묶음에 들어가지 않게 함
   const keepSeparate = useMemo(() => {
+    if (!clusteringEnabled) return NO_IDS
     const projectsByPerson = new Map<string, Set<string>>()
     for (const edge of shown.edges) {
       if (edge.type !== 'PARTICIPATED_IN') continue
@@ -141,7 +142,7 @@ export function useGraphExplorer(
     return new Set(
       [...projectsByPerson].filter(([, projects]) => projects.size > 1).map(([id]) => id),
     )
-  }, [shown.edges])
+  }, [clusteringEnabled, shown.edges])
 
   const collapsed = useMemo(
     () =>
@@ -216,7 +217,7 @@ export function useGraphExplorer(
         const card: CardKind =
           !cluster && node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
-        const look = nodeLook(node.id, highlight)
+        const look = nodeLook(node, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
         // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
         // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)
@@ -274,24 +275,50 @@ export function useGraphExplorer(
     id: string
     label: string
     personIds: ReadonlySet<string>
+    otherParticipants: Person[]
   } | null>(() => {
     // '+N'을 누르면 selected는 허브 id라서 묶음 id로 고를 일은 없음
     if (!selected) return null
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
-    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐).
+    // 지금 이 카드에 선이 이어진 인원과 해당 범위에서의 역할 (역할 필터로 선이 끊긴 사람은 빠짐).
     // 단계를 사업으로 접기 전 그래프로 셈 — 접힌 뒤엔 단계별 고객사 선이 사업으로 옮겨져 다른 고객사 인원이 섞임
-    const connected = collectScopedPersonIds(node, shown.nodes, shown.edges)
+    const rolesByPerson = collectScopedPeople(node, shown.nodes, shown.edges)
     // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
-    if (state.selectedCluster?.hubId === selected) {
-      return {
-        id: personClusterId(selected),
-        label: state.selectedCluster.hubName,
-        personIds: new Set(state.selectedCluster.memberIds.filter((id) => connected.has(id))),
-      }
+    const isCluster = state.selectedCluster?.hubId === selected
+    const personIds = isCluster
+      ? new Set(state.selectedCluster!.memberIds.filter((id) => rolesByPerson.has(id)))
+      : new Set(rolesByPerson.keys())
+
+    // 검색 결과(result.people)에는 없지만 이 대상에 연결된 다른 참여자도 오른쪽 목록에 함께 표시
+    const listedIds = new Set(result.people.map((person) => person.id))
+    const otherParticipants: Person[] = []
+    for (const candidate of shown.nodes) {
+      if (candidate.kind !== 'person') continue
+      if (!personIds.has(candidate.id) || listedIds.has(candidate.id)) continue
+      const roles = [...(rolesByPerson.get(candidate.id) ?? [])].filter(
+        (role) => !offRoles.has(role),
+      )
+      otherParticipants.push({
+        id: candidate.id,
+        name: candidate.name,
+        years: candidate.attrs.careerYears,
+        roles,
+        phases: '',
+        skills: candidate.attrs.topSkills.map((skill) => skill.name),
+        projectCount: candidate.attrs.projectCount,
+        colleagueCount: candidate.attrs.colleagueCount,
+      })
     }
-    return { id: node.id, label: node.name, personIds: connected }
-  }, [selected, state.selectedCluster, state.nodes, shown])
+    otherParticipants.sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+
+    return {
+      id: isCluster ? personClusterId(selected) : node.id,
+      label: isCluster ? state.selectedCluster!.hubName : node.name,
+      personIds,
+      otherParticipants,
+    }
+  }, [selected, state.selectedCluster, state.nodes, shown, result.people, offRoles])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
     if (near) return [...near]
@@ -309,20 +336,18 @@ export function useGraphExplorer(
     ]
   }, [near, visibleQuery, drawnQuery, result, collapsed])
 
-  /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
+  /** isCurrent가 false가 되면(처음으로 · 뒤로 가기 · 취소 등) 늦게 온 응답을 버림 */
   const request = async <T>(
     promise: Promise<T>,
     apply: (value: T) => void,
     failure: string | ((error: unknown) => string),
-    isCurrent: () => boolean = () => true,
+    isCurrent: () => boolean,
   ) => {
-    const generation = generationRef.current
-    const fresh = () => generation === generationRef.current && isCurrent()
     try {
       const value = await promise
-      if (fresh()) apply(value)
+      if (isCurrent()) apply(value)
     } catch (error) {
-      if (fresh()) {
+      if (isCurrent()) {
         const message = typeof failure === 'function' ? failure(error) : failure
         dispatch({ type: 'failed', message })
       }
@@ -330,7 +355,6 @@ export function useGraphExplorer(
   }
 
   const reset = () => {
-    generationRef.current++
     queryTicketRef.current++
     // 답을 버리는 지점에서는 기다리던 다시 묻기도 취소 — 안 하면 버린 답이 올 때까지 새 질문이 조용히 막힘
     queryGate.cancel()
@@ -339,10 +363,8 @@ export function useGraphExplorer(
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
   const canReset =
-    // 묶어 보기를 직접 켜거나 끈 것도 처음(인원수로 정하는 자동)과 다름
-    state.clusterMode !== 'auto' ||
     state.visible.size !== path.nodes.size ||
-    state.edges.size !== path.edges.size ||
+    state.visibleEdges.size !== path.edges.size ||
     state.selectedId !== null ||
     query !== null ||
     // 사업을 열어 단계 프로젝트를 펼친 것 · 사람 묶음을 펼친 것도 처음 그래프와 다름
@@ -359,7 +381,9 @@ export function useGraphExplorer(
     recorded.graph.nodes === state.nodes &&
     recorded.graph.edges === state.edges &&
     recorded.graph.visible === state.visible &&
-    recorded.graph.opened === state.opened
+    recorded.graph.visibleEdges === state.visibleEdges &&
+    recorded.graph.opened === state.opened &&
+    recorded.graph.openClusters === state.openClusters
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
   // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
   // 고른 노드와 이웃도 카드는 또렷하게 그리니 빼고 셈 (마우스를 올린 노드는 잠깐이라 안내가 깜빡이지 않게 그대로)
@@ -399,6 +423,8 @@ export function useGraphExplorer(
     focusIds,
     /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
     fitKey: state.queryVersion + state.revealVersion,
+    /** '처음으로'를 누를 때마다 바뀜 — 2.5D의 층 집중 보기 해제용 */
+    resetKey: state.resetVersion,
     /** 그래프에서 노드를 누름 — 묶음 카드면 해당 그룹을 펼치고, 일반 노드면 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
       const cluster = collapsed.clusters.get(id)
@@ -417,18 +443,20 @@ export function useGraphExplorer(
       queryTicketRef.current++
       queryGate.cancel()
       dispatch({ type: 'pick', id, repeated, filter })
-      const generation = generationRef.current
       const pending = pendingNeighborsRef.current
-      if (pending.get(id) === generation) return
-      pending.set(id, generation)
+      if (pending.has(id)) return
+      const token = Symbol()
+      pending.set(id, token)
+      const isCurrent = () => pending.get(id) === token
       const name = state.nodes.get(id)?.name ?? ''
       void request(
-        queryClient.fetchQuery(graphQueries.neighbors(querySession, id)).finally(() => {
-          if (pending.get(id) === generation) pending.delete(id)
-        }),
+        queryClient.fetchQuery(graphQueries.neighbors(querySession, id)),
         (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
         `${name}의 연결을 불러오지 못했어요.`,
-      )
+        isCurrent,
+      ).finally(() => {
+        if (isCurrent()) pending.delete(id)
+      })
     },
     /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂. 묶인 사람이면 그 묶음을 함께 엶 */
     /** reveal: 그 노드로 화면을 옮김 (화면 밖에 있을 수 있는 질의 답 인물을 키보드로 고를 때) */
@@ -436,10 +464,6 @@ export function useGraphExplorer(
       const openClusterHub = id ? collapsed.hubOfPerson.get(id) : undefined
       dispatch({ type: 'select', id, reveal, openClusterHub, filter })
     },
-    /** 사람 노드 묶기 켜짐 여부 · 툴바 토글 표시 여부 */
-    clustered: clusteringEnabled && collapsed.canCluster,
-    canCluster: collapsed.canCluster,
-    setClustered: (on: boolean) => dispatch({ type: 'setClusterMode', mode: on ? 'on' : 'off' }),
     /** 결과에서 다시 묻기 — 보낼 수 없는 질문이면 false */
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)
@@ -480,7 +504,6 @@ export function useGraphExplorer(
     back: () => {
       const previous = state.back.at(-1)
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
-      generationRef.current++
       queryTicketRef.current++
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
@@ -489,11 +512,69 @@ export function useGraphExplorer(
     },
     /** 되돌릴 단계가 있는지 */
     canGoBack: state.back.length > 0,
+    /** 고른 노드에서 펼친 것을 접음 — 접는 노드와 함께 사라지는 노드의 진행 중 이웃 조회만 버림 */
+    collapse: () => {
+      const id = state.selectedId
+      if (!id) return
+      const { removedNodes } = collapsePreview(state, id)
+      const pending = pendingNeighborsRef.current
+      pending.delete(id)
+      for (const removedId of removedNodes) pending.delete(removedId)
+      // 연 사업을 접을 때는 초기 결과에 남아 있는 단계 프로젝트의 늦은 응답이 사업을 다시 열지 않게 취소
+      // (IN_PROGRAM 선이 아직 들어오기 전일 수도 있어 프로젝트의 attrs.program도 함께 확인)
+      if (state.opened.has(id)) {
+        for (const edge of state.edges.values()) {
+          if (edge.type === 'IN_PROGRAM' && edge.target === id) pending.delete(edge.source)
+        }
+        for (const projectId of [...pending.keys()]) {
+          const node = state.nodes.get(projectId)
+          if (node?.kind === 'project' && node.attrs.program?.id === id) {
+            pending.delete(projectId)
+          }
+        }
+      }
+      dispatch({ type: 'collapse', id, filter })
+    },
+    /** 고른 노드에서 펼쳐 둔 것 중 화면에 그려진 게 있는지 */
+    // 그려진 카드 · '+N' 묶음 안에 든 인물 · 선이 하나라도 사라질 때만 (필터로 숨긴 것만 펼쳤으면 안 띄움)
+    // 연 사업 · 연 사람 묶음도 접을 수 있음
+    canCollapse: (() => {
+      if (selected === null) return false
+      const hasVisiblePhases =
+        state.opened.has(selected) &&
+        shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === selected)
+      if (hasVisiblePhases || state.openClusters.has(selected)) return true
+      // 같은 선 · 노드를 양쪽에서 펼친 경우에도 첫 접기에서 펼치기 기록을 비울 수 있어야 함
+      const expansion = state.expansions.get(selected)
+      if (!expansion) return false
+      const hasShownNode = expansion.nodeIds.some(
+        (id) => shown.ids.has(id) && !state.seedNodeIds.has(id),
+      )
+      const expandedEdges = new Set(expansion.edgeIds)
+      const hasShownEdge = shown.edges.some(
+        (edge) => expandedEdges.has(edge.id) && !state.seedEdgeIds.has(edge.id),
+      )
+      if (hasShownNode || hasShownEdge) return true
+      const { removedNodes, removedEdges } = collapsePreview(state, selected)
+      if ([...removedNodes].some((id) => drawnIds.has(id))) return true
+      if (
+        [...collapsed.clusters.values()].some(({ memberIds }) =>
+          memberIds.some((id) => removedNodes.has(id)),
+        )
+      ) {
+        return true
+      }
+      if (removedEdges.size === 0) return false
+      const drawnEdgeIds = new Set(collapsed.edges.map((edge) => edge.id))
+      const remappedEdges = collapsed.remap(
+        phaseCollapsed.remap({ nodes: new Set(), edges: removedEdges }),
+      ).edges
+      return [...remappedEdges].some((id) => drawnEdgeIds.has(id))
+    })(),
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
-      generationRef.current++
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
       dispatch({ type: 'restore', turn, filter })

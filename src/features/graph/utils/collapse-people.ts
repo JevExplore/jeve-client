@@ -4,7 +4,7 @@ import type { CollapsedGraph, IdSets } from './collapse-phases'
 /** 이 인원을 넘으면 기본으로 사람 노드를 묶어서 표시 */
 export const PERSON_CLUSTER_THRESHOLD = 15
 /** 한 허브에 최소 이 인원 이상이 단독으로 묶일 때만 묶음 카드로 합침 */
-export const MIN_CLUSTER_MEMBERS = 3
+const MIN_CLUSTER_MEMBERS = 3
 
 const CLUSTER_PREFIX = 'cluster:person:'
 
@@ -17,13 +17,11 @@ export interface PersonClusterMeta {
   count: number
 }
 
-export interface CollapsedPeopleGraph extends CollapsedGraph {
+interface CollapsedPeopleGraph extends CollapsedGraph {
   /** 묶음 노드 id → 메타 정보 */
   clusters: Map<string, PersonClusterMeta>
   /** 묶인 사람 id → 그 사람이 속한 허브 id (목록에서 사람을 고를 때 해당 묶음을 여는 데 씀) */
   hubOfPerson: Map<string, string>
-  /** 묶을 수 있는 그룹이 하나라도 있는지 (툴바 '묶어 보기' 표시 기준) */
-  canCluster: boolean
 }
 
 export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
@@ -106,7 +104,7 @@ function clusterEdgeLabel(
   return `${memberCount}명`
 }
 
-export interface CollapsePeopleOptions {
+interface CollapsePeopleOptions {
   /** 사용자가 펼쳐 둔 허브 id */
   openClusters: ReadonlySet<string>
   /** 강조 근거 선 id (근거와 비근거 선을 따로 묶음) */
@@ -137,17 +135,14 @@ export function collapsePeople(
     offRoles = new Set(),
   }: CollapsePeopleOptions,
 ): CollapsedPeopleGraph {
-  const groups = partitionPeople(nodes, edges, keepSeparate)
-  const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
-
-  if (!enabled || !canCluster) {
+  const groups = enabled ? partitionPeople(nodes, edges, keepSeparate) : null
+  if (!groups || ![...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)) {
     return {
       nodes,
       edges,
       labels: new Map(),
       clusters: new Map(),
       hubOfPerson: new Map(),
-      canCluster,
       remap: (sets) => sets,
     }
   }
@@ -202,7 +197,6 @@ export function collapsePeople(
       labels: new Map(),
       clusters,
       hubOfPerson,
-      canCluster,
       remap: (sets) => sets,
     }
   }
@@ -271,7 +265,6 @@ export function collapsePeople(
     labels,
     clusters,
     hubOfPerson,
-    canCluster,
     remap,
   }
 }

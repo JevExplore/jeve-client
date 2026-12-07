@@ -1,0 +1,968 @@
+import * as THREE from 'three'
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
+
+import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
+import type { Insets } from '../viewport'
+import {
+  LAYER_Y,
+  LAYERS,
+  layerOf,
+  layoutLayers,
+  PLANE_GROW,
+  type LayerId,
+  type Point3,
+} from './layered-layout'
+
+/** 카드 · 층 이름표를 찾는 속성 (React가 그린 DOM에 붙임) */
+export const LAYER_NODE_ATTR = 'data-layer-node'
+export const LAYER_HOVER_ATTR = 'data-layer-hover'
+export const LAYER_LABEL_ATTR = 'data-layer-label'
+
+/** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
+const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
+/** 한 층만 집중 보기 각도 — 정면 위에서 내려다봐 그 층 카드가 겹치지 않게 */
+const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.42, minRadius: 760 }
+const FOV = 38
+const MIN_RADIUS = 260
+const MAX_RADIUS = 9000
+/** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
+const ZOOM_SCALE = { min: 0.4, max: 1.25 }
+/** 고른 노드에 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
+const FIT_PAD = { x: 120, z: 50 }
+/** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
+const LABEL_ROOM = 150
+/** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
+const FOCUS_MIN_RADIUS = 1000
+/** 움직임이 이 값보다 작으면 멈춘 것으로 봄 (그리기를 쉼) */
+const SETTLE = 0.05
+/** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
+const TAP_SLOP = 5
+
+/** 선 굵기(px) — 2D 그래프(graph-style)와 같은 값 */
+const WIDTH = { base: 1.4, near: 2, path: 1.6 }
+/** 바탕색에 섞는 비율 — 선은 옅게 (근거 점선 빨강도 반만) */
+const ALPHA = { dim: 0.08, normal: 0.22, near: 0.45, path: 0.5 }
+
+/** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
+const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
+/** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
+const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
+
+/** 배치 입력이 바뀌었는지 판별 — 강조(look)만 바뀌면 layoutLayers를 다시 돌리지 않음 */
+function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
+  const nodePart = nodes
+    .map((n) => `${n.id}\0${n.kind}\0${n.cluster ? `1:${n.cluster.hubName}` : `0:${n.name}`}`)
+    .join('\n')
+  const edgePart = edges.map((e) => `${e.id}\0${e.source}\0${e.target}`).join('\n')
+  return `${nodePart}\x1e${edgePart}`
+}
+
+interface Handlers {
+  onBackgroundTap: () => void
+}
+
+interface Tokens {
+  line: THREE.Color
+  near: THREE.Color
+  path: THREE.Color
+  page: THREE.Color
+  border: THREE.Color
+  plane: Record<LayerId, THREE.Color>
+}
+
+function readTokens(el: HTMLElement): Tokens {
+  const css = getComputedStyle(el)
+  const color = (name: string) => new THREE.Color(css.getPropertyValue(name).trim() || '#999')
+  return {
+    line: color('--border-color-strong'),
+    near: color('--text-color-secondary'),
+    path: color('--color-graph-person'),
+    page: color('--background-color-page'),
+    border: color('--border-color-default'),
+    plane: {
+      domain: color('--background-color-subtle'),
+      client: color('--color-graph-client-subtle'),
+      work: color('--color-graph-project-subtle'),
+      people: color('--background-color-surface'),
+      skill: color('--color-graph-skill-subtle'),
+    },
+  }
+}
+
+/** 선 묶음 하나 (굵기 · 점선이 같은 것끼리) */
+class EdgeBatch {
+  private geometry = new LineSegmentsGeometry()
+  readonly material: LineMaterial
+  readonly mesh: LineSegments2
+  edges: CanvasEdge[] = []
+  colors: number[] = []
+
+  constructor(width: number, dashed: boolean) {
+    this.material = new LineMaterial({
+      linewidth: width,
+      vertexColors: true,
+      dashed,
+      dashSize: 6,
+      gapSize: 6,
+      worldUnits: false,
+    })
+    this.mesh = new LineSegments2(this.geometry, this.material)
+    this.mesh.visible = false
+  }
+
+  set(edges: CanvasEdge[], colorOf: (edge: CanvasEdge) => THREE.Color) {
+    this.edges = edges
+    this.colors = edges.flatMap((edge) => {
+      const c = colorOf(edge)
+      return [c.r, c.g, c.b, c.r, c.g, c.b]
+    })
+  }
+
+  /** 끝점이 움직이거나 색이 바뀌면 반영 (선분 수가 같으면 기존 버퍼를 재사용해 할당을 줄임) */
+  update(at: (id: string) => Point3 | undefined) {
+    const points: number[] = []
+    const colors: number[] = []
+    this.edges.forEach((edge, i) => {
+      const a = at(edge.source)
+      const b = at(edge.target)
+      if (!a || !b) return
+      points.push(a.x, a.y, a.z, b.x, b.y, b.z)
+      colors.push(...this.colors.slice(i * 6, i * 6 + 6))
+    })
+    this.mesh.visible = points.length > 0
+    if (points.length === 0) return
+    const segmentCount = points.length / 6
+    const positions = this.geometry.getAttribute('instanceStart') as
+      THREE.InterleavedBufferAttribute | undefined
+    const shades = this.geometry.getAttribute('instanceColorStart') as
+      THREE.InterleavedBufferAttribute | undefined
+    if (positions && shades && this.geometry.instanceCount === segmentCount) {
+      positions.data.array.set(points)
+      shades.data.array.set(colors)
+      positions.data.needsUpdate = true
+      shades.data.needsUpdate = true
+      this.geometry.computeBoundingSphere()
+    } else {
+      this.geometry.dispose()
+      const geometry = new LineSegmentsGeometry()
+      geometry.setPositions(points)
+      geometry.setColors(colors)
+      this.geometry = geometry
+      this.mesh.geometry = geometry
+    }
+    if (this.material.dashed) this.mesh.computeLineDistances()
+  }
+
+  dispose() {
+    this.geometry.dispose()
+    this.material.dispose()
+  }
+}
+
+/**
+ * 2.5D 다층 평면 그래프 — Three.js로 층 판 · 선을 그리고, 카드(DOM)는 화면 좌표로 옮겨 겹침
+ * 끌면 돌리고, 휠로 당기고, 빈 곳을 누르면 고른 것을 풂 (카드 누르기 · 올리기는 React가 받음)
+ */
+export class LayeredScene {
+  private readonly renderer: THREE.WebGLRenderer
+  private readonly scene = new THREE.Scene()
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000)
+  private readonly tokens: Tokens
+  private readonly planes = new THREE.Group()
+  private readonly planeMaterials = new Map<
+    LayerId,
+    { fill: THREE.MeshBasicMaterial; border: THREE.LineBasicMaterial }
+  >()
+  private readonly batches = {
+    base: new EdgeBatch(WIDTH.base, false),
+    near: new EdgeBatch(WIDTH.near, false),
+    path: new EdgeBatch(WIDTH.path, true),
+  }
+
+  private handlers: Handlers = { onBackgroundTap: () => {} }
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
+  /** 지금 자리(그리는 자리) · 가야 할 자리 — 펼치면 새 자리로 미끄러지듯 옮김 */
+  private current = new Map<string, Point3>()
+  private goal = new Map<string, Point3>()
+  /** 배치가 정한 자리 (끌어 옮긴 것 빼고) — 정렬하면 여기로 돌아감 */
+  private laidOut = new Map<string, Point3>()
+  /** 끌어 옮긴 노드의 자리 (제 층 판 위 x · z) — 정렬 전까지, 펼쳐도 그대로 */
+  private pinned = new Map<string, { x: number; z: number }>()
+  private nodes: CanvasNode[] = []
+  private edges: CanvasEdge[] = []
+  private focusedLayer: LayerId | null = null
+  private layoutKey = ''
+  private half = { x: 260, z: 180 }
+  /** 노드가 있는 층 (빈 층은 판을 안 그리고 맞출 때도 뺌 — 층 높이는 그대로 둬서 펼쳐도 자리가 안 바뀜) */
+  private filled: LayerId[] = []
+
+  // 카메라 (target 둘레 구면 좌표) · 가야 할 값
+  private target = new THREE.Vector3()
+  private theta = VIEW.theta
+  private phi = VIEW.phi
+  private radius = 1400
+  /** 전체를 맞췄을 때의 거리 — 이보다 멀어지면 카드도 작게, 가까우면 조금 크게 */
+  private baseRadius = 1400
+  private view: { target: THREE.Vector3; theta: number; phi: number; radius: number } | null = null
+
+  private frame = 0
+  private dirty = true
+  /** 끌기 — rotate: 돌리기 (왼쪽), pan: 옮기기 (오른쪽 · 가운데 · Shift+왼쪽) */
+  private drag: {
+    x: number
+    y: number
+    moved: number
+    id: number
+    mode: 'rotate' | 'pan'
+  } | null = null
+  /** 카드 끌기 — 제 층 판 위로만 옮김. grab: 누른 곳과 카드 가운데의 차이 (월드) */
+  private nodeDrag: {
+    id: string
+    pointerId: number
+    x: number
+    y: number
+    moved: number
+    grab: { x: number; z: number } | null
+  } | null = null
+  /** 카드를 끌고 놓으면 바로 뒤 click은 누르기가 아님 */
+  private swallowClick = false
+  private readonly raycaster = new THREE.Raycaster()
+  private tooltip: { el: HTMLElement; id: string } | null = null
+  private collapse: { el: HTMLElement; id: string } | null = null
+
+  private readonly host: HTMLElement
+  private readonly overlay: HTMLElement
+
+  constructor(host: HTMLElement, overlay: HTMLElement) {
+    this.host = host
+    this.overlay = overlay
+    this.tokens = readTokens(host)
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer.domElement.style.display = 'block'
+    host.prepend(this.renderer.domElement)
+    this.scene.add(this.planes)
+    for (const batch of Object.values(this.batches)) this.scene.add(batch.mesh)
+    this.resize()
+
+    host.addEventListener('pointerdown', this.onPointerDown)
+    overlay.addEventListener('pointerdown', this.onNodePointerDown)
+    // 끌고 놓은 뒤의 click이 React 카드 누르기까지 가지 않게 (위쪽 루트까지 안 올라가게 여기서 막음)
+    overlay.addEventListener('click', this.onOverlayClick, true)
+    window.addEventListener('pointermove', this.onPointerMove)
+    window.addEventListener('pointerup', this.onPointerUp)
+    host.addEventListener('wheel', this.onWheel, { passive: false })
+    // 카드 위에서 굴려도 당기기 (카드는 누르기 · 올리기를 받느라 바탕까지 휠이 안 감)
+    overlay.addEventListener('wheel', this.onWheel, { passive: false })
+    host.addEventListener('contextmenu', this.onContextMenu)
+    overlay.addEventListener('contextmenu', this.onContextMenu)
+    this.invalidate()
+  }
+
+  configure({ handlers, insets }: { handlers: Handlers; insets: Insets }) {
+    this.handlers = handlers
+    this.insets = insets
+  }
+
+  /** 노드 · 선이 바뀌면 필요할 때만 다시 배치하고, 선 색 · 강조는 매번 갱신 */
+  sync(nodes: CanvasNode[], edges: CanvasEdge[]) {
+    const first = this.nodes.length === 0
+    this.nodes = nodes
+    this.edges = edges
+
+    const nextKey = layoutSignature(nodes, edges)
+    if (first || nextKey !== this.layoutKey) {
+      this.layoutKey = nextKey
+      const layout = layoutLayers(nodes, edges)
+      this.laidOut = layout.positions
+      // 판이 줄어들면 이전에 가장자리로 옮겨 둔 카드가 판 밖으로 나가지 않게 새 판 경계 안으로 보정
+      for (const pin of this.pinned.values()) {
+        pin.x = THREE.MathUtils.clamp(pin.x, -layout.halfX, layout.halfX)
+        pin.z = THREE.MathUtils.clamp(pin.z, -layout.halfZ, layout.halfZ)
+      }
+      this.goal = this.withPins()
+      // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (첫 배치거나 이어진 노드가 없으면 제자리)
+      for (const [id, p] of layout.positions) {
+        if (this.current.has(id)) continue
+        if (first) {
+          this.current.set(id, { ...p })
+          continue
+        }
+        const from = edges
+          .map((e) => (e.source === id ? e.target : e.target === id ? e.source : null))
+          .map((other) => (other ? this.current.get(other) : undefined))
+          .find((q) => q !== undefined)
+        this.current.set(id, from ? { x: from.x, y: p.y, z: from.z } : { ...p })
+      }
+      for (const id of [...this.current.keys()]) if (!this.goal.has(id)) this.current.delete(id)
+
+      const filled = LAYERS.map(({ id }) => id).filter((id) =>
+        nodes.some((node) => layerOf(node.kind) === id),
+      )
+      if (
+        layout.halfX !== this.half.x ||
+        layout.halfZ !== this.half.z ||
+        filled.join() !== this.filled.join() ||
+        first
+      ) {
+        this.half = { x: layout.halfX, z: layout.halfZ }
+        this.filled = filled
+        this.buildPlanes()
+      }
+    }
+
+    this.applyEdgeStyles()
+    this.updateEdges()
+    if (first) this.fit([], false)
+    this.invalidate()
+  }
+
+  /** 선 색 · 진하기 갱신 (특정 층 집중 보기 중이면 다른 층끼리의 선은 거의 안 보이게) */
+  private applyEdgeStyles() {
+    const { line, path, page } = this.tokens
+    const mix = (to: THREE.Color, alpha: number) => page.clone().lerp(to, alpha)
+    const ghost = mix(line, ALPHA.dim * 0.35)
+    const dim = mix(line, ALPHA.dim)
+    const normal = mix(line, ALPHA.normal)
+    const near = mix(this.tokens.near, ALPHA.near)
+    const pathColor = mix(path, ALPHA.path)
+    const layerById = this.focusedLayer
+      ? new Map(this.nodes.map((n) => [n.id, layerOf(n.kind)]))
+      : null
+    const touchesFocused = (e: CanvasEdge) =>
+      !layerById ||
+      layerById.get(e.source) === this.focusedLayer ||
+      layerById.get(e.target) === this.focusedLayer
+
+    this.batches.base.set(
+      this.edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
+      (e) => (!touchesFocused(e) ? ghost : e.look === 'dim' ? dim : normal),
+    )
+    this.batches.near.set(
+      this.edges.filter((e) => e.look === 'near'),
+      (e) => (touchesFocused(e) ? near : ghost),
+    )
+    this.batches.path.set(
+      this.edges.filter((e) => e.look === 'path' || e.look === 'near-path'),
+      (e) => (touchesFocused(e) ? pathColor : ghost),
+    )
+  }
+
+  /** 특정 층만 집중 보기 (null이면 전체 2.5D로 복귀) */
+  setFocusedLayer(layer: LayerId | null) {
+    if (layer === this.focusedLayer) return
+    this.focusedLayer = layer
+    this.applyPlaneOpacities()
+    this.applyEdgeStyles()
+    this.updateEdges()
+    if (layer === null) {
+      this.fit([], true)
+      return
+    }
+    this.fitFocusedLayer(layer, true)
+  }
+
+  /** 집중 보기 중인 층의 노드들을 정면 위 각도로 맞춤 */
+  private fitFocusedLayer(layer: LayerId, animate = true) {
+    const points = this.nodes
+      .filter((node) => layerOf(node.kind) === layer)
+      .map((node) => this.goal.get(node.id))
+      .filter((p): p is Point3 => p !== undefined)
+    const box = new THREE.Box3()
+    if (points.length > 0) {
+      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
+      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+    } else {
+      const y = LAYER_Y[layer]
+      box.set(
+        new THREE.Vector3(-this.half.x + PLANE_GROW.x, y, -this.half.z + PLANE_GROW.z),
+        new THREE.Vector3(this.half.x - PLANE_GROW.x, y, this.half.z - PLANE_GROW.z),
+      )
+    }
+    const framed = this.framing(box, LAYER_VIEW.theta, LAYER_VIEW.phi, true)
+    this.moveCamera(
+      {
+        target: framed.target,
+        radius: Math.max(framed.radius, LAYER_VIEW.minRadius),
+        theta: LAYER_VIEW.theta,
+        phi: LAYER_VIEW.phi,
+      },
+      animate,
+    )
+  }
+
+  private applyPlaneOpacities() {
+    for (const [id, { fill, border }] of this.planeMaterials) {
+      if (this.focusedLayer === null) {
+        fill.opacity = 0.62
+        border.opacity = 0.9
+      } else if (this.focusedLayer === id) {
+        fill.opacity = 0.78
+        border.opacity = 1
+      } else {
+        fill.opacity = 0.08
+        border.opacity = 0.14
+      }
+    }
+  }
+
+  /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 (층 집중 보기 중이면 그 층 기준 유지) */
+  fit(ids: string[] = [], animate = true) {
+    if (this.focusedLayer !== null) {
+      this.fitFocusedLayer(this.focusedLayer, animate)
+      return
+    }
+    const points = (ids.length > 0 ? ids : [...this.goal.keys()])
+      .map((id) => this.goal.get(id))
+      .filter((p): p is Point3 => p !== undefined)
+    const whole = points.length === 0 || ids.length === 0
+    const ys = (this.filled.length > 0 ? this.filled : LAYERS.map(({ id }) => id)).map(
+      (id) => LAYER_Y[id],
+    )
+    const box = new THREE.Box3()
+    if (whole) {
+      box.set(
+        new THREE.Vector3(
+          -this.half.x + PLANE_GROW.x,
+          Math.min(...ys),
+          -this.half.z + PLANE_GROW.z,
+        ),
+        new THREE.Vector3(this.half.x - PLANE_GROW.x, Math.max(...ys), this.half.z - PLANE_GROW.z),
+      )
+      // 직접 판 가장자리로 옮겨 둔 카드도 전체 맞춤 안에 들어오게 포함
+      for (const id of this.pinned.keys()) {
+        const p = this.goal.get(id)
+        if (!p) continue
+        box.expandByPoint(new THREE.Vector3(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z))
+        box.expandByPoint(new THREE.Vector3(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z))
+      }
+    } else {
+      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
+      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+    }
+    const theta = whole ? VIEW.theta : (this.view?.theta ?? this.theta)
+    const phi = whole ? VIEW.phi : (this.view?.phi ?? this.phi)
+    const framed = this.framing(box, theta, phi, whole)
+    if (whole) this.baseRadius = framed.radius
+    this.moveCamera({ ...framed, theta, phi }, animate)
+  }
+
+  /**
+   * 상자 꼭짓점 8개가 (머리 · 입력창 · 층 이름표 자리를 뺀) 화면 안에 들어오는 가장 가까운 거리
+   * 구로 감싸서 재면 납작한 층 판 위아래가 많이 남아서, 보는 방향으로 꼭짓점을 직접 잼
+   */
+  private framing(box: THREE.Box3, theta: number, phi: number, whole: boolean) {
+    const { clientWidth: w, clientHeight: h } = this.host
+    const inset = { ...this.insets, left: this.insets.left + (whole ? LABEL_ROOM : 0) }
+    const usableW = Math.max(w - inset.left - inset.right, w * 0.4)
+    const usableH = Math.max(h - inset.top - inset.bottom, h * 0.4)
+    const tanV = Math.tan((FOV * Math.PI) / 360)
+    const tanH = tanV * (w / Math.max(h, 1))
+    // 카메라 축 (z: 대상 → 카메라)
+    const z = new THREE.Vector3(
+      Math.sin(phi) * Math.cos(theta),
+      Math.cos(phi),
+      Math.sin(phi) * Math.sin(theta),
+    )
+    const x = new THREE.Vector3(0, 1, 0).cross(z).normalize()
+    const y = z.clone().cross(x)
+    const center = box.getCenter(new THREE.Vector3())
+    let radius = whole ? MIN_RADIUS : FOCUS_MIN_RADIUS
+    for (const sx of [box.min.x, box.max.x])
+      for (const sy of [box.min.y, box.max.y])
+        for (const sz of [box.min.z, box.max.z]) {
+          const d = new THREE.Vector3(sx, sy, sz).sub(center)
+          const cx = Math.abs(d.dot(x))
+          const cy = Math.abs(d.dot(y))
+          const cz = d.dot(z)
+          radius = Math.max(
+            radius,
+            cz + cx / (tanH * (usableW / w)),
+            cz + cy / (tanV * (usableH / h)),
+          )
+        }
+    radius = Math.min(radius, MAX_RADIUS)
+    // 쓸 수 있는 칸의 가운데로 옮김 (위가 더 막혔으면 내용을 아래로)
+    const shiftY = ((inset.top - inset.bottom) / 2 / h) * 2 * radius * tanV
+    const shiftX = ((inset.left - inset.right) / 2 / w) * 2 * radius * tanH
+    const target = center.addScaledVector(y, shiftY).addScaledVector(x, -shiftX)
+    return { target, radius }
+  }
+
+  /** 배치 자리에 끌어 옮긴 자리를 덮음 (사라진 노드의 자리는 버림) */
+  private withPins() {
+    const goal = new Map(this.laidOut)
+    for (const [id, pin] of this.pinned) {
+      const p = goal.get(id)
+      if (p) goal.set(id, { ...p, x: pin.x, z: pin.z })
+      else this.pinned.delete(id)
+    }
+    return goal
+  }
+
+  /** 정렬 — 끌어 옮긴 자리를 버리고 배치대로 돌린 뒤 전체를 맞춤 */
+  tidy() {
+    this.pinned.clear()
+    this.goal = this.withPins()
+    this.resetView()
+  }
+
+  /** 처음 보는 각도로 돌리고 전체를 맞춤 (층 집중 보기도 함께 해제) */
+  resetView() {
+    if (this.focusedLayer !== null) {
+      this.focusedLayer = null
+      this.applyPlaneOpacities()
+      this.applyEdgeStyles()
+      this.updateEdges()
+    }
+    this.fit([], true)
+  }
+
+  zoomBy(direction: 1 | -1) {
+    const base = this.view ?? {
+      target: this.target,
+      theta: this.theta,
+      phi: this.phi,
+      radius: this.radius,
+    }
+    this.moveCamera(
+      {
+        target: base.target.clone(),
+        theta: base.theta,
+        phi: base.phi,
+        radius: THREE.MathUtils.clamp(
+          base.radius * (direction > 0 ? 0.78 : 1.28),
+          MIN_RADIUS,
+          MAX_RADIUS,
+        ),
+      },
+      true,
+    )
+  }
+
+  /** 말풍선을 붙일 노드 (없으면 숨김) — 매 그림마다 그 노드 위로 옮김 */
+  attachTooltip(el: HTMLElement | null, id: string | null) {
+    this.tooltip = el && id ? { el, id } : null
+    this.invalidate()
+  }
+
+  /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 오른쪽으로 옮김 */
+  attachCollapse(el: HTMLElement | null, id: string | null) {
+    this.collapse = el && id ? { el, id } : null
+    this.invalidate()
+  }
+
+  resize() {
+    const w = this.host.clientWidth || 1
+    const h = this.host.clientHeight || 1
+    this.renderer.setSize(w, h)
+    this.camera.aspect = w / h
+    this.camera.updateProjectionMatrix()
+    for (const batch of Object.values(this.batches)) batch.material.resolution.set(w, h)
+    this.invalidate()
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    this.host.removeEventListener('pointerdown', this.onPointerDown)
+    this.overlay.removeEventListener('pointerdown', this.onNodePointerDown)
+    this.overlay.removeEventListener('click', this.onOverlayClick, true)
+    window.removeEventListener('pointermove', this.onPointerMove)
+    window.removeEventListener('pointerup', this.onPointerUp)
+    this.host.removeEventListener('wheel', this.onWheel)
+    this.overlay.removeEventListener('wheel', this.onWheel)
+    this.host.removeEventListener('contextmenu', this.onContextMenu)
+    this.overlay.removeEventListener('contextmenu', this.onContextMenu)
+    for (const batch of Object.values(this.batches)) batch.dispose()
+    this.disposePlanes()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+  }
+
+  private moveCamera(
+    next: { target: THREE.Vector3; theta: number; phi: number; radius: number },
+    animate: boolean,
+  ) {
+    if (animate) {
+      // 여러 바퀴 돌린 뒤 초기화해도 가장 가까운 방향으로만 돌아오게
+      const deltaTheta = Math.atan2(
+        Math.sin(next.theta - this.theta),
+        Math.cos(next.theta - this.theta),
+      )
+      this.view = { ...next, theta: this.theta + deltaTheta }
+    } else {
+      this.view = null
+      this.target.copy(next.target)
+      this.theta = next.theta
+      this.phi = next.phi
+      this.radius = next.radius
+    }
+    this.invalidate()
+  }
+
+  private disposePlanes() {
+    this.planeMaterials.clear()
+    for (const child of [...this.planes.children]) {
+      this.planes.remove(child)
+      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+        child.geometry.dispose()
+        ;(child.material as THREE.Material).dispose()
+      }
+    }
+  }
+
+  /** 층마다 옅은 판 + 테두리 (층 색은 그 층 노드 종류의 옅은 색) */
+  private buildPlanes() {
+    this.disposePlanes()
+    const geometry = new THREE.PlaneGeometry(this.half.x * 2, this.half.z * 2)
+    for (const id of this.filled) {
+      const fillMaterial = new THREE.MeshBasicMaterial({
+        color: this.tokens.plane[id],
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+      const fill = new THREE.Mesh(geometry.clone(), fillMaterial)
+      fill.rotation.x = -Math.PI / 2
+      fill.position.y = LAYER_Y[id] - 1
+      fill.renderOrder = -1
+      this.planes.add(fill)
+      const borderMaterial = new THREE.LineBasicMaterial({
+        color: this.tokens.border,
+        transparent: true,
+        opacity: 0.9,
+      })
+      const border = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), borderMaterial)
+      border.rotation.x = -Math.PI / 2
+      border.position.y = LAYER_Y[id] - 1
+      this.planes.add(border)
+      this.planeMaterials.set(id, { fill: fillMaterial, border: borderMaterial })
+    }
+    this.applyPlaneOpacities()
+    geometry.dispose()
+  }
+
+  private updateEdges() {
+    const at = (id: string) => this.current.get(id)
+    for (const batch of Object.values(this.batches)) batch.update(at)
+  }
+
+  private onPointerDown = (event: PointerEvent) => {
+    if (event.button > 2) return
+    const mode = event.button === 0 && !event.shiftKey ? 'rotate' : 'pan'
+    this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId, mode }
+    this.view = null
+  }
+
+  private onNodePointerDown = (event: PointerEvent) => {
+    // 카드 밖에서 놓아 click이 안 왔으면 남은 표시를 지움
+    this.swallowClick = false
+    const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
+    const id = el?.getAttribute(LAYER_NODE_ATTR)
+    const point = id ? this.current.get(id) : undefined
+    if (!id || !point) return
+    // 카드 위에서도 오른쪽 · 가운데 · Shift+왼쪽 끌기는 화면 이동으로 처리
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
+      this.onPointerDown(event)
+      return
+    }
+    if (event.button !== 0) return
+    const start = this.hitLayer(event.clientX, event.clientY, point.y)
+    this.nodeDrag = {
+      id,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: 0,
+      grab: start ? { x: point.x - start.x, z: point.z - start.z } : null,
+    }
+    this.view = null
+  }
+
+  private onOverlayClick = (event: MouseEvent) => {
+    if (!this.swallowClick) return
+    this.swallowClick = false
+    event.stopPropagation()
+  }
+
+  /** 화면 점(px)이 높이 y인 층 판에 닿는 곳 (판과 나란히 볼 때는 없음) */
+  private hitLayer(clientX: number, clientY: number, y: number) {
+    const rect = this.host.getBoundingClientRect()
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
+    )
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y)
+    return this.raycaster.ray.intersectPlane(plane, new THREE.Vector3())
+  }
+
+  /** 카드를 끈 대로 제 층 판 위에서 옮김 (판 밖으로는 안 나감) */
+  private moveNode(event: PointerEvent) {
+    const drag = this.nodeDrag!
+    drag.moved += Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y)
+    drag.x = event.clientX
+    drag.y = event.clientY
+    if (drag.moved < TAP_SLOP) return
+    const p = this.current.get(drag.id)
+    if (!p) return
+    const hit = this.hitLayer(event.clientX, event.clientY, p.y)
+    if (!hit) return
+    drag.grab ??= { x: p.x - hit.x, z: p.z - hit.z }
+    const x = THREE.MathUtils.clamp(hit.x + drag.grab.x, -this.half.x, this.half.x)
+    const z = THREE.MathUtils.clamp(hit.z + drag.grab.z, -this.half.z, this.half.z)
+    this.pinned.set(drag.id, { x, z })
+    p.x = x
+    p.z = z
+    const g = this.goal.get(drag.id)
+    if (g) this.goal.set(drag.id, { ...g, x, z })
+    this.overlay.style.cursor = 'grabbing'
+    this.updateEdges()
+    this.invalidate()
+  }
+
+  /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
+  private onContextMenu = (event: MouseEvent) => event.preventDefault()
+
+  /** 카드 배율 — 앞쪽일수록 크게, 멀리서 볼수록 작게 (너무 작아지거나 커지지 않게 막음) */
+  private chipScale(depth: number) {
+    const zoom = THREE.MathUtils.clamp(
+      this.baseRadius / this.radius,
+      ZOOM_SCALE.min,
+      ZOOM_SCALE.max,
+    )
+    return (0.82 + depth * 0.26) * zoom
+  }
+
+  /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
+  private pan(dx: number, dy: number) {
+    const perPixel =
+      (2 * this.radius * Math.tan((FOV * Math.PI) / 360)) / Math.max(this.host.clientHeight, 1)
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
+    this.target.addScaledVector(right, -dx * perPixel).addScaledVector(up, dy * perPixel)
+  }
+
+  private onPointerMove = (event: PointerEvent) => {
+    if (this.nodeDrag?.pointerId === event.pointerId) {
+      this.moveNode(event)
+      return
+    }
+    const drag = this.drag
+    if (!drag || drag.id !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
+    drag.x = event.clientX
+    drag.y = event.clientY
+    drag.moved += Math.abs(dx) + Math.abs(dy)
+    if (drag.mode === 'pan') {
+      this.pan(dx, dy)
+      this.host.style.cursor = 'move'
+    } else {
+      this.theta -= dx * 0.005
+      this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
+      this.host.style.cursor = 'grabbing'
+    }
+    this.invalidate()
+  }
+
+  private onPointerUp = (event: PointerEvent) => {
+    const nodeDrag = this.nodeDrag
+    if (nodeDrag?.pointerId === event.pointerId) {
+      this.nodeDrag = null
+      this.overlay.style.cursor = ''
+      // 끌었으면 뒤따르는 click은 누르기(펼치기)가 아님
+      this.swallowClick = nodeDrag.moved >= TAP_SLOP
+      return
+    }
+    const drag = this.drag
+    if (!drag || drag.id !== event.pointerId) return
+    this.drag = null
+    this.host.style.cursor = ''
+    if (drag.mode === 'pan') {
+      if (drag.moved >= TAP_SLOP) this.swallowClick = event.button === 0
+      return
+    }
+    if (drag.moved < TAP_SLOP && event.button === 0) this.handlers.onBackgroundTap()
+  }
+
+  private onWheel = (event: WheelEvent) => {
+    event.preventDefault()
+    this.view = null
+    this.radius = THREE.MathUtils.clamp(
+      this.radius * Math.exp(event.deltaY * 0.0012),
+      MIN_RADIUS,
+      MAX_RADIUS,
+    )
+    this.invalidate()
+  }
+
+  private scheduleFrame() {
+    if (!this.frame) this.frame = requestAnimationFrame(this.loop)
+  }
+
+  private invalidate() {
+    this.dirty = true
+    this.scheduleFrame()
+  }
+
+  /** 카메라 · 노드를 목표로 조금씩 옮기고, 움직임이 있을 때만 다음 프레임을 예약 */
+  private loop = () => {
+    this.frame = 0
+    let cameraMoving = false
+    let nodesMoving = false
+
+    if (this.view) {
+      const v = this.view
+      this.target.lerp(v.target, 0.14)
+      this.theta += (v.theta - this.theta) * 0.14
+      this.phi += (v.phi - this.phi) * 0.14
+      this.radius += (v.radius - this.radius) * 0.14
+      cameraMoving = true
+      if (
+        this.target.distanceTo(v.target) < SETTLE &&
+        Math.abs(v.radius - this.radius) < 0.5 &&
+        Math.abs(v.theta - this.theta) < 0.001 &&
+        Math.abs(v.phi - this.phi) < 0.001
+      ) {
+        this.view = null
+        this.target.copy(v.target)
+        this.theta = v.theta
+        this.phi = v.phi
+        this.radius = v.radius
+      }
+    }
+
+    for (const [id, p] of this.current) {
+      const g = this.goal.get(id)
+      if (!g) continue
+      const dx = g.x - p.x
+      const dy = g.y - p.y
+      const dz = g.z - p.z
+      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < SETTLE) continue
+      p.x += dx * 0.16
+      p.y += dy * 0.16
+      p.z += dz * 0.16
+      nodesMoving = true
+    }
+    if (nodesMoving) this.updateEdges()
+    if (!cameraMoving && !nodesMoving && !this.dirty) return
+    this.dirty = false
+
+    this.camera.position.set(
+      this.target.x + this.radius * Math.sin(this.phi) * Math.cos(this.theta),
+      this.target.y + this.radius * Math.cos(this.phi),
+      this.target.z + this.radius * Math.sin(this.phi) * Math.sin(this.theta),
+    )
+    this.camera.lookAt(this.target)
+    this.camera.updateMatrixWorld()
+    this.renderer.render(this.scene, this.camera)
+    this.placeOverlay()
+    if (this.view || nodesMoving) this.scheduleFrame()
+  }
+
+  /** 카드 · 층 이름표 · 말풍선을 화면 좌표로 옮김 (가까운 것은 크고 또렷하게) */
+  private placeOverlay() {
+    const w = this.host.clientWidth
+    const h = this.host.clientHeight
+    const v = new THREE.Vector3()
+    const near = this.radius - this.half.x
+    const far = this.radius + this.half.x
+    const project = (p: Point3) => {
+      v.set(p.x, p.y, p.z)
+      const dist = this.camera.position.distanceTo(v)
+      v.project(this.camera)
+      const depth = THREE.MathUtils.clamp((far - dist) / Math.max(far - near, 1), 0, 1)
+      return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1, depth }
+    }
+
+    // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
+    const look = new Map(this.nodes.map((node) => [node.id, node.look]))
+    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)) {
+      const id = el.getAttribute(LAYER_NODE_ATTR)!
+      const p = this.current.get(id)
+      if (!p) continue
+      const s = project(p)
+      if (s.behind) {
+        el.style.visibility = 'hidden'
+        continue
+      }
+      const scale = this.chipScale(s.depth)
+      el.style.visibility = 'visible'
+      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
+      const lift = Math.max(
+        LIFT[look.get(id) ?? 'normal'],
+        el.hasAttribute(LAYER_HOVER_ATTR) ? 2400 : 0,
+      )
+      el.style.zIndex = String(Math.round(s.depth * 1000) + lift)
+      el.style.setProperty('--layer-depth', s.depth.toFixed(2))
+    }
+
+    // 층 이름표 — 판 왼쪽 앞 모서리 (돌려도 판에 붙어 있게)
+    // 위에서 내려다보면 모서리가 한데 모이므로, 겹치면 위층부터 차례로 아래에 쌓음
+    const labels: { left: number; right: number; top: number; bottom: number }[] = []
+    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)) {
+      const id = el.getAttribute(LAYER_LABEL_ATTR) as LayerId
+      const corners = [-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz) => project({ x: sx * this.half.x, y: LAYER_Y[id], z: sz * this.half.z })),
+      )
+      // 화면에서 가장 왼쪽 모서리에 붙임
+      const left = corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0]
+      el.style.visibility = left ? 'visible' : 'hidden'
+      // 당겨 봐서 모서리가 화면 밖이면 왼쪽 끝에 붙여 둠
+      if (!left) continue
+      const width = el.offsetWidth
+      const height = el.offsetHeight
+      const x = Math.max(left.x, width + 16)
+      let y = left.y
+      const box = () => ({ left: x - width, right: x, top: y - height / 2, bottom: y + height / 2 })
+      for (let i = 0; i < LAYERS.length; i++) {
+        const b = box()
+        const hit = labels.find(
+          (o) =>
+            b.left < o.right && o.left < b.right && b.top < o.bottom + 4 && o.top < b.bottom + 4,
+        )
+        if (!hit) break
+        y = hit.bottom + 4 + height / 2
+      }
+      labels.push(box())
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-100%, -50%)`
+    }
+
+    if (this.collapse) {
+      const p = this.current.get(this.collapse.id)
+      const card = this.overlay.querySelector<HTMLElement>(
+        `[${LAYER_NODE_ATTR}="${CSS.escape(this.collapse.id)}"]`,
+      )
+      if (p && card) {
+        const s = project(p)
+        const scale = this.chipScale(s.depth)
+        const left = s.x + (card.offsetWidth * scale) / 2 + 6
+        this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
+        this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
+      } else {
+        this.collapse.el.style.visibility = 'hidden'
+      }
+    }
+
+    if (this.tooltip) {
+      const p = this.current.get(this.tooltip.id)
+      const card = this.overlay.querySelector<HTMLElement>(
+        `[${LAYER_NODE_ATTR}="${CSS.escape(this.tooltip.id)}"]`,
+      )
+      if (p && card) {
+        const s = project(p)
+        const top = s.y - card.offsetHeight / 2 - 10
+        this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
+        this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
+      } else {
+        this.tooltip.el.style.visibility = 'hidden'
+      }
+    }
+  }
+}

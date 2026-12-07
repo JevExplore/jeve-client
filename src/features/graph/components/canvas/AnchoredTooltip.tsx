@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 
+import CollapseChip from './CollapseChip'
 import type { GraphController } from './graph-controller'
 
 interface AnchoredTooltipProps {
@@ -26,5 +27,27 @@ export default function AnchoredTooltip({ controller, nodeId, children }: Anchor
     >
       {children}
     </div>
+  )
+}
+
+/** 고른 노드 오른쪽에 붙어 다니는 접기 버튼 (말풍선처럼 이동 · 확대 때 이것만 다시 그림) */
+export function AnchoredCollapse({
+  controller,
+  nodeId,
+  onCollapse,
+}: {
+  controller: GraphController
+  nodeId: string
+  onCollapse: () => void
+}) {
+  useSyncExternalStore(controller.subscribe, controller.getVersion)
+  const anchor = controller.anchorOf(nodeId)
+  if (!anchor) return null
+  return (
+    <CollapseChip
+      onCollapse={onCollapse}
+      style={{ left: anchor.right + 6, top: anchor.middle }}
+      className="absolute z-10 -translate-y-1/2"
+    />
   )
 }

@@ -81,6 +81,8 @@ export default function SearchResultView({
   const [panelTab, setPanelTab] = useState<SideTab>('filter')
   // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
   const [tidyKey, setTidyKey] = useState(0)
+  // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
+  const [layerFocused, setLayerFocused] = useState(false)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
@@ -97,7 +99,12 @@ export default function SearchResultView({
   const { selectedScope } = explorer
   const scopedPeople = useMemo(
     () =>
-      selectedScope ? people.filter((person) => selectedScope.personIds.has(person.id)) : people,
+      selectedScope
+        ? [
+            ...people.filter((person) => selectedScope.personIds.has(person.id)),
+            ...selectedScope.otherParticipants,
+          ]
+        : people,
     [people, selectedScope],
   )
   // 프로젝트·기술·묶음을 새로 고르면 오른쪽 패널이 열려 있을 때 결과 인물 탭으로 자연스럽게 전환
@@ -275,6 +282,7 @@ export default function SearchResultView({
               hover={hovered}
               mode={mode}
               tidyKey={tidyKey}
+              onLayerFocusChange={setLayerFocused}
               people={people}
               businessName={businessName}
               onOpenDetail={openDetail}
@@ -283,12 +291,13 @@ export default function SearchResultView({
           toolbar={
             <GraphToolbar
               mode={mode}
-              onModeChange={setMode}
+              onModeChange={(nextMode) => {
+                if (nextMode === mode) return
+                setTidyKey(0)
+                setMode(nextMode)
+              }}
               pathOnly={explorer.pathOnly}
               onPathOnlyChange={explorer.setPathOnly}
-              clustered={explorer.clustered}
-              canCluster={explorer.canCluster}
-              onClusteredChange={explorer.setClustered}
               onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               notice={explorer.queryNotice}
@@ -304,7 +313,10 @@ export default function SearchResultView({
                   if (filter) setFilter(filter)
                 }}
               />
-              <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
+              <GraphResetButton
+                canReset={explorer.canReset || (mode === 'layers' && layerFocused)}
+                onReset={explorer.reset}
+              />
             </div>
           }
           onAsk={onAsk ?? explorer.runQuery}
@@ -348,14 +360,12 @@ export default function SearchResultView({
             people={
               <PeopleList
                 people={scopedPeople}
-                businessName={businessName}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
                 scope={
                   selectedScope
                     ? {
                         label: selectedScope.label,
-                        totalCount: people.length,
                         onClear: () => explorer.select(null),
                       }
                     : null

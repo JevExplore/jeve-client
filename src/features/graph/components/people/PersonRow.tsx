@@ -1,11 +1,10 @@
 import { cn } from '@/common/utils/cn'
 
 import type { Person } from '../../types'
-import { careerLabel, roleLabel } from '../../utils/person'
+import { careerLabel } from '../../utils/person'
 
 interface PersonRowProps {
   person: Person
-  businessName: string
   selected: boolean
   /** 질의 답에 들지 않음 — 흐리게 */
   dimmed?: boolean
@@ -15,16 +14,15 @@ interface PersonRowProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-/** Figma 오른쪽 패널 · 결과 인물 줄 (480:6915) — 이름 · 연차, 사업 역할 · 대표 기술 */
+/** 오른쪽 패널 · 결과 인물 줄 — 한 줄로 이름, 오른쪽에 역할 · 연차 (많아도 한눈에 보이게) */
 export default function PersonRow({
   person,
-  businessName,
   selected,
   dimmed = false,
   onOpen,
   onHoverChange,
 }: PersonRowProps) {
-  const [topSkill] = person.skills
+  const detail = [person.roles.join(', '), careerLabel(person)].filter(Boolean).join(' · ')
 
   return (
     <button
@@ -38,22 +36,19 @@ export default function PersonRow({
       onBlur={() => onHoverChange(false)}
       // 마우스를 올리면 고른 줄보다 옅은 빨강
       className={cn(
-        'flex w-full items-center rounded-tile border px-2.5 py-2.25 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        'flex w-full items-center justify-between gap-3 rounded-tile border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
         dimmed && 'opacity-40',
         selected
           ? 'border-brand bg-brand-subtle'
           : 'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
       )}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="shrink-0 text-label-strong text-primary">{person.name}</span>
-          <span className="truncate text-caption text-placeholder">{careerLabel(person)}</span>
+      <span className="min-w-0 flex-1 truncate text-small-strong text-primary">{person.name}</span>
+      {detail && (
+        <span className="max-w-[65%] truncate text-caption text-secondary" title={detail}>
+          {detail}
         </span>
-        <span className="truncate text-small text-secondary">
-          {[roleLabel(person, businessName), topSkill].filter(Boolean).join(' · ')}
-        </span>
-      </span>
+      )}
     </button>
   )
 }

@@ -1,0 +1,137 @@
+import { motion } from 'motion/react'
+
+import { cn } from '@/common/utils/cn'
+
+import type { CardKind } from '../../../constants'
+import type { CanvasNode, NodeLook } from '../../../utils/looks'
+import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
+
+const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }
+
+/** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
+const SHELL: Record<CardKind, string> = {
+  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle',
+  person: 'rounded-full border-strong bg-surface',
+  project: 'rounded-xs border-graph-project bg-graph-project-subtle',
+  program: 'rounded-md border-graph-business bg-graph-business-subtle',
+  client: 'rounded-lg border-graph-client bg-graph-client-subtle',
+  domain: 'rounded-md border-strong bg-surface',
+  skill: 'rounded-full border-graph-skill/40 bg-graph-skill-subtle',
+}
+
+const LOOK: Record<NodeLook, string> = {
+  normal: '',
+  sel: 'border-graph-selected ring-2 ring-graph-selected shadow-popover',
+  hit: 'border-graph-person ring-2 ring-graph-person',
+  // 이어진 인물 — 새 색 없이 제 테두리를 진하게 (NEAR)
+  near: '',
+  dim: 'opacity-20',
+}
+
+/** 이어진 인물 — 결과 인물은 빨강을 꽉 채워, 다른 참여자는 회색 테두리 · 글자를 진하게 */
+const NEAR: Partial<Record<CardKind, string>> = {
+  result: 'border-graph-person shadow-card',
+  person: 'border-strong shadow-card',
+}
+
+/** 글자 굵기 — 위층(조직)일수록 굵게, 결과 인물은 굵게 */
+const TEXT: Record<CardKind, string> = {
+  result: 'text-small-strong text-primary',
+  person: 'text-small text-secondary',
+  project: 'text-small-strong text-primary',
+  program: 'text-small-strong text-primary',
+  client: 'text-small-strong text-primary',
+  domain: 'text-small-strong text-primary',
+  skill: 'text-small-medium text-primary',
+}
+
+interface LayerNodeChipProps {
+  node: CanvasNode
+  hovered: boolean
+  /** 다른 층만 집중 보기 중일 때 흐리게 · 클릭 비활성 */
+  muted: boolean
+  /** false면 점만 (다른 참여자가 많을 때 이름이 겹치지 않게) */
+  showName: boolean
+  onTap: (id: string) => void
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+}
+
+/**
+ * 2.5D 층 위의 노드 — 자리는 LayeredScene이 화면 좌표로 옮김 (앞쪽일수록 크고 진하게)
+ * 키보드로는 오른쪽 결과 인물 · 필터 패널로 같은 결과를 다룸 (2D 카드와 같음)
+ */
+export default function LayerNodeChip({
+  node,
+  hovered,
+  muted,
+  showName,
+  onTap,
+  onHover,
+  onUnhover,
+}: LayerNodeChipProps) {
+  const { cluster } = node
+  return (
+    <div
+      {...{ [LAYER_NODE_ATTR]: node.id, ...(hovered ? { [LAYER_HOVER_ATTR]: '' } : {}) }}
+      aria-hidden
+      style={{ visibility: 'hidden' }}
+      className={cn(
+        'absolute top-0 left-0 will-change-transform',
+        muted ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer',
+      )}
+      onClick={() => onTap(node.id)}
+      onMouseEnter={() => onHover(node.id)}
+      onMouseLeave={() => onUnhover(node.id)}
+    >
+      {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음
+          흐리게는 안쪽 div에 (같은 div면 인라인 opacity가 opacity-20을 덮음) */}
+      <div style={{ opacity: 'calc(0.8 + var(--layer-depth, 1) * 0.2)' }}>
+        <div
+          className={cn(
+            'transition-opacity',
+            muted ? 'opacity-10' : node.look === 'dim' && LOOK.dim,
+          )}
+        >
+          {showName || cluster ? (
+            <motion.div
+              initial={false}
+              animate={{ maxWidth: hovered ? 520 : 224, scale: hovered ? 1.08 : 1 }}
+              transition={HOVER_TRANSITION}
+              className={cn(
+                'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color]',
+                SHELL[node.card],
+                cluster && 'border-brand bg-surface shadow-selected',
+                node.look !== 'dim' && LOOK[node.look],
+                node.look === 'near' && !node.cluster && NEAR[node.card],
+                hovered && 'shadow-popover',
+              )}
+            >
+              <span
+                className={cn(
+                  'truncate',
+                  TEXT[node.card],
+                  node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
+                  // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
+                  cluster && 'text-small-strong text-primary',
+                )}
+              >
+                {cluster ? cluster.hubName : node.name}
+              </span>
+              {cluster && (
+                <span className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong text-on-brand tabular-nums">
+                  +{cluster.count}
+                </span>
+              )}
+            </motion.div>
+          ) : (
+            // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
+            <div className="flex size-4 items-center justify-center">
+              <span className="size-2.5 rounded-full border-2 border-on-brand bg-graph-participant shadow-float" />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

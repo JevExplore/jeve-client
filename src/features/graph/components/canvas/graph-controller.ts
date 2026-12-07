@@ -1,4 +1,4 @@
-import type { GraphLayout } from '@/common/stores/layout-store'
+import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import cytoscape, {
   type Core,
   type Layouts,
@@ -11,7 +11,7 @@ import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
 import { placeEdgeLabels } from './edge-labels'
-import { applyEdgeLooks, buildGraphStyle, readLabelFont, startDashAnimation } from './graph-style'
+import { applyEdgeLooks, buildGraphStyle, readLabelFont } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
   LABEL_EDGE_GAP,
@@ -39,6 +39,8 @@ interface GraphHandlers {
 }
 
 const ZOOM_STEP = 1.25
+/** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
+const NAME_SCALE_MAX = 2
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
@@ -77,7 +79,7 @@ export class GraphController {
   private focusIds: string[] = []
   /** 고른 노드 — 새로 펼친 이웃을 이 노드 둘레에 놓고, 화면도 focusIds를 가운데 둠 */
   private anchorId: string | null = null
-  private mode: GraphLayout | null = null
+  private mode: FlatGraphLayout | null = null
   /** 마우스를 올려 둔 노드 */
   private hovered: string | null = null
   /** 사용자가 직접 끌거나 확대했는지 — 그랬으면 패널 크기가 바뀌어도 보던 화면을 그대로 둠 */
@@ -101,8 +103,6 @@ export class GraphController {
   /** 지금 끌고 있는 노드 — 한 프레임에 한 번 겹치는 카드를 밀어냄 */
   private dragged: NodeSingular | null = null
   private resizeRaf = 0
-  /** 질의 경로 점선 애니메이션 멈추기 */
-  private stopDashes: () => void
   /** 선 이름 글꼴 (이름 자리를 잡을 때 글자 폭을 잼) */
   private readonly labelFont: string
   /** 선 이름 자리를 다시 잡아야 하는지 — 화면만 끌면 카드와 이름이 같이 움직여서 그대로 둠 */
@@ -127,7 +127,6 @@ export class GraphController {
       autounselectify: true,
     })
     this.bindEvents()
-    this.stopDashes = startDashAnimation(this.cy)
   }
 
   /** React 쪽 최신 콜백 · 맞춤 조건 */
@@ -153,7 +152,7 @@ export class GraphController {
   getVersion = () => this.version
 
   /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
-  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: GraphLayout) {
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout) {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
@@ -365,12 +364,12 @@ export class GraphController {
     )
   }
 
-  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리 */
+  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리. right · middle은 오른쪽 옆 (접기 버튼 자리) */
   anchorOf(id: string) {
     const node = this.cy.getElementById(id)
     if (node.empty()) return null
     const box = node.renderedBoundingBox()
-    return { x: (box.x1 + box.x2) / 2, top: box.y1 }
+    return { x: (box.x1 + box.x2) / 2, top: box.y1, right: box.x2, middle: (box.y1 + box.y2) / 2 }
   }
 
   /**
@@ -394,7 +393,6 @@ export class GraphController {
     cancelAnimationFrame(this.pushRaf)
     window.clearTimeout(this.settleTimer)
     cancelAnimationFrame(this.resizeRaf)
-    this.stopDashes()
     this.container.removeEventListener('mouseleave', this.onLeave)
     this.listeners.clear()
     this.cy.destroy()
@@ -628,6 +626,11 @@ export class GraphController {
     const cy = this.cy
     const pan = cy.pan()
     this.viewport.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${cy.zoom()})`
+    // 멀리서 보면 카드 제목을 키움 (읽을 만한 확대보다 작아진 만큼, 카드 높이를 넘지 않게)
+    const nameScale = Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / cy.zoom()))
+    this.viewport.style.setProperty('--name-scale', nameScale.toFixed(3))
+    // 일정 이상 축소되면 작은 보조 줄(코드 · 종류)을 숨겨 제목이 카드 높이를 꽉 채우며 커지게
+    this.viewport.toggleAttribute('data-zoomed-out', nameScale > 1.25)
     for (const card of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
       const node = cy.getElementById(card.getAttribute(CARD_ID_ATTR)!)
       if (node.empty()) continue

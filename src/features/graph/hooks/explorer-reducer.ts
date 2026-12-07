@@ -17,11 +17,22 @@ export interface ActiveQuery {
 }
 
 /** 질문 기록에 남은 후속 질문 하나 (기록을 누르면 이 답을 다시 강조) */
-export interface HistoryTurn {
+interface HistoryTurn {
   result: QueryResult
   askedAt: Date
   /** 답을 받았을 때 펼쳐 둔 그래프 · 열어 둔 사업. 기록으로 돌아가면 그 뒤에 펼친 노드 · 선은 빼고 이걸로 바꿈 */
-  graph: Pick<ExplorerState, 'nodes' | 'edges' | 'visible' | 'opened'>
+  graph: Pick<
+    ExplorerState,
+    | 'nodes'
+    | 'edges'
+    | 'seedNodeIds'
+    | 'seedEdgeIds'
+    | 'visible'
+    | 'visibleEdges'
+    | 'opened'
+    | 'openClusters'
+    | 'expansions'
+  >
   /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록과 그래프가 달라짐) */
   filter: GraphFilter
 }
@@ -33,20 +44,31 @@ export type LastAction =
   | { type: 'queried'; question: string }
   | { type: 'failed'; message: string }
   | { type: 'reset' }
+  | { type: 'collapsed'; id: string; removed: string[] }
 
 /** '+N' 묶음 카드를 눌러 펼쳤을 때 오른쪽 결과 인물 목록을 그 묶음 구성원으로만 좁히기 위한 정보 */
-export interface SelectedCluster {
+interface SelectedCluster {
   hubId: string
   hubName: string
   memberIds: string[]
 }
 
-export interface ExplorerState {
+/** 한 노드를 펼쳐서 받은 전체 이웃 노드 · 선 (공통 이웃을 다른 노드에서도 펼쳤는지 판별하는 데 씀) */
+interface ExpansionRecord {
+  nodeIds: string[]
+  edgeIds: string[]
+}
+
+interface ExplorerState {
   /** 지금까지 받아 온 노드 · 선 (펼치거나 질의로 받은 것 포함) */
   nodes: Map<string, GraphNode>
   edges: Map<string, GraphEdge>
-  /** 화면에 펼쳐 둔 노드 — 필터로 숨긴 사람도 들어 있음 (그릴 때 거름) */
+  /** 처음 검색 결과와 후속 질문 답으로 표시한 노드 · 선 (접어도 남는 기준) */
+  seedNodeIds: Set<string>
+  seedEdgeIds: Set<string>
+  /** 화면에 펼쳐 둔 노드 · 선 — 필터로 숨긴 항목도 들어 있음 (그릴 때 거름) */
   visible: Set<string>
+  visibleEdges: Set<string>
   selectedId: string | null
   /** 묶음 카드 클릭으로 선택한 경우 그 묶음 구성원 정보 (일반 노드 선택 · 해제 시 비움) */
   selectedCluster: SelectedCluster | null
@@ -57,14 +79,16 @@ export interface ExplorerState {
   queryVersion: number
   /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때 · 그래프에서 노드를 누를 때) */
   revealVersion: number
+  /** '처음으로'를 누를 때마다 늘어남 (2.5D 층 집중 보기 해제 등) */
+  resetVersion: number
   /** 검색 근거(질의 중이면 그 답)만 보기 */
   pathOnly: boolean
   /** 눌러서 연 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 (사업이나 그 프로젝트를 누르면 엶) */
   opened: Set<string>
-  /** 사람 노드 묶기 방식 — auto면 임계치(15명) 초과 시 자동 묶기, on/off는 사용자가 직접 지정 */
-  clusterMode: 'auto' | 'on' | 'off'
   /** 눌러서 펼친 사람 묶음의 허브 id */
   openClusters: Set<string>
+  /** 노드마다 이웃 응답으로 받은 전체 노드 · 선 — 접을 때 남은 펼치기에서 도달 가능한 것만 남김 */
+  expansions: Map<string, ExpansionRecord>
   /** 뒤로 가기 — 노드를 펼치거나 질의하기 직전 모습 (최근 것이 끝) */
   back: Snapshot[]
   last: LastAction
@@ -77,12 +101,16 @@ type Snapshot = Pick<
   ExplorerState,
   | 'nodes'
   | 'edges'
+  | 'seedNodeIds'
+  | 'seedEdgeIds'
   | 'visible'
+  | 'visibleEdges'
   | 'selectedId'
   | 'selectedCluster'
   | 'query'
   | 'opened'
   | 'openClusters'
+  | 'expansions'
 > & { filter: GraphFilter }
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
@@ -102,8 +130,6 @@ type ExplorerAction =
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
-  /** 툴바 '묶어 보기' 토글 */
-  | { type: 'setClusterMode'; mode: 'on' | 'off' }
   | { type: 'expanded'; id: string; neighbors: NeighborsResult }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
@@ -114,37 +140,52 @@ type ExplorerAction =
   | { type: 'pathOnly'; on: boolean }
   /** 직전 펼치기 · 질의 전으로 되돌림 */
   | { type: 'back' }
+  /** 고른 노드에서 펼친 것을 접음 (그 아래로 더 펼친 것까지) */
+  | { type: 'collapse'; id: string; filter: GraphFilter }
 
-export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
-  nodes: new Map(graph.nodes.map((n) => [n.id, n])),
-  edges: new Map(graph.edges.map((e) => [e.id, e])),
-  visible: new Set(graph.nodes.map((n) => n.id)),
-  selectedId: null,
-  selectedCluster: null,
-  query: null,
-  history: [],
-  queryVersion: 0,
-  revealVersion: 0,
-  pathOnly: false,
-  opened: new Set(),
-  clusterMode: 'auto',
-  openClusters: new Set(),
-  back: [],
-  last: { type: 'none' },
-})
+export const initialExplorerState = (graph: Subgraph): ExplorerState => {
+  const seedNodeIds = new Set(graph.nodes.map((n) => n.id))
+  const seedEdgeIds = new Set(graph.edges.map((e) => e.id))
+  return {
+    nodes: new Map(graph.nodes.map((n) => [n.id, n])),
+    edges: new Map(graph.edges.map((e) => [e.id, e])),
+    seedNodeIds,
+    seedEdgeIds,
+    visible: new Set(seedNodeIds),
+    visibleEdges: new Set(seedEdgeIds),
+    selectedId: null,
+    selectedCluster: null,
+    query: null,
+    history: [],
+    queryVersion: 0,
+    revealVersion: 0,
+    resetVersion: 0,
+    pathOnly: false,
+    opened: new Set(),
+    openClusters: new Set(),
+    expansions: new Map(),
+    back: [],
+    last: { type: 'none' },
+  }
+}
 
-/** 받은 그래프를 합쳐 화면에 펼침 — 새로 펼친 노드 id를 따로 돌려줌 */
+/** 받은 그래프를 합쳐 화면에 펼침 — 새로 펼친 노드 · 선 id를 따로 돌려줌 */
 function merge(state: ExplorerState, graph: Subgraph) {
   const visible = new Set(state.visible)
+  const visibleEdges = new Set(state.visibleEdges)
   const added = graph.nodes.map((n) => n.id).filter((id) => !visible.has(id))
+  const addedEdges = graph.edges.map((e) => e.id).filter((id) => !visibleEdges.has(id))
   added.forEach((id) => visible.add(id))
+  addedEdges.forEach((id) => visibleEdges.add(id))
   return {
     merged: {
       nodes: new Map([...state.nodes, ...graph.nodes.map((n) => [n.id, n] as const)]),
       edges: new Map([...state.edges, ...graph.edges.map((e) => [e.id, e] as const)]),
       visible,
+      visibleEdges,
     },
     added,
+    addedEdges,
   }
 }
 
@@ -155,15 +196,54 @@ const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
     {
       nodes: state.nodes,
       edges: state.edges,
+      seedNodeIds: state.seedNodeIds,
+      seedEdgeIds: state.seedEdgeIds,
       visible: state.visible,
+      visibleEdges: state.visibleEdges,
       selectedId: state.selectedId,
       selectedCluster: state.selectedCluster,
       query: state.query,
       opened: state.opened,
       openClusters: state.openClusters,
+      expansions: state.expansions,
       filter,
     },
   ].slice(-BACK_LIMIT)
+
+/**
+ * id의 펼치기를 뺀 뒤 남은 펼치기에서 도달 가능한 노드 · 선을 계산.
+ * 처음 검색 · 질문 답 · 다른 노드에서도 펼친 공통 이웃은 남고, id만 연결하던 노드 · 선만 사라짐
+ */
+function computeCollapse(state: ExplorerState, id: string) {
+  const expansions = new Map(state.expansions)
+  expansions.delete(id)
+
+  const visible = new Set(state.seedNodeIds)
+  const visibleEdges = new Set(state.seedEdgeIds)
+
+  for (const owner of visible) {
+    const expansion = expansions.get(owner)
+    if (!expansion) continue
+    for (const nodeId of expansion.nodeIds) visible.add(nodeId)
+    for (const edgeId of expansion.edgeIds) visibleEdges.add(edgeId)
+  }
+
+  for (const owner of [...expansions.keys()]) {
+    if (!visible.has(owner)) expansions.delete(owner)
+  }
+
+  const removedNodes = new Set([...state.visible].filter((nodeId) => !visible.has(nodeId)))
+  const removedEdges = new Set(
+    [...state.visibleEdges].filter((edgeId) => !visibleEdges.has(edgeId)),
+  )
+  return { visible, visibleEdges, expansions, removedNodes, removedEdges }
+}
+
+/** 노드를 접으면 사라질 노드 · 선 (접기 버튼 표시 여부 판별용) */
+export function collapsePreview(state: ExplorerState, id: string) {
+  const { removedNodes, removedEdges } = computeCollapse(state, id)
+  return { removedNodes, removedEdges }
+}
 
 /** 누른 노드가 사업이면 그 사업, 프로젝트면 그 프로젝트의 사업을 엶 (묶어 두면 누른 프로젝트가 사업 안으로 사라짐) */
 function openFor(state: ExplorerState, id: string) {
@@ -227,15 +307,6 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         back: pushBack(state, action.filter),
       }
     }
-    case 'setClusterMode':
-      return {
-        ...state,
-        clusterMode: action.mode,
-        openClusters: new Set(),
-        selectedId: null,
-        selectedCluster: null,
-        queryVersion: state.queryVersion + 1,
-      }
     case 'pick':
       // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
       // 단, 묶음 클릭 직후 해당 허브 자체를 누른 경우는 묶음 범위를 풀고 허브 전체를 선택해야 하므로 통과시킴
@@ -259,12 +330,27 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         back: pushBack(state, action.filter),
       }
     case 'expanded': {
-      const { merged, added } = merge(state, action.neighbors)
-      const next = { ...state, ...merged }
+      const { merged, added, addedEdges } = merge(state, action.neighbors)
+      const expansions = new Map(state.expansions)
+      const prev = expansions.get(action.id)
+      const nodeIds = [
+        ...new Set([...(prev?.nodeIds ?? []), ...action.neighbors.nodes.map((n) => n.id)]),
+      ]
+      const edgeIds = [
+        ...new Set([...(prev?.edgeIds ?? []), ...action.neighbors.edges.map((e) => e.id)]),
+      ]
+      if (nodeIds.length > 0 || edgeIds.length > 0) {
+        expansions.set(action.id, { nodeIds, edgeIds })
+      }
+      const changed = added.length > 0 || addedEdges.length > 0
+      const next = { ...state, ...merged, expansions }
       // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
       return {
         ...next,
         opened: openFor(next, action.id),
+        // 이웃 응답으로 새 노드 · 선이 들어오면 2.5D 등에서도 새 이웃까지 포함해 다시 맞춤
+        revealVersion:
+          changed && state.selectedId === action.id ? state.revealVersion + 1 : state.revealVersion,
         last: {
           type: 'expanded',
           id: action.id,
@@ -276,7 +362,22 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
     }
     case 'queried': {
       const { merged } = merge(state, action.result.graph)
-      const graph = { ...merged, opened: state.opened }
+      const seedNodeIds = new Set([
+        ...state.seedNodeIds,
+        ...action.result.graph.nodes.map((n) => n.id),
+      ])
+      const seedEdgeIds = new Set([
+        ...state.seedEdgeIds,
+        ...action.result.graph.edges.map((e) => e.id),
+      ])
+      const graph = {
+        ...merged,
+        seedNodeIds,
+        seedEdgeIds,
+        opened: state.opened,
+        openClusters: state.openClusters,
+        expansions: state.expansions,
+      }
       const { result, askedAt, filter } = action
       const history = [...state.history, { result, askedAt, graph, filter }]
       return showQuery(
@@ -305,6 +406,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         // 끌어 둔 화면이 처음 그래프로 안 돌아옴
         queryVersion: state.queryVersion + 1,
         revealVersion: state.revealVersion,
+        resetVersion: state.resetVersion + 1,
         pathOnly: state.pathOnly,
         last: { type: 'reset' },
       }
@@ -319,15 +421,55 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         ...state,
         nodes: previous.nodes,
         edges: previous.edges,
+        seedNodeIds: previous.seedNodeIds,
+        seedEdgeIds: previous.seedEdgeIds,
         visible: previous.visible,
+        visibleEdges: previous.visibleEdges,
         selectedId: previous.selectedId,
         selectedCluster: previous.selectedCluster,
         query: previous.query,
         opened: previous.opened,
         openClusters: previous.openClusters,
+        expansions: previous.expansions,
         back: state.back.slice(0, -1),
         queryVersion: state.queryVersion + 1,
         last: { type: 'none' },
+      }
+    }
+    case 'collapse': {
+      // 접는 것 세 가지 — 눌러서 받아 온 이웃(노드 · 선), 연 사업의 단계 프로젝트, 연 사람 묶음
+      const { visible, visibleEdges, expansions, removedNodes, removedEdges } = computeCollapse(
+        state,
+        action.id,
+      )
+      const opened = new Set(
+        [...state.opened].filter((id) => id !== action.id && !removedNodes.has(id)),
+      )
+      const openClusters = new Set(
+        [...state.openClusters].filter((hub) => hub !== action.id && !removedNodes.has(hub)),
+      )
+      if (
+        removedNodes.size === 0 &&
+        removedEdges.size === 0 &&
+        opened.size === state.opened.size &&
+        openClusters.size === state.openClusters.size &&
+        expansions.size === state.expansions.size
+      ) {
+        return state
+      }
+      // 접은 노드를 고른 채로 두고 화면을 다시 맞춤 (뒤로 가기로 다시 펼친 모습으로)
+      return {
+        ...state,
+        visible,
+        visibleEdges,
+        expansions,
+        opened,
+        openClusters,
+        selectedId: action.id,
+        selectedCluster: null,
+        revealVersion: state.revealVersion + 1,
+        back: pushBack(state, action.filter),
+        last: { type: 'collapsed', id: action.id, removed: [...removedNodes] },
       }
     }
   }

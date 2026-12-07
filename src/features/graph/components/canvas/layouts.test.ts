@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
-import { COLUMN_HEAD_SPACE, LABEL_EDGE_GAP, separated, withColumnHeadRoom } from './layouts'
+import { COLUMN_HEAD_SPACE, LABEL_EDGE_GAP, packPeople, separated } from './layouts'
 
 const kinds: Record<string, NodeKind> = {
   D1: 'domain',
@@ -12,50 +12,8 @@ const kinds: Record<string, NodeKind> = {
   C2: 'client',
   P1: 'program',
 }
-const kindOfId = (id: string) => kinds[id]!
 const top = (id: string, y: number) => y - CARD_SIZE[kinds[id]!][1] / 2
 const bottom = (id: string, y: number) => y + CARD_SIZE[kinds[id]!][1] / 2
-
-describe('withColumnHeadRoom', () => {
-  it('같은 열의 도메인 아래 고객사 사이에 열 이름 자리를 띄움', () => {
-    // ELK처럼 16px 틈으로 붙여 놓은 도메인 · 고객사 · 고객사
-    const positions = new Map([
-      ['D1', { x: 0, y: 22 }],
-      ['C1', { x: 0, y: 84 }],
-      ['C2', { x: 0, y: 148 }],
-    ])
-    const result = withColumnHeadRoom(positions, kindOfId)
-    const d1 = result.get('D1')!
-    const c1 = result.get('C1')!
-    const c2 = result.get('C2')!
-    expect(d1).toEqual({ x: 0, y: 22 })
-    expect(top('C1', c1.y) - bottom('D1', d1.y)).toBeGreaterThanOrEqual(COLUMN_HEAD_SPACE)
-    // 같은 종류끼리는 원래 틈 그대로
-    expect(top('C2', c2.y) - bottom('C1', c1.y)).toBe(16)
-  })
-
-  it('섞여 놓인 종류는 맨 위 카드가 먼저 나온 종류부터 모아 쌓음', () => {
-    const positions = new Map([
-      ['C1', { x: 0, y: 24 }],
-      ['D1', { x: 0, y: 86 }],
-      ['C2', { x: 0, y: 150 }],
-    ])
-    const result = withColumnHeadRoom(positions, kindOfId)
-    const order = [...result].sort(([, a], [, b]) => a.y - b.y).map(([id]) => id)
-    expect(order).toEqual(['C1', 'C2', 'D1'])
-    // 도메인이 있던 자리는 빈칸으로 남기지 않음
-    expect(top('C2', result.get('C2')!.y) - bottom('C1', result.get('C1')!.y)).toBe(16)
-  })
-
-  it('종류가 하나뿐인 열이나 다른 열 카드는 그대로 둠', () => {
-    const positions = new Map([
-      ['P1', { x: 0, y: 26 }],
-      ['C1', { x: 400, y: 24 }],
-      ['C2', { x: 400, y: 88 }],
-    ])
-    expect(withColumnHeadRoom(positions, kindOfId)).toEqual(positions)
-  })
-})
 
 describe('separated', () => {
   const cy = cytoscape({
@@ -121,5 +79,77 @@ describe('separated', () => {
       CARD_SIZE.person[1] / 2 -
       (result.get('PR1')!.y + CARD_SIZE.project[1] / 2)
     expect(gap).toBeGreaterThanOrEqual(LABEL_EDGE_GAP - 1e-6)
+  })
+})
+
+describe('packPeople', () => {
+  // ELK처럼 사람을 한 줄로 길게 (몇 명은 아래 층으로 빠짐), 프로젝트 둘은 위 줄 양 끝에
+  const people = Array.from({ length: 30 }, (_, i) => `H${i}`)
+  const kind = (id: string): NodeKind =>
+    id.startsWith('H') ? 'person' : id.startsWith('S') ? 'skill' : 'project'
+  const positions = new Map([
+    ...people.map((id, i) => [id, { x: i * 192, y: i < 2 ? 500 : 300 }] as const),
+    ['PA', { x: 0, y: 100 }],
+    ['PB', { x: 6000, y: 100 }],
+    ['S1', { x: 3000, y: 700 }],
+  ])
+  // 짝수 번은 PA, 홀수 번은 PB 참여
+  const neighborsOf = (id: string) =>
+    id.startsWith('H') ? [Number(id.slice(1)) % 2 === 0 ? 'PA' : 'PB'] : []
+  const result = packPeople(positions, kind, neighborsOf)
+  const [w, h] = CARD_SIZE.person
+  const at = (even: boolean) =>
+    people.filter((_, i) => (i % 2 === 0) === even).map((id) => result.get(id)!)
+
+  it('사람이 많으면 여러 줄로 접고, 아래 층으로 빠진 사람도 같은 줄로 모음', () => {
+    const ys = new Set(people.map((id) => result.get(id)!.y))
+    expect(ys).toEqual(new Set([0, 1, 2, 3].map((row) => 300 + row * (h + 16))))
+  })
+
+  it('같은 프로젝트 사람끼리 붙여 놓고, 프로젝트를 그 무리 가운데 위로 옮김', () => {
+    const xs = (even: boolean) => at(even).map((p) => p.x)
+    const a = xs(true)
+    const b = xs(false)
+    expect(Math.max(...a)).toBeLessThan(Math.min(...b))
+    // 무리 안은 카드 폭 + 16 간격으로 촘촘히 (15명 → 4줄 × 4칸)
+    expect(Math.max(...a) - Math.min(...a)).toBe(3 * (w + 16))
+    expect(result.get('PA')!.x).toBeCloseTo((Math.max(...a) + Math.min(...a)) / 2)
+    expect(result.get('PB')!.x).toBeCloseTo((Math.max(...b) + Math.min(...b)) / 2)
+  })
+
+  it('사람 줄이 두꺼워진 만큼 아래 줄을 내림', () => {
+    expect(result.get('S1')!.y).toBe(700 + 3 * (h + 16) - 200)
+  })
+
+  it('위쪽 연결이 없는 인물(기술만 연결)도 한 무리로 모아 여러 줄로 접음', () => {
+    const skillOnlyPositions = new Map([
+      ...people.map((id, i) => [id, { x: i * 192, y: 300 }] as const),
+      ['S1', { x: 2800, y: 500 }],
+    ])
+    const skillOnly = packPeople(skillOnlyPositions, kind, (id) =>
+      id.startsWith('H') ? ['S1'] : people,
+    )
+    const ys = new Set(people.map((id) => skillOnly.get(id)!.y))
+    expect(ys).toEqual(new Set([0, 1, 2, 3].map((row) => 300 + row * (h + 16))))
+    const xs = people.map((id) => skillOnly.get(id)!.x)
+    // 30명을 4줄 × 8칸으로 배치 → 가로 폭은 7 * (w + 16)
+    expect(Math.max(...xs) - Math.min(...xs)).toBe(7 * (w + 16))
+  })
+
+  it('묶음별 실제 배치 줄 수에 맞춰 기술 줄을 내림 (17명 4·4·4·4·1 → 실제 2줄)', () => {
+    const ids = Array.from({ length: 17 }, (_, i) => `H${i}`)
+    const projects = ['P0', 'P1', 'P2', 'P3', 'P4']
+    const pos = new Map([
+      ...ids.map((id, i) => [id, { x: i * 192, y: 300 }] as const),
+      ...projects.map((id, i) => [id, { x: i * 800, y: 100 }] as const),
+      ['S1', { x: 1600, y: 500 }],
+    ])
+    const kindOf = (id: string) =>
+      id.startsWith('H') ? 'person' : id.startsWith('P') ? 'project' : 'skill'
+    const packed = packPeople(pos, kindOf, (id) =>
+      id.startsWith('H') ? [`P${Math.floor(Number(id.slice(1)) / 4)}`] : [],
+    )
+    // 목표 줄 수(3줄)와 달리 4명 묶음은 2칸 × 2줄로 배치되므로 기술 줄은 1줄 높이(h + 16)만 내려감
+    expect(packed.get('S1')!.y).toBe(500 + (h + 16))
   })
 })

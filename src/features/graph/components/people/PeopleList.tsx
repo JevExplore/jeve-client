@@ -5,7 +5,6 @@ import PersonRow from './PersonRow'
 
 interface PeopleListProps {
   people: Person[]
-  businessName: string
   selectedId: string | null
   /** 줄을 누름 — 고르고 상세 모달을 엶 */
   onOpen: (id: string) => void
@@ -14,7 +13,7 @@ interface PeopleListProps {
   /** 질의 중이면 답에 든 사람 (나머지 줄은 흐리게) */
   matchedIds?: Set<string> | null
   /** 그래프에서 프로젝트·기술·묶음 등을 골라 목록을 좁힌 상태 */
-  scope?: { label: string; totalCount: number; onClear: () => void } | null
+  scope?: { label: string; onClear: () => void } | null
 }
 
 /**
@@ -34,7 +33,6 @@ function revealInList(list: HTMLElement | null, selector: string) {
 /** Figma 오른쪽 패널 · 결과 인물 (480:6915) — 한 줄씩. 그래프에서 고른 사람 · 질의 답과 같이 움직임 */
 export default function PeopleList({
   people,
-  businessName,
   selectedId,
   onOpen,
   onHover,
@@ -57,6 +55,15 @@ export default function PeopleList({
     }
   }, [])
 
+  // 목록 범위가 바뀌어 마우스를 올려 둔 행이 사라지면 onMouseLeave가 오지 않으므로 직접 강조를 끔
+  useEffect(() => {
+    const id = hoveredRef.current
+    if (id && !people.some((person) => person.id === id)) {
+      hoveredRef.current = null
+      unhoverRef.current(id)
+    }
+  }, [people])
+
   // 고른 사람이 보이게 옮김. 고른 사람이 없을 때만 질의 답에 든 첫 사람으로.
   // effect를 둘로 나누면 탭을 다시 열 때 둘 다 돌아서 뒤의 스크롤이 고른 사람을 덮음
   useEffect(() => {
@@ -68,9 +75,7 @@ export default function PeopleList({
     <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-md border border-brand-subtle bg-brand-subtle px-2.5 py-1.5">
       <div className="min-w-0">
         <p className="truncate text-small-strong text-primary">{scope.label}</p>
-        <p className="text-caption text-secondary tabular-nums">
-          {people.length} / {scope.totalCount}명 표시 중
-        </p>
+        <p className="text-caption text-secondary tabular-nums">{people.length}명 표시 중</p>
       </div>
       <button
         type="button"
@@ -88,7 +93,7 @@ export default function PeopleList({
         {scopeBanner}
         <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
           {scope
-            ? '선택한 대상에 연결된 결과 인물이 없어요.'
+            ? '선택한 대상에 연결된 인물이 없어요.'
             : '조건에 맞는 사람이 없어요. 필터를 바꿔 보세요.'}
         </p>
       </div>
@@ -101,13 +106,12 @@ export default function PeopleList({
       <ul
         ref={listRef}
         aria-label="결과 인물"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
       >
         {people.map((person) => (
           <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
             <PersonRow
               person={person}
-              businessName={businessName}
               selected={person.id === selectedId}
               dimmed={matchedIds !== null && !matchedIds.has(person.id)}
               onOpen={() => onOpen(person.id)}

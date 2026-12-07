@@ -1,8 +1,8 @@
-import type { GraphLayout } from '@/common/stores/layout-store'
+import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
-import AnchoredTooltip from './AnchoredTooltip'
+import AnchoredTooltip, { AnchoredCollapse } from './AnchoredTooltip'
 import { GraphController, type ColumnHead, type Insets } from './graph-controller'
 import NodeCard from './cards/NodeCard'
 import ZoomControls from './ZoomControls'
@@ -10,7 +10,7 @@ import ZoomControls from './ZoomControls'
 interface GraphCanvasProps {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
-  mode: GraphLayout
+  mode: FlatGraphLayout
   /** 화면을 맞출 때 꼭 보이게 할 노드 */
   focusIds: string[]
   /** 고른 노드 — 펼친 이웃을 이 둘레에 놓고 화면을 focusIds 가운데로 맞춤 */
@@ -30,6 +30,9 @@ interface GraphCanvasProps {
   tidyKey: number
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
+  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
+  collapseId?: string | null
+  onCollapse?: () => void
   /** 화면 읽기 도구용 그래프 요약 */
   'aria-label': string
 }
@@ -55,6 +58,8 @@ export default function GraphCanvas({
   fitKey,
   tidyKey,
   renderTooltip,
+  collapseId = null,
+  onCollapse,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -114,8 +119,9 @@ export default function GraphCanvas({
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
   const anchorNodeId = tooltipAnchorId ?? hoveredId
 
+  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 select-none">
       {/* Cytoscape가 컨테이너를 position: relative로 바꾸므로 크기는 부모를 꽉 채워서 정함 */}
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
 
@@ -132,10 +138,14 @@ export default function GraphCanvas({
             </span>
           ))}
           {nodes.map((node) => (
-            <NodeCard key={node.id} node={node} />
+            <NodeCard key={node.id} node={node} hovered={node.id === anchorNodeId} />
           ))}
         </div>
       </div>
+
+      {controller && collapseId && onCollapse && (
+        <AnchoredCollapse controller={controller} nodeId={collapseId} onCollapse={onCollapse} />
+      )}
 
       {controller && anchorNodeId && tooltip && (
         <AnchoredTooltip controller={controller} nodeId={anchorNodeId}>

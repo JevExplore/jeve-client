@@ -1,0 +1,312 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+
+import { cn } from '@/common/utils/cn'
+
+import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
+import KindMark from '../../shared/KindMark'
+import CollapseChip from '../CollapseChip'
+import type { Insets } from '../viewport'
+import ZoomControls from '../ZoomControls'
+import { LAYERS, layerOf, type LayerId } from './layered-layout'
+import { LAYER_LABEL_ATTR, LayeredScene } from './layered-scene'
+import LayerNodeChip from './LayerNodeChip'
+
+interface LayeredGraphCanvasProps {
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
+  /** 화면을 맞출 때 꼭 보이게 할 노드 */
+  focusIds: string[]
+  /** 고른 노드 */
+  anchorId: string | null
+  /** 말풍선을 띄울 노드 */
+  hoveredId: string | null
+  /** 말풍선을 붙일 카드 (목록에서 묶인 사람에 올리면 그 묶음 카드). 없으면 hoveredId */
+  tooltipAnchorId?: string | null
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+  onNodeTap: (id: string) => void
+  onBackgroundTap: () => void
+  insets: Insets
+  /** 바뀌면 (질의 · 노드 누르기) 고른 노드와 이웃이 보이게 맞춤 */
+  fitKey: number
+  /** 바뀌면 (정렬 버튼) 처음 각도로 돌려 전체를 맞춤 */
+  tidyKey: number
+  /** 바뀌면 ('처음으로' 버튼) 층 집중 보기를 해제 */
+  resetKey?: number
+  /** 층 집중 보기 켜짐 · 꺼짐 알림 */
+  onLayerFocusChange?: (focused: boolean) => void
+  renderTooltip: (id: string) => ReactNode
+  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
+  collapseId?: string | null
+  onCollapse?: () => void
+  'aria-label': string
+}
+
+/**
+ * 관계 그래프 2.5D 보기 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 층에 나눠 놓음
+ * 2D(GraphCanvas)와 같은 노드 · 선 · 강조를 받아서 그리기만 다름 (펼치기 · 필터 · 묶기는 useGraphExplorer 그대로)
+ */
+export default function LayeredGraphCanvas({
+  nodes,
+  edges,
+  focusIds,
+  anchorId,
+  hoveredId,
+  tooltipAnchorId,
+  onHover,
+  onUnhover,
+  onNodeTap,
+  onBackgroundTap,
+  insets,
+  fitKey,
+  tidyKey,
+  resetKey = 0,
+  onLayerFocusChange,
+  renderTooltip,
+  collapseId = null,
+  onCollapse,
+  'aria-label': ariaLabel,
+}: LayeredGraphCanvasProps) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const collapseRef = useRef<HTMLButtonElement>(null)
+  const [scene, setScene] = useState<LayeredScene | null>(null)
+  // WebGL 렌더러 초기화가 실패하면 화면을 깨뜨리지 않고 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
+  const [initFailed, setInitFailed] = useState(false)
+  // 층 이름표를 누르면 그 층만 위에서 내려다보는 각도로 집중 보기 (다시 누르거나 정렬 · 처음으로 시 해제)
+  const [activeLayer, setActiveLayer] = useState<LayerId | null>(null)
+  const [prevTidyKey, setPrevTidyKey] = useState(tidyKey)
+  if (prevTidyKey !== tidyKey) {
+    setPrevTidyKey(tidyKey)
+    if (tidyKey > 0) setActiveLayer(null)
+  }
+  const [prevResetKey, setPrevResetKey] = useState(resetKey)
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey)
+    setActiveLayer(null)
+  }
+
+  const counts = new Map(LAYERS.map(({ id }) => [id, 0]))
+  for (const node of nodes) {
+    const layer = layerOf(node.kind)
+    counts.set(layer, (counts.get(layer) ?? 0) + 1)
+  }
+  const focusedLayer = activeLayer && (counts.get(activeLayer) ?? 0) > 0 ? activeLayer : null
+  const focusedLayerLabel = focusedLayer
+    ? (LAYERS.find((layer) => layer.id === focusedLayer)?.label ?? null)
+    : null
+
+  useLayoutEffect(() => {
+    if (!hostRef.current || !overlayRef.current) return
+    try {
+      const instance = new LayeredScene(hostRef.current, overlayRef.current)
+      setScene(instance)
+      return () => instance.destroy()
+    } catch {
+      setInitFailed(true)
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    scene?.configure({
+      handlers: {
+        onBackgroundTap: () => {
+          if (anchorId !== null) onBackgroundTap()
+          else if (activeLayer !== null) setActiveLayer(null)
+        },
+      },
+      insets,
+    })
+  }, [scene, anchorId, activeLayer, onBackgroundTap, insets])
+
+  useLayoutEffect(() => {
+    scene?.sync(nodes, edges)
+  }, [scene, nodes, edges])
+
+  // 층 집중 해제가 fit보다 먼저 반영돼야 '처음으로' 시 전체 각도로 돌아감
+  useLayoutEffect(() => {
+    scene?.setFocusedLayer(focusedLayer)
+  }, [scene, focusedLayer])
+
+  useEffect(() => {
+    onLayerFocusChange?.(focusedLayer !== null)
+    return () => onLayerFocusChange?.(false)
+  }, [focusedLayer, onLayerFocusChange])
+
+  // 질의 · 노드 누르기 — 고른 노드가 있으면 그 노드와 이웃, 없으면 답(focusIds) 쪽으로
+  // '처음으로'가 함께 들어온 커밋에서는 결과 인물 기준 fit 대신 전체 맞춤(resetView)을 우선함
+  const focusRef = useRef(focusIds)
+  const appliedResetKeyRef = useRef(resetKey)
+  useLayoutEffect(() => {
+    focusRef.current = focusIds
+  }, [focusIds])
+  useLayoutEffect(() => {
+    if (!scene) return
+    if (appliedResetKeyRef.current !== resetKey) {
+      appliedResetKeyRef.current = resetKey
+      scene.resetView()
+      return
+    }
+    if (fitKey > 0) scene.fit(focusRef.current)
+  }, [scene, fitKey, resetKey])
+
+  useLayoutEffect(() => {
+    if (tidyKey > 0) scene?.tidy()
+  }, [scene, tidyKey])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!scene || !host) return
+    const observer = new ResizeObserver(() => scene.resize())
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [scene])
+
+  const tooltip = hoveredId ? renderTooltip(hoveredId) : null
+  const tooltipAnchor = tooltipAnchorId ?? hoveredId
+  useLayoutEffect(() => {
+    scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
+  }, [scene, tooltip, tooltipAnchor])
+
+  const showCollapse = Boolean(collapseId && onCollapse)
+  useLayoutEffect(() => {
+    scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseId)
+  }, [scene, showCollapse, collapseId])
+
+  // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
+  const focusing = Boolean(anchorId ?? hoveredId)
+
+  // select-none: 끌어서 돌릴 때 카드 · 이름표 글자가 잡히지 않게
+  return (
+    <div className="absolute inset-0 overflow-hidden select-none">
+      <div ref={hostRef} role="img" aria-label={ariaLabel} className="size-full cursor-grab" />
+
+      <div ref={overlayRef} className="pointer-events-none absolute inset-0">
+        {/* 빈 층은 이름표도 뺌 (판도 안 그림). 누르면 그 층만 위에서 내려다보며 집중 보기 */}
+        {LAYERS.filter(({ id }) => (counts.get(id) ?? 0) > 0).map(({ id, label, kinds }) => {
+          const isFocused = focusedLayer === id
+          return (
+            <button
+              key={id}
+              type="button"
+              {...{ [LAYER_LABEL_ATTR]: id }}
+              aria-pressed={isFocused}
+              style={{ visibility: 'hidden' }}
+              onClick={() => setActiveLayer((prev) => (prev === id ? null : id))}
+              className={cn(
+                'pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap shadow-float backdrop-blur-sm transition',
+                isFocused
+                  ? 'border-focus bg-selected text-on-brand shadow-popover'
+                  : focusedLayer
+                    ? 'border-subtle bg-surface/75 text-secondary opacity-60 hover:border-strong hover:text-primary hover:opacity-100'
+                    : 'border-subtle bg-surface/90 text-secondary hover:border-strong hover:text-primary hover:shadow-card',
+              )}
+            >
+              {kinds.map((kind) => (
+                <KindMark key={kind} kind={kind} />
+              ))}
+              <span>{label}</span>
+              <span
+                className={cn('tabular-nums', isFocused ? 'text-on-brand/80' : 'text-placeholder')}
+              >
+                {counts.get(id)}
+              </span>
+              {isFocused && (
+                <span aria-hidden className="ml-0.5 text-on-brand/80">
+                  ×
+                </span>
+              )}
+            </button>
+          )
+        })}
+
+        {nodes.map((node) => {
+          const muted = focusedLayer !== null && layerOf(node.kind) !== focusedLayer
+          return (
+            <LayerNodeChip
+              key={node.id}
+              node={node}
+              hovered={!muted && node.id === tooltipAnchor}
+              muted={muted}
+              showName={
+                node.card !== 'person' ||
+                focusedLayer === 'people' ||
+                node.look === 'sel' ||
+                node.look === 'hit' ||
+                node.look === 'near' ||
+                (focusing && node.look === 'normal')
+              }
+              onTap={onNodeTap}
+              onHover={onHover}
+              onUnhover={onUnhover}
+            />
+          )
+        })}
+
+        {showCollapse && onCollapse && (
+          <CollapseChip
+            ref={collapseRef}
+            onCollapse={onCollapse}
+            style={{ visibility: 'hidden' }}
+            className="absolute top-0 left-0 z-[3500]"
+          />
+        )}
+
+        <div
+          ref={tooltipRef}
+          style={{ visibility: 'hidden' }}
+          className="absolute top-0 left-0 z-[4000]"
+        >
+          {tooltip}
+        </div>
+      </div>
+
+      {initFailed && (
+        <p className="absolute inset-x-0 top-1/2 text-center text-body text-secondary">
+          이 브라우저에서는 2.5D 보기를 그릴 수 없어요. 자유나 줄 배치로 봐 주세요.
+        </p>
+      )}
+
+      {scene && (
+        <>
+          <AnimatePresence>
+            {focusedLayerLabel && (
+              <motion.button
+                type="button"
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                onClick={() => setActiveLayer(null)}
+                className="absolute bottom-22 left-1/2 z-[3700] flex -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-focus bg-selected px-4 py-1.5 text-small-strong whitespace-nowrap text-on-brand shadow-popover transition hover:opacity-95"
+              >
+                <span>{focusedLayerLabel} 층만 보는 중</span>
+                <span aria-hidden className="text-on-brand/40">
+                  |
+                </span>
+                <span className="text-on-brand/90">전체 층 보기 ×</span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+
+          <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
+            끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 화면 옮기기 · 카드 끌기 자리 옮기기 · 층 누르기 그
+            층만 보기 · 휠 당기기
+          </p>
+
+          <ZoomControls
+            onZoomIn={() => scene.zoomBy(1)}
+            onZoomOut={() => scene.zoomBy(-1)}
+            onFit={() => {
+              setActiveLayer(null)
+              scene.resetView()
+            }}
+            className="absolute right-6 bottom-5"
+          />
+        </>
+      )}
+    </div>
+  )
+}

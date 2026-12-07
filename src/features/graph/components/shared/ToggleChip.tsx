@@ -15,7 +15,7 @@ const SIZE_CLASS = {
 
 /**
  * Figma Filter Chip (81:49 선택 · 81:47 기본) — 누르면 켜고 끄는 둥근 칩
- * 필터 패널과 그래프 도구 모음이 함께 씀
+ * 필터 패널과 그래프 도구 모음이 함께 씀. 켠 칩은 남색 계열 (빨강은 결과 인물 · 근거에만 써서 겹치지 않게)
  */
 export default function ToggleChip({
   selected = false,
@@ -30,7 +30,7 @@ export default function ToggleChip({
       className={cn(
         'max-w-full truncate rounded-full border px-3 py-1.5 transition-[color,background-color,border-color,box-shadow,translate] focus-visible:outline-2 focus-visible:outline-focus',
         selected
-          ? cn('border-transparent bg-brand-subtle text-brand', SIZE_CLASS[size].on)
+          ? cn('border-transparent bg-chip-selected text-primary', SIZE_CLASS[size].on)
           : cn(
               'border-subtle bg-surface text-secondary hover:border-strong hover:text-primary',
               SIZE_CLASS[size].off,
