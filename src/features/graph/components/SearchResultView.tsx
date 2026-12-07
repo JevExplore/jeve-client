@@ -286,9 +286,6 @@ export default function SearchResultView({
               onModeChange={setMode}
               pathOnly={explorer.pathOnly}
               onPathOnlyChange={explorer.setPathOnly}
-              clustered={explorer.clustered}
-              canCluster={explorer.canCluster}
-              onClusteredChange={explorer.setClustered}
               onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               notice={explorer.queryNotice}

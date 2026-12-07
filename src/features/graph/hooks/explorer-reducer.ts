@@ -82,8 +82,6 @@ export interface ExplorerState {
   pathOnly: boolean
   /** 눌러서 연 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 (사업이나 그 프로젝트를 누르면 엶) */
   opened: Set<string>
-  /** 사람 노드 묶기 방식 — auto면 임계치(15명) 초과 시 자동 묶기, on/off는 사용자가 직접 지정 */
-  clusterMode: 'auto' | 'on' | 'off'
   /** 눌러서 펼친 사람 묶음의 허브 id */
   openClusters: Set<string>
   /** 노드마다 이웃 응답으로 받은 전체 노드 · 선 — 접을 때 남은 펼치기에서 도달 가능한 것만 남김 */
@@ -129,8 +127,6 @@ type ExplorerAction =
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
-  /** 툴바 '묶어 보기' 토글 */
-  | { type: 'setClusterMode'; mode: 'on' | 'off' }
   | { type: 'expanded'; id: string; neighbors: NeighborsResult }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
@@ -162,7 +158,6 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => {
     revealVersion: 0,
     pathOnly: false,
     opened: new Set(),
-    clusterMode: 'auto',
     openClusters: new Set(),
     expansions: new Map(),
     back: [],
@@ -308,15 +303,6 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         back: pushBack(state, action.filter),
       }
     }
-    case 'setClusterMode':
-      return {
-        ...state,
-        clusterMode: action.mode,
-        openClusters: new Set(),
-        selectedId: null,
-        selectedCluster: null,
-        queryVersion: state.queryVersion + 1,
-      }
     case 'pick':
       // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
       // 단, 묶음 클릭 직후 해당 허브 자체를 누른 경우는 묶음 범위를 풀고 허브 전체를 선택해야 하므로 통과시킴

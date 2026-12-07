@@ -22,8 +22,6 @@ export interface CollapsedPeopleGraph extends CollapsedGraph {
   clusters: Map<string, PersonClusterMeta>
   /** 묶인 사람 id → 그 사람이 속한 허브 id (목록에서 사람을 고를 때 해당 묶음을 여는 데 씀) */
   hubOfPerson: Map<string, string>
-  /** 묶을 수 있는 그룹이 하나라도 있는지 (툴바 '묶어 보기' 표시 기준) */
-  canCluster: boolean
 }
 
 export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
@@ -147,7 +145,6 @@ export function collapsePeople(
       labels: new Map(),
       clusters: new Map(),
       hubOfPerson: new Map(),
-      canCluster,
       remap: (sets) => sets,
     }
   }
@@ -202,7 +199,6 @@ export function collapsePeople(
       labels: new Map(),
       clusters,
       hubOfPerson,
-      canCluster,
       remap: (sets) => sets,
     }
   }
@@ -271,7 +267,6 @@ export function collapsePeople(
     labels,
     clusters,
     hubOfPerson,
-    canCluster,
     remap,
   }
 }

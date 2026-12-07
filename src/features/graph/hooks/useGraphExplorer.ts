@@ -122,12 +122,7 @@ export function useGraphExplorer(
     () => phaseCollapsed.nodes.filter((node) => node.kind === 'person').length,
     [phaseCollapsed.nodes],
   )
-  const clusteringEnabled =
-    state.clusterMode === 'on'
-      ? true
-      : state.clusterMode === 'off'
-        ? false
-        : shownPersonCount > PERSON_CLUSTER_THRESHOLD
+  const clusteringEnabled = shownPersonCount > PERSON_CLUSTER_THRESHOLD
 
   const selectedPersonId =
     state.selectedId && state.nodes.get(state.selectedId)?.kind === 'person'
@@ -341,8 +336,6 @@ export function useGraphExplorer(
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
   const canReset =
-    // 묶어 보기를 직접 켜거나 끈 것도 처음(인원수로 정하는 자동)과 다름
-    state.clusterMode !== 'auto' ||
     state.visible.size !== path.nodes.size ||
     state.visibleEdges.size !== path.edges.size ||
     state.selectedId !== null ||
@@ -441,10 +434,6 @@ export function useGraphExplorer(
       const openClusterHub = id ? collapsed.hubOfPerson.get(id) : undefined
       dispatch({ type: 'select', id, reveal, openClusterHub, filter })
     },
-    /** 사람 노드 묶기 켜짐 여부 · 툴바 토글 표시 여부 */
-    clustered: clusteringEnabled && collapsed.canCluster,
-    canCluster: collapsed.canCluster,
-    setClustered: (on: boolean) => dispatch({ type: 'setClusterMode', mode: on ? 'on' : 'off' }),
     /** 결과에서 다시 묻기 — 보낼 수 없는 질문이면 false */
     runQuery: (question: string) => {
       const parsed = questionTextSchema.safeParse(question)

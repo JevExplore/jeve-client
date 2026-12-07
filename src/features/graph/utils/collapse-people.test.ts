@@ -74,7 +74,6 @@ describe('collapsePeople', () => {
     })
 
     const cid = personClusterId('PRJ-1')
-    expect(result.canCluster).toBe(true)
     expect(result.clusters.get(cid)?.count).toBe(3)
     expect(result.nodes.some((n) => n.id === cid)).toBe(true)
     expect(result.nodes.some((n) => n.id === 'P-BRIDGE')).toBe(true)
