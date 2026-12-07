@@ -11,7 +11,7 @@ import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
 import { placeEdgeLabels } from './edge-labels'
-import { applyEdgeLooks, buildGraphStyle, readLabelFont, startDashAnimation } from './graph-style'
+import { applyEdgeLooks, buildGraphStyle, readLabelFont } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
   LABEL_EDGE_GAP,
@@ -101,8 +101,6 @@ export class GraphController {
   /** 지금 끌고 있는 노드 — 한 프레임에 한 번 겹치는 카드를 밀어냄 */
   private dragged: NodeSingular | null = null
   private resizeRaf = 0
-  /** 질의 경로 점선 애니메이션 멈추기 */
-  private stopDashes: () => void
   /** 선 이름 글꼴 (이름 자리를 잡을 때 글자 폭을 잼) */
   private readonly labelFont: string
   /** 선 이름 자리를 다시 잡아야 하는지 — 화면만 끌면 카드와 이름이 같이 움직여서 그대로 둠 */
@@ -127,7 +125,6 @@ export class GraphController {
       autounselectify: true,
     })
     this.bindEvents()
-    this.stopDashes = startDashAnimation(this.cy)
   }
 
   /** React 쪽 최신 콜백 · 맞춤 조건 */
@@ -394,7 +391,6 @@ export class GraphController {
     cancelAnimationFrame(this.pushRaf)
     window.clearTimeout(this.settleTimer)
     cancelAnimationFrame(this.resizeRaf)
-    this.stopDashes()
     this.container.removeEventListener('mouseleave', this.onLeave)
     this.listeners.clear()
     this.cy.destroy()

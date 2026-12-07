@@ -38,9 +38,9 @@ const SETTLE = 0.05
 const TAP_SLOP = 5
 
 /** 선 굵기(px) — 2D 그래프(graph-style)와 같은 값 */
-const WIDTH = { base: 1.4, near: 2.2, path: 2 }
-/** 흐린 선 · 보통 선의 진하기 (배경색과 섞어서 흉내냄) */
-const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
+const WIDTH = { base: 1.4, near: 2, path: 1.6 }
+/** 바탕색에 섞는 비율 — 선은 옅게 (근거 점선 빨강도 반만) */
+const ALPHA = { dim: 0.08, normal: 0.22, near: 0.45, path: 0.5 }
 
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
@@ -269,6 +269,7 @@ export class LayeredScene {
     const dim = mix(line, ALPHA.dim)
     const normal = mix(line, ALPHA.normal)
     const near = mix(this.tokens.near, ALPHA.near)
+    const pathColor = mix(path, ALPHA.path)
     this.batches.base.set(
       edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
       (e) => (e.look === 'dim' ? dim : normal),
@@ -279,7 +280,7 @@ export class LayeredScene {
     )
     this.batches.path.set(
       edges.filter((e) => e.look === 'path' || e.look === 'near-path'),
-      () => path,
+      () => pathColor,
     )
     this.updateEdges()
     if (first) this.fit([], false)
