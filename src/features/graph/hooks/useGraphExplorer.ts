@@ -8,7 +8,7 @@ import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { questionTextSchema } from '@/features/search'
 
 import { relationLabel, type CardKind } from '../constants'
-import type { GraphFilter, SearchResult } from '../types'
+import { edgeRoles, type GraphFilter, type Person, type SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
 import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
@@ -275,6 +275,7 @@ export function useGraphExplorer(
     id: string
     label: string
     personIds: ReadonlySet<string>
+    otherParticipants: Person[]
   } | null>(() => {
     // '+N'을 누르면 selected는 허브 id라서 묶음 id로 고를 일은 없음
     if (!selected) return null
@@ -284,15 +285,51 @@ export function useGraphExplorer(
     // 단계를 사업으로 접기 전 그래프로 셈 — 접힌 뒤엔 단계별 고객사 선이 사업으로 옮겨져 다른 고객사 인원이 섞임
     const connected = collectScopedPersonIds(node, shown.nodes, shown.edges)
     // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
-    if (state.selectedCluster?.hubId === selected) {
-      return {
-        id: personClusterId(selected),
-        label: state.selectedCluster.hubName,
-        personIds: new Set(state.selectedCluster.memberIds.filter((id) => connected.has(id))),
-      }
+    const isCluster = state.selectedCluster?.hubId === selected
+    const personIds = isCluster
+      ? new Set(state.selectedCluster!.memberIds.filter((id) => connected.has(id)))
+      : connected
+
+    // 검색 결과(result.people)에는 없지만 이 대상에 연결된 다른 참여자도 오른쪽 목록에 함께 표시
+    const listedIds = new Set(result.people.map((person) => person.id))
+    const otherParticipants: Person[] = []
+    for (const candidate of shown.nodes) {
+      if (candidate.kind !== 'person') continue
+      if (!personIds.has(candidate.id) || listedIds.has(candidate.id)) continue
+      const directRoles = shown.edges
+        .filter(
+          (edge) =>
+            (edge.source === candidate.id && edge.target === selected) ||
+            (edge.target === candidate.id && edge.source === selected),
+        )
+        .flatMap(edgeRoles)
+      const fallbackRoles =
+        directRoles.length > 0
+          ? directRoles
+          : shown.edges
+              .filter((edge) => edge.source === candidate.id || edge.target === candidate.id)
+              .flatMap(edgeRoles)
+      const roles = [...new Set(fallbackRoles)].filter((role) => !offRoles.has(role))
+      otherParticipants.push({
+        id: candidate.id,
+        name: candidate.name,
+        years: candidate.attrs.careerYears,
+        roles,
+        phases: '',
+        skills: candidate.attrs.topSkills.map((skill) => skill.name),
+        projectCount: candidate.attrs.projectCount,
+        colleagueCount: candidate.attrs.colleagueCount,
+      })
     }
-    return { id: node.id, label: node.name, personIds: connected }
-  }, [selected, state.selectedCluster, state.nodes, shown])
+    otherParticipants.sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+
+    return {
+      id: isCluster ? personClusterId(selected) : node.id,
+      label: isCluster ? state.selectedCluster!.hubName : node.name,
+      personIds,
+      otherParticipants,
+    }
+  }, [selected, state.selectedCluster, state.nodes, shown, result.people, offRoles])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
     if (near) return [...near]

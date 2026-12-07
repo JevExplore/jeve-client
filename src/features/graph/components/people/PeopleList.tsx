@@ -13,7 +13,7 @@ interface PeopleListProps {
   /** 질의 중이면 답에 든 사람 (나머지 줄은 흐리게) */
   matchedIds?: Set<string> | null
   /** 그래프에서 프로젝트·기술·묶음 등을 골라 목록을 좁힌 상태 */
-  scope?: { label: string; totalCount: number; onClear: () => void } | null
+  scope?: { label: string; onClear: () => void } | null
 }
 
 /**
@@ -66,9 +66,7 @@ export default function PeopleList({
     <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-md border border-brand-subtle bg-brand-subtle px-2.5 py-1.5">
       <div className="min-w-0">
         <p className="truncate text-small-strong text-primary">{scope.label}</p>
-        <p className="text-caption text-secondary tabular-nums">
-          {people.length} / {scope.totalCount}명 표시 중
-        </p>
+        <p className="text-caption text-secondary tabular-nums">{people.length}명 표시 중</p>
       </div>
       <button
         type="button"
@@ -86,7 +84,7 @@ export default function PeopleList({
         {scopeBanner}
         <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
           {scope
-            ? '선택한 대상에 연결된 결과 인물이 없어요.'
+            ? '선택한 대상에 연결된 인물이 없어요.'
             : '조건에 맞는 사람이 없어요. 필터를 바꿔 보세요.'}
         </p>
       </div>

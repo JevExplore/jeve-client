@@ -99,7 +99,12 @@ export default function SearchResultView({
   const { selectedScope } = explorer
   const scopedPeople = useMemo(
     () =>
-      selectedScope ? people.filter((person) => selectedScope.personIds.has(person.id)) : people,
+      selectedScope
+        ? [
+            ...people.filter((person) => selectedScope.personIds.has(person.id)),
+            ...selectedScope.otherParticipants,
+          ]
+        : people,
     [people, selectedScope],
   )
   // 프로젝트·기술·묶음을 새로 고르면 오른쪽 패널이 열려 있을 때 결과 인물 탭으로 자연스럽게 전환
@@ -361,7 +366,6 @@ export default function SearchResultView({
                   selectedScope
                     ? {
                         label: selectedScope.label,
-                        totalCount: people.length,
                         onClear: () => explorer.select(null),
                       }
                     : null
