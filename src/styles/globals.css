@@ -152,7 +152,6 @@
   --color-graph-person-subtle: var(
     --color-yellow-50
   ); /* 결과 인물 카드 (테두리는 빨강, 바탕은 형광펜처럼) */
-  --color-graph-participant-subtle: var(--color-gray-100); /* 다른 참여자 카드 */
   --color-graph-project-subtle: var(--color-navy-50);
   --color-graph-business-subtle: var(--color-peach-50);
   --color-graph-client-subtle: var(--color-gray-100);
