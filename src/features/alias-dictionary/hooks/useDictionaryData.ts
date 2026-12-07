@@ -102,12 +102,8 @@ export function useDictionaryData() {
 
   const entries = data?.entries ?? []
 
-  // 편집 중인 항목이 현재 목록에 있으면 최신 목록의 별칭으로 동기화
-  const editing =
-    panel?.mode === 'edit'
-      ? (entries.find((e) => e.type === panel.entry.type && e.code === panel.entry.code) ??
-        panel.entry)
-      : null
+  // 편집 시작 시점의 별칭과 비교해야 다른 관리자가 그사이 추가한 별칭을 끄지 않는다.
+  const editing = panel?.mode === 'edit' ? panel.entry : null
 
   const openEdit = (entry: DictionaryEntry) => {
     if (savingRef.current) return
