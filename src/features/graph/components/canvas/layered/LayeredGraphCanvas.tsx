@@ -136,13 +136,21 @@ export default function LayeredGraphCanvas({
   }, [focusedLayer, onLayerFocusChange])
 
   // 질의 · 노드 누르기 — 고른 노드가 있으면 그 노드와 이웃, 없으면 답(focusIds) 쪽으로
+  // '처음으로'가 함께 들어온 커밋에서는 결과 인물 기준 fit 대신 전체 맞춤(resetView)을 우선함
   const focusRef = useRef(focusIds)
+  const appliedResetKeyRef = useRef(resetKey)
   useLayoutEffect(() => {
     focusRef.current = focusIds
   }, [focusIds])
   useLayoutEffect(() => {
-    if (fitKey > 0) scene?.fit(focusRef.current)
-  }, [scene, fitKey])
+    if (!scene) return
+    if (appliedResetKeyRef.current !== resetKey) {
+      appliedResetKeyRef.current = resetKey
+      scene.resetView()
+      return
+    }
+    if (fitKey > 0) scene.fit(focusRef.current)
+  }, [scene, fitKey, resetKey])
 
   useLayoutEffect(() => {
     if (tidyKey > 0) scene?.tidy()
