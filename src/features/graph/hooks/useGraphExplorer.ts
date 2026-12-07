@@ -432,7 +432,7 @@ export function useGraphExplorer(
     /** reveal: 그 노드로 화면을 옮김 (화면 밖에 있을 수 있는 질의 답 인물을 키보드로 고를 때) */
     select: (id: string | null, reveal = false) => {
       const openClusterHub = id ? collapsed.hubOfPerson.get(id) : undefined
-      dispatch({ type: 'select', id, reveal, openClusterHub })
+      dispatch({ type: 'select', id, reveal, openClusterHub, filter })
     },
     /** 사람 노드 묶기 켜짐 여부 · 툴바 토글 표시 여부 */
     clustered: clusteringEnabled && collapsed.canCluster,

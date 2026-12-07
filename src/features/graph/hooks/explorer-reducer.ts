@@ -89,7 +89,14 @@ const BACK_LIMIT = 30
 
 type ExplorerAction =
   /** 아래 카드 · 결과 목록에서 고르기 (질의 강조는 그대로). reveal이면 그 노드로 화면을 옮김. openClusterHub가 있으면 묶음을 함께 엶 */
-  | { type: 'select'; id: string | null; reveal?: boolean; openClusterHub?: string }
+  | {
+      type: 'select'
+      id: string | null
+      reveal?: boolean
+      openClusterHub?: string
+      /** 묶음을 함께 열 때 뒤로 가기에 남길 지금 필터 */
+      filter?: GraphFilter
+    }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
   /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
   | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
@@ -204,6 +211,8 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         openClusters,
         revealVersion:
           action.reveal || action.openClusterHub ? state.revealVersion + 1 : state.revealVersion,
+        // 목록에서 묶인 사람을 골라 묶음이 열리면 '+N'을 누른 것처럼 뒤로 가기로 접을 수 있게
+        back: action.openClusterHub && action.filter ? pushBack(state, action.filter) : state.back,
       }
     }
     case 'openCluster': {
