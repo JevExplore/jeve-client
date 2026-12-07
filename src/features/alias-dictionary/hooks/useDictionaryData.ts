@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { isAxiosError } from 'axios'
 
 import { addDictionaryAlias, deactivateDictionaryAlias, getDictionary } from '@/api/dictionary'
+import { getApiErrorCode } from '@/api/response'
 import { dashboardQueries, dictionaryQueries, masterQueries } from '@/api/query-keys'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
@@ -35,6 +36,21 @@ function sanitizeQuery(raw: string): string {
     .slice(0, QUERY_MAX)
     .replace(/[\uD800-\uDBFF]$/, '')
     .trimEnd()
+}
+
+/**
+ * 서버가 "이미 원하는 상태"라고 답한 경우 (다른 관리자가 먼저 같은 별칭을 넣었거나 이미 껐음).
+ * 목록 갱신 시점과 상관없이 결과가 같으니 실패로 보지 않고 다음 별칭을 계속 저장함
+ */
+const ALREADY_ADDED = 'DICTIONARY4092'
+const ALREADY_INACTIVE = 'DICTIONARY4042'
+
+async function tolerate(request: Promise<unknown>, alreadyDone: string) {
+  try {
+    await request
+  } catch (error) {
+    if (getApiErrorCode(error) !== alreadyDone) throw error
+  }
 }
 
 function isSameEditPanel(panel: DictionaryEditPanelState, entry: DictionaryEntry): boolean {
@@ -189,12 +205,18 @@ export function useDictionaryData() {
     try {
       // 추가를 먼저 실행해 409 충돌 시 기존 별칭이 꺼진 채 남지 않도록 함
       for (const alias of toAdd) {
-        await addDictionaryAlias({ type: entry.type, code: entry.code, alias })
+        await tolerate(
+          addDictionaryAlias({ type: entry.type, code: entry.code, alias }),
+          ALREADY_ADDED,
+        )
         succeeded += 1
         syncedAliases = [...syncedAliases, alias]
       }
       for (const alias of toDeactivate) {
-        await deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias })
+        await tolerate(
+          deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias }),
+          ALREADY_INACTIVE,
+        )
         succeeded += 1
         const removedKey = aliasKey(alias)
         syncedAliases = syncedAliases.filter((a) => aliasKey(a) !== removedKey)
