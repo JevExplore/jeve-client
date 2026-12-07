@@ -9,7 +9,7 @@ import { useAuthStore } from '@/common/stores/auth-store'
 
 export interface CreateMasterInput {
   body: MasterCreateBody
-  /** 고객사 · 기술 · 역할만. 만든 뒤 별칭 사전에 따로 넣음 */
+  /** 고객사 · 기술만. 만든 뒤 별칭 사전에 따로 넣음 */
   firstAlias?: string
   /** 추가를 누른 때의 로그인 세션 번호. 그사이 로그아웃 · 다른 계정 로그인이면 보내지 않음 */
   sessionVersion: number
@@ -45,7 +45,7 @@ export function useCreateMaster() {
       }
       const created = await createMaster(body)
       let aliasError: string | null = null
-      if (firstAlias && body.type !== 'project') {
+      if (firstAlias && (body.type === 'client' || body.type === 'tech')) {
         // 마스터를 만드는 사이 계정이 바뀌었으면 첫 별칭은 다른 계정으로 보내지 않음
         if (!isCurrentSession(sessionVersion)) {
           aliasError = `${created.code}는 만들었는데 로그인 세션이 바뀌어서 첫 별칭은 넣지 않았어요. 별칭 사전에서 넣어 주세요.`

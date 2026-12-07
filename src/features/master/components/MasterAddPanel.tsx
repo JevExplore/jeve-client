@@ -15,8 +15,7 @@ import { HAS_ALIASES, MASTER_TYPE_LABEL } from '../types'
 /** 고르기 칸 목록을 한 번에 받는 줄 수 (서버 최대. 고객사 60 · 기술 150 · 역할 20 · 도메인 10) */
 const OPTION_PAGE_SIZE = 200
 
-/** 역할 그룹 목록을 못 받았을 때 (서버 설명의 지금 값) */
-const ROLE_GROUPS = ['관리', '설계', '실무', '자문', '품질']
+const PROGRAM_TYPES = ['단계형', '일반', '연도별 운영', '연도별 용역', '대형']
 
 interface MasterAddPanelProps {
   type: CreatableMasterType
@@ -59,27 +58,22 @@ export default function MasterAddPanel({
   const [contractStart, setContractStart] = useState('')
   const [contractEnd, setContractEnd] = useState('')
   const [category, setCategory] = useState('')
-  const [roleGroup, setRoleGroup] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [koName, setKoName] = useState('')
+  const [programType, setProgramType] = useState('')
   const [firstAlias, setFirstAlias] = useState('')
 
   // 고르기 칸 목록 — 종류에 필요한 것만 받음
-  const listOf = (listType: 'client' | 'domain' | 'tech' | 'role', enabled: boolean) => ({
+  const listOf = (listType: 'client' | 'domain' | 'tech', enabled: boolean) => ({
     params: { type: listType, query: '', page: 0, size: OPTION_PAGE_SIZE },
     options: { enabled },
   })
-  const clientsQuery = listOf('client', active && type === 'project')
+  const clientsQuery = listOf('client', active && (type === 'project' || type === 'program'))
   const clients = useMasterList(clientsQuery.params, clientsQuery.options).data?.entries ?? []
   const domainsQuery = listOf('domain', active && (type === 'project' || type === 'client'))
   const domains = useMasterList(domainsQuery.params, domainsQuery.options).data?.entries ?? []
   const techQuery = listOf('tech', active && type === 'tech')
   const techs = useMasterList(techQuery.params, techQuery.options).data?.entries ?? []
-  const roleQuery = listOf('role', active && type === 'role')
-  const roles = useMasterList(roleQuery.params, roleQuery.options).data?.entries ?? []
 
   const techCategories = uniqueSorted(techs.map((entry) => entry.category))
-  const roleGroups = uniqueSorted(roles.map((entry) => entry.category))
 
   // 저장 중에는 닫지 않음 (닫으면 만든 결과 안내 · 자동 선택을 놓침)
   const close = () => {
@@ -112,8 +106,8 @@ export default function MasterAddPanel({
         return Boolean(displayName.trim() && domainId)
       case 'tech':
         return Boolean(category)
-      case 'role':
-        return Boolean(roleGroup)
+      case 'program':
+        return Boolean(clientId && programType)
     }
   })()
 
@@ -147,11 +141,7 @@ export default function MasterAddPanel({
             contractEnd,
           }),
           ...(type === 'tech' && { category }),
-          ...(type === 'role' && {
-            roleGroup,
-            fullName: optional(fullName),
-            koName: optional(koName),
-          }),
+          ...(type === 'program' && { clientId, programType }),
         },
         firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
         sessionVersion: useAuthStore.getState().sessionVersion,
@@ -220,7 +210,7 @@ export default function MasterAddPanel({
           </>
         )}
 
-        {type === 'project' && (
+        {(type === 'project' || type === 'program') && (
           <SelectField
             label="고객사"
             leadingIcon="sliders"
@@ -275,33 +265,14 @@ export default function MasterAddPanel({
           />
         )}
 
-        {type === 'role' && (
-          <>
-            <SelectField
-              label="그룹"
-              leadingIcon="sliders"
-              placeholder="그룹 선택"
-              options={roleGroups.length > 0 ? roleGroups : ROLE_GROUPS}
-              value={roleGroup}
-              onChange={(event) => setRoleGroup(event.target.value)}
-            />
-            <TextField
-              label="전체 이름 (선택)"
-              leadingIcon="pencil"
-              placeholder="예: Project Manager"
-              maxLength={100}
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-            />
-            <TextField
-              label="한글 이름 (선택)"
-              leadingIcon="pencil"
-              placeholder="예: 프로젝트관리자"
-              maxLength={100}
-              value={koName}
-              onChange={(event) => setKoName(event.target.value)}
-            />
-          </>
+        {type === 'program' && (
+          <SelectField
+            label="사업 묶음 유형"
+            placeholder="유형 선택"
+            options={PROGRAM_TYPES}
+            value={programType}
+            onChange={(event) => setProgramType(event.target.value)}
+          />
         )}
 
         {HAS_ALIASES.includes(type) && (

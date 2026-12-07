@@ -60,8 +60,8 @@ export async function getMasters(
   return masterListSchema.parse(data).result
 }
 
-/** 화면에서 새로 만들 수 있는 종류 (도메인 · 사업 묶음은 거의 안 바뀌어서 아직 없음) */
-export const CREATABLE_MASTER_TYPES = ['client', 'project', 'tech', 'role'] as const
+/** 화면에서 새로 만들 수 있는 종류 */
+export const CREATABLE_MASTER_TYPES = ['client', 'project', 'tech', 'program'] as const
 export type CreatableMasterType = (typeof CREATABLE_MASTER_TYPES)[number]
 
 /** 마스터 추가 요청. 종류마다 쓰는 칸이 다르고 그 종류에 없는 칸은 서버가 무시함 */
@@ -75,18 +75,15 @@ export interface MasterCreateBody {
   abbr?: string
   /** client · project: 도메인 코드 */
   domainId?: string
-  /** project: 고객사 코드 */
+  /** project · program: 고객사 코드 */
   clientId?: string
   /** project: 계약 기간 (YYYY-MM-DD) */
   contractStart?: string
   contractEnd?: string
   /** tech: 분류 */
   category?: string
-  /** role: 그룹 */
-  roleGroup?: string
-  /** role 선택 */
-  fullName?: string
-  koName?: string
+  /** program: 사업 묶음 유형 */
+  programType?: string
 }
 
 const masterCreatedSchema = apiResponseSchema(
