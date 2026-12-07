@@ -19,8 +19,8 @@ import {
   currentPositions,
   elkPositions,
   fcoseLayout,
+  packFreeComponents,
   presetLayout,
-  radialPositions,
   separated,
   type ColumnHead,
   type Point,
@@ -444,7 +444,7 @@ export class GraphController {
 
   /** 자유(fcose) 또는 열(ELK)로 배치 */
   /** @param movable 주면 이 노드만 움직이고 나머지는 그 자리에 고정 (자유 배치) */
-  /** @param tidy 정렬 버튼 — 자유 배치면 동심원으로 (가운데 사업, 바깥 사람) */
+  /** @param tidy 정렬 버튼 — 자유 배치면 연결 무리 컴팩트 재정렬 · 화면 비율 타일링, 열 배치면 줄 · 중앙 정렬 */
   /** @param preservePositions true면 fcose가 무작위로 섞지 않고 현재 좌표에서 부드럽게 자리만 벌림 */
   private runLayout(
     addedCount: number,
@@ -461,7 +461,7 @@ export class GraphController {
     const animate = this.laidOut
     const run = (layout: Layouts) => {
       this.layout = layout
-      // 배치가 끝나면 직접 화면을 맞춤 (라이브러리 fit은 너무 작게 줄이기도 해서 쓰지 않음)
+      // 배치가 끝나면 직접 화면을 맞춤 (정렬 버튼이면 고른 노드가 있어도 전체를 한눈에 맞춤)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
         this.layoutTargets = null
@@ -470,7 +470,7 @@ export class GraphController {
           this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
         }
         this.laidOut = true
-        this.fit(animate)
+        this.fit(animate, tidy ? 'all' : 'auto')
       })
       layout.run()
     }
@@ -489,15 +489,21 @@ export class GraphController {
      * 자유 배치 — 움직임 없이 먼저 계산해서 자리만 얻고, 원래 자리로 되돌린 다음 moveTo로 움직임
      * (fcose는 카드끼리 겹치지 않게 막지 못해서, 같은 사람들과 이어진 프로젝트끼리 한 자리에 모이기도 함)
      */
-    const free = (count: number, fixed?: NodeCollection) => {
+    const free = (count: number, fixed?: NodeCollection, compact = false) => {
       const before = currentPositions(cy)
-      const layout = fcoseLayout(cy, count, false, fixed, preservePositions)
+      const layout = fcoseLayout(cy, count, false, fixed, preservePositions, compact)
       this.layout = layout
       layout.one('layoutstop', () => {
         if (this.layout !== layout || token !== this.layoutToken || cy.destroyed()) return
         const after = currentPositions(cy)
         cy.batch(() => before.forEach((p, id) => cy.getElementById(id).position(p)))
-        moveTo(after)
+        if (compact) {
+          const usableW = Math.max(cy.width() - this.insets.left - this.insets.right, 320)
+          const usableH = Math.max(cy.height() - this.insets.top - this.insets.bottom, 240)
+          moveTo(packFreeComponents(cy, after, usableW / usableH))
+        } else {
+          moveTo(after)
+        }
       })
       layout.run()
     }
@@ -528,7 +534,7 @@ export class GraphController {
         })
     } else {
       this.setColumns(null)
-      if (tidy) moveTo(radialPositions(cy))
+      if (tidy) free(Infinity, undefined, true)
       else free(addedCount, movable && cy.nodes().filter((n) => !movable.has(n.id())))
     }
   }
