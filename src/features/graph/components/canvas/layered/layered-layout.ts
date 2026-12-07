@@ -13,11 +13,11 @@ export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
 
 /** 층 높이 (월드 좌표 y) — 층 사이 간격이 같아야 위아래 연결이 고르게 보임 */
 export const LAYER_Y: Record<LayerId, number> = {
-  domain: 260,
-  client: 130,
+  domain: 360,
+  client: 180,
   work: 0,
-  people: -130,
-  skill: -260,
+  people: -180,
+  skill: -360,
 }
 
 const LAYER_OF: Record<NodeKind, LayerId> = {

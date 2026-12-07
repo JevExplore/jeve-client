@@ -3,7 +3,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 
-import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
+import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
 import type { Insets } from '../viewport'
 import { LAYER_Y, LAYERS, layerOf, layoutLayers, type LayerId, type Point3 } from './layered-layout'
 
@@ -31,6 +31,38 @@ const TAP_SLOP = 5
 const WIDTH = { base: 1.4, near: 2.2, path: 2 }
 /** 흐린 선 · 보통 선의 진하기 (배경색과 섞어서 흉내냄) */
 const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
+
+/**
+ * 위아래로 돌릴 수 있는 범위 — 거의 옆에서 보면 판이 선 하나로 눕고 같은 층 카드가 한 줄로 겹침
+ * (위에서 내려다보면 층이 한데 포개짐)
+ */
+const PHI_RANGE = { min: 0.45, max: 1.3 }
+/** 겹친 카드를 비켜 놓을 칸 (카드 높이 단위) — 제자리 · 한 칸 아래 · 위 · 두 칸 … */
+const NUDGE_STEPS = [0, 1, -1, 2, -2, 3, -3]
+const NUDGE_GAP = 4
+/** 고른 것 · 강조한 것이 먼저 제자리를 가짐 */
+const RANK: Record<NodeLook, number> = { sel: 0, hit: 1, normal: 2, dim: 3 }
+
+/** 화면에 놓을 카드 하나 (중심 x · y, 크기는 배율을 곱한 값) */
+interface Chip {
+  el: HTMLElement
+  id: string
+  x: number
+  y: number
+  depth: number
+  scale: number
+  w: number
+  h: number
+  dy: number
+  rank: number
+}
+
+/** 카드 a를 dy만큼 옮겼을 때 b와 겹치는 넓이 (안 겹치면 0) */
+const overlapArea = (a: Chip, dy: number, b: Chip) => {
+  const ox = (a.w + b.w) / 2 - Math.abs(a.x - b.x)
+  const oy = (a.h + b.h) / 2 + NUDGE_GAP / 2 - Math.abs(a.y + dy - (b.y + b.dy))
+  return ox > 0 && oy > 0 ? ox * oy : 0
+}
 
 interface Handlers {
   onBackgroundTap: () => void
@@ -159,6 +191,8 @@ export class LayeredScene {
   private dirty = true
   private drag: { x: number; y: number; moved: number; id: number } | null = null
   private tooltip: { el: HTMLElement; id: string } | null = null
+  /** 겹쳐서 위아래로 비켜 놓은 만큼 (px) — 돌릴 때 같은 쪽을 먼저 써서 덜 뜀 */
+  private nudge = new Map<string, number>()
 
   private readonly host: HTMLElement
   private readonly overlay: HTMLElement
@@ -439,7 +473,7 @@ export class LayeredScene {
     drag.y = event.clientY
     drag.moved += Math.abs(dx) + Math.abs(dy)
     this.theta -= dx * 0.005
-    this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, 0.35, Math.PI / 2 + 0.25)
+    this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
     this.host.style.cursor = 'grabbing'
     this.dirty = true
   }
@@ -522,8 +556,12 @@ export class LayeredScene {
       return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1, depth }
     }
 
+    // 1) 화면 자리 · 크기를 먼저 다 읽고 (읽기 · 쓰기를 섞으면 매번 다시 배치함)
+    const look = new Map(this.nodes.map((node) => [node.id, node.look]))
+    const chips: Chip[] = []
     for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)) {
-      const p = this.current.get(el.getAttribute(LAYER_NODE_ATTR)!)
+      const id = el.getAttribute(LAYER_NODE_ATTR)!
+      const p = this.current.get(id)
       if (!p) continue
       const s = project(p)
       if (s.behind) {
@@ -531,10 +569,47 @@ export class LayeredScene {
         continue
       }
       const scale = 0.82 + s.depth * 0.26
+      chips.push({
+        el,
+        id,
+        ...s,
+        scale,
+        w: el.offsetWidth * scale,
+        h: el.offsetHeight * scale,
+        dy: 0,
+        rank: RANK[look.get(id) ?? 'normal'],
+      })
+    }
+
+    // 2) 화면에서 겹치는 카드만 위아래로 비켜 놓음 (고른 · 강조한 · 앞쪽 카드가 제자리를 먼저 가짐)
+    //    돌릴 때 카드가 이리저리 뛰지 않게 지난번에 비킨 쪽부터 해 봄
+    chips.sort((a, b) => a.rank - b.rank || b.depth - a.depth)
+    const placed: Chip[] = []
+    const nudge = new Map<string, number>()
+    for (const chip of chips) {
+      const step = chip.h + NUDGE_GAP
+      const last = this.nudge.get(chip.id) ?? 0
+      const tries = [last, ...NUDGE_STEPS.map((k) => k * step)]
+      // 빈 자리가 없으면 가장 덜 겹치는 자리
+      let best = { dy: 0, cost: Infinity }
+      for (const dy of tries) {
+        const cost = placed.reduce((sum, other) => sum + overlapArea(chip, dy, other), 0)
+        if (cost < best.cost) best = { dy, cost }
+        if (cost === 0) break
+      }
+      chip.dy = best.dy
+      nudge.set(chip.id, chip.dy)
+      placed.push(chip)
+    }
+    this.nudge = nudge
+
+    // 3) 쓰기
+    for (const chip of chips) {
+      const { el } = chip
       el.style.visibility = 'visible'
-      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
-      el.style.zIndex = String(Math.round(s.depth * 1000))
-      el.style.setProperty('--layer-depth', s.depth.toFixed(2))
+      el.style.transform = `translate3d(${chip.x.toFixed(1)}px, ${(chip.y + chip.dy).toFixed(1)}px, 0) translate(-50%, -50%) scale(${chip.scale.toFixed(3)})`
+      el.style.zIndex = String(Math.round(chip.depth * 1000) + (chip.rank === 0 ? 2000 : 0))
+      el.style.setProperty('--layer-depth', chip.depth.toFixed(2))
     }
 
     // 층 이름표 — 판 왼쪽 앞 모서리 (돌려도 판에 붙어 있게)
@@ -559,7 +634,7 @@ export class LayeredScene {
       )
       if (p && card) {
         const s = project(p)
-        const top = s.y - card.offsetHeight / 2 - 10
+        const top = s.y + (this.nudge.get(this.tooltip.id) ?? 0) - card.offsetHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
       }
