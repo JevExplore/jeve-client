@@ -62,8 +62,10 @@ export function labelWidth(node: LayoutNode) {
 
 /** 고객사 무리 안에서 프로젝트 사이 간격 (해바라기 나선) */
 const SPIRAL_STEP = 34
+/** 판을 넓히는 몫 — 전체 맞춤은 이만큼 빼고 잡아서, 판만 커지고 카드 크기는 그대로 */
+export const PLANE_GROW = { x: 60, z: 80 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
-const PLANE_PAD = { x: 80, z: 120 }
+const PLANE_PAD = { x: 80 + PLANE_GROW.x, z: 120 + PLANE_GROW.z }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 const NO_CLIENT = '__none__'
 

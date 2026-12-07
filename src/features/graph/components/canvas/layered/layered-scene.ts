@@ -5,7 +5,15 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 
 import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
 import type { Insets } from '../viewport'
-import { LAYER_Y, LAYERS, layerOf, layoutLayers, type LayerId, type Point3 } from './layered-layout'
+import {
+  LAYER_Y,
+  LAYERS,
+  layerOf,
+  layoutLayers,
+  PLANE_GROW,
+  type LayerId,
+  type Point3,
+} from './layered-layout'
 
 /** 카드 · 층 이름표를 찾는 속성 (React가 그린 DOM에 붙임) */
 export const LAYER_NODE_ATTR = 'data-layer-node'
@@ -270,8 +278,12 @@ export class LayeredScene {
     const box = new THREE.Box3()
     if (whole) {
       box.set(
-        new THREE.Vector3(-this.half.x, Math.min(...ys), -this.half.z),
-        new THREE.Vector3(this.half.x, Math.max(...ys), this.half.z),
+        new THREE.Vector3(
+          -this.half.x + PLANE_GROW.x,
+          Math.min(...ys),
+          -this.half.z + PLANE_GROW.z,
+        ),
+        new THREE.Vector3(this.half.x - PLANE_GROW.x, Math.max(...ys), this.half.z - PLANE_GROW.z),
       )
     } else {
       for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
