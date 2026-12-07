@@ -44,6 +44,8 @@ export function describeLastAction(last: LastAction, context: StatusContext) {
       return last.message
     case 'reset':
       return '처음 결과 그래프로 돌아왔어요.'
+    case 'collapsed':
+      return `${nodes.get(last.id)?.name ?? ''}에서 펼친 ${last.removed.length}개를 접었어요.`
   }
 }
 

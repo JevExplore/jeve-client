@@ -27,7 +27,7 @@ import {
   type CanvasNode,
   type Highlight,
 } from '../utils/looks'
-import { explorerReducer, initialExplorerState } from './explorer-reducer'
+import { collapseTargets, explorerReducer, initialExplorerState } from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
@@ -489,6 +489,15 @@ export function useGraphExplorer(
     },
     /** 되돌릴 단계가 있는지 */
     canGoBack: state.back.length > 0,
+    /** 고른 노드에서 펼친 것을 접음 — 아직 안 온 이웃이 접은 뒤에 다시 펼쳐지지 않게 그 전 요청은 버림 */
+    collapse: () => {
+      if (!state.selectedId) return
+      generationRef.current++
+      pendingNeighborsRef.current.clear()
+      dispatch({ type: 'collapse', id: state.selectedId, filter })
+    },
+    /** 고른 노드에서 펼쳐 둔 게 있는지 */
+    canCollapse: state.selectedId !== null && collapseTargets(state, state.selectedId).size > 0,
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()

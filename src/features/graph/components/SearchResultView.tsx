@@ -14,6 +14,7 @@ import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
 import GraphPanel from './panel/GraphPanel'
 import GraphBackButton from './panel/GraphBackButton'
+import GraphCollapseButton from './panel/GraphCollapseButton'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
@@ -303,6 +304,10 @@ export default function SearchResultView({
                   const filter = explorer.back()
                   if (filter) setFilter(filter)
                 }}
+              />
+              <GraphCollapseButton
+                canCollapse={explorer.canCollapse}
+                onCollapse={explorer.collapse}
               />
               <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
             </div>

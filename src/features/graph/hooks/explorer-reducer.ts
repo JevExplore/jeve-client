@@ -33,6 +33,7 @@ export type LastAction =
   | { type: 'queried'; question: string }
   | { type: 'failed'; message: string }
   | { type: 'reset' }
+  | { type: 'collapsed'; id: string; removed: string[] }
 
 /** '+N' 묶음 카드를 눌러 펼쳤을 때 오른쪽 결과 인물 목록을 그 묶음 구성원으로만 좁히기 위한 정보 */
 export interface SelectedCluster {
@@ -65,6 +66,8 @@ export interface ExplorerState {
   clusterMode: 'auto' | 'on' | 'off'
   /** 눌러서 펼친 사람 묶음의 허브 id */
   openClusters: Set<string>
+  /** 노드마다 그 노드를 펼쳐서 새로 보이게 된 노드 — 접을 때 이것만 다시 숨김 */
+  expansions: Map<string, string[]>
   /** 뒤로 가기 — 노드를 펼치거나 질의하기 직전 모습 (최근 것이 끝) */
   back: Snapshot[]
   last: LastAction
@@ -83,6 +86,7 @@ type Snapshot = Pick<
   | 'query'
   | 'opened'
   | 'openClusters'
+  | 'expansions'
 > & { filter: GraphFilter }
 /** 뒤로 가기를 몇 단계까지 기억할지 */
 const BACK_LIMIT = 30
@@ -114,6 +118,8 @@ type ExplorerAction =
   | { type: 'pathOnly'; on: boolean }
   /** 직전 펼치기 · 질의 전으로 되돌림 */
   | { type: 'back' }
+  /** 고른 노드에서 펼친 것을 접음 (그 아래로 더 펼친 것까지) */
+  | { type: 'collapse'; id: string; filter: GraphFilter }
 
 export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   nodes: new Map(graph.nodes.map((n) => [n.id, n])),
@@ -129,6 +135,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => ({
   opened: new Set(),
   clusterMode: 'auto',
   openClusters: new Set(),
+  expansions: new Map(),
   back: [],
   last: { type: 'none' },
 })
@@ -161,9 +168,36 @@ const pushBack = (state: ExplorerState, filter: GraphFilter): Snapshot[] =>
       query: state.query,
       opened: state.opened,
       openClusters: state.openClusters,
+      expansions: state.expansions,
       filter,
     },
   ].slice(-BACK_LIMIT)
+
+/**
+ * 노드를 접으면 숨길 노드 — 그 노드를 펼쳐 나온 것과, 그것들을 또 펼쳐 나온 것까지
+ * 처음 검색 결과 · 질의 답 · 다른 노드를 펼쳐서도 나온 노드는 남김
+ */
+export function collapseTargets(state: ExplorerState, id: string): Set<string> {
+  const removed = new Set<string>()
+  const stack = [id]
+  const seen = new Set<string>()
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    if (seen.has(current)) continue
+    seen.add(current)
+    for (const child of state.expansions.get(current) ?? []) {
+      if (child === id || !state.visible.has(child)) continue
+      removed.add(child)
+      stack.push(child)
+    }
+  }
+  for (const [owner, list] of state.expansions) {
+    if (owner === id || removed.has(owner) || !state.visible.has(owner)) continue
+    for (const child of list) removed.delete(child)
+  }
+  for (const node of state.query?.nodes ?? []) removed.delete(node)
+  return removed
+}
 
 /** 누른 노드가 사업이면 그 사업, 프로젝트면 그 프로젝트의 사업을 엶 (묶어 두면 누른 프로젝트가 사업 안으로 사라짐) */
 function openFor(state: ExplorerState, id: string) {
@@ -260,7 +294,10 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       }
     case 'expanded': {
       const { merged, added } = merge(state, action.neighbors)
-      const next = { ...state, ...merged }
+      const expansions = new Map(state.expansions)
+      if (added.length > 0)
+        expansions.set(action.id, [...(expansions.get(action.id) ?? []), ...added])
+      const next = { ...state, ...merged, expansions }
       // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
       return {
         ...next,
@@ -325,9 +362,30 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         query: previous.query,
         opened: previous.opened,
         openClusters: previous.openClusters,
+        expansions: previous.expansions,
         back: state.back.slice(0, -1),
         queryVersion: state.queryVersion + 1,
         last: { type: 'none' },
+      }
+    }
+    case 'collapse': {
+      const removed = collapseTargets(state, action.id)
+      if (removed.size === 0) return state
+      const visible = new Set([...state.visible].filter((id) => !removed.has(id)))
+      const expansions = new Map(
+        [...state.expansions].filter(([owner]) => owner !== action.id && !removed.has(owner)),
+      )
+      // 접은 노드를 고른 채로 두고 화면을 다시 맞춤 (뒤로 가기로 다시 펼친 모습으로)
+      return {
+        ...state,
+        visible,
+        expansions,
+        selectedId: action.id,
+        selectedCluster: null,
+        openClusters: new Set([...state.openClusters].filter((hub) => !removed.has(hub))),
+        revealVersion: state.revealVersion + 1,
+        back: pushBack(state, action.filter),
+        last: { type: 'collapsed', id: action.id, removed: [...removed] },
       }
     }
   }
