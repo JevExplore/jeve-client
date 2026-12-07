@@ -1,0 +1,178 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+
+import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
+import KindMark from '../../shared/KindMark'
+import type { Insets } from '../viewport'
+import ZoomControls from '../ZoomControls'
+import { LAYERS, layerOf } from './layered-layout'
+import { LAYER_LABEL_ATTR, LayeredScene } from './layered-scene'
+import LayerNodeChip from './LayerNodeChip'
+
+interface LayeredGraphCanvasProps {
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
+  /** 화면을 맞출 때 꼭 보이게 할 노드 */
+  focusIds: string[]
+  /** 고른 노드 */
+  anchorId: string | null
+  /** 말풍선을 띄울 노드 */
+  hoveredId: string | null
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+  onNodeTap: (id: string) => void
+  onBackgroundTap: () => void
+  insets: Insets
+  /** 바뀌면 (질의 · 노드 누르기) 고른 노드와 이웃이 보이게 맞춤 */
+  fitKey: number
+  /** 바뀌면 (정렬 버튼) 처음 각도로 돌려 전체를 맞춤 */
+  tidyKey: number
+  renderTooltip: (id: string) => ReactNode
+  'aria-label': string
+}
+
+function canUseWebGL() {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 관계 그래프 2.5D 보기 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 층에 나눠 놓음
+ * 2D(GraphCanvas)와 같은 노드 · 선 · 강조를 받아서 그리기만 다름 (펼치기 · 필터 · 묶기는 useGraphExplorer 그대로)
+ */
+export default function LayeredGraphCanvas({
+  nodes,
+  edges,
+  focusIds,
+  anchorId,
+  hoveredId,
+  onHover,
+  onUnhover,
+  onNodeTap,
+  onBackgroundTap,
+  insets,
+  fitKey,
+  tidyKey,
+  renderTooltip,
+  'aria-label': ariaLabel,
+}: LayeredGraphCanvasProps) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const [scene, setScene] = useState<LayeredScene | null>(null)
+  // WebGL을 못 쓰는 브라우저면 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
+  const [supported] = useState(canUseWebGL)
+
+  useLayoutEffect(() => {
+    if (!supported || !hostRef.current || !overlayRef.current) return
+    const instance = new LayeredScene(hostRef.current, overlayRef.current)
+    setScene(instance)
+    return () => instance.destroy()
+  }, [supported])
+
+  useLayoutEffect(() => {
+    scene?.configure({ handlers: { onBackgroundTap }, insets })
+  }, [scene, onBackgroundTap, insets])
+
+  useLayoutEffect(() => {
+    scene?.sync(nodes, edges)
+  }, [scene, nodes, edges])
+
+  // 질의 · 노드 누르기 — 고른 노드가 있으면 그 노드와 이웃, 없으면 답(focusIds) 쪽으로
+  const focusRef = useRef(focusIds)
+  useLayoutEffect(() => {
+    focusRef.current = focusIds
+  }, [focusIds])
+  useLayoutEffect(() => {
+    if (fitKey > 0) scene?.fit(focusRef.current)
+  }, [scene, fitKey])
+
+  useLayoutEffect(() => {
+    if (tidyKey > 0) scene?.resetView()
+  }, [scene, tidyKey])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!scene || !host) return
+    const observer = new ResizeObserver(() => scene.resize())
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [scene])
+
+  const tooltip = hoveredId ? renderTooltip(hoveredId) : null
+  useLayoutEffect(() => {
+    scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? hoveredId : null)
+  }, [scene, tooltip, hoveredId])
+
+  // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
+  const focusing = Boolean(anchorId ?? hoveredId)
+  const counts = new Map(LAYERS.map(({ id }) => [id, 0]))
+  for (const node of nodes) {
+    const layer = layerOf(node.kind)
+    counts.set(layer, (counts.get(layer) ?? 0) + 1)
+  }
+
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      <div ref={hostRef} role="img" aria-label={ariaLabel} className="size-full cursor-grab" />
+
+      <div ref={overlayRef} className="pointer-events-none absolute inset-0">
+        {/* 빈 층은 이름표도 뺌 (판도 안 그림) */}
+        {LAYERS.filter(({ id }) => (counts.get(id) ?? 0) > 0).map(({ id, label, kinds }) => (
+          <div
+            key={id}
+            {...{ [LAYER_LABEL_ATTR]: id }}
+            aria-hidden
+            style={{ visibility: 'hidden' }}
+            className="absolute top-0 left-0 -ml-3 flex items-center gap-1.5 rounded-full border border-subtle bg-surface/90 py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap text-secondary shadow-float backdrop-blur-sm"
+          >
+            {kinds.map((kind) => (
+              <KindMark key={kind} kind={kind} />
+            ))}
+            <span>{label}</span>
+            <span className="text-placeholder tabular-nums">{counts.get(id)}</span>
+          </div>
+        ))}
+
+        {nodes.map((node) => (
+          <LayerNodeChip
+            key={node.id}
+            node={node}
+            showName={
+              node.card !== 'person' ||
+              node.look === 'sel' ||
+              node.look === 'hit' ||
+              (focusing && node.look === 'normal')
+            }
+            onTap={onNodeTap}
+            onHover={onHover}
+            onUnhover={onUnhover}
+          />
+        ))}
+
+        <div
+          ref={tooltipRef}
+          style={{ visibility: 'hidden' }}
+          className="absolute top-0 left-0 z-[2000]"
+        >
+          {tooltip}
+        </div>
+      </div>
+
+      {!supported && (
+        <p className="absolute inset-x-0 top-1/2 text-center text-body text-secondary">
+          이 브라우저에서는 2.5D 보기를 그릴 수 없어요. 자유나 열 배치로 봐 주세요.
+        </p>
+      )}
+
+      <ZoomControls
+        onZoomIn={() => scene?.zoomBy(1)}
+        onZoomOut={() => scene?.zoomBy(-1)}
+        onFit={() => scene?.resetView()}
+        className="absolute right-6 bottom-5"
+      />
+    </div>
+  )
+}

@@ -1,0 +1,103 @@
+import { memo } from 'react'
+
+import { cn } from '@/common/utils/cn'
+
+import type { CardKind } from '../../../constants'
+import type { CanvasNode, NodeLook } from '../../../utils/looks'
+import KindMark from '../../shared/KindMark'
+import { LAYER_NODE_ATTR } from './layered-scene'
+
+/** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
+const SHELL: Record<CardKind, string> = {
+  result: 'rounded-full border-graph-person/45 bg-surface',
+  person: 'rounded-full border-graph-participant bg-surface',
+  project: 'rounded-xs border-graph-project/70 bg-graph-project-subtle',
+  program: 'rounded-md border-graph-business bg-graph-business-subtle',
+  client: 'rounded-lg border-graph-client bg-graph-client-subtle',
+  domain: 'rounded-md border-border-strong bg-surface',
+  skill: 'rounded-full border-graph-skill/40 bg-graph-skill-subtle',
+}
+
+const LOOK: Record<NodeLook, string> = {
+  normal: '',
+  sel: 'border-graph-selected ring-2 ring-graph-selected',
+  hit: 'border-graph-person ring-2 ring-graph-person',
+  dim: 'opacity-20',
+}
+
+/** 글자 굵기 — 위층(조직)일수록 굵게, 결과 인물은 굵게 */
+const TEXT: Record<CardKind, string> = {
+  result: 'text-small-strong text-primary',
+  person: 'text-small text-secondary',
+  project: 'text-small-medium text-primary',
+  program: 'text-small-strong text-primary',
+  client: 'text-small-strong text-primary',
+  domain: 'text-small-strong text-primary',
+  skill: 'text-small-medium text-primary',
+}
+
+interface LayerNodeChipProps {
+  node: CanvasNode
+  /** false면 점만 (다른 참여자가 많을 때 이름이 겹치지 않게) */
+  showName: boolean
+  onTap: (id: string) => void
+  onHover: (id: string) => void
+  onUnhover: (id: string) => void
+}
+
+/**
+ * 2.5D 층 위의 노드 — 자리는 LayeredScene이 화면 좌표로 옮김 (앞쪽일수록 크고 진하게)
+ * 키보드로는 오른쪽 결과 인물 · 필터 패널로 같은 결과를 다룸 (2D 카드와 같음)
+ */
+function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeChipProps) {
+  const { cluster } = node
+  return (
+    <div
+      {...{ [LAYER_NODE_ATTR]: node.id }}
+      aria-hidden
+      style={{ visibility: 'hidden' }}
+      className="pointer-events-auto absolute top-0 left-0 cursor-pointer will-change-transform"
+      onClick={() => onTap(node.id)}
+      onMouseEnter={() => onHover(node.id)}
+      onMouseLeave={() => onUnhover(node.id)}
+    >
+      {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음 */}
+      <div
+        style={{ opacity: 'calc(0.55 + var(--layer-depth, 1) * 0.45)' }}
+        className={cn('transition-opacity', node.look === 'dim' && LOOK.dim)}
+      >
+        {showName || cluster ? (
+          <div
+            className={cn(
+              'flex max-w-56 items-center gap-1.5 border px-2.5 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color] hover:shadow-card',
+              SHELL[node.card],
+              cluster && 'border-brand bg-surface shadow-selected',
+              node.look !== 'dim' && LOOK[node.look],
+            )}
+          >
+            <KindMark kind={node.card} />
+            <span className={cn('truncate', TEXT[node.card])}>
+              {cluster ? cluster.hubName : node.name}
+            </span>
+            {cluster && (
+              <span className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong text-on-brand tabular-nums">
+                +{cluster.count}
+              </span>
+            )}
+          </div>
+        ) : (
+          // 이름 없이 점만 — 올리면 이름이 보이게 (말풍선은 결과 인물만)
+          <div className="group relative flex size-4 items-center justify-center">
+            <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float transition-transform group-hover:scale-150" />
+            <span className="absolute top-full mt-0.5 hidden rounded-xs bg-surface/95 px-1.5 text-caption whitespace-nowrap text-secondary shadow-float group-hover:block">
+              {node.name}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 노드가 그대로면 (자리만 바뀔 때) 다시 그리지 않음 */
+export default memo(LayerNodeChip)
