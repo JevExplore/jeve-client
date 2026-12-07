@@ -158,6 +158,10 @@ export class LayeredScene {
   /** 지금 자리(그리는 자리) · 가야 할 자리 — 펼치면 새 자리로 미끄러지듯 옮김 */
   private current = new Map<string, Point3>()
   private goal = new Map<string, Point3>()
+  /** 배치가 정한 자리 (끌어 옮긴 것 빼고) — 정렬하면 여기로 돌아감 */
+  private laidOut = new Map<string, Point3>()
+  /** 끌어 옮긴 노드의 자리 (제 층 판 위 x · z) — 정렬 전까지, 펼쳐도 그대로 */
+  private pinned = new Map<string, { x: number; z: number }>()
   private nodes: CanvasNode[] = []
   private half = { x: 260, z: 180 }
   /** 노드가 있는 층 (빈 층은 판을 안 그리고 맞출 때도 뺌 — 층 높이는 그대로 둬서 펼쳐도 자리가 안 바뀜) */
@@ -182,6 +186,18 @@ export class LayeredScene {
     id: number
     mode: 'rotate' | 'pan'
   } | null = null
+  /** 카드 끌기 — 제 층 판 위로만 옮김. grab: 누른 곳과 카드 가운데의 차이 (월드) */
+  private nodeDrag: {
+    id: string
+    pointerId: number
+    x: number
+    y: number
+    moved: number
+    grab: { x: number; z: number } | null
+  } | null = null
+  /** 카드를 끌고 놓으면 바로 뒤 click은 누르기가 아님 */
+  private swallowClick = false
+  private readonly raycaster = new THREE.Raycaster()
   private tooltip: { el: HTMLElement; id: string } | null = null
   private collapse: { el: HTMLElement; id: string } | null = null
 
@@ -201,6 +217,9 @@ export class LayeredScene {
     this.resize()
 
     host.addEventListener('pointerdown', this.onPointerDown)
+    overlay.addEventListener('pointerdown', this.onNodePointerDown)
+    // 끌고 놓은 뒤의 click이 React 카드 누르기까지 가지 않게 (위쪽 루트까지 안 올라가게 여기서 막음)
+    overlay.addEventListener('click', this.onOverlayClick, true)
     window.addEventListener('pointermove', this.onPointerMove)
     window.addEventListener('pointerup', this.onPointerUp)
     host.addEventListener('wheel', this.onWheel, { passive: false })
@@ -218,7 +237,8 @@ export class LayeredScene {
     const first = this.nodes.length === 0
     this.nodes = nodes
     const layout = layoutLayers(nodes, edges)
-    this.goal = layout.positions
+    this.laidOut = layout.positions
+    this.goal = this.withPins()
     // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
     for (const [id, p] of layout.positions) {
       if (this.current.has(id)) continue
@@ -338,6 +358,24 @@ export class LayeredScene {
     return { target, radius }
   }
 
+  /** 배치 자리에 끌어 옮긴 자리를 덮음 (사라진 노드의 자리는 버림) */
+  private withPins() {
+    const goal = new Map(this.laidOut)
+    for (const [id, pin] of this.pinned) {
+      const p = goal.get(id)
+      if (p) goal.set(id, { ...p, x: pin.x, z: pin.z })
+      else this.pinned.delete(id)
+    }
+    return goal
+  }
+
+  /** 정렬 — 끌어 옮긴 자리를 버리고 배치대로 돌린 뒤 전체를 맞춤 */
+  tidy() {
+    this.pinned.clear()
+    this.goal = this.withPins()
+    this.resetView()
+  }
+
   /** 처음 보는 각도로 돌리고 전체를 맞춤 */
   resetView() {
     this.fit([], true)
@@ -390,6 +428,8 @@ export class LayeredScene {
   destroy() {
     cancelAnimationFrame(this.frame)
     this.host.removeEventListener('pointerdown', this.onPointerDown)
+    this.overlay.removeEventListener('pointerdown', this.onNodePointerDown)
+    this.overlay.removeEventListener('click', this.onOverlayClick, true)
     window.removeEventListener('pointermove', this.onPointerMove)
     window.removeEventListener('pointerup', this.onPointerUp)
     this.host.removeEventListener('wheel', this.onWheel)
@@ -470,6 +510,66 @@ export class LayeredScene {
     this.view = null
   }
 
+  private onNodePointerDown = (event: PointerEvent) => {
+    // 카드 밖에서 놓아 click이 안 왔으면 남은 표시를 지움
+    this.swallowClick = false
+    if (event.button !== 0) return
+    const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
+    const id = el?.getAttribute(LAYER_NODE_ATTR)
+    if (!id || !this.current.has(id)) return
+    this.nodeDrag = {
+      id,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: 0,
+      grab: null,
+    }
+    this.view = null
+  }
+
+  private onOverlayClick = (event: MouseEvent) => {
+    if (!this.swallowClick) return
+    this.swallowClick = false
+    event.stopPropagation()
+  }
+
+  /** 화면 점(px)이 높이 y인 층 판에 닿는 곳 (판과 나란히 볼 때는 없음) */
+  private hitLayer(clientX: number, clientY: number, y: number) {
+    const rect = this.host.getBoundingClientRect()
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
+    )
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y)
+    return this.raycaster.ray.intersectPlane(plane, new THREE.Vector3())
+  }
+
+  /** 카드를 끈 대로 제 층 판 위에서 옮김 (판 밖으로는 안 나감) */
+  private moveNode(event: PointerEvent) {
+    const drag = this.nodeDrag!
+    drag.moved += Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y)
+    drag.x = event.clientX
+    drag.y = event.clientY
+    if (drag.moved < TAP_SLOP) return
+    const p = this.current.get(drag.id)
+    if (!p) return
+    const hit = this.hitLayer(event.clientX, event.clientY, p.y)
+    if (!hit) return
+    drag.grab ??= { x: p.x - hit.x, z: p.z - hit.z }
+    const x = THREE.MathUtils.clamp(hit.x + drag.grab.x, -this.half.x, this.half.x)
+    const z = THREE.MathUtils.clamp(hit.z + drag.grab.z, -this.half.z, this.half.z)
+    this.pinned.set(drag.id, { x, z })
+    p.x = x
+    p.z = z
+    const g = this.goal.get(drag.id)
+    if (g) this.goal.set(drag.id, { ...g, x, z })
+    this.overlay.style.cursor = 'grabbing'
+    this.updateEdges()
+    this.dirty = true
+  }
+
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
@@ -493,6 +593,10 @@ export class LayeredScene {
   }
 
   private onPointerMove = (event: PointerEvent) => {
+    if (this.nodeDrag?.pointerId === event.pointerId) {
+      this.moveNode(event)
+      return
+    }
     const drag = this.drag
     if (!drag || drag.id !== event.pointerId) return
     const dx = event.clientX - drag.x
@@ -512,6 +616,14 @@ export class LayeredScene {
   }
 
   private onPointerUp = (event: PointerEvent) => {
+    const nodeDrag = this.nodeDrag
+    if (nodeDrag?.pointerId === event.pointerId) {
+      this.nodeDrag = null
+      this.overlay.style.cursor = ''
+      // 끌었으면 뒤따르는 click은 누르기(펼치기)가 아님
+      this.swallowClick = nodeDrag.moved >= TAP_SLOP
+      return
+    }
     const drag = this.drag
     if (!drag || drag.id !== event.pointerId) return
     this.drag = null

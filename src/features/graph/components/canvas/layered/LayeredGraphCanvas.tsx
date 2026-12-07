@@ -97,7 +97,7 @@ export default function LayeredGraphCanvas({
   }, [scene, fitKey])
 
   useLayoutEffect(() => {
-    if (tidyKey > 0) scene?.resetView()
+    if (tidyKey > 0) scene?.tidy()
   }, [scene, tidyKey])
 
   useEffect(() => {
@@ -192,7 +192,7 @@ export default function LayeredGraphCanvas({
 
       {supported && (
         <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
-          끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 옮기기 · 휠 당기기
+          끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 화면 옮기기 · 카드 끌기 자리 옮기기 · 휠 당기기
         </p>
       )}
 
