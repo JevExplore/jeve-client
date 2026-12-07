@@ -355,7 +355,8 @@ export function useGraphExplorer(
     recorded.graph.edges === state.edges &&
     recorded.graph.visible === state.visible &&
     recorded.graph.visibleEdges === state.visibleEdges &&
-    recorded.graph.opened === state.opened
+    recorded.graph.opened === state.opened &&
+    recorded.graph.openClusters === state.openClusters
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
   // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
   // 고른 노드와 이웃도 카드는 또렷하게 그리니 빼고 셈 (마우스를 올린 노드는 잠깐이라 안내가 깜빡이지 않게 그대로)

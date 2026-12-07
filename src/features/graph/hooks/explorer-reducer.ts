@@ -30,6 +30,7 @@ export interface HistoryTurn {
     | 'visible'
     | 'visibleEdges'
     | 'opened'
+    | 'openClusters'
     | 'expansions'
   >
   /** 물었을 때의 필터. 기록으로 돌아가면 필터도 이걸로 되돌림 (지금 필터로 거르면 기록과 그래프가 달라짐) */
@@ -371,6 +372,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         seedNodeIds,
         seedEdgeIds,
         opened: state.opened,
+        openClusters: state.openClusters,
         expansions: state.expansions,
       }
       const { result, askedAt, filter } = action

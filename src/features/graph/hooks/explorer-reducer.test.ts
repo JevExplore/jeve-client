@@ -270,4 +270,29 @@ describe('explorerReducer collapse — 사업 · 사람 묶음', () => {
     const collapsed = explorerReducer(opened, { type: 'collapse', id: 'PRJ-1', filter })
     expect(collapsed.openClusters.has('PRJ-1')).toBe(false)
   })
+
+  it('묶음을 연 채 후속 질문을 한 뒤 접더라도 질문 기록을 복원하면 열었던 묶음이 돌아옴', () => {
+    const opened = explorerReducer(initialExplorerState(baseGraph), {
+      type: 'openCluster',
+      cluster: { hubId: 'PRJ-1', hubName: 'A은행 차세대', memberIds: ['P-1'] },
+      filter,
+    })
+    const queried = explorerReducer(opened, {
+      type: 'queried',
+      result: {
+        question: 'PM은 누구야',
+        scope: 'result',
+        notes: [],
+        items: [],
+        graph: { nodes: [], edges: [] },
+      },
+      askedAt: new Date('2026-12-07T00:00:00Z'),
+      filter,
+    })
+    const collapsed = explorerReducer(queried, { type: 'collapse', id: 'PRJ-1', filter })
+    expect(collapsed.openClusters.has('PRJ-1')).toBe(false)
+
+    const restored = explorerReducer(collapsed, { type: 'restore', turn: 1, filter })
+    expect(restored.openClusters.has('PRJ-1')).toBe(true)
+  })
 })
