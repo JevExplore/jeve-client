@@ -527,8 +527,6 @@ export class LayeredScene {
 
   private onPointerDown = (event: PointerEvent) => {
     if (event.button > 2) return
-    // 카드 위에서 누르면 카드 누르기 (React) — 돌리기 시작 안 함
-    if ((event.target as HTMLElement).closest(`[${LAYER_NODE_ATTR}], button`)) return
     const mode = event.button === 0 && !event.shiftKey ? 'rotate' : 'pan'
     this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId, mode }
     this.view = null
@@ -540,14 +538,16 @@ export class LayeredScene {
     if (event.button !== 0) return
     const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     const id = el?.getAttribute(LAYER_NODE_ATTR)
-    if (!id || !this.current.has(id)) return
+    const point = id ? this.current.get(id) : undefined
+    if (!id || !point) return
+    const start = this.hitLayer(event.clientX, event.clientY, point.y)
     this.nodeDrag = {
       id,
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       moved: 0,
-      grab: null,
+      grab: start ? { x: point.x - start.x, z: point.z - start.z } : null,
     }
     this.view = null
   }
