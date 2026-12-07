@@ -186,7 +186,7 @@ export default function LayeredGraphCanvas({
 
       {!supported && (
         <p className="absolute inset-x-0 top-1/2 text-center text-body text-secondary">
-          이 브라우저에서는 2.5D 보기를 그릴 수 없어요. 자유나 열 배치로 봐 주세요.
+          이 브라우저에서는 2.5D 보기를 그릴 수 없어요. 자유나 줄 배치로 봐 주세요.
         </p>
       )}
 
