@@ -10,7 +10,7 @@ import { LAYER_NODE_ATTR } from './layered-scene'
 const SHELL: Record<CardKind, string> = {
   result: 'rounded-full border-graph-person/45 bg-surface',
   person: 'rounded-full border-graph-participant bg-surface',
-  project: 'rounded-xs border-graph-project/70 bg-graph-project-subtle',
+  project: 'rounded-xs border-graph-project bg-graph-project-subtle',
   program: 'rounded-md border-graph-business bg-graph-business-subtle',
   client: 'rounded-lg border-graph-client bg-graph-client-subtle',
   domain: 'rounded-md border-border-strong bg-surface',
@@ -36,7 +36,7 @@ const NEAR: Partial<Record<CardKind, string>> = {
 const TEXT: Record<CardKind, string> = {
   result: 'text-small-strong text-primary',
   person: 'text-small text-secondary',
-  project: 'text-small-medium text-primary',
+  project: 'text-small-strong text-primary',
   program: 'text-small-strong text-primary',
   client: 'text-small-strong text-primary',
   domain: 'text-small-strong text-primary',
@@ -70,7 +70,7 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
     >
       {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음
           흐리게는 안쪽 div에 (같은 div면 인라인 opacity가 opacity-20을 덮음) */}
-      <div style={{ opacity: 'calc(0.55 + var(--layer-depth, 1) * 0.45)' }}>
+      <div style={{ opacity: 'calc(0.8 + var(--layer-depth, 1) * 0.2)' }}>
         <div className={cn('transition-opacity', node.look === 'dim' && LOOK.dim)}>
           {showName || cluster ? (
             <div
