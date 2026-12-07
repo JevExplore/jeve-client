@@ -283,7 +283,11 @@ export default function SearchResultView({
           toolbar={
             <GraphToolbar
               mode={mode}
-              onModeChange={setMode}
+              onModeChange={(nextMode) => {
+                if (nextMode === mode) return
+                setTidyKey(0)
+                setMode(nextMode)
+              }}
               pathOnly={explorer.pathOnly}
               onPathOnlyChange={explorer.setPathOnly}
               onTidy={() => setTidyKey((key) => key + 1)}
