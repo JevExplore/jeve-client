@@ -236,6 +236,7 @@ export class LayeredScene {
     // 카드 위에서 굴려도 당기기 (카드는 누르기 · 올리기를 받느라 바탕까지 휠이 안 감)
     overlay.addEventListener('wheel', this.onWheel, { passive: false })
     host.addEventListener('contextmenu', this.onContextMenu)
+    overlay.addEventListener('contextmenu', this.onContextMenu)
     this.loop()
   }
 
@@ -254,6 +255,13 @@ export class LayeredScene {
       this.layoutKey = nextKey
       const layout = layoutLayers(nodes, edges)
       this.laidOut = layout.positions
+      // 판이 줄어들면 이전에 가장자리로 옮겨 둔 카드가 전체 보기 밖으로 나가지 않게 새 맞춤 범위 안으로 보정
+      const maxX = Math.max(0, layout.halfX - PLANE_GROW.x - FIT_PAD.x)
+      const maxZ = Math.max(0, layout.halfZ - PLANE_GROW.z - FIT_PAD.z)
+      for (const pin of this.pinned.values()) {
+        pin.x = THREE.MathUtils.clamp(pin.x, -maxX, maxX)
+        pin.z = THREE.MathUtils.clamp(pin.z, -maxZ, maxZ)
+      }
       this.goal = this.withPins()
       // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
       for (const [id, p] of layout.positions) {
@@ -453,6 +461,7 @@ export class LayeredScene {
     this.host.removeEventListener('wheel', this.onWheel)
     this.overlay.removeEventListener('wheel', this.onWheel)
     this.host.removeEventListener('contextmenu', this.onContextMenu)
+    this.overlay.removeEventListener('contextmenu', this.onContextMenu)
     for (const batch of Object.values(this.batches)) batch.dispose()
     this.disposePlanes()
     this.renderer.dispose()
@@ -535,11 +544,16 @@ export class LayeredScene {
   private onNodePointerDown = (event: PointerEvent) => {
     // 카드 밖에서 놓아 click이 안 왔으면 남은 표시를 지움
     this.swallowClick = false
-    if (event.button !== 0) return
     const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     const id = el?.getAttribute(LAYER_NODE_ATTR)
     const point = id ? this.current.get(id) : undefined
     if (!id || !point) return
+    // 카드 위에서도 오른쪽 · 가운데 · Shift+왼쪽 끌기는 화면 이동으로 처리
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
+      this.onPointerDown(event)
+      return
+    }
+    if (event.button !== 0) return
     const start = this.hitLayer(event.clientX, event.clientY, point.y)
     this.nodeDrag = {
       id,
@@ -652,6 +666,10 @@ export class LayeredScene {
     if (!drag || drag.id !== event.pointerId) return
     this.drag = null
     this.host.style.cursor = ''
+    if (drag.mode === 'pan') {
+      if (drag.moved >= TAP_SLOP) this.swallowClick = event.button === 0
+      return
+    }
     if (drag.moved < TAP_SLOP && event.button === 0) this.handlers.onBackgroundTap()
   }
 
