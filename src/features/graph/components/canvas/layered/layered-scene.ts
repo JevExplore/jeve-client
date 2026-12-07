@@ -271,14 +271,18 @@ export class LayeredScene {
         pin.z = THREE.MathUtils.clamp(pin.z, -layout.halfZ, layout.halfZ)
       }
       this.goal = this.withPins()
-      // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
+      // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (첫 배치거나 이어진 노드가 없으면 제자리)
       for (const [id, p] of layout.positions) {
         if (this.current.has(id)) continue
+        if (first) {
+          this.current.set(id, { ...p })
+          continue
+        }
         const from = edges
           .map((e) => (e.source === id ? e.target : e.target === id ? e.source : null))
           .map((other) => (other ? this.current.get(other) : undefined))
           .find((q) => q !== undefined)
-        this.current.set(id, from && !first ? { x: from.x, y: p.y, z: from.z } : { ...p })
+        this.current.set(id, from ? { x: from.x, y: p.y, z: from.z } : { ...p })
       }
       for (const id of [...this.current.keys()]) if (!this.goal.has(id)) this.current.delete(id)
 
@@ -426,8 +430,8 @@ export class LayeredScene {
       for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
       box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
     }
-    const theta = whole ? VIEW.theta : this.theta
-    const phi = whole ? VIEW.phi : this.phi
+    const theta = whole ? VIEW.theta : (this.view?.theta ?? this.theta)
+    const phi = whole ? VIEW.phi : (this.view?.phi ?? this.phi)
     const framed = this.framing(box, theta, phi, whole)
     if (whole) this.baseRadius = framed.radius
     this.moveCamera({ ...framed, theta, phi }, animate)
