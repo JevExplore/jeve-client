@@ -8,8 +8,16 @@ import GraphCanvas from './GraphCanvas'
 import PersonTooltip from './PersonTooltip'
 import type { Insets } from './viewport'
 
-/** 2.5D는 three.js가 커서 고를 때만 불러옴 */
-const LayeredGraphCanvas = lazy(() => import('./layered/LayeredGraphCanvas'))
+/** 2.5D는 three.js가 커서 고를 때만 불러옴 (배포 직후 청크 404 등 실패 시 전체 화면 대신 안내만 표시) */
+const LayeredGraphCanvas = lazy(() =>
+  import('./layered/LayeredGraphCanvas').catch(() => ({
+    default: () => (
+      <p className="absolute inset-x-0 top-1/2 text-center text-body text-secondary">
+        2.5D 보기를 불러오지 못했어요. 자유나 줄 배치로 봐 주세요.
+      </p>
+    ),
+  })),
+)
 
 /** 탐색 상태에서 그래프에 필요한 것만 (useGraphExplorer 반환값 전체에 묶이지 않게) */
 interface ExplorerView {
