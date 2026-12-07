@@ -346,7 +346,7 @@ export function packPeople(
   const top = Math.min(...ys)
   const bottom = Math.max(...ys)
 
-  // 이어진 위 줄 노드 중 가장 가까운 줄 · 가장 왼쪽 — 없으면 혼자 무리
+  // 이어진 위 줄 노드 중 가장 가까운 줄 · 가장 왼쪽 — 없으면 위쪽 연결 없는 인물끼리 한 무리로
   const anchorOf = (id: string) =>
     neighborsOf(id)
       .filter((other) => positions.has(other) && COLUMN[kindOfId(other)] < COLUMN.person)
@@ -354,10 +354,11 @@ export function packPeople(
         (a, b) =>
           COLUMN[kindOfId(b)] - COLUMN[kindOfId(a)] || positions.get(a)!.x - positions.get(b)!.x,
       )[0]
-  const groups = new Map<string, { anchor?: string; x: number; ids: string[] }>()
+  const unanchored = Symbol()
+  const groups = new Map<string | symbol, { anchor?: string; x: number; ids: string[] }>()
   for (const id of people) {
     const anchor = anchorOf(id)
-    const key = anchor ?? `self:${id}`
+    const key = anchor ?? unanchored
     const x = positions.get(anchor ?? id)!.x
     const group = groups.get(key)
     if (group) group.ids.push(id)

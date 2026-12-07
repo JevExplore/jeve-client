@@ -120,4 +120,19 @@ describe('packPeople', () => {
   it('사람 줄이 두꺼워진 만큼 아래 줄을 내림', () => {
     expect(result.get('S1')!.y).toBe(700 + 3 * (h + 16) - 200)
   })
+
+  it('위쪽 연결이 없는 인물(기술만 연결)도 한 무리로 모아 여러 줄로 접음', () => {
+    const skillOnlyPositions = new Map([
+      ...people.map((id, i) => [id, { x: i * 192, y: 300 }] as const),
+      ['S1', { x: 2800, y: 500 }],
+    ])
+    const skillOnly = packPeople(skillOnlyPositions, kind, (id) =>
+      id.startsWith('H') ? ['S1'] : people,
+    )
+    const ys = new Set(people.map((id) => skillOnly.get(id)!.y))
+    expect(ys).toEqual(new Set([0, 1, 2, 3].map((row) => 300 + row * (h + 16))))
+    const xs = people.map((id) => skillOnly.get(id)!.x)
+    // 30명을 4줄 × 8칸으로 배치 → 가로 폭은 7 * (w + 16)
+    expect(Math.max(...xs) - Math.min(...xs)).toBe(7 * (w + 16))
+  })
 })
