@@ -10,8 +10,8 @@ import SkillCard from './SkillCard'
 
 const LOOK: Record<NodeLook, string> = {
   normal: '',
-  // 고름 — 범례에 없는 색 (남색이면 프로젝트 테두리와 구별이 안 됨)
-  sel: 'border-graph-selected ring-2 ring-graph-selected',
+  // 고름 — 두꺼운 선택 테두리 + 그림자
+  sel: 'border-graph-selected ring-2 ring-graph-selected shadow-popover',
   // 질의에 맞음 — 결과와 같은 빨강 (graph-lab 'hit')
   hit: 'border-graph-person ring-2 ring-graph-person',
   // 올리거나 고른 노드와 이어진 인물 — 새 색 없이 제 테두리를 진하게 (NEAR)

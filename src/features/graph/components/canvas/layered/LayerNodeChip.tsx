@@ -19,7 +19,7 @@ const SHELL: Record<CardKind, string> = {
 
 const LOOK: Record<NodeLook, string> = {
   normal: '',
-  sel: 'border-graph-selected ring-2 ring-graph-selected',
+  sel: 'border-graph-selected ring-2 ring-graph-selected shadow-popover',
   hit: 'border-graph-person ring-2 ring-graph-person',
   // 이어진 인물 — 새 색 없이 제 테두리를 진하게 (NEAR)
   near: '',
