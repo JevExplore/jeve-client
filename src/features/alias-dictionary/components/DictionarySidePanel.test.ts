@@ -66,6 +66,8 @@ it('닫은 초안을 비우고, 편집 도중 다른 관리자가 등록한 별�
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(container.querySelector('li')?.textContent).toContain('타인 별칭')
+    act(edit)
+    expect(input().value).toBe('내 별칭')
     await act(async () =>
       [...container.querySelectorAll('button')]
         .find((button) => button.textContent === '저장')!

@@ -106,7 +106,7 @@ export function useDictionaryData() {
   const editing = panel?.mode === 'edit' ? panel.entry : null
 
   const openEdit = (entry: DictionaryEntry) => {
-    if (savingRef.current) return
+    if (savingRef.current || isSameEditPanel(panel, entry)) return
     pickRequestRef.current += 1
     setPickingCode(false)
     setSaveError(null)
