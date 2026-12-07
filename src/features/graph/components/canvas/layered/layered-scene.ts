@@ -120,7 +120,7 @@ class EdgeBatch {
     })
   }
 
-  /** 끝점이 움직이면 다시 넣음 (LineSegmentsGeometry는 길이가 바뀌면 새로 만들어야 함) */
+  /** 끝점이 움직이거나 색이 바뀌면 반영 (선분 수가 같으면 기존 버퍼를 재사용해 할당을 줄임) */
   update(at: (id: string) => Point3 | undefined) {
     const points: number[] = []
     const colors: number[] = []
@@ -133,12 +133,25 @@ class EdgeBatch {
     })
     this.mesh.visible = points.length > 0
     if (points.length === 0) return
-    this.geometry.dispose()
-    const geometry = new LineSegmentsGeometry()
-    geometry.setPositions(points)
-    geometry.setColors(colors)
-    this.geometry = geometry
-    this.mesh.geometry = geometry
+    const segmentCount = points.length / 6
+    const positions = this.geometry.getAttribute('instanceStart') as
+      THREE.InterleavedBufferAttribute | undefined
+    const shades = this.geometry.getAttribute('instanceColorStart') as
+      THREE.InterleavedBufferAttribute | undefined
+    if (positions && shades && this.geometry.instanceCount === segmentCount) {
+      positions.data.array.set(points)
+      shades.data.array.set(colors)
+      positions.data.needsUpdate = true
+      shades.data.needsUpdate = true
+      this.geometry.computeBoundingSphere()
+    } else {
+      this.geometry.dispose()
+      const geometry = new LineSegmentsGeometry()
+      geometry.setPositions(points)
+      geometry.setColors(colors)
+      this.geometry = geometry
+      this.mesh.geometry = geometry
+    }
     if (this.material.dashed) this.mesh.computeLineDistances()
   }
 
