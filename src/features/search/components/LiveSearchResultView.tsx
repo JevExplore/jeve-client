@@ -95,6 +95,7 @@ interface LiveSearchResultViewProps {
   savedSelection?: { steps: ReplayStep[]; current: number }
   onPickSavedStep?: (step: number) => void
   failedReplaySteps?: ReadonlySet<number>
+  followUpBlocked?: string
   /** 그래프 응답이면 그래프에 든 인물, 아니면 null */
   resolveGraph?: (turn: SearchTurn) => GraphTurnView | null
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
@@ -199,6 +200,7 @@ export default function LiveSearchResultView({
   savedSelection,
   onPickSavedStep,
   failedReplaySteps,
+  followUpBlocked,
   resolveGraph,
   GraphTurn,
 }: LiveSearchResultViewProps) {
@@ -274,7 +276,11 @@ export default function LiveSearchResultView({
   const activeHistoryIndex = savedSelection
     ? savedSelection.steps.findIndex((step) => step.step === savedSelection.current)
     : earlierCount + activeIdx
-  const followUpHint = `마지막 단계(${turnHistoryEntries.length}단계)에서 이어서 물어보세요`
+  const followUpHint =
+    followUpBlocked ??
+    (viewingEarlierTurn
+      ? `마지막 단계(${turnHistoryEntries.length}단계)에서 이어서 물어보세요`
+      : undefined)
   const graphView = useMemo(
     () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
     [resolveGraph, GraphTurn, currentTurn],
@@ -287,14 +293,14 @@ export default function LiveSearchResultView({
   // 그래프 화면: 순위 값(top_n)·표 값은 답 자체라 바로 보이고, 그래프에 안 뜬 결과 인물(find)만 버튼으로 접음
   const showSupplementalRows = !graphView || displayedRows.length > 0
   const showFollowUpForm = !graphView
-  const showFollowUps = showFollowUpForm && !viewingEarlierTurn && followUps.length > 0
+  const showFollowUps = showFollowUpForm && !followUpHint && followUps.length > 0
   const supplementToggle =
     graphView && shapeType === 'find' && displayedRows.length > 0
       ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
       : null
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
-    if (pending || viewingEarlierTurn) return
+    if (pending || followUpHint) return
     const parsed = questionTextSchema.safeParse(rawQuestion)
     if (!parsed.success) return
 
@@ -429,8 +435,7 @@ export default function LiveSearchResultView({
   /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (마지막 단계에 이어서 질문 기록에 저장, 답은 새 단계 탭) */
   const askFromGraph = (question: string) => {
     // 이전 단계 탭에서는 보고 있는 그래프와 서버가 이어 붙일 마지막 단계가 달라서 막음
-    if (viewingEarlierTurn || pending || !questionTextSchema.safeParse(question).success)
-      return false
+    if (followUpHint || pending || !questionTextSchema.safeParse(question).success) return false
     void submitFollowUp(question, sessionExpired)
     return true
   }
@@ -560,7 +565,7 @@ export default function LiveSearchResultView({
               current: activeHistoryIndex,
               onPick: pickHistoryEntry,
             }}
-            askDisabledHint={viewingEarlierTurn ? followUpHint : undefined}
+            askDisabledHint={followUpHint}
           />
         </div>
       )}
@@ -713,19 +718,18 @@ export default function LiveSearchResultView({
           onSubmit={onSubmit}
           className="mt-auto flex flex-col gap-1.5 rounded-composer border border-subtle bg-surface px-4 py-3 shadow-composer focus-within:border-strong"
         >
-          {viewingEarlierTurn && <p className="text-label-nav text-placeholder">{followUpHint}</p>}
+          {followUpHint && <p className="text-label-nav text-placeholder">{followUpHint}</p>}
           <div className="flex items-end gap-3">
             <textarea
               rows={1}
               maxLength={QUESTION_MAX}
-              disabled={pending || viewingEarlierTurn}
+              disabled={pending || Boolean(followUpHint)}
               aria-label="결과에서 이어서 질문하기"
               placeholder={
-                sessionExpired
+                followUpHint ??
+                (sessionExpired
                   ? '세션이 만료되었어요. 새 질문을 입력하면 새 검색으로 시작합니다.'
-                  : viewingEarlierTurn
-                    ? followUpHint
-                    : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람'
+                  : '이 결과에서 이어서 물어보세요. 예: 이 중 PM 맡은 사람')
               }
               value={followUpText}
               onChange={(event) => {
@@ -738,9 +742,7 @@ export default function LiveSearchResultView({
             />
             <SendButton
               enabled={
-                !pending &&
-                !viewingEarlierTurn &&
-                questionTextSchema.safeParse(followUpText).success
+                !pending && !followUpHint && questionTextSchema.safeParse(followUpText).success
               }
               pending={pending}
             />

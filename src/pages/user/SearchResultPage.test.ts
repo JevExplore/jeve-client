@@ -70,9 +70,10 @@ it.each([
   { latestUnavailable: true, outdatedReplica: false },
   { latestUnavailable: false, outdatedReplica: true },
   { latestUnavailable: false, outdatedReplica: false, staleLocal: true },
+  { latestUnavailable: false, outdatedReplica: false, staleLocal: true, latestFetchFails: true },
 ])(
-  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal)',
-  async ({ latestUnavailable, outdatedReplica, staleLocal }) => {
+  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal, 최신 조회 재시도 $latestFetchFails)',
+  async ({ latestUnavailable, outdatedReplica, staleLocal, latestFetchFails }) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const client = new QueryClient()
     const container = document.createElement('div')
@@ -106,18 +107,32 @@ it.each([
             turns: [
               {
                 askedAt: steps[2].askedAt!,
-                question: steps[2].question,
-                response: { ...local, status: 'ready' as const, shape: { type: 'count' } },
+                question: latestFetchFails ? '저장되지 않은 로컬 결과' : steps[2].question,
+                response: {
+                  ...local,
+                  historyId: latestFetchFails ? undefined : id,
+                  shape: { type: 'count' },
+                },
               },
             ],
           },
         },
       })
     }
+    let failNextLatestFetch = latestFetchFails
+    let finishFirstRefresh!: () => void
+    const firstRefresh = new Promise<void>((resolve) => {
+      finishFirstRefresh = resolve
+    })
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async (_path, config) => {
       const params: unknown = config?.params
       const step =
         params && typeof params === 'object' && 'step' in params ? Number(params.step) : undefined
+      if (step === undefined && failNextLatestFetch) {
+        failNextLatestFetch = false
+        await firstRefresh
+        throw new Error('network offline')
+      }
       if (step === undefined && latestUnavailable) throw cannotReplay()
       if (step !== undefined && outdatedReplica) return { data: ready(3) }
       const selected = step ?? last
@@ -182,6 +197,29 @@ it.each([
       if (!latestUnavailable) {
         const latestLabel = remoteSteps[last - 1].question
         await act(async () => select(`${last}. ${latestLabel}`).click())
+        if (latestFetchFails) {
+          await waitForView(() =>
+            expect(container.textContent).toContain('저장된 검색 결과를 불러오고 있어요'),
+          )
+          expect(useSearchSessionStore.getState().sessions[id]?.turns.at(-1)?.question).toBe(
+            '저장되지 않은 로컬 결과',
+          )
+          await act(async () => finishFirstRefresh())
+          await waitForView(() => expect(select('다시 불러오기')).toBeDefined())
+          expect(useSearchSessionStore.getState().sessions[id]?.turns.at(-1)?.question).toBe(
+            '저장되지 않은 로컬 결과',
+          )
+          const reads = get.mock.calls.length
+          await act(async () => select('이 탭의 이전 결과 보기').click())
+          expect(container.querySelector('h1')?.textContent).toBe('저장되지 않은 로컬 결과')
+          expect(
+            container.querySelector<HTMLTextAreaElement>(
+              'textarea[aria-label="결과에서 이어서 질문하기"]',
+            )?.disabled,
+          ).toBe(true)
+          expect(get).toHaveBeenCalledTimes(reads)
+          await act(async () => select('저장된 최신 결과 다시 불러오기').click())
+        }
         await waitForView(() => {
           expect(container.querySelector('h1')?.textContent).toBe(latestLabel)
           expect(
@@ -219,6 +257,7 @@ it.each([
       }
     } finally {
       act(() => root.unmount())
+      finishFirstRefresh()
       router.dispose()
       container.remove()
       client.clear()

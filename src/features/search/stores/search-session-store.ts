@@ -37,7 +37,11 @@ interface SearchSessionState {
   ) => boolean
   /** 임시 키(session-*)로 시작한 세션에 실제 historyId가 생기면 키와 historyId를 함께 승격 */
   moveSessionKey: (fromKey: string, toHistoryId: string, expectedSessionVersion?: number) => boolean
-  discardSession: (key: string, expectedSessionVersion: number) => void
+  replaceReopenedSession: (
+    previous: SearchSessionEntry,
+    reopened: SearchSessionEntry,
+    expectedSessionVersion: number,
+  ) => void
   removeByHistoryId: (historyId: string) => SearchSessionEntry[]
   restoreAfterDeleteFailure: (historyId: string, entries: SearchSessionEntry[]) => void
   isDeleted: (historyId: string) => boolean
@@ -137,14 +141,17 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
     })
     return true
   },
-  discardSession: (key, expectedSessionVersion) => {
+  replaceReopenedSession: (previous, reopened, expectedSessionVersion) => {
     if (isStaleSession(expectedSessionVersion)) return
-    set((state) => {
-      if (!Object.hasOwn(state.sessions, key)) return state
-      const sessions = { ...state.sessions }
-      delete sessions[key]
-      return { sessions }
-    })
+    const { sessions, deletedHistoryIds } = get()
+    if (
+      previous.key !== reopened.key ||
+      previous.historyId !== reopened.historyId ||
+      sessions[previous.key] !== previous ||
+      (reopened.historyId !== null && deletedHistoryIds.has(reopened.historyId))
+    )
+      return
+    set({ sessions: { ...sessions, [reopened.key]: reopened } })
   },
   removeByHistoryId: (historyId) => {
     const removed: SearchSessionEntry[] = []
