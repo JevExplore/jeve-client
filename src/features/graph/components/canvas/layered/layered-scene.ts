@@ -34,32 +34,8 @@ const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
 
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
-/** 겹친 카드를 비켜 놓을 칸 (카드 높이 단위) — 제자리 · 한 칸 아래 · 위 · 두 칸 … */
-const NUDGE_STEPS = [0, 1, -1, 2, -2, 3, -3]
-const NUDGE_GAP = 4
-/** 고른 것 · 강조한 것이 먼저 제자리를 가짐 */
-const RANK: Record<NodeLook, number> = { sel: 0, hit: 1, normal: 2, dim: 3 }
-
-/** 화면에 놓을 카드 하나 (중심 x · y, 크기는 배율을 곱한 값) */
-interface Chip {
-  el: HTMLElement
-  id: string
-  x: number
-  y: number
-  depth: number
-  scale: number
-  w: number
-  h: number
-  dy: number
-  rank: number
-}
-
-/** 카드 a를 dy만큼 옮겼을 때 b와 겹치는 넓이 (안 겹치면 0) */
-const overlapArea = (a: Chip, dy: number, b: Chip) => {
-  const ox = (a.w + b.w) / 2 - Math.abs(a.x - b.x)
-  const oy = (a.h + b.h) / 2 + NUDGE_GAP / 2 - Math.abs(a.y + dy - (b.y + b.dy))
-  return ox > 0 && oy > 0 ? ox * oy : 0
-}
+/** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
+const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, normal: 0, dim: 0 }
 
 interface Handlers {
   onBackgroundTap: () => void
@@ -188,8 +164,6 @@ export class LayeredScene {
   private dirty = true
   private drag: { x: number; y: number; moved: number; id: number } | null = null
   private tooltip: { el: HTMLElement; id: string } | null = null
-  /** 겹쳐서 위아래로 비켜 놓은 만큼 (px) — 돌릴 때 같은 쪽을 먼저 써서 덜 뜀 */
-  private nudge = new Map<string, number>()
 
   private readonly host: HTMLElement
   private readonly overlay: HTMLElement
@@ -553,9 +527,8 @@ export class LayeredScene {
       return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1, depth }
     }
 
-    // 1) 화면 자리 · 크기를 먼저 다 읽고 (읽기 · 쓰기를 섞으면 매번 다시 배치함)
+    // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
     const look = new Map(this.nodes.map((node) => [node.id, node.look]))
-    const chips: Chip[] = []
     for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)) {
       const id = el.getAttribute(LAYER_NODE_ATTR)!
       const p = this.current.get(id)
@@ -566,47 +539,10 @@ export class LayeredScene {
         continue
       }
       const scale = 0.82 + s.depth * 0.26
-      chips.push({
-        el,
-        id,
-        ...s,
-        scale,
-        w: el.offsetWidth * scale,
-        h: el.offsetHeight * scale,
-        dy: 0,
-        rank: RANK[look.get(id) ?? 'normal'],
-      })
-    }
-
-    // 2) 화면에서 겹치는 카드만 위아래로 비켜 놓음 (고른 · 강조한 · 앞쪽 카드가 제자리를 먼저 가짐)
-    //    돌릴 때 카드가 이리저리 뛰지 않게 지난번에 비킨 쪽부터 해 봄
-    chips.sort((a, b) => a.rank - b.rank || b.depth - a.depth)
-    const placed: Chip[] = []
-    const nudge = new Map<string, number>()
-    for (const chip of chips) {
-      const step = chip.h + NUDGE_GAP
-      const last = this.nudge.get(chip.id) ?? 0
-      const tries = [last, ...NUDGE_STEPS.map((k) => k * step)]
-      // 빈 자리가 없으면 가장 덜 겹치는 자리
-      let best = { dy: 0, cost: Infinity }
-      for (const dy of tries) {
-        const cost = placed.reduce((sum, other) => sum + overlapArea(chip, dy, other), 0)
-        if (cost < best.cost) best = { dy, cost }
-        if (cost === 0) break
-      }
-      chip.dy = best.dy
-      nudge.set(chip.id, chip.dy)
-      placed.push(chip)
-    }
-    this.nudge = nudge
-
-    // 3) 쓰기
-    for (const chip of chips) {
-      const { el } = chip
       el.style.visibility = 'visible'
-      el.style.transform = `translate3d(${chip.x.toFixed(1)}px, ${(chip.y + chip.dy).toFixed(1)}px, 0) translate(-50%, -50%) scale(${chip.scale.toFixed(3)})`
-      el.style.zIndex = String(Math.round(chip.depth * 1000) + (chip.rank === 0 ? 2000 : 0))
-      el.style.setProperty('--layer-depth', chip.depth.toFixed(2))
+      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
+      el.style.zIndex = String(Math.round(s.depth * 1000) + LIFT[look.get(id) ?? 'normal'])
+      el.style.setProperty('--layer-depth', s.depth.toFixed(2))
     }
 
     // 층 이름표 — 판 왼쪽 앞 모서리 (돌려도 판에 붙어 있게)
@@ -647,7 +583,7 @@ export class LayeredScene {
       )
       if (p && card) {
         const s = project(p)
-        const top = s.y + (this.nudge.get(this.tooltip.id) ?? 0) - card.offsetHeight / 2 - 10
+        const top = s.y - card.offsetHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
       }
