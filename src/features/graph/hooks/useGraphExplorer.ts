@@ -131,6 +131,7 @@ export function useGraphExplorer(
 
   // 단계 프로젝트가 사업 하나로 접히기 전에 복수 프로젝트 참여자를 미리 판별해 묶음에 들어가지 않게 함
   const keepSeparate = useMemo(() => {
+    if (!clusteringEnabled) return NO_IDS
     const projectsByPerson = new Map<string, Set<string>>()
     for (const edge of shown.edges) {
       if (edge.type !== 'PARTICIPATED_IN') continue
@@ -141,7 +142,7 @@ export function useGraphExplorer(
     return new Set(
       [...projectsByPerson].filter(([, projects]) => projects.size > 1).map(([id]) => id),
     )
-  }, [shown.edges])
+  }, [clusteringEnabled, shown.edges])
 
   const collapsed = useMemo(
     () =>
@@ -513,19 +514,21 @@ export function useGraphExplorer(
     // 연 사업 · 연 사람 묶음도 접을 수 있음
     canCollapse: (() => {
       if (selected === null) return false
-      if (state.opened.has(selected) || state.openClusters.has(selected)) return true
+      const hasVisiblePhases =
+        state.opened.has(selected) &&
+        shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === selected)
+      if (hasVisiblePhases || state.openClusters.has(selected)) return true
       // 같은 선 · 노드를 양쪽에서 펼친 경우에도 첫 접기에서 펼치기 기록을 비울 수 있어야 함
       const expansion = state.expansions.get(selected)
-      if (expansion) {
-        const hasShownNode = expansion.nodeIds.some(
-          (id) => shown.ids.has(id) && !state.seedNodeIds.has(id),
-        )
-        const expandedEdges = new Set(expansion.edgeIds)
-        const hasShownEdge = shown.edges.some(
-          (edge) => expandedEdges.has(edge.id) && !state.seedEdgeIds.has(edge.id),
-        )
-        if (hasShownNode || hasShownEdge) return true
-      }
+      if (!expansion) return false
+      const hasShownNode = expansion.nodeIds.some(
+        (id) => shown.ids.has(id) && !state.seedNodeIds.has(id),
+      )
+      const expandedEdges = new Set(expansion.edgeIds)
+      const hasShownEdge = shown.edges.some(
+        (edge) => expandedEdges.has(edge.id) && !state.seedEdgeIds.has(edge.id),
+      )
+      if (hasShownNode || hasShownEdge) return true
       const { removedNodes, removedEdges } = collapsePreview(state, selected)
       if ([...removedNodes].some((id) => drawnIds.has(id))) return true
       if (
