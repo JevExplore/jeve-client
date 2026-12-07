@@ -116,6 +116,7 @@ function PickerBody({
       <div className="-m-7 flex min-h-0 flex-col">
         <MasterAddPanel
           type={masterType}
+          titleId={titleId}
           initialName={source}
           closeOnEscape={false}
           onCreated={(created, aliasError) =>

@@ -19,6 +19,7 @@ const PROGRAM_TYPES = ['단계형', '일반', '연도별 운영', '연도별 용
 
 interface MasterAddPanelProps {
   type: CreatableMasterType
+  titleId?: string
   /** 처음 이름 칸 (검토에서 열면 원천 표기) */
   initialName?: string
   onCreated: (created: MasterCreated, aliasError: string | null) => void
@@ -40,6 +41,7 @@ const uniqueSorted = (values: string[]) =>
  */
 export default function MasterAddPanel({
   type,
+  titleId,
   initialName = '',
   onCreated,
   onClose,
@@ -170,7 +172,9 @@ export default function MasterAddPanel({
     >
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
-          <h2 className="truncate text-title-panel text-primary">새 {label} 추가</h2>
+          <h2 id={titleId} className="truncate text-title-panel text-primary">
+            새 {label} 추가
+          </h2>
           <button
             type="button"
             aria-label="닫기"
