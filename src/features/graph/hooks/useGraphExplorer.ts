@@ -49,17 +49,21 @@ export function useGraphExplorer(
   const queryClient = useQueryClient()
   const querySession = useQuerySession()
   const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
-  // 처음으로를 누르면 늘어남 — 그 전에 보낸 요청의 응답은 모두 버림
-  const generationRef = useRef(0)
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
   const queryTicketRef = useRef(0)
-  // 같은 세대에서 동일 노드를 연타할 때만 중복 조회를 막음 (뒤로/처음으로 뒤에는 새 세대에서 다시 받을 수 있게)
-  const pendingNeighborsRef = useRef<Map<string, number>>(new Map())
+  // 진행 중인 이웃 조회 토큰 — 같은 노드 연타 중복을 막고, 처음으로 · 뒤로 가기 · 접기 시 해당 토큰만 지워 늦은 응답을 버림
+  const pendingNeighborsRef = useRef<Map<string, symbol>>(new Map())
   // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
   // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
   const [queryPending, setQueryPending] = useState(false)
   const [queryGate] = useState(() => createQueryGate(setQueryPending))
-  useEffect(() => () => queryGate.cancel(), [queryGate])
+  useEffect(() => {
+    const pending = pendingNeighborsRef.current
+    return () => {
+      queryGate.cancel()
+      pending.clear()
+    }
+  }, [queryGate])
 
   const path = useMemo(
     () => ({
@@ -329,7 +333,6 @@ export function useGraphExplorer(
   }
 
   const reset = () => {
-    generationRef.current++
     queryTicketRef.current++
     // 답을 버리는 지점에서는 기다리던 다시 묻기도 취소 — 안 하면 버린 답이 올 때까지 새 질문이 조용히 막힘
     queryGate.cancel()
@@ -417,19 +420,20 @@ export function useGraphExplorer(
       queryTicketRef.current++
       queryGate.cancel()
       dispatch({ type: 'pick', id, repeated, filter })
-      const generation = generationRef.current
       const pending = pendingNeighborsRef.current
-      if (pending.get(id) === generation) return
-      pending.set(id, generation)
+      if (pending.has(id)) return
+      const token = Symbol()
+      pending.set(id, token)
+      const isCurrent = () => pending.get(id) === token
       const name = state.nodes.get(id)?.name ?? ''
       void request(
-        queryClient.fetchQuery(graphQueries.neighbors(querySession, id)).finally(() => {
-          if (pending.get(id) === generation) pending.delete(id)
-        }),
+        queryClient.fetchQuery(graphQueries.neighbors(querySession, id)),
         (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
         `${name}의 연결을 불러오지 못했어요.`,
-        () => generation === generationRef.current,
-      )
+        isCurrent,
+      ).finally(() => {
+        if (isCurrent()) pending.delete(id)
+      })
     },
     /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂. 묶인 사람이면 그 묶음을 함께 엶 */
     /** reveal: 그 노드로 화면을 옮김 (화면 밖에 있을 수 있는 질의 답 인물을 키보드로 고를 때) */
@@ -481,7 +485,6 @@ export function useGraphExplorer(
     back: () => {
       const previous = state.back.at(-1)
       // 아직 안 온 이웃 · 질의 응답이 되돌린 그래프에 다시 펼쳐지지 않게
-      generationRef.current++
       queryTicketRef.current++
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
@@ -490,12 +493,15 @@ export function useGraphExplorer(
     },
     /** 되돌릴 단계가 있는지 */
     canGoBack: state.back.length > 0,
-    /** 고른 노드에서 펼친 것을 접음 — 아직 안 온 이웃이 접은 뒤에 다시 펼쳐지지 않게 그 전 요청은 버림 */
+    /** 고른 노드에서 펼친 것을 접음 — 접는 노드와 함께 사라지는 노드의 진행 중 이웃 조회만 버림 */
     collapse: () => {
-      if (!state.selectedId) return
-      generationRef.current++
-      pendingNeighborsRef.current.clear()
-      dispatch({ type: 'collapse', id: state.selectedId, filter })
+      const id = state.selectedId
+      if (!id) return
+      const { removedNodes } = collapsePreview(state, id)
+      const pending = pendingNeighborsRef.current
+      pending.delete(id)
+      for (const removedId of removedNodes) pending.delete(removedId)
+      dispatch({ type: 'collapse', id, filter })
     },
     /** 고른 노드에서 펼쳐 둔 것 중 화면에 그려진 게 있는지 */
     // 그려진 카드 · '+N' 묶음 안에 든 인물 · 선이 하나라도 사라질 때만 (필터로 숨긴 것만 펼쳤으면 안 띄움)
@@ -523,7 +529,6 @@ export function useGraphExplorer(
     restore: (turn: number) => {
       if (turn === 0) return reset()
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
-      generationRef.current++
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
       dispatch({ type: 'restore', turn, filter })
