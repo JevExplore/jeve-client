@@ -12,11 +12,21 @@ export function collectScopedPersonIds(
 ): Set<string> {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const hubIds = new Set([selected.id])
+  // 프로젝트가 직접 걸린 고객사 (한 사업 안 단계가 서로 다른 고객사일 수 있음)
+  const clientOf = new Map(
+    edges.filter((edge) => edge.type === 'FOR_CLIENT').map((edge) => [edge.source, edge.target]),
+  )
   const addChildren = (type: GraphEdge['type']) => {
     for (const edge of edges) {
       if (edge.type !== type || !hubIds.has(edge.target)) continue
       const child = byId.get(edge.source)
-      if (child && child.kind !== 'person') hubIds.add(child.id)
+      if (!child || child.kind === 'person') continue
+      // 고객사 · 도메인에서 사업을 거쳐 단계로 갈 때, 다른 고객사에 걸린 단계는 빼고 고객사를 모르는 단계만 따라감
+      if (type === 'IN_PROGRAM' && selected.kind !== 'program' && child.kind === 'project') {
+        const clientId = child.attrs.client?.id ?? clientOf.get(child.id)
+        if (clientId && !hubIds.has(clientId)) continue
+      }
+      hubIds.add(child.id)
     }
   }
 

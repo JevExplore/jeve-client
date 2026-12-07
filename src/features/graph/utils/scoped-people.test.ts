@@ -119,4 +119,43 @@ describe('collectScopedPersonIds', () => {
 
     expect([...collectScopedPersonIds(client, nodes, edges)]).toEqual(['P-PRE'])
   })
+
+  it('고객사 선택 시 같은 사업이라도 다른 고객사에 걸린 단계 참여자는 빼고, 고객사를 모르는 단계는 포함한다', () => {
+    const clientA: GraphNode = {
+      id: 'C-A',
+      kind: 'client',
+      name: 'A은행',
+      attrs: { displayName: 'A은행', abbr: 'A은행', domain: null },
+    }
+    const program: GraphNode = {
+      id: 'PRG-1',
+      kind: 'program',
+      name: '차세대 사업',
+      attrs: { type: '단계형', client: null, phaseCount: 3, start: '2024-01', end: '2025-12' },
+    }
+    const nodes = [
+      clientA,
+      program,
+      makeProject('PRJ-1', '차세대 1차'),
+      makeProject('PRJ-2', '차세대 2차'),
+      makeProject('PRJ-3', '차세대 3차'),
+      makePerson('P-1', '김민수'),
+      makePerson('P-2', '이서연'),
+      makePerson('P-3', '박지훈'),
+    ]
+    const edges: GraphEdge[] = [
+      { id: 'E-FC0', source: 'PRG-1', target: 'C-A', type: 'FOR_CLIENT', attrs: {} },
+      { id: 'E-FC1', source: 'PRJ-1', target: 'C-A', type: 'FOR_CLIENT', attrs: {} },
+      { id: 'E-FC2', source: 'PRJ-2', target: 'C-B', type: 'FOR_CLIENT', attrs: {} },
+      { id: 'E-IP1', source: 'PRJ-1', target: 'PRG-1', type: 'IN_PROGRAM', attrs: { phase: 1 } },
+      { id: 'E-IP2', source: 'PRJ-2', target: 'PRG-1', type: 'IN_PROGRAM', attrs: { phase: 2 } },
+      { id: 'E-IP3', source: 'PRJ-3', target: 'PRG-1', type: 'IN_PROGRAM', attrs: { phase: 3 } },
+      makeParticipated('E-P1', 'P-1', 'PRJ-1'),
+      makeParticipated('E-P2', 'P-2', 'PRJ-2'),
+      makeParticipated('E-P3', 'P-3', 'PRJ-3'),
+    ]
+
+    expect([...collectScopedPersonIds(clientA, nodes, edges)].sort()).toEqual(['P-1', 'P-3'])
+    expect([...collectScopedPersonIds(program, nodes, edges)].sort()).toEqual(['P-1', 'P-2', 'P-3'])
+  })
 })
