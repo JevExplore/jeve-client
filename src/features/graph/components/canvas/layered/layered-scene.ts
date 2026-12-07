@@ -223,6 +223,8 @@ export class LayeredScene {
     window.addEventListener('pointermove', this.onPointerMove)
     window.addEventListener('pointerup', this.onPointerUp)
     host.addEventListener('wheel', this.onWheel, { passive: false })
+    // 카드 위에서 굴려도 당기기 (카드는 누르기 · 올리기를 받느라 바탕까지 휠이 안 감)
+    overlay.addEventListener('wheel', this.onWheel, { passive: false })
     host.addEventListener('contextmenu', this.onContextMenu)
     this.loop()
   }
@@ -434,6 +436,7 @@ export class LayeredScene {
     window.removeEventListener('pointermove', this.onPointerMove)
     window.removeEventListener('pointerup', this.onPointerUp)
     this.host.removeEventListener('wheel', this.onWheel)
+    this.overlay.removeEventListener('wheel', this.onWheel)
     this.host.removeEventListener('contextmenu', this.onContextMenu)
     for (const batch of Object.values(this.batches)) batch.dispose()
     this.disposePlanes()
