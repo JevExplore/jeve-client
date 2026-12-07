@@ -1,10 +1,20 @@
-import type { GraphNodeOf } from '../../../types'
 import type { CanvasNode } from '../../../utils/looks'
 import { CardLines } from './CardText'
 
-/** 사람 카드 둘째 줄 — 경력 연수 (모르면 사내 참여 프로젝트 수) */
-const personSub = ({ attrs }: GraphNodeOf<'person'>) =>
-  attrs.careerYears !== null ? `경력 ${attrs.careerYears}년` : `프로젝트 ${attrs.projectCount}개`
+/**
+ * 사람 카드는 이름 한 줄만 (경력은 올렸을 때 말풍선에서 봄)
+ * 멀리서 볼수록 이름을 키움 — --name-scale은 GraphController가 확대에 맞춰 넣음
+ */
+function PersonName({ name }: { name: string }) {
+  return (
+    <span
+      style={{ transform: 'scale(var(--name-scale, 1))' }}
+      className="inline-block origin-left truncate text-body-strong text-primary"
+    >
+      {name}
+    </span>
+  )
+}
 
 /** 카드 안쪽 — 종류마다 글자 순서가 다름 (기술은 SkillCard가 따로 그림). 코드는 노드 id */
 export default function CardBody({ node }: { node: CanvasNode }) {
@@ -26,7 +36,7 @@ export default function CardBody({ node }: { node: CanvasNode }) {
 
   switch (node.kind) {
     case 'person':
-      return <CardLines title={node.name} sub={personSub(node)} />
+      return <PersonName name={node.name} />
     case 'project':
       return <CardLines title={node.name} sub={`${node.id} · 프로젝트`} subFirst />
     case 'program':

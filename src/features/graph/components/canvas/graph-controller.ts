@@ -39,6 +39,8 @@ interface GraphHandlers {
 }
 
 const ZOOM_STEP = 1.25
+/** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
+const NAME_SCALE_MAX = 1.8
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
@@ -624,6 +626,11 @@ export class GraphController {
     const cy = this.cy
     const pan = cy.pan()
     this.viewport.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${cy.zoom()})`
+    // 멀리서 보면 사람 이름을 키움 (읽을 만한 확대보다 작아진 만큼, 카드 높이를 넘지 않게)
+    this.viewport.style.setProperty(
+      '--name-scale',
+      Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / cy.zoom())).toFixed(3),
+    )
     for (const card of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
       const node = cy.getElementById(card.getAttribute(CARD_ID_ATTR)!)
       if (node.empty()) continue
