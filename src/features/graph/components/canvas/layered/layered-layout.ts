@@ -37,7 +37,7 @@ export interface Point3 {
   z: number
 }
 
-export interface LayeredLayout {
+interface LayeredLayout {
   positions: Map<string, Point3>
   /** 층 판 크기의 절반 (x · z) */
   halfX: number
@@ -52,7 +52,7 @@ const GAP_Z = 108
 const GAP_X = 44
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
-export type LayoutNode = GraphNode & { cluster?: { hubName: string } }
+type LayoutNode = GraphNode & { cluster?: { hubName: string } }
 
 /** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 12, 표시 · 여백 44, 묶음 수 표시 30, 최대 224 */
 export function labelWidth(node: LayoutNode) {
@@ -215,7 +215,6 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     })
   }
   placeUnder('people', ['work', 'client'])
-  placeUnder('skill', ['people'])
 
   // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
   // 그 자리를 가운데로 해바라기처럼 둥글게 펼쳐 놓고 밀어냄 (이름표가 가로로 길어서 옆으로 더 넓게)
@@ -262,7 +261,9 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   })
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)
+  // 기술은 인재 층 배치(해바라기 펼침 · 밀어내기)가 끝난 뒤 실제 인재 좌표 아래에 놓음
   for (const { id } of LAYERS) {
+    if (id === 'skill') placeUnder('skill', ['people'])
     const list = byLayer(id).sort((a, b) => a.id.localeCompare(b.id))
     const points = list.map((node) => ({ ...positions.get(node.id)!, width: labelWidth(node) }))
     relax(points, GAP_Z)

@@ -157,4 +157,22 @@ describe('layoutLayers 도메인 층', () => {
     expect(d.y).toBe(LAYER_Y.domain)
     expect(dist(d, positions.get('C1')!)).toBeLessThan(dist(d, positions.get('C2')!))
   })
+
+  it('같은 프로젝트의 두 인물이 서로 다른 기술을 보유하면 각 기술은 보유한 인물 아래에 놓음', () => {
+    const { positions } = layoutLayers(
+      [project('P1', null), person('A'), person('B'), skill('Python'), skill('Docker')],
+      [
+        participated('A', 'P1'),
+        participated('B', 'P1'),
+        hasSkill('A', 'Python'),
+        hasSkill('B', 'Docker'),
+      ],
+    )
+    const a = positions.get('A')!
+    const b = positions.get('B')!
+    const py = positions.get('Python')!
+    const dk = positions.get('Docker')!
+    expect(dist(py, a)).toBeLessThan(dist(py, b))
+    expect(dist(dk, b)).toBeLessThan(dist(dk, a))
+  })
 })

@@ -55,6 +55,15 @@ export default function PeopleList({
     }
   }, [])
 
+  // 목록 범위가 바뀌어 마우스를 올려 둔 행이 사라지면 onMouseLeave가 오지 않으므로 직접 강조를 끔
+  useEffect(() => {
+    const id = hoveredRef.current
+    if (id && !people.some((person) => person.id === id)) {
+      hoveredRef.current = null
+      unhoverRef.current(id)
+    }
+  }, [people])
+
   // 고른 사람이 보이게 옮김. 고른 사람이 없을 때만 질의 답에 든 첫 사람으로.
   // effect를 둘로 나누면 탭을 다시 열 때 둘 다 돌아서 뒤의 스크롤이 고른 사람을 덮음
   useEffect(() => {
