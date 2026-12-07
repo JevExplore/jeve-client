@@ -1,4 +1,3 @@
-import { memo } from 'react'
 import { motion } from 'motion/react'
 
 import { cn } from '@/common/utils/cn'
@@ -62,7 +61,7 @@ interface LayerNodeChipProps {
  * 2.5D 층 위의 노드 — 자리는 LayeredScene이 화면 좌표로 옮김 (앞쪽일수록 크고 진하게)
  * 키보드로는 오른쪽 결과 인물 · 필터 패널로 같은 결과를 다룸 (2D 카드와 같음)
  */
-function LayerNodeChip({
+export default function LayerNodeChip({
   node,
   hovered,
   muted,
@@ -136,6 +135,3 @@ function LayerNodeChip({
     </div>
   )
 }
-
-/** 노드가 그대로면 (자리만 바뀔 때) 다시 그리지 않음 */
-export default memo(LayerNodeChip)
