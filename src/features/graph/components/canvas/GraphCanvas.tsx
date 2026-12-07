@@ -138,7 +138,7 @@ export default function GraphCanvas({
             </span>
           ))}
           {nodes.map((node) => (
-            <NodeCard key={node.id} node={node} />
+            <NodeCard key={node.id} node={node} hovered={node.id === anchorNodeId} />
           ))}
         </div>
       </div>
