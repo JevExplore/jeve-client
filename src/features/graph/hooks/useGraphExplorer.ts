@@ -310,20 +310,18 @@ export function useGraphExplorer(
     ]
   }, [near, visibleQuery, drawnQuery, result, collapsed])
 
-  /** 응답이 와도 그 사이 처음으로를 눌렀거나 isCurrent가 false면 버림 */
+  /** isCurrent가 false가 되면(처음으로 · 뒤로 가기 · 취소 등) 늦게 온 응답을 버림 */
   const request = async <T>(
     promise: Promise<T>,
     apply: (value: T) => void,
     failure: string | ((error: unknown) => string),
-    isCurrent: () => boolean = () => true,
+    isCurrent: () => boolean,
   ) => {
-    const generation = generationRef.current
-    const fresh = () => generation === generationRef.current && isCurrent()
     try {
       const value = await promise
-      if (fresh()) apply(value)
+      if (isCurrent()) apply(value)
     } catch (error) {
-      if (fresh()) {
+      if (isCurrent()) {
         const message = typeof failure === 'function' ? failure(error) : failure
         dispatch({ type: 'failed', message })
       }
@@ -430,6 +428,7 @@ export function useGraphExplorer(
         }),
         (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
         `${name}의 연결을 불러오지 못했어요.`,
+        () => generation === generationRef.current,
       )
     },
     /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂. 묶인 사람이면 그 묶음을 함께 엶 */

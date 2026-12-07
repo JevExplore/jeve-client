@@ -120,9 +120,12 @@ export default function ResultGraphCanvas({
       }
     },
     onBackgroundTap: () => explorer.select(null),
-    // 고른 노드에서 펼쳐 둔 게 있으면 그 옆에 접기
+    // 고른 노드에서 펼쳐 둔 게 있으면 그 옆에 접기 (접은 뒤 같은 인물을 다시 누르면 상세 대신 바로 재펼침되게 tappedId 비움)
     collapseId: explorer.canCollapse ? explorer.selectedId : null,
-    onCollapse: explorer.collapse,
+    onCollapse: () => {
+      setTappedId(null)
+      explorer.collapse()
+    },
     insets,
     fitKey: explorer.fitKey,
     tidyKey,

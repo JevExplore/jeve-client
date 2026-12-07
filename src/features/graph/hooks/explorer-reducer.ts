@@ -248,11 +248,6 @@ export function collapsePreview(state: ExplorerState, id: string) {
   return { removedNodes, removedEdges }
 }
 
-/** 노드를 접으면 숨길 노드 */
-export function collapseTargets(state: ExplorerState, id: string): Set<string> {
-  return computeCollapse(state, id).removedNodes
-}
-
 /** 누른 노드가 사업이면 그 사업, 프로젝트면 그 프로젝트의 사업을 엶 (묶어 두면 누른 프로젝트가 사업 안으로 사라짐) */
 function openFor(state: ExplorerState, id: string) {
   const kind = state.nodes.get(id)?.kind
