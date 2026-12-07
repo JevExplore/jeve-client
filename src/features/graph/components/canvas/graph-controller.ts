@@ -9,6 +9,7 @@ import cytoscape, {
 import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
+import { isPersonClusterId } from '../../utils/collapse-people'
 import { placeEdgeLabels } from './edge-labels'
 import { applyEdgeLooks, buildGraphStyle, readLabelFont, startDashAnimation } from './graph-style'
 import {
@@ -156,6 +157,11 @@ export class GraphController {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
+    // '+N' 묶음 카드가 빠졌으면 묶음을 펼친 것
+    const openedCluster = removed
+      .nodes()
+      .filter((node) => isPersonClusterId(node.id()))
+      .nonempty()
     // 마우스를 올려 둔 노드가 사라지면 말풍선 상태도 정리 (다시 생겼을 때 저절로 뜨지 않게)
     if (this.hovered && !want.has(this.hovered)) this.onLeave()
     // 빠지는 노드 자리를 기억 — 필터를 다시 켜면 그 자리로 돌아옴
@@ -241,8 +247,9 @@ export class GraphController {
           if (anchor.nonempty() && !fresh.includes(anchor.id())) {
             this.ringAround(anchor.position(), fresh)
           }
-          // 적은 수(<=4)가 붙을 때만 기존 노드를 고정. 묶음 펼침처럼 한꺼번에 많이 늘면 주변 노드도 자리를 양보해 아래로 밀리지 않게 함
-          if (fresh.length > 4) {
+          // 기존 카드는 그 자리 그대로 두고 새 카드만 놓음 (끌어다 둔 배치를 지킴).
+          // 묶음을 펼쳐 한꺼번에 많이 늘 때만 주변 카드도 자리를 양보해 아래로 밀리지 않게 함
+          if (openedCluster && fresh.length > 4) {
             this.runLayout(fresh.length, undefined, false, true)
           } else {
             this.runLayout(fresh.length, new Set(fresh))

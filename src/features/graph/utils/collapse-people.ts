@@ -27,6 +27,7 @@ export interface CollapsedPeopleGraph extends CollapsedGraph {
 }
 
 export const personClusterId = (hubId: string) => `${CLUSTER_PREFIX}${hubId}`
+export const isPersonClusterId = (id: string) => id.startsWith(CLUSTER_PREFIX)
 
 /** 주 허브(프로젝트 · 사업 · 고객사 · 도메인)와 보조 허브(기술)를 구분 */
 const PRIMARY_HUB_KINDS = new Set<NodeKind>(['project', 'program', 'client', 'domain'])
