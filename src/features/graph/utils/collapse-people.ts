@@ -135,10 +135,8 @@ export function collapsePeople(
     offRoles = new Set(),
   }: CollapsePeopleOptions,
 ): CollapsedPeopleGraph {
-  const groups = partitionPeople(nodes, edges, keepSeparate)
-  const canCluster = [...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)
-
-  if (!enabled || !canCluster) {
+  const groups = enabled ? partitionPeople(nodes, edges, keepSeparate) : null
+  if (!groups || ![...groups.values()].some((members) => members.length >= MIN_CLUSTER_MEMBERS)) {
     return {
       nodes,
       edges,
