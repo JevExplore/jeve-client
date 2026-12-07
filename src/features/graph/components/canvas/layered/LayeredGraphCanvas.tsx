@@ -157,6 +157,7 @@ export default function LayeredGraphCanvas({
               node.card !== 'person' ||
               node.look === 'sel' ||
               node.look === 'hit' ||
+              node.look === 'near' ||
               (focusing && node.look === 'normal')
             }
             onTap={onNodeTap}

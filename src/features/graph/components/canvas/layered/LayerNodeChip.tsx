@@ -21,6 +21,7 @@ const LOOK: Record<NodeLook, string> = {
   normal: '',
   sel: 'border-graph-selected ring-2 ring-graph-selected',
   hit: 'border-graph-person ring-2 ring-graph-person',
+  near: 'ring-2 ring-graph-selected/50 shadow-card',
   dim: 'opacity-20',
 }
 
@@ -60,38 +61,38 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onUnhover(node.id)}
     >
-      {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음 */}
-      <div
-        style={{ opacity: 'calc(0.55 + var(--layer-depth, 1) * 0.45)' }}
-        className={cn('transition-opacity', node.look === 'dim' && LOOK.dim)}
-      >
-        {showName || cluster ? (
-          <div
-            className={cn(
-              'flex max-w-56 items-center gap-1.5 border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color] hover:shadow-card',
-              SHELL[node.card],
-              cluster && 'border-brand bg-surface shadow-selected',
-              node.look !== 'dim' && LOOK[node.look],
-            )}
-          >
-            <span className={cn('truncate', TEXT[node.card])}>
-              {cluster ? cluster.hubName : node.name}
-            </span>
-            {cluster && (
-              <span className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong text-on-brand tabular-nums">
-                +{cluster.count}
+      {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음
+          흐리게는 안쪽 div에 (같은 div면 인라인 opacity가 opacity-20을 덮음) */}
+      <div style={{ opacity: 'calc(0.55 + var(--layer-depth, 1) * 0.45)' }}>
+        <div className={cn('transition-opacity', node.look === 'dim' && LOOK.dim)}>
+          {showName || cluster ? (
+            <div
+              className={cn(
+                'flex max-w-56 items-center gap-1.5 border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color] hover:shadow-card',
+                SHELL[node.card],
+                cluster && 'border-brand bg-surface shadow-selected',
+                node.look !== 'dim' && LOOK[node.look],
+              )}
+            >
+              <span className={cn('truncate', TEXT[node.card])}>
+                {cluster ? cluster.hubName : node.name}
               </span>
-            )}
-          </div>
-        ) : (
-          // 이름 없이 점만 — 올리면 이름이 보이게 (말풍선은 결과 인물만)
-          <div className="group relative flex size-4 items-center justify-center">
-            <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float transition-transform group-hover:scale-150" />
-            <span className="absolute top-full mt-0.5 hidden rounded-xs bg-surface/95 px-1.5 text-caption whitespace-nowrap text-secondary shadow-float group-hover:block">
-              {node.name}
-            </span>
-          </div>
-        )}
+              {cluster && (
+                <span className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong text-on-brand tabular-nums">
+                  +{cluster.count}
+                </span>
+              )}
+            </div>
+          ) : (
+            // 이름 없이 점만 — 올리면 이름이 보이게 (말풍선은 결과 인물만)
+            <div className="group relative flex size-4 items-center justify-center">
+              <span className="border-surface size-2.5 rounded-full border-2 bg-graph-participant shadow-float transition-transform group-hover:scale-150" />
+              <span className="absolute top-full mt-0.5 hidden rounded-xs bg-surface/95 px-1.5 text-caption whitespace-nowrap text-secondary shadow-float group-hover:block">
+                {node.name}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

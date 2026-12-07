@@ -14,6 +14,8 @@ const LOOK: Record<NodeLook, string> = {
   sel: 'border-graph-selected ring-2 ring-graph-selected',
   // 질의에 맞음 — 결과와 같은 빨강 (graph-lab 'hit')
   hit: 'border-graph-person ring-2 ring-graph-person',
+  // 올리거나 고른 노드와 이어진 인물 — 고름과 같은 색을 옅게
+  near: 'ring-2 ring-graph-selected/50 shadow-card',
   dim: 'opacity-20',
 }
 

@@ -216,7 +216,7 @@ export function useGraphExplorer(
         const card: CardKind =
           !cluster && node.kind === 'person' && resultIds.has(node.id) ? 'result' : node.kind
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
-        const look = nodeLook(node.id, highlight)
+        const look = nodeLook(node, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
         // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
         // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)

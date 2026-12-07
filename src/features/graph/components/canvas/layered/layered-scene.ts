@@ -37,7 +37,7 @@ const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 /** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
-const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, normal: 0, dim: 0 }
+const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
 
 interface Handlers {
   onBackgroundTap: () => void
