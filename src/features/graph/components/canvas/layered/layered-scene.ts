@@ -164,6 +164,7 @@ export class LayeredScene {
   private dirty = true
   private drag: { x: number; y: number; moved: number; id: number } | null = null
   private tooltip: { el: HTMLElement; id: string } | null = null
+  private collapse: { el: HTMLElement; id: string } | null = null
 
   private readonly host: HTMLElement
   private readonly overlay: HTMLElement
@@ -341,6 +342,12 @@ export class LayeredScene {
   /** 말풍선을 붙일 노드 (없으면 숨김) — 매 그림마다 그 노드 위로 옮김 */
   attachTooltip(el: HTMLElement | null, id: string | null) {
     this.tooltip = el && id ? { el, id } : null
+    this.dirty = true
+  }
+
+  /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 오른쪽으로 옮김 */
+  attachCollapse(el: HTMLElement | null, id: string | null) {
+    this.collapse = el && id ? { el, id } : null
     this.dirty = true
   }
 
@@ -574,6 +581,20 @@ export class LayeredScene {
       }
       labels.push(box())
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-100%, -50%)`
+    }
+
+    if (this.collapse) {
+      const p = this.current.get(this.collapse.id)
+      const card = this.overlay.querySelector<HTMLElement>(
+        `[${LAYER_NODE_ATTR}="${CSS.escape(this.collapse.id)}"]`,
+      )
+      if (p && card) {
+        const s = project(p)
+        const scale = 0.82 + s.depth * 0.26
+        const left = s.x + (card.offsetWidth * scale) / 2 + 6
+        this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
+        this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
+      }
     }
 
     if (this.tooltip) {

@@ -21,6 +21,8 @@ interface ExplorerView {
   fitKey: number
   pick: (id: string, repeated?: boolean) => void
   select: (id: string | null) => void
+  canCollapse: boolean
+  collapse: () => void
 }
 
 interface HoverView {
@@ -117,6 +119,9 @@ export default function ResultGraphCanvas({
       }
     },
     onBackgroundTap: () => explorer.select(null),
+    // 고른 노드에서 펼쳐 둔 게 있으면 그 옆에 접기
+    collapseId: explorer.canCollapse ? explorer.selectedId : null,
+    onCollapse: explorer.collapse,
     insets,
     fitKey: explorer.fitKey,
     tidyKey,

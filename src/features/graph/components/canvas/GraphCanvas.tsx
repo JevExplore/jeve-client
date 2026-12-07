@@ -2,7 +2,7 @@ import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
-import AnchoredTooltip from './AnchoredTooltip'
+import AnchoredTooltip, { AnchoredCollapse } from './AnchoredTooltip'
 import { GraphController, type ColumnHead, type Insets } from './graph-controller'
 import NodeCard from './cards/NodeCard'
 import ZoomControls from './ZoomControls'
@@ -30,6 +30,9 @@ interface GraphCanvasProps {
   tidyKey: number
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
+  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
+  collapseId?: string | null
+  onCollapse?: () => void
   /** 화면 읽기 도구용 그래프 요약 */
   'aria-label': string
 }
@@ -55,6 +58,8 @@ export default function GraphCanvas({
   fitKey,
   tidyKey,
   renderTooltip,
+  collapseId = null,
+  onCollapse,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -137,6 +142,10 @@ export default function GraphCanvas({
           ))}
         </div>
       </div>
+
+      {controller && collapseId && onCollapse && (
+        <AnchoredCollapse controller={controller} nodeId={collapseId} onCollapse={onCollapse} />
+      )}
 
       {controller && anchorNodeId && tooltip && (
         <AnchoredTooltip controller={controller} nodeId={anchorNodeId}>

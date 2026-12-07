@@ -365,12 +365,12 @@ export class GraphController {
     )
   }
 
-  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리 */
+  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리. right · middle은 오른쪽 옆 (접기 버튼 자리) */
   anchorOf(id: string) {
     const node = this.cy.getElementById(id)
     if (node.empty()) return null
     const box = node.renderedBoundingBox()
-    return { x: (box.x1 + box.x2) / 2, top: box.y1 }
+    return { x: (box.x1 + box.x2) / 2, top: box.y1, right: box.x2, middle: (box.y1 + box.y2) / 2 }
   }
 
   /**

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 
 import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
 import KindMark from '../../shared/KindMark'
+import CollapseChip from '../CollapseChip'
 import type { Insets } from '../viewport'
 import ZoomControls from '../ZoomControls'
 import { LAYERS, layerOf } from './layered-layout'
@@ -27,6 +28,9 @@ interface LayeredGraphCanvasProps {
   /** 바뀌면 (정렬 버튼) 처음 각도로 돌려 전체를 맞춤 */
   tidyKey: number
   renderTooltip: (id: string) => ReactNode
+  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
+  collapseId?: string | null
+  onCollapse?: () => void
   'aria-label': string
 }
 
@@ -56,11 +60,14 @@ export default function LayeredGraphCanvas({
   fitKey,
   tidyKey,
   renderTooltip,
+  collapseId = null,
+  onCollapse,
   'aria-label': ariaLabel,
 }: LayeredGraphCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
+  const collapseRef = useRef<HTMLButtonElement>(null)
   const [scene, setScene] = useState<LayeredScene | null>(null)
   // WebGL을 못 쓰는 브라우저면 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
   const [supported] = useState(canUseWebGL)
@@ -105,6 +112,11 @@ export default function LayeredGraphCanvas({
   useLayoutEffect(() => {
     scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? hoveredId : null)
   }, [scene, tooltip, hoveredId])
+
+  const showCollapse = Boolean(collapseId && onCollapse)
+  useLayoutEffect(() => {
+    scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseId)
+  }, [scene, showCollapse, collapseId])
 
   // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
   const focusing = Boolean(anchorId ?? hoveredId)
@@ -153,10 +165,19 @@ export default function LayeredGraphCanvas({
           />
         ))}
 
+        {showCollapse && onCollapse && (
+          <CollapseChip
+            ref={collapseRef}
+            onCollapse={onCollapse}
+            style={{ visibility: 'hidden' }}
+            className="absolute top-0 left-0 z-[3500]"
+          />
+        )}
+
         <div
           ref={tooltipRef}
           style={{ visibility: 'hidden' }}
-          className="absolute top-0 left-0 z-[2000]"
+          className="absolute top-0 left-0 z-[4000]"
         >
           {tooltip}
         </div>
