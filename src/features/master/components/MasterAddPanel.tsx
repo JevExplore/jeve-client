@@ -86,7 +86,7 @@ export default function MasterAddPanel({
   const close = () => {
     if (!create.isPending) onClose()
   }
-  useEscapeKey(closeOnEscape && !create.isPending, onClose)
+  useEscapeKey(active && closeOnEscape && !create.isPending, onClose)
 
   /**
    * 프로젝트: 따로 고르지 않았으면 고른 고객사의 도메인으로 채움 (마스터 목록의 고객사 category가 도메인 이름).
@@ -364,7 +364,12 @@ function OptionListStatus({
     refetch: () => Promise<unknown>
   }
 }) {
-  if (list.data === null) return <p role="alert">{label} 목록을 볼 권한이 없어요.</p>
+  if (list.data === null)
+    return (
+      <p role="alert" className="text-small text-error">
+        {label} 목록을 볼 권한이 없어요.
+      </p>
+    )
   if (list.isError)
     return (
       <div role="alert" className="flex items-center justify-between gap-2 text-small text-error">

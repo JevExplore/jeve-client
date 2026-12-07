@@ -90,6 +90,27 @@ export const reviewQueries = {
   decide: (session: QuerySession) => [...reviewQueries.all(session), 'decision'] as const,
 }
 
+/**
+ * 마스터 조회(목록 · 선택지)가 권한 거부를 받으면 같은 세션의 다른 마스터 캐시도 즉시 비움.
+ * 진행 중인 요청은 취소하고, 열려 있는 표·선택지(active)는 null로 바꿔 예전 행이 남지 않게,
+ * 비활성(inactive) 캐시는 지워서 다른 탭으로 이동해도 예전 데이터가 보이지 않게 함.
+ * 지금 쿼리는 return null로 저장해야 해서 제외함.
+ */
+async function clearDeniedMasters(
+  client: QueryClient,
+  session: QuerySession,
+  queryKey: readonly unknown[],
+) {
+  const current = hashKey(queryKey)
+  const otherMasters = {
+    queryKey: masterQueries.all(session),
+    predicate: (query: { queryHash: string }) => query.queryHash !== current,
+  }
+  await client.cancelQueries(otherMasters)
+  client.setQueriesData({ ...otherMasters, type: 'active' }, null)
+  client.removeQueries({ ...otherMasters, type: 'inactive' })
+}
+
 export const masterQueries = {
   all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
   lists: (session: QuerySession) => [...masterQueries.all(session), 'list'] as const,
@@ -109,13 +130,7 @@ export const masterQueries = {
           }
         } catch (error) {
           if (signal.aborted || !isDenied(error)) throw error
-          // 권한이 없으면 받아 둔 다른 탭 · 선택지 캐시도 지움 (list와 같음. 지금 쿼리는 null을 저장해야 해서 뺌)
-          const current = hashKey(queryKey)
-          client.removeQueries({
-            queryKey: masterQueries.all(session),
-            type: 'inactive',
-            predicate: (query) => query.queryHash !== current,
-          })
+          await clearDeniedMasters(client, session, queryKey)
           return null
         }
       },
@@ -124,7 +139,7 @@ export const masterQueries = {
   create: (session: QuerySession) => [...masterQueries.all(session), 'create'] as const,
   /**
    * 마스터 목록 한 페이지 (종류 · 검색어 · 페이지).
-   * 권한이 없으면 오류 대신 null로 저장하고, 받아 둔 다른 탭 · 페이지 목록도 지움 (다른 탭으로 가도 예전 목록이 안 보이게)
+   * 권한이 없으면 오류 대신 null로 저장하고, 같은 세션의 다른 마스터 캐시(활성 · 비활성)도 모두 비움
    */
   list: (session: QuerySession, params: MasterListParams) =>
     queryOptions({
@@ -133,15 +148,8 @@ export const masterQueries = {
         try {
           return await getMasters(params, signal)
         } catch (error) {
-          if (!isDenied(error)) throw error
-          // 지금 쿼리는 빼고 지움. fetchQuery처럼 화면이 구독하지 않는 호출이면 지금 쿼리도 inactive라
-          // 같이 지워지면 null을 저장하기 전에 취소됨
-          const current = hashKey(queryKey)
-          client.removeQueries({
-            queryKey: masterQueries.all(session),
-            type: 'inactive',
-            predicate: (query) => query.queryHash !== current,
-          })
+          if (signal.aborted || !isDenied(error)) throw error
+          await clearDeniedMasters(client, session, queryKey)
           return null
         }
       },
