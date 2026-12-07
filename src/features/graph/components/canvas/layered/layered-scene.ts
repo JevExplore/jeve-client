@@ -17,10 +17,13 @@ import {
 
 /** 카드 · 층 이름표를 찾는 속성 (React가 그린 DOM에 붙임) */
 export const LAYER_NODE_ATTR = 'data-layer-node'
+export const LAYER_HOVER_ATTR = 'data-layer-hover'
 export const LAYER_LABEL_ATTR = 'data-layer-label'
 
 /** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
+/** 한 층만 집중 보기 각도 — 정면 위에서 내려다봐 그 층 카드가 겹치지 않게 */
+const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.42, minRadius: 760 }
 const FOV = 38
 const MIN_RADIUS = 260
 const MAX_RADIUS = 9000
@@ -155,6 +158,10 @@ export class LayeredScene {
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000)
   private readonly tokens: Tokens
   private readonly planes = new THREE.Group()
+  private readonly planeMaterials = new Map<
+    LayerId,
+    { fill: THREE.MeshBasicMaterial; border: THREE.LineBasicMaterial }
+  >()
   private readonly batches = {
     base: new EdgeBatch(WIDTH.base, false),
     near: new EdgeBatch(WIDTH.near, false),
@@ -172,6 +179,8 @@ export class LayeredScene {
   /** 끌어 옮긴 노드의 자리 (제 층 판 위 x · z) — 정렬 전까지, 펼쳐도 그대로 */
   private pinned = new Map<string, { x: number; z: number }>()
   private nodes: CanvasNode[] = []
+  private edges: CanvasEdge[] = []
+  private focusedLayer: LayerId | null = null
   private layoutKey = ''
   private half = { x: 260, z: 180 }
   /** 노드가 있는 층 (빈 층은 판을 안 그리고 맞출 때도 뺌 — 층 높이는 그대로 둬서 펼쳐도 자리가 안 바뀜) */
@@ -249,6 +258,7 @@ export class LayeredScene {
   sync(nodes: CanvasNode[], edges: CanvasEdge[]) {
     const first = this.nodes.length === 0
     this.nodes = nodes
+    this.edges = edges
 
     const nextKey = layoutSignature(nodes, edges)
     if (first || nextKey !== this.layoutKey) {
@@ -287,27 +297,94 @@ export class LayeredScene {
       }
     }
 
+    this.applyEdgeStyles()
+    this.updateEdges()
+    if (first) this.fit([], false)
+    this.invalidate()
+  }
+
+  /** 선 색 · 진하기 갱신 (특정 층 집중 보기 중이면 다른 층끼리의 선은 거의 안 보이게) */
+  private applyEdgeStyles() {
     const { line, path, page } = this.tokens
     const mix = (to: THREE.Color, alpha: number) => page.clone().lerp(to, alpha)
+    const ghost = mix(line, ALPHA.dim * 0.35)
     const dim = mix(line, ALPHA.dim)
     const normal = mix(line, ALPHA.normal)
     const near = mix(this.tokens.near, ALPHA.near)
     const pathColor = mix(path, ALPHA.path)
+    const layerById = this.focusedLayer
+      ? new Map(this.nodes.map((n) => [n.id, layerOf(n.kind)]))
+      : null
+    const touchesFocused = (e: CanvasEdge) =>
+      !layerById ||
+      layerById.get(e.source) === this.focusedLayer ||
+      layerById.get(e.target) === this.focusedLayer
+
     this.batches.base.set(
-      edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
-      (e) => (e.look === 'dim' ? dim : normal),
+      this.edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
+      (e) => (!touchesFocused(e) ? ghost : e.look === 'dim' ? dim : normal),
     )
     this.batches.near.set(
-      edges.filter((e) => e.look === 'near'),
-      () => near,
+      this.edges.filter((e) => e.look === 'near'),
+      (e) => (touchesFocused(e) ? near : ghost),
     )
     this.batches.path.set(
-      edges.filter((e) => e.look === 'path' || e.look === 'near-path'),
-      () => pathColor,
+      this.edges.filter((e) => e.look === 'path' || e.look === 'near-path'),
+      (e) => (touchesFocused(e) ? pathColor : ghost),
     )
+  }
+
+  /** 특정 층만 집중 보기 (null이면 전체 2.5D로 복귀) */
+  setFocusedLayer(layer: LayerId | null) {
+    if (layer === this.focusedLayer) return
+    this.focusedLayer = layer
+    this.applyPlaneOpacities()
+    this.applyEdgeStyles()
     this.updateEdges()
-    if (first) this.fit([], false)
-    this.invalidate()
+    if (layer === null) {
+      this.resetView()
+      return
+    }
+    const points = this.nodes
+      .filter((node) => layerOf(node.kind) === layer)
+      .map((node) => this.goal.get(node.id))
+      .filter((p): p is Point3 => p !== undefined)
+    const box = new THREE.Box3()
+    if (points.length > 0) {
+      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
+      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+    } else {
+      const y = LAYER_Y[layer]
+      box.set(
+        new THREE.Vector3(-this.half.x + PLANE_GROW.x, y, -this.half.z + PLANE_GROW.z),
+        new THREE.Vector3(this.half.x - PLANE_GROW.x, y, this.half.z - PLANE_GROW.z),
+      )
+    }
+    const framed = this.framing(box, LAYER_VIEW.theta, LAYER_VIEW.phi, true)
+    this.moveCamera(
+      {
+        target: framed.target,
+        radius: Math.max(framed.radius, LAYER_VIEW.minRadius),
+        theta: LAYER_VIEW.theta,
+        phi: LAYER_VIEW.phi,
+      },
+      true,
+    )
+  }
+
+  private applyPlaneOpacities() {
+    for (const [id, { fill, border }] of this.planeMaterials) {
+      if (this.focusedLayer === null) {
+        fill.opacity = 0.62
+        border.opacity = 0.9
+      } else if (this.focusedLayer === id) {
+        fill.opacity = 0.78
+        border.opacity = 1
+      } else {
+        fill.opacity = 0.08
+        border.opacity = 0.14
+      }
+    }
   }
 
   /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 */
@@ -496,6 +573,7 @@ export class LayeredScene {
   }
 
   private disposePlanes() {
+    this.planeMaterials.clear()
     for (const child of [...this.planes.children]) {
       this.planes.remove(child)
       if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
@@ -510,28 +588,30 @@ export class LayeredScene {
     this.disposePlanes()
     const geometry = new THREE.PlaneGeometry(this.half.x * 2, this.half.z * 2)
     for (const id of this.filled) {
-      const fill = new THREE.Mesh(
-        geometry.clone(),
-        new THREE.MeshBasicMaterial({
-          color: this.tokens.plane[id],
-          transparent: true,
-          opacity: 0.62,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-      )
+      const fillMaterial = new THREE.MeshBasicMaterial({
+        color: this.tokens.plane[id],
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+      const fill = new THREE.Mesh(geometry.clone(), fillMaterial)
       fill.rotation.x = -Math.PI / 2
       fill.position.y = LAYER_Y[id] - 1
       fill.renderOrder = -1
       this.planes.add(fill)
-      const border = new THREE.LineSegments(
-        new THREE.EdgesGeometry(geometry),
-        new THREE.LineBasicMaterial({ color: this.tokens.border, transparent: true, opacity: 0.9 }),
-      )
+      const borderMaterial = new THREE.LineBasicMaterial({
+        color: this.tokens.border,
+        transparent: true,
+        opacity: 0.9,
+      })
+      const border = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), borderMaterial)
       border.rotation.x = -Math.PI / 2
       border.position.y = LAYER_Y[id] - 1
       this.planes.add(border)
+      this.planeMaterials.set(id, { fill: fillMaterial, border: borderMaterial })
     }
+    this.applyPlaneOpacities()
     geometry.dispose()
   }
 
@@ -783,7 +863,11 @@ export class LayeredScene {
       const scale = this.chipScale(s.depth)
       el.style.visibility = 'visible'
       el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
-      el.style.zIndex = String(Math.round(s.depth * 1000) + LIFT[look.get(id) ?? 'normal'])
+      const lift = Math.max(
+        LIFT[look.get(id) ?? 'normal'],
+        el.hasAttribute(LAYER_HOVER_ATTR) ? 2400 : 0,
+      )
+      el.style.zIndex = String(Math.round(s.depth * 1000) + lift)
       el.style.setProperty('--layer-depth', s.depth.toFixed(2))
     }
 

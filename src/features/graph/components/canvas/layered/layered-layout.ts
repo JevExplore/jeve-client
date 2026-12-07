@@ -11,13 +11,13 @@ export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
   { id: 'skill', label: '기술', kinds: ['skill'] },
 ]
 
-/** 층 높이 (월드 좌표 y) — 층 사이 간격이 같아야 위아래 연결이 고르게 보임 */
+/** 층 높이 (월드 좌표 y) — 층 사이 간격을 넉넉히 둬 비스듬히 볼 때도 위아래 층 칩이 겹치지 않게 */
 export const LAYER_Y: Record<LayerId, number> = {
-  domain: 360,
-  client: 180,
+  domain: 480,
+  client: 240,
   work: 0,
-  people: -180,
-  skill: -360,
+  people: -240,
+  skill: -480,
 }
 
 const LAYER_OF: Record<NodeKind, LayerId> = {
@@ -46,10 +46,10 @@ export interface LayeredLayout {
 
 /**
  * 같은 층 이름표 사이 앞뒤(z) 간격 · 옆(x) 여백
- * 비스듬히 내려다봐서 앞뒤 거리는 화면에서 반쯤으로 줄어듦 — 카드 높이(약 26px)의 두 배쯤 띄움
+ * 비스듬히 내려다봐서 앞뒤 거리는 화면에서 반쯤으로 줄어듦 — 칩 높이의 3~4배를 띄워 겹치지 않게
  */
-const GAP_Z = 56
-const GAP_X = 14
+const GAP_Z = 108
+const GAP_X = 44
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 export type LayoutNode = GraphNode & { cluster?: { hubName: string } }
@@ -61,15 +61,15 @@ export function labelWidth(node: LayoutNode) {
 }
 
 /** 고객사 무리 안에서 프로젝트 사이 간격 (해바라기 나선) */
-const SPIRAL_STEP = 34
+const SPIRAL_STEP = 72
 /** 판을 넓히는 몫 — 전체 맞춤은 이만큼 빼고 잡아서, 판만 커지고 카드 크기는 그대로 */
 export const PLANE_GROW = { x: 60, z: 80 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
 const PLANE_PAD = { x: 80 + PLANE_GROW.x, z: 120 + PLANE_GROW.z }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 /** 한 자리에 모인 인재를 펼치는 간격 · 가로로 더 넓히는 배율 (이름표가 옆으로 길어서) */
-const CROWD_STEP = 80
-const CROWD_STRETCH_X = 1.8
+const CROWD_STEP = 120
+const CROWD_STRETCH_X = 1.9
 const NO_CLIENT = '__none__'
 
 /** 프로젝트 · 사업이 어느 고객사 무리에 들지 — 속성의 고객사, 없으면 고객사 선, 단계는 사업을 거쳐 찾음 */
@@ -93,7 +93,7 @@ function clientKeys(nodes: GraphNode[], edges: GraphEdge[]) {
 }
 
 /** 같은 층 이름표가 겹치지 않게 밀어냄 (위치는 결정적 — 같은 입력이면 같은 자리) */
-function relax(points: (Point3 & { width: number })[], gapZ: number, rounds = 80) {
+function relax(points: (Point3 & { width: number })[], gapZ: number, rounds = 120) {
   for (let round = 0; round < rounds; round++) {
     let moved = false
     for (let i = 0; i < points.length; i++) {
@@ -155,19 +155,19 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   const ordered = [...groups.entries()].sort(
     ([ka, a], [kb, b]) => b.length - a.length || ka.localeCompare(kb),
   )
-  const radiusOf = (count: number) => SPIRAL_STEP * Math.sqrt(Math.max(count, 1)) + 40
+  const radiusOf = (count: number) => SPIRAL_STEP * Math.sqrt(Math.max(count, 1)) + 60
   const ring =
     ordered.length <= 1
       ? 0
       : Math.max(
-          160,
-          ordered.reduce((sum, [, list]) => sum + radiusOf(list.length) * 2 + 40, 0) /
+          280,
+          ordered.reduce((sum, [, list]) => sum + radiusOf(list.length) * 2 + 60, 0) /
             (2 * Math.PI),
         )
   const anchors = new Map<string, { x: number; z: number }>()
   ordered.forEach(([key], i) => {
     const angle = (i / ordered.length) * Math.PI * 2 - Math.PI / 2
-    anchors.set(key, { x: Math.cos(angle) * ring, z: Math.sin(angle) * ring * 0.8 })
+    anchors.set(key, { x: Math.cos(angle) * ring * 1.35, z: Math.sin(angle) * ring * 0.85 })
   })
 
   // 2) 고객사 — 무리 자리
@@ -288,9 +288,9 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
   // 판은 카드보다 넉넉하게 — 겹친 카드를 위아래로 비켜 놓아도 판 안에 있어 보이게
   const halfX = Math.max(
-    320,
+    460,
     ...entries.map(([id, p]) => Math.abs(p.x) + (widthOf.get(id) ?? 0) / 2 + PLANE_PAD.x),
   )
-  const halfZ = Math.max(240, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
+  const halfZ = Math.max(320, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
   return { positions, halfX, halfZ }
 }
