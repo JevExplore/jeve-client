@@ -67,6 +67,9 @@ export const PLANE_GROW = { x: 60, z: 80 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
 const PLANE_PAD = { x: 80 + PLANE_GROW.x, z: 120 + PLANE_GROW.z }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+/** 한 자리에 모인 인재를 펼치는 간격 · 가로로 더 넓히는 배율 (이름표가 옆으로 길어서) */
+const CROWD_STEP = 80
+const CROWD_STRETCH_X = 1.8
 const NO_CLIENT = '__none__'
 
 /** 프로젝트 · 사업이 어느 고객사 무리에 들지 — 속성의 고객사, 없으면 고객사 선, 단계는 사업을 거쳐 찾음 */
@@ -213,6 +216,28 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
   placeUnder('people', ['work', 'client'])
   placeUnder('skill', ['people'])
+
+  // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
+  // 그 자리를 가운데로 해바라기처럼 둥글게 펼쳐 놓고 밀어냄 (이름표가 가로로 길어서 옆으로 더 넓게)
+  const crowds = new Map<string, string[]>()
+  for (const node of byLayer('people').sort((a, b) => a.id.localeCompare(b.id))) {
+    const p = positions.get(node.id)!
+    const key = `${Math.round(p.x)}:${Math.round(p.z)}`
+    crowds.set(key, [...(crowds.get(key) ?? []), node.id])
+  }
+  for (const ids of crowds.values()) {
+    if (ids.length < 2) continue
+    const center = positions.get(ids[0]!)!
+    ids.forEach((id, k) => {
+      const r = CROWD_STEP * Math.sqrt(k + 0.5)
+      const angle = k * GOLDEN_ANGLE
+      positions.set(id, {
+        x: center.x + Math.cos(angle) * r * CROWD_STRETCH_X,
+        y: center.y,
+        z: center.z + Math.sin(angle) * r,
+      })
+    })
+  }
 
   // 4-1) 도메인 — 그 도메인의 고객사 · 프로젝트 가운데 위. 고른 적 없어 선이 없으면 속성의 도메인으로 찾음
   const domains = byLayer('domain')
