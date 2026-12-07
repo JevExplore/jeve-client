@@ -105,6 +105,7 @@ export default function ResultGraphCanvas({
     focusIds: explorer.focusIds,
     anchorId: explorer.selectedId,
     hoveredId: hover.hoveredId,
+    tooltipAnchorId: explorer.hoveredNodeId,
     onHover: hover.hover,
     onUnhover: hover.unhover,
     // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
@@ -148,7 +149,7 @@ export default function ResultGraphCanvas({
           <LayeredGraphCanvas {...canvasProps} />
         </Suspense>
       ) : (
-        <GraphCanvas {...canvasProps} mode={mode} tooltipAnchorId={explorer.hoveredNodeId} />
+        <GraphCanvas {...canvasProps} mode={mode} />
       )}
     </div>
   )

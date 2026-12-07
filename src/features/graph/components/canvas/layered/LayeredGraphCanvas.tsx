@@ -18,6 +18,8 @@ interface LayeredGraphCanvasProps {
   anchorId: string | null
   /** 말풍선을 띄울 노드 */
   hoveredId: string | null
+  /** 말풍선을 붙일 카드 (목록에서 묶인 사람에 올리면 그 묶음 카드). 없으면 hoveredId */
+  tooltipAnchorId?: string | null
   onHover: (id: string) => void
   onUnhover: (id: string) => void
   onNodeTap: (id: string) => void
@@ -52,6 +54,7 @@ export default function LayeredGraphCanvas({
   focusIds,
   anchorId,
   hoveredId,
+  tooltipAnchorId,
   onHover,
   onUnhover,
   onNodeTap,
@@ -109,9 +112,10 @@ export default function LayeredGraphCanvas({
   }, [scene])
 
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
+  const tooltipAnchor = tooltipAnchorId ?? hoveredId
   useLayoutEffect(() => {
-    scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? hoveredId : null)
-  }, [scene, tooltip, hoveredId])
+    scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
+  }, [scene, tooltip, tooltipAnchor])
 
   const showCollapse = Boolean(collapseId && onCollapse)
   useLayoutEffect(() => {
