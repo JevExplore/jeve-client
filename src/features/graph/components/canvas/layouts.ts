@@ -287,7 +287,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     neighbors.set(a, [...(neighbors.get(a) ?? []), b])
     neighbors.set(b, [...(neighbors.get(b) ?? []), a])
   })
-  // 선은 왼쪽 열 → 오른쪽 열 방향으로 (열 순서를 거스르지 않게)
+  // 선은 위 줄 → 아래 줄 방향으로 (줄 순서를 거스르지 않게)
   const edges = cy.edges().map((e) => {
     const [a, b] = [e.source().id(), e.target().id()]
     const [left, right] = COLUMN[kindOf(cy, a)] <= COLUMN[kindOf(cy, b)] ? [a, b] : [b, a]
@@ -299,8 +299,11 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     edges,
     layoutOptions: {
       'elk.algorithm': 'layered',
-      'elk.direction': 'RIGHT',
+      // 화면이 가로로 넓어서 줄을 위 → 아래로 쌓고, 한 줄 안은 옆으로 늘어놓음
+      'elk.direction': 'DOWN',
       'elk.partitioning.activate': 'true',
+      // 따로 떨어진 무리(기술 하나 + 그 사람 묶음 등)를 따로 배치하면 줄 순서가 무리마다 달라져서 한 판에 놓음
+      'elk.separateConnectedComponents': 'false',
       'elk.layered.spacing.nodeNodeBetweenLayers': '116',
       'elk.spacing.nodeNode': String(CARD_GAP),
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -315,22 +318,19 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  return withColumnHeadRoom(
-    packPeople(positions, kindOfId, (id) => neighbors.get(id) ?? []),
-    kindOfId,
-  )
+  return packPeople(positions, kindOfId, (id) => neighbors.get(id) ?? [])
 }
 
-/** 사람 열 한 줄에 이보다 많으면 줄을 늘림 (한 줄로 길게 늘이면 맞출 때 카드가 너무 작아짐) */
-const PEOPLE_PER_LANE = 14
-const MAX_PEOPLE_LANES = 3
+/** 사람 줄 한 줄에 이보다 많으면 줄을 늘림 (한 줄로 길게 늘이면 맞출 때 카드가 너무 작아짐) */
+const PEOPLE_PER_ROW = 8
+const MAX_PEOPLE_ROWS = 5
 /** 프로젝트 무리 사이 틈 (무리 안은 CARD_GAP) */
-const PEOPLE_GROUP_GAP = 32
+const PEOPLE_GROUP_GAP = 40
 
 /**
- * 사람 열 정리 — ELK는 사람이 많으면 한 줄로 길게 늘이고, 몇 명은 옆 층으로 따로 빼 놓음
- * 같은 프로젝트(오른쪽 열에서 이어진 첫 노드) 사람끼리 모아 그 프로젝트 높이에 붙이고,
- * 사람이 많으면 2~3줄로 접어 쌓음. 사람 열이 넓어지거나 좁아진 만큼 오른쪽 열을 옮김
+ * 사람 줄 정리 — ELK는 사람이 많으면 한 줄로 길게 늘이고, 몇 명은 아래위 층으로 따로 빼 놓음
+ * 같은 프로젝트(위 줄에서 이어진 가장 가까운 노드) 사람끼리 모아 왼쪽부터 붙여 놓고,
+ * 사람이 많으면 2~4줄로 접어 쌓음. 프로젝트는 제 무리 가운데 위로, 나머지 위아래 줄은 줄어든 폭에 맞춰 당김
  * @returns 노드 가운데 좌표
  */
 export function packPeople(
@@ -341,113 +341,74 @@ export function packPeople(
   const people = [...positions.keys()].filter((id) => kindOfId(id) === 'person')
   if (people.length === 0) return positions
   const [w, h] = CARD_SIZE.person
-  const lanes = Math.min(MAX_PEOPLE_LANES, Math.ceil(people.length / PEOPLE_PER_LANE))
-  const xs = people.map((id) => positions.get(id)!.x)
-  const left = Math.min(...xs)
-  const right = Math.max(...xs)
+  const rows = Math.min(MAX_PEOPLE_ROWS, Math.ceil(people.length / PEOPLE_PER_ROW))
+  const ys = people.map((id) => positions.get(id)!.y)
+  const top = Math.min(...ys)
+  const bottom = Math.max(...ys)
 
-  // 이어진 오른쪽 열 노드 중 가장 가까운 열 · 가장 위 — 없으면 혼자 무리
+  // 이어진 위 줄 노드 중 가장 가까운 줄 · 가장 왼쪽 — 없으면 혼자 무리
   const anchorOf = (id: string) =>
     neighborsOf(id)
-      .filter((other) => positions.has(other) && COLUMN[kindOfId(other)] > COLUMN.person)
+      .filter((other) => positions.has(other) && COLUMN[kindOfId(other)] < COLUMN.person)
       .sort(
         (a, b) =>
-          COLUMN[kindOfId(a)] - COLUMN[kindOfId(b)] || positions.get(a)!.y - positions.get(b)!.y,
+          COLUMN[kindOfId(b)] - COLUMN[kindOfId(a)] || positions.get(a)!.x - positions.get(b)!.x,
       )[0]
-  const groups = new Map<string, { anchor?: string; y: number; ids: string[] }>()
+  const groups = new Map<string, { anchor?: string; x: number; ids: string[] }>()
   for (const id of people) {
     const anchor = anchorOf(id)
     const key = anchor ?? `self:${id}`
-    const y = positions.get(anchor ?? id)!.y
+    const x = positions.get(anchor ?? id)!.x
     const group = groups.get(key)
     if (group) group.ids.push(id)
-    else groups.set(key, { anchor, y, ids: [id] })
+    else groups.set(key, { anchor, x, ids: [id] })
   }
 
-  // 무리를 위에서부터 촘촘히 쌓음 (ELK가 길게 벌려 둔 높이는 버림)
+  // 무리를 왼쪽부터 촘촘히 놓음 (ELK가 길게 벌려 둔 자리는 버림)
   const result = new Map(positions)
-  const ordered = [...groups.values()].sort((a, b) => a.y - b.y)
-  const top0 = Math.min(...people.map((id) => positions.get(id)!.y)) - h / 2
-  let cursor = top0
-  /** 무리를 붙인 노드 → 옮긴 높이 (무리 가운데) */
-  const anchorY = new Map<string, number>()
+  const ordered = [...groups.values()].sort((a, b) => a.x - b.x)
+  let cursor = Math.min(...people.map((id) => positions.get(id)!.x)) - w / 2
+  /** 무리를 붙인 노드 → 옮긴 가로 자리 (무리 가운데) */
+  const anchorX = new Map<string, number>()
   for (const { anchor, ids } of ordered) {
-    ids.sort((a, b) => positions.get(a)!.y - positions.get(b)!.y)
-    const rows = Math.ceil(ids.length / lanes)
-    const height = rows * h + (rows - 1) * CARD_GAP
+    ids.sort((a, b) => positions.get(a)!.x - positions.get(b)!.x)
+    const cols = Math.ceil(ids.length / rows)
+    const width = cols * w + (cols - 1) * CARD_GAP
     ids.forEach((id, i) => {
       result.set(id, {
-        x: left + (i % lanes) * (w + CARD_GAP),
-        y: cursor + Math.floor(i / lanes) * (h + CARD_GAP) + h / 2,
+        x: cursor + (i % cols) * (w + CARD_GAP) + w / 2,
+        y: top + Math.floor(i / cols) * (h + CARD_GAP),
       })
     })
-    if (anchor) anchorY.set(anchor, cursor + height / 2)
-    cursor += height + PEOPLE_GROUP_GAP
+    if (anchor) anchorX.set(anchor, cursor + width / 2)
+    cursor += width + PEOPLE_GROUP_GAP
   }
 
-  // 오른쪽 열 — 무리를 붙인 노드는 무리 가운데로, 나머지는 줄어든 높이에 맞춰 비례로 당김
-  // (겹치면 그리기 전에 separated가 벌림)
-  const before = [...anchorY.keys()].map((id) => positions.get(id)!.y)
-  const after = [...anchorY.values()]
+  // 다른 줄 — 무리를 붙인 노드는 무리 가운데로, 나머지는 바뀐 폭에 맞춰 비례로 옮김
+  // 사람 줄이 두꺼워지거나 얇아진 만큼 아래 줄(기술)을 옮김. 겹치면 그리기 전에 separated가 벌림
+  const before = [...anchorX.keys()].map((id) => positions.get(id)!.x)
+  const after = [...anchorX.values()]
   const scale =
     before.length > 1 && Math.max(...before) > Math.min(...before)
       ? (Math.max(...after) - Math.min(...after)) / (Math.max(...before) - Math.min(...before))
       : 1
   const from = before.length > 0 ? Math.min(...before) : 0
   const to = after.length > 0 ? Math.min(...after) : 0
-  const shift = left + (lanes - 1) * (w + CARD_GAP) - right
+  const used = Math.max(...[...groups.values()].map(({ ids }) => Math.min(rows, ids.length)))
+  const shift = top + (used - 1) * (h + CARD_GAP) - bottom
+  // 아래 줄(기술)은 이어진 사람들 가운데 아래로 (비례로 옮기면 한쪽 끝으로 밀려남)
+  const belowX = (id: string) => {
+    const xs = neighborsOf(id)
+      .filter((other) => result.has(other) && kindOfId(other) === 'person')
+      .map((other) => result.get(other)!.x)
+    return xs.length > 0 ? xs.reduce((sum, x) => sum + x, 0) / xs.length : undefined
+  }
   for (const [id, p] of positions) {
-    if (kindOfId(id) === 'person' || p.x <= right) continue
-    result.set(id, { x: p.x + shift, y: anchorY.get(id) ?? to + (p.y - from) * scale })
-  }
-  return result
-}
-
-/**
- * 한 열에 종류가 여럿이면 (도메인 · 고객사) 종류끼리 모아 위아래로 쌓고, 사이에 열 이름 자리를 띄움
- * — ELK는 열 이름을 모르니 아래 종류의 이름이 위 종류 카드에 덮이지 않게
- * @returns 노드 가운데 좌표
- */
-export function withColumnHeadRoom(
-  positions: Map<string, Point>,
-  kindOfId: (id: string) => NodeKind,
-): Map<string, Point> {
-  const cards = [...positions].map(([id, p]) => {
-    const kind = kindOfId(id)
-    const [w, h] = CARD_SIZE[kind]
-    return { id, kind, x: p.x, y: p.y, w, h }
-  })
-  // 같은 열 번호에서 가로로 겹치는 카드끼리 한 줄기 (ELK가 한 열 번호를 여러 층에 나눠 놓기도 해서)
-  const stacks: (typeof cards)[] = []
-  for (const card of cards) {
-    const stack = stacks.find(
-      ([first]) =>
-        COLUMN[first!.kind] === COLUMN[card.kind] &&
-        Math.abs(first!.x - card.x) < (first!.w + card.w) / 2,
-    )
-    if (stack) stack.push(card)
-    else stacks.push([card])
-  }
-  const result = new Map(positions)
-  for (const stack of stacks) {
-    if (new Set(stack.map((card) => card.kind)).size < 2) continue
-    // ELK가 놓은 위아래 틈은 순서대로 다시 쓰고 (섞여 있던 다른 종류 카드 자리가 빈칸으로 남지 않게)
-    stack.sort((a, b) => a.y - b.y)
-    const gaps = stack
-      .slice(1)
-      .map((card, i) => Math.max(CARD_GAP, card.y - card.h / 2 - (stack[i]!.y + stack[i]!.h / 2)))
-    let top = stack[0]!.y - stack[0]!.h / 2
-    // 종류는 맨 위 카드가 먼저 나온 순서, 종류 안에서는 ELK가 놓은 순서
-    const topOf = new Map<NodeKind, number>()
-    for (const card of stack) if (!topOf.has(card.kind)) topOf.set(card.kind, card.y)
-    stack.sort((a, b) => topOf.get(a.kind)! - topOf.get(b.kind)! || a.y - b.y)
-    stack.forEach((card, i) => {
-      if (i > 0) {
-        top += gaps[i - 1]!
-        if (stack[i - 1]!.kind !== card.kind) top += COLUMN_HEAD_SPACE
-      }
-      result.set(card.id, { x: card.x, y: top + card.h / 2 })
-      top += card.h
+    if (kindOfId(id) === 'person') continue
+    const below = COLUMN[kindOfId(id)] > COLUMN.person ? belowX(id) : undefined
+    result.set(id, {
+      x: below ?? anchorX.get(id) ?? to + (p.x - from) * scale,
+      y: p.y > bottom ? p.y + shift : p.y,
     })
   }
   return result
