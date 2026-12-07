@@ -348,7 +348,6 @@ export default function SearchResultView({
             people={
               <PeopleList
                 people={scopedPeople}
-                businessName={businessName}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
                 scope={

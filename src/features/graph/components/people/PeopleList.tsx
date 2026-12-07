@@ -5,7 +5,6 @@ import PersonRow from './PersonRow'
 
 interface PeopleListProps {
   people: Person[]
-  businessName: string
   selectedId: string | null
   /** 줄을 누름 — 고르고 상세 모달을 엶 */
   onOpen: (id: string) => void
@@ -34,7 +33,6 @@ function revealInList(list: HTMLElement | null, selector: string) {
 /** Figma 오른쪽 패널 · 결과 인물 (480:6915) — 한 줄씩. 그래프에서 고른 사람 · 질의 답과 같이 움직임 */
 export default function PeopleList({
   people,
-  businessName,
   selectedId,
   onOpen,
   onHover,
@@ -101,13 +99,12 @@ export default function PeopleList({
       <ul
         ref={listRef}
         aria-label="결과 인물"
-        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
       >
         {people.map((person) => (
           <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
             <PersonRow
               person={person}
-              businessName={businessName}
               selected={person.id === selectedId}
               dimmed={matchedIds !== null && !matchedIds.has(person.id)}
               onOpen={() => onOpen(person.id)}
