@@ -63,7 +63,7 @@ export default function AliasEditPanel({
 
   const addAlias = () => {
     const text = input.trim().replace(/\s+/g, ' ')
-    if (!text) return
+    if (!text) return draft
     if (text.length > ALIAS_MAX) {
       setError(`별칭은 ${ALIAS_MAX}자까지 입력할 수 있어요.`)
       return
@@ -77,8 +77,11 @@ export default function AliasEditPanel({
       setError(`'${text}'${topicParticle(text)} 이미 ${owner.code} ${owner.name}의 별칭이에요.`)
       return
     }
-    setDraft((prev) => [...prev, { text }])
+    const next = [...draft, { text }]
+    setDraft(next)
+    setError(undefined)
     setInput('')
+    return next
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -155,8 +158,17 @@ export default function AliasEditPanel({
 
           <TextField
             label="새 별칭"
-            leadingIcon="plus"
-            placeholder="표기를 입력하고 Enter"
+            placeholder="새 별칭 입력"
+            trailing={
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={saving || !input.trim()}
+                onClick={addAlias}
+              >
+                추가
+              </Button>
+            }
             maxLength={ALIAS_MAX}
             disabled={saving}
             value={input}
@@ -192,8 +204,11 @@ export default function AliasEditPanel({
           </Button>
           <Button
             className="h-12 flex-1"
-            disabled={changeCount === 0 || saving}
-            onClick={() => onSave(draft.map((d) => d.text))}
+            disabled={saving || (changeCount === 0 && !input.trim())}
+            onClick={() => {
+              const aliases = addAlias()
+              if (aliases) onSave(aliases.map((alias) => alias.text))
+            }}
           >
             {saving ? '저장 중…' : '저장'}
           </Button>

@@ -59,7 +59,7 @@ export default function DictionarySidePanel({
       {shown.panel?.mode === 'edit' && shown.editing && (
         <AliasEditPanel
           // 다른 코드를 열면 고치던 내용을 새로 시작
-          key={`${shown.editing.type}:${shown.editing.code}`}
+          key={`${open}:${shown.editing.type}:${shown.editing.code}`}
           entry={shown.editing}
           pending={pendingFor(shown.editing.code)}
           findOwner={findOwner}
