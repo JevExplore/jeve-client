@@ -14,9 +14,15 @@ const LOOK: Record<NodeLook, string> = {
   sel: 'border-graph-selected ring-2 ring-graph-selected',
   // 질의에 맞음 — 결과와 같은 빨강 (graph-lab 'hit')
   hit: 'border-graph-person ring-2 ring-graph-person',
-  // 올리거나 고른 노드와 이어진 인물 — 고름과 같은 색을 옅게
-  near: 'ring-2 ring-graph-selected/50 shadow-card',
+  // 올리거나 고른 노드와 이어진 인물 — 새 색 없이 제 테두리를 진하게 (NEAR)
+  near: '',
   dim: 'opacity-20',
+}
+
+/** 이어진 인물 — 결과 인물은 빨강을 꽉 채워, 다른 참여자는 회색을 한 단계 진하게 */
+const NEAR: Partial<Record<CardKind, string>> = {
+  result: 'border-graph-person shadow-card',
+  person: 'border-strong shadow-card',
 }
 
 const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
@@ -51,6 +57,7 @@ function NodeCard({ node }: { node: CanvasNode }) {
         SHELL[node.card],
         node.cluster && 'justify-between border-brand bg-surface px-3.5 shadow-selected',
         LOOK[node.look],
+        node.look === 'near' && !node.cluster && NEAR[node.card],
       )}
     >
       <CardBody node={node} />

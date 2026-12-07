@@ -21,8 +21,15 @@ const LOOK: Record<NodeLook, string> = {
   normal: '',
   sel: 'border-graph-selected ring-2 ring-graph-selected',
   hit: 'border-graph-person ring-2 ring-graph-person',
-  near: 'ring-2 ring-graph-selected/50 shadow-card',
+  // 이어진 인물 — 새 색 없이 제 테두리를 진하게 (NEAR)
+  near: '',
   dim: 'opacity-20',
+}
+
+/** 이어진 인물 — 결과 인물은 빨강을 꽉 채워, 다른 참여자는 회색 테두리 · 글자를 진하게 */
+const NEAR: Partial<Record<CardKind, string>> = {
+  result: 'border-graph-person shadow-card',
+  person: 'border-strong shadow-card',
 }
 
 /** 글자 굵기 — 위층(조직)일수록 굵게, 결과 인물은 굵게 */
@@ -72,9 +79,16 @@ function LayerNodeChip({ node, showName, onTap, onHover, onUnhover }: LayerNodeC
                 SHELL[node.card],
                 cluster && 'border-brand bg-surface shadow-selected',
                 node.look !== 'dim' && LOOK[node.look],
+                node.look === 'near' && !node.cluster && NEAR[node.card],
               )}
             >
-              <span className={cn('truncate', TEXT[node.card])}>
+              <span
+                className={cn(
+                  'truncate',
+                  TEXT[node.card],
+                  node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
+                )}
+              >
                 {cluster ? cluster.hubName : node.name}
               </span>
               {cluster && (
