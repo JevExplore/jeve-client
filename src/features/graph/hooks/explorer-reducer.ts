@@ -369,8 +369,19 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       }
     }
     case 'collapse': {
+      // 접는 것 세 가지 — 눌러서 받아 온 이웃, 연 사업의 단계 프로젝트, 연 사람 묶음
       const removed = collapseTargets(state, action.id)
-      if (removed.size === 0) return state
+      const opened = new Set([...state.opened].filter((id) => id !== action.id && !removed.has(id)))
+      const openClusters = new Set(
+        [...state.openClusters].filter((hub) => hub !== action.id && !removed.has(hub)),
+      )
+      if (
+        removed.size === 0 &&
+        opened.size === state.opened.size &&
+        openClusters.size === state.openClusters.size
+      ) {
+        return state
+      }
       const visible = new Set([...state.visible].filter((id) => !removed.has(id)))
       const expansions = new Map(
         [...state.expansions].filter(([owner]) => owner !== action.id && !removed.has(owner)),
@@ -380,9 +391,10 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         ...state,
         visible,
         expansions,
+        opened,
+        openClusters,
         selectedId: action.id,
         selectedCluster: null,
-        openClusters: new Set([...state.openClusters].filter((hub) => !removed.has(hub))),
         revealVersion: state.revealVersion + 1,
         back: pushBack(state, action.filter),
         last: { type: 'collapsed', id: action.id, removed: [...removed] },

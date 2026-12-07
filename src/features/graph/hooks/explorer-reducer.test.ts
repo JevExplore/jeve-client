@@ -110,3 +110,34 @@ describe('explorerReducer collapse', () => {
     expect(collapsed).toBe(expanded)
   })
 })
+
+describe('explorerReducer collapse — 사업 · 사람 묶음', () => {
+  const filter = emptyGraphFilter()
+  const program = {
+    id: 'B-1',
+    kind: 'program' as const,
+    name: '차세대 빌링 고도화',
+    attrs: { type: null, client: null, phaseCount: 3, start: null, end: null },
+  }
+
+  it('연 사업을 접으면 단계 프로젝트를 다시 사업 하나로 묶음', () => {
+    const picked = explorerReducer(
+      initialExplorerState({ nodes: [...baseGraph.nodes, program], edges: [] }),
+      { type: 'pick', id: 'B-1', filter },
+    )
+    expect(picked.opened.has('B-1')).toBe(true)
+    const collapsed = explorerReducer(picked, { type: 'collapse', id: 'B-1', filter })
+    expect(collapsed.opened.has('B-1')).toBe(false)
+    expect(collapsed.selectedId).toBe('B-1')
+  })
+
+  it('연 사람 묶음을 접으면 다시 +N으로', () => {
+    const opened = explorerReducer(initialExplorerState(baseGraph), {
+      type: 'openCluster',
+      cluster: { hubId: 'PRJ-1', hubName: 'A은행 차세대', memberIds: ['P-1'] },
+      filter,
+    })
+    const collapsed = explorerReducer(opened, { type: 'collapse', id: 'PRJ-1', filter })
+    expect(collapsed.openClusters.has('PRJ-1')).toBe(false)
+  })
+})

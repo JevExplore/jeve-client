@@ -496,8 +496,14 @@ export function useGraphExplorer(
       pendingNeighborsRef.current.clear()
       dispatch({ type: 'collapse', id: state.selectedId, filter })
     },
-    /** 고른 노드에서 펼쳐 둔 게 있는지 */
-    canCollapse: state.selectedId !== null && collapseTargets(state, state.selectedId).size > 0,
+    /** 고른 노드에서 펼쳐 둔 것 중 화면에 그려진 게 있는지 */
+    // 그려진 카드가 하나라도 사라질 때만 (묶음 안에 든 사람 · 필터로 숨긴 것만 펼쳤으면 눌러도 화면이 그대로라 안 띄움)
+    // 연 사업 · 연 사람 묶음도 접을 수 있음
+    canCollapse:
+      state.selectedId !== null &&
+      (state.opened.has(state.selectedId) ||
+        state.openClusters.has(state.selectedId) ||
+        [...collapseTargets(state, state.selectedId)].some((id) => drawnIds.has(id))),
     /** 질문 기록에서 고른 때의 결과로 돌아감 (0: 처음으로와 같음). 서버에 다시 묻지 않고 받아 둔 답을 씀 */
     restore: (turn: number) => {
       if (turn === 0) return reset()
