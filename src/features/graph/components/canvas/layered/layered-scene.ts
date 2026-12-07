@@ -47,6 +47,15 @@ const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 /** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
 const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
 
+/** 배치 입력이 바뀌었는지 판별 — 강조(look)만 바뀌면 layoutLayers를 다시 돌리지 않음 */
+function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
+  const nodePart = nodes
+    .map((n) => `${n.id}\0${n.kind}\0${n.cluster ? `1:${n.cluster.hubName}` : `0:${n.name}`}`)
+    .join('\n')
+  const edgePart = edges.map((e) => `${e.id}\0${e.source}\0${e.target}`).join('\n')
+  return `${nodePart}\x1e${edgePart}`
+}
+
 interface Handlers {
   onBackgroundTap: () => void
 }
@@ -163,6 +172,7 @@ export class LayeredScene {
   /** 끌어 옮긴 노드의 자리 (제 층 판 위 x · z) — 정렬 전까지, 펼쳐도 그대로 */
   private pinned = new Map<string, { x: number; z: number }>()
   private nodes: CanvasNode[] = []
+  private layoutKey = ''
   private half = { x: 260, z: 180 }
   /** 노드가 있는 층 (빈 층은 판을 안 그리고 맞출 때도 뺌 — 층 높이는 그대로 둬서 펼쳐도 자리가 안 바뀜) */
   private filled: LayerId[] = []
@@ -234,36 +244,41 @@ export class LayeredScene {
     this.insets = insets
   }
 
-  /** 노드 · 선이 바뀌면 다시 배치하고 선 색을 다시 칠함 */
+  /** 노드 · 선이 바뀌면 필요할 때만 다시 배치하고, 선 색 · 강조는 매번 갱신 */
   sync(nodes: CanvasNode[], edges: CanvasEdge[]) {
     const first = this.nodes.length === 0
     this.nodes = nodes
-    const layout = layoutLayers(nodes, edges)
-    this.laidOut = layout.positions
-    this.goal = this.withPins()
-    // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
-    for (const [id, p] of layout.positions) {
-      if (this.current.has(id)) continue
-      const from = edges
-        .map((e) => (e.source === id ? e.target : e.target === id ? e.source : null))
-        .map((other) => (other ? this.current.get(other) : undefined))
-        .find((q) => q !== undefined)
-      this.current.set(id, from && !first ? { x: from.x, y: p.y, z: from.z } : { ...p })
-    }
-    for (const id of [...this.current.keys()]) if (!this.goal.has(id)) this.current.delete(id)
 
-    const filled = LAYERS.map(({ id }) => id).filter((id) =>
-      nodes.some((node) => layerOf(node.kind) === id),
-    )
-    if (
-      layout.halfX !== this.half.x ||
-      layout.halfZ !== this.half.z ||
-      filled.join() !== this.filled.join() ||
-      first
-    ) {
-      this.half = { x: layout.halfX, z: layout.halfZ }
-      this.filled = filled
-      this.buildPlanes()
+    const nextKey = layoutSignature(nodes, edges)
+    if (first || nextKey !== this.layoutKey) {
+      this.layoutKey = nextKey
+      const layout = layoutLayers(nodes, edges)
+      this.laidOut = layout.positions
+      this.goal = this.withPins()
+      // 새 노드는 이어진 노드 자리에서 나와서 퍼지게 (없으면 제자리)
+      for (const [id, p] of layout.positions) {
+        if (this.current.has(id)) continue
+        const from = edges
+          .map((e) => (e.source === id ? e.target : e.target === id ? e.source : null))
+          .map((other) => (other ? this.current.get(other) : undefined))
+          .find((q) => q !== undefined)
+        this.current.set(id, from && !first ? { x: from.x, y: p.y, z: from.z } : { ...p })
+      }
+      for (const id of [...this.current.keys()]) if (!this.goal.has(id)) this.current.delete(id)
+
+      const filled = LAYERS.map(({ id }) => id).filter((id) =>
+        nodes.some((node) => layerOf(node.kind) === id),
+      )
+      if (
+        layout.halfX !== this.half.x ||
+        layout.halfZ !== this.half.z ||
+        filled.join() !== this.filled.join() ||
+        first
+      ) {
+        this.half = { x: layout.halfX, z: layout.halfZ }
+        this.filled = filled
+        this.buildPlanes()
+      }
     }
 
     const { line, path, page } = this.tokens
@@ -449,7 +464,12 @@ export class LayeredScene {
     animate: boolean,
   ) {
     if (animate) {
-      this.view = next
+      // 여러 바퀴 돌린 뒤 초기화해도 가장 가까운 방향으로만 돌아오게
+      const deltaTheta = Math.atan2(
+        Math.sin(next.theta - this.theta),
+        Math.cos(next.theta - this.theta),
+      )
+      this.view = { ...next, theta: this.theta + deltaTheta }
     } else {
       this.view = null
       this.target.copy(next.target)
@@ -658,8 +678,13 @@ export class LayeredScene {
       this.phi += (v.phi - this.phi) * 0.14
       this.radius += (v.radius - this.radius) * 0.14
       moving = true
-      if (this.target.distanceTo(v.target) < SETTLE && Math.abs(v.radius - this.radius) < 0.5) {
-        this.view = null
+      if (
+        this.target.distanceTo(v.target) < SETTLE &&
+        Math.abs(v.radius - this.radius) < 0.5 &&
+        Math.abs(v.theta - this.theta) < 0.001 &&
+        Math.abs(v.phi - this.phi) < 0.001
+      ) {
+        this.moveCamera(v, false)
       }
     }
 
@@ -765,6 +790,8 @@ export class LayeredScene {
         const left = s.x + (card.offsetWidth * scale) / 2 + 6
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
+      } else {
+        this.collapse.el.style.visibility = 'hidden'
       }
     }
 
@@ -778,6 +805,8 @@ export class LayeredScene {
         const top = s.y - card.offsetHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
+      } else {
+        this.tooltip.el.style.visibility = 'hidden'
       }
     }
   }
