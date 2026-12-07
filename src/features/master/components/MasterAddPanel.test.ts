@@ -3,12 +3,13 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 
+import type * as MastersApi from '@/api/masters'
 import { createMaster, getMasters } from '@/api/masters'
 import { addDictionaryAlias } from '@/api/dictionary'
 import MasterAddPanel from './MasterAddPanel'
 
 vi.mock('@/api/masters', async (original) => ({
-  ...(await original<typeof import('@/api/masters')>()),
+  ...(await original<typeof MastersApi>()),
   getMasters: vi.fn(),
   createMaster: vi.fn(),
 }))
