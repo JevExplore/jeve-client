@@ -62,6 +62,8 @@ export function labelWidth(node: LayoutNode) {
 
 /** 고객사 무리 안에서 프로젝트 사이 간격 (해바라기 나선) */
 const SPIRAL_STEP = 34
+/** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
+const PLANE_PAD = { x: 80, z: 120 }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 const NO_CLIENT = '__none__'
 
@@ -257,10 +259,11 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     p.x -= cx
     p.z -= cz
   }
+  // 판은 카드보다 넉넉하게 — 겹친 카드를 위아래로 비켜 놓아도 판 안에 있어 보이게
   const halfX = Math.max(
-    260,
-    ...entries.map(([id, p]) => Math.abs(p.x) + (widthOf.get(id) ?? 0) / 2 + 24),
+    320,
+    ...entries.map(([id, p]) => Math.abs(p.x) + (widthOf.get(id) ?? 0) / 2 + PLANE_PAD.x),
   )
-  const halfZ = Math.max(160, ...entries.map(([, p]) => Math.abs(p.z) + 40))
+  const halfZ = Math.max(240, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
   return { positions, halfX, halfZ }
 }

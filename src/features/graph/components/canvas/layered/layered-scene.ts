@@ -32,11 +32,8 @@ const WIDTH = { base: 1.4, near: 2.2, path: 2 }
 /** 흐린 선 · 보통 선의 진하기 (배경색과 섞어서 흉내냄) */
 const ALPHA = { dim: 0.08, normal: 0.3, near: 0.6 }
 
-/**
- * 위아래로 돌릴 수 있는 범위 — 거의 옆에서 보면 판이 선 하나로 눕고 같은 층 카드가 한 줄로 겹침
- * (위에서 내려다보면 층이 한데 포개짐)
- */
-const PHI_RANGE = { min: 0.45, max: 1.3 }
+/** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
+const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 /** 겹친 카드를 비켜 놓을 칸 (카드 높이 단위) — 제자리 · 한 칸 아래 · 위 · 두 칸 … */
 const NUDGE_STEPS = [0, 1, -1, 2, -2, 3, -3]
 const NUDGE_GAP = 4
@@ -613,6 +610,8 @@ export class LayeredScene {
     }
 
     // 층 이름표 — 판 왼쪽 앞 모서리 (돌려도 판에 붙어 있게)
+    // 위에서 내려다보면 모서리가 한데 모이므로, 겹치면 위층부터 차례로 아래에 쌓음
+    const labels: { left: number; right: number; top: number; bottom: number }[] = []
     for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)) {
       const id = el.getAttribute(LAYER_LABEL_ATTR) as LayerId
       const corners = [-1, 1].flatMap((sx) =>
@@ -622,9 +621,23 @@ export class LayeredScene {
       const left = corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0]
       el.style.visibility = left ? 'visible' : 'hidden'
       // 당겨 봐서 모서리가 화면 밖이면 왼쪽 끝에 붙여 둠
-      const x = left ? Math.max(left.x, el.offsetWidth + 16) : 0
-      if (left)
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${left.y.toFixed(1)}px, 0) translate(-100%, -50%)`
+      if (!left) continue
+      const width = el.offsetWidth
+      const height = el.offsetHeight
+      const x = Math.max(left.x, width + 16)
+      let y = left.y
+      const box = () => ({ left: x - width, right: x, top: y - height / 2, bottom: y + height / 2 })
+      for (let i = 0; i < LAYERS.length; i++) {
+        const b = box()
+        const hit = labels.find(
+          (o) =>
+            b.left < o.right && o.left < b.right && b.top < o.bottom + 4 && o.top < b.bottom + 4,
+        )
+        if (!hit) break
+        y = hit.bottom + 4 + height / 2
+      }
+      labels.push(box())
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-100%, -50%)`
     }
 
     if (this.tooltip) {
