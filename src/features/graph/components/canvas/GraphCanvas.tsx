@@ -17,6 +17,8 @@ interface GraphCanvasProps {
   anchorId: string | null
   /** 말풍선을 띄울 노드 (그래프나 아래 카드에 마우스를 올린 사람) */
   hoveredId: string | null
+  /** 말풍선을 붙일 카드 (목록에서 묶인 사람에 올리면 그 묶음 카드). 없으면 hoveredId */
+  tooltipAnchorId?: string | null
   onHover: (id: string) => void
   onUnhover: (id: string) => void
   onNodeTap: (id: string) => void
@@ -44,6 +46,7 @@ export default function GraphCanvas({
   focusIds,
   anchorId,
   hoveredId,
+  tooltipAnchorId,
   onHover,
   onUnhover,
   onNodeTap,
@@ -109,6 +112,7 @@ export default function GraphCanvas({
   }, [controller])
 
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
+  const anchorNodeId = tooltipAnchorId ?? hoveredId
 
   return (
     <div className="absolute inset-0">
@@ -133,8 +137,8 @@ export default function GraphCanvas({
         </div>
       </div>
 
-      {controller && hoveredId && tooltip && (
-        <AnchoredTooltip controller={controller} nodeId={hoveredId}>
+      {controller && anchorNodeId && tooltip && (
+        <AnchoredTooltip controller={controller} nodeId={anchorNodeId}>
           {tooltip}
         </AnchoredTooltip>
       )}

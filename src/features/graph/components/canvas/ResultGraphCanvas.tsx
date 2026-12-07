@@ -13,6 +13,7 @@ interface ExplorerView {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
   selectedId: string | null
+  hoveredNodeId: string | null
   focusIds: string[]
   fitKey: number
   pick: (id: string, repeated?: boolean) => void
@@ -103,6 +104,7 @@ export default function ResultGraphCanvas({
         focusIds={explorer.focusIds}
         anchorId={explorer.selectedId}
         hoveredId={hover.hoveredId}
+        tooltipAnchorId={explorer.hoveredNodeId}
         onHover={hover.hover}
         onUnhover={hover.unhover}
         // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
