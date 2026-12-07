@@ -219,8 +219,11 @@ export function useGraphExplorer(
         const look = nodeLook(node.id, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
         // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
-        const dimByFilter =
-          !highlight.showPath && dimmed.has(node.id) && !highlight.near?.has(node.id)
+        // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)
+        const filteredOut = cluster
+          ? cluster.memberIds.every((id) => dimmed.has(id))
+          : dimmed.has(node.id)
+        const dimByFilter = !highlight.showPath && filteredOut && !highlight.near?.has(node.id)
         return {
           ...node,
           card,
@@ -272,15 +275,13 @@ export function useGraphExplorer(
     label: string
     personIds: ReadonlySet<string>
   } | null>(() => {
+    // '+N'을 누르면 selected는 허브 id라서 묶음 id로 고를 일은 없음
     if (!selected) return null
-    const cluster = collapsed.clusters.get(selected)
-    if (cluster) {
-      return { id: selected, label: cluster.hubName, personIds: new Set(cluster.memberIds) }
-    }
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
-    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐)
-    const connected = collectScopedPersonIds(node, phaseCollapsed.nodes, phaseCollapsed.edges)
+    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐).
+    // 단계를 사업으로 접기 전 그래프로 셈 — 접힌 뒤엔 단계별 고객사 선이 사업으로 옮겨져 다른 고객사 인원이 섞임
+    const connected = collectScopedPersonIds(node, shown.nodes, shown.edges)
     // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
     if (state.selectedCluster?.hubId === selected) {
       return {
@@ -290,7 +291,7 @@ export function useGraphExplorer(
       }
     }
     return { id: node.id, label: node.name, personIds: connected }
-  }, [selected, state.selectedCluster, collapsed.clusters, state.nodes, phaseCollapsed])
+  }, [selected, state.selectedCluster, state.nodes, shown])
   // 화면을 맞출 때 꼭 보이게 할 것 — 고른 노드와 이웃, 질의 답, 아니면 결과 인물(또는 묶인 카드) 전부
   const focusIds = useMemo(() => {
     if (near) return [...near]
