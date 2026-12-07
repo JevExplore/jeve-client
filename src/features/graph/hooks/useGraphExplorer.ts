@@ -8,12 +8,12 @@ import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { questionTextSchema } from '@/features/search'
 
 import { relationLabel, type CardKind } from '../constants'
-import { edgeRoles, type GraphFilter, type Person, type SearchResult } from '../types'
+import type { GraphFilter, Person, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
 import { createQueryGate } from '../utils/query-gate'
 import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
-import { collectScopedPersonIds } from '../utils/scoped-people'
+import { collectScopedPeople } from '../utils/scoped-people'
 import {
   applyGraphFilter,
   facetOptions,
@@ -281,14 +281,14 @@ export function useGraphExplorer(
     if (!selected) return null
     const node = state.nodes.get(selected)
     if (!node || node.kind === 'person') return null
-    // 지금 이 카드에 선이 이어진 인원 (역할 필터로 선이 끊긴 사람은 빠짐).
+    // 지금 이 카드에 선이 이어진 인원과 해당 범위에서의 역할 (역할 필터로 선이 끊긴 사람은 빠짐).
     // 단계를 사업으로 접기 전 그래프로 셈 — 접힌 뒤엔 단계별 고객사 선이 사업으로 옮겨져 다른 고객사 인원이 섞임
-    const connected = collectScopedPersonIds(node, shown.nodes, shown.edges)
+    const rolesByPerson = collectScopedPeople(node, shown.nodes, shown.edges)
     // '+N' 묶음 카드를 눌러 펼친 상태면 해당 묶음 구성원만 포함 (같은 허브의 교차 참여자 제외)
     const isCluster = state.selectedCluster?.hubId === selected
     const personIds = isCluster
-      ? new Set(state.selectedCluster!.memberIds.filter((id) => connected.has(id)))
-      : connected
+      ? new Set(state.selectedCluster!.memberIds.filter((id) => rolesByPerson.has(id)))
+      : new Set(rolesByPerson.keys())
 
     // 검색 결과(result.people)에는 없지만 이 대상에 연결된 다른 참여자도 오른쪽 목록에 함께 표시
     const listedIds = new Set(result.people.map((person) => person.id))
@@ -296,20 +296,9 @@ export function useGraphExplorer(
     for (const candidate of shown.nodes) {
       if (candidate.kind !== 'person') continue
       if (!personIds.has(candidate.id) || listedIds.has(candidate.id)) continue
-      const directRoles = shown.edges
-        .filter(
-          (edge) =>
-            (edge.source === candidate.id && edge.target === selected) ||
-            (edge.target === candidate.id && edge.source === selected),
-        )
-        .flatMap(edgeRoles)
-      const fallbackRoles =
-        directRoles.length > 0
-          ? directRoles
-          : shown.edges
-              .filter((edge) => edge.source === candidate.id || edge.target === candidate.id)
-              .flatMap(edgeRoles)
-      const roles = [...new Set(fallbackRoles)].filter((role) => !offRoles.has(role))
+      const roles = [...(rolesByPerson.get(candidate.id) ?? [])].filter(
+        (role) => !offRoles.has(role),
+      )
       otherParticipants.push({
         id: candidate.id,
         name: candidate.name,

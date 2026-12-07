@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GraphEdge, GraphNode } from '../types'
-import { collectScopedPersonIds } from './scoped-people'
+import { collectScopedPeople, collectScopedPersonIds } from './scoped-people'
 
 const makePerson = (id: string, name: string): GraphNode => ({
   id,
@@ -32,13 +32,18 @@ const makeProject = (id: string, name: string): GraphNode => ({
   },
 })
 
-const makeParticipated = (id: string, personId: string, targetId: string): GraphEdge => ({
+const makeParticipated = (
+  id: string,
+  personId: string,
+  targetId: string,
+  roleName = '백엔드',
+): GraphEdge => ({
   id,
   source: personId,
   target: targetId,
   type: 'PARTICIPATED_IN',
   attrs: {
-    roles: [{ id: 'R1', name: '백엔드' }],
+    roles: [{ id: 'R1', name: roleName }],
     techs: [],
     start: '2024-01',
     end: '2025-01',
@@ -157,5 +162,38 @@ describe('collectScopedPersonIds', () => {
 
     expect([...collectScopedPersonIds(clientA, nodes, edges)].sort()).toEqual(['P-1', 'P-3'])
     expect([...collectScopedPersonIds(program, nodes, edges)].sort()).toEqual(['P-1', 'P-2', 'P-3'])
+  })
+
+  it('고객사 선택 시 해당 고객사 소속 연결선에서 맡은 역할만 집계하고 다른 고객사 역할은 섞지 않는다', () => {
+    const clientA: GraphNode = {
+      id: 'C-A',
+      kind: 'client',
+      name: 'A은행',
+      attrs: { displayName: 'A은행', abbr: 'A은행', domain: null },
+    }
+    const clientB: GraphNode = {
+      id: 'C-B',
+      kind: 'client',
+      name: 'B카드',
+      attrs: { displayName: 'B카드', abbr: 'B카드', domain: null },
+    }
+    const nodes = [
+      clientA,
+      clientB,
+      makeProject('PRJ-A', 'A 프로젝트'),
+      makeProject('PRJ-B', 'B 프로젝트'),
+      makePerson('P-1', '김민수'),
+    ]
+    const edges: GraphEdge[] = [
+      { id: 'E-FCA', source: 'PRJ-A', target: 'C-A', type: 'FOR_CLIENT', attrs: {} },
+      { id: 'E-FCB', source: 'PRJ-B', target: 'C-B', type: 'FOR_CLIENT', attrs: {} },
+      makeParticipated('E-PA', 'P-1', 'PRJ-A', '개발'),
+      makeParticipated('E-PB', 'P-1', 'PRJ-B', 'PM'),
+    ]
+
+    const rolesA = collectScopedPeople(clientA, nodes, edges)
+    expect([...(rolesA.get('P-1') ?? [])]).toEqual(['개발'])
+    const rolesB = collectScopedPeople(clientB, nodes, edges)
+    expect([...(rolesB.get('P-1') ?? [])]).toEqual(['PM'])
   })
 })
