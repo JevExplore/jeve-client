@@ -94,6 +94,7 @@ interface LiveSearchResultViewProps {
   session: SearchSessionEntry
   savedSelection?: { steps: ReplayStep[]; current: number }
   onPickSavedStep?: (step: number) => void
+  failedReplaySteps?: ReadonlySet<number>
   /** 그래프 응답이면 그래프에 든 인물, 아니면 null */
   resolveGraph?: (turn: SearchTurn) => GraphTurnView | null
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
@@ -197,6 +198,7 @@ export default function LiveSearchResultView({
   session,
   savedSelection,
   onPickSavedStep,
+  failedReplaySteps,
   resolveGraph,
   GraphTurn,
 }: LiveSearchResultViewProps) {
@@ -244,7 +246,9 @@ export default function LiveSearchResultView({
       ...earlierQuestions.map((question, index) => {
         const saved = session.earlierSteps?.[index]
         return saved
-          ? summarizeSavedStep(saved)
+          ? summarizeSavedStep(
+              failedReplaySteps?.has(saved.step) ? { ...saved, replayable: false } : saved,
+            )
           : {
               question,
               askedAt: null,
@@ -259,7 +263,14 @@ export default function LiveSearchResultView({
         ...summarizeTurn(turn.response),
       })),
     ]
-  }, [earlierQuestions, earlierCount, savedSelection, session.earlierSteps, session.turns])
+  }, [
+    earlierQuestions,
+    earlierCount,
+    savedSelection,
+    failedReplaySteps,
+    session.earlierSteps,
+    session.turns,
+  ])
   const activeHistoryIndex = savedSelection
     ? savedSelection.steps.findIndex((step) => step.step === savedSelection.current)
     : earlierCount + activeIdx

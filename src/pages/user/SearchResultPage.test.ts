@@ -5,6 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { expect, it, vi } from 'vitest'
 
 import { apiClient } from '@/api/client'
+import { getQuerySession, historyQueries } from '@/api/query-keys'
+import { useSearchSessionStore } from '@/features/search'
 
 import SearchResultPage from './SearchResultPage'
 
@@ -33,7 +35,7 @@ function ready(step: number) {
     code: 'COMMON200',
     message: 'ok',
     result: {
-      status: 'ready',
+      status: 'ready' as const,
       historyId: id,
       sessionId: `replay-${step}`,
       shape: { type: 'count' },
@@ -67,9 +69,10 @@ it.each([
   { latestUnavailable: false, outdatedReplica: false },
   { latestUnavailable: true, outdatedReplica: false },
   { latestUnavailable: false, outdatedReplica: true },
+  { latestUnavailable: false, outdatedReplica: false, staleLocal: true },
 ])(
-  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica)',
-  async ({ latestUnavailable, outdatedReplica }) => {
+  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal)',
+  async ({ latestUnavailable, outdatedReplica, staleLocal }) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const client = new QueryClient()
     const container = document.createElement('div')
@@ -81,15 +84,59 @@ it.each([
         initialEntries: [`/search/${id}`],
       },
     )
+    const last = staleLocal ? 4 : 3
+    const otherTabStep = {
+      step: 4,
+      question: '다른 탭의 네 번째 질문',
+      resultCount: 5,
+      replayable: true,
+      askedAt: '2026-12-03T00:00:00Z',
+    }
+    const remoteSteps = staleLocal ? [...steps, otherTabStep] : steps
+    if (staleLocal) {
+      const local = ready(3).result
+      client.setQueryData(historyQueries.result(getQuerySession(), id).queryKey, local)
+      useSearchSessionStore.setState({
+        sessions: {
+          [id]: {
+            key: id,
+            historyId: id,
+            earlierQuestions: local.questions.slice(0, 2),
+            earlierSteps: steps.slice(0, 2),
+            turns: [
+              {
+                askedAt: steps[2].askedAt!,
+                question: steps[2].question,
+                response: { ...local, status: 'ready' as const, shape: { type: 'count' } },
+              },
+            ],
+          },
+        },
+      })
+    }
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async (_path, config) => {
       const params: unknown = config?.params
       const step =
         params && typeof params === 'object' && 'step' in params ? Number(params.step) : undefined
       if (step === undefined && latestUnavailable) throw cannotReplay()
       if (step !== undefined && outdatedReplica) return { data: ready(3) }
-      return { data: ready(step ?? 3) }
+      const selected = step ?? last
+      const base = ready(Math.min(selected, 3))
+      return {
+        data: {
+          ...base,
+          result: {
+            ...base.result,
+            sessionId: `replay-${selected}`,
+            selectedStep: selected,
+            steps: remoteSteps,
+            canFollowUp: selected === last,
+            questions: remoteSteps.slice(0, selected).map(({ question }) => question),
+          },
+        },
+      }
     })
-    const post = vi.spyOn(apiClient, 'post')
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: ready(3) })
     const waitForView = async (assertion: () => void) =>
       vi.waitFor(async () => {
         await act(async () => {
@@ -131,10 +178,12 @@ it.each([
       )
       expect(select('2. 두 번째 질문').getAttribute('aria-current')).toBe('true')
       expect(post).not.toHaveBeenCalled()
+      if (latestUnavailable) expect(select('3. 마지막 질문').disabled).toBe(true)
       if (!latestUnavailable) {
-        await act(async () => select('3. 마지막 질문').click())
+        const latestLabel = remoteSteps[last - 1].question
+        await act(async () => select(`${last}. ${latestLabel}`).click())
         await waitForView(() => {
-          expect(container.querySelector('h1')?.textContent).toBe('마지막 질문')
+          expect(container.querySelector('h1')?.textContent).toBe(latestLabel)
           expect(
             container.querySelector<HTMLTextAreaElement>(
               'textarea[aria-label="결과에서 이어서 질문하기"]',
@@ -142,11 +191,38 @@ it.each([
           ).toBe(false)
         })
       }
+      if (staleLocal) {
+        const input = container.querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="결과에서 이어서 질문하기"]',
+        )!
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+            input,
+            '새 꼬리 질문',
+          )
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => input.form!.requestSubmit())
+        await waitForView(() => {
+          expect(post).toHaveBeenCalledWith(
+            '/search/questions',
+            { question: '새 꼬리 질문', previousSessionId: 'replay-4' },
+            expect.anything(),
+          )
+          const saved = useSearchSessionStore.getState().sessions[id]
+          expect(saved?.earlierQuestions).toEqual(steps.map(({ question }) => question))
+          expect(saved?.turns.map(({ question }) => question)).toEqual([
+            '다른 탭의 네 번째 질문',
+            '새 꼬리 질문',
+          ])
+        })
+      }
     } finally {
       act(() => root.unmount())
       router.dispose()
       container.remove()
       client.clear()
+      useSearchSessionStore.setState({ sessions: {} })
       get.mockRestore()
       post.mockRestore()
       vi.unstubAllGlobals()

@@ -62,6 +62,8 @@ function GraphTurn({
 function SearchResultContent() {
   const { questionId } = useParams()
   const [requestedStep, setRequestedStep] = useState<number>()
+  const [minimumLatestStep, setMinimumLatestStep] = useState<number>()
+  const [failedReplaySteps, setFailedReplaySteps] = useState<ReadonlySet<number>>(() => new Set())
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
   const isDeleted = useSearchSessionStore(
@@ -74,13 +76,19 @@ function SearchResultContent() {
       ? state.sessions[questionId]
       : undefined,
   )
+  const discardSession = useSearchSessionStore((state) => state.discardSession)
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
+  const latestLocalStep = cachedSession
+    ? (cachedSession.earlierQuestions?.length ?? 0) + cachedSession.turns.length
+    : 0
+  const hasSavedLocalTail = cachedSession?.turns.at(-1)?.response.historyId === questionId
+  const useCachedLatest =
+    requestedStep === undefined &&
+    cachedSession !== undefined &&
+    (minimumLatestStep === undefined || latestLocalStep >= minimumLatestStep)
 
   const canReopen = Boolean(
-    questionId &&
-    !isDeleted &&
-    (requestedStep !== undefined || !cachedSession) &&
-    UUID_PATTERN.test(questionId),
+    questionId && !isDeleted && !useCachedLatest && UUID_PATTERN.test(questionId),
   )
 
   const reopenQuery = useQuery({
@@ -88,13 +96,41 @@ function SearchResultContent() {
     enabled: canReopen,
   })
 
-  // 재조회가 실패(SEARCH4043/4091 등)하면 이전 성공 캐시 데이터를 가리지 않고 오류 안내로 전환
-  const replayData = reopenQuery.isError ? undefined : reopenQuery.data
   const unavailableReplay = getUnavailableReplay(reopenQuery.error)
-  const savedSteps = replayData?.steps ?? unavailableReplay?.steps
+  // 과거 단계의 응답에서 더 최신 단계를 확인하면 오래된 기본 조회 캐시도 사용하지 않는다.
+  const latestResponseTooOld =
+    requestedStep === undefined &&
+    minimumLatestStep !== undefined &&
+    reopenQuery.data != null &&
+    (reopenQuery.data.selectedStep ?? 0) < minimumLatestStep
+  const replayData = reopenQuery.isError || latestResponseTooOld ? undefined : reopenQuery.data
+  const savedSteps = (replayData?.steps ?? unavailableReplay?.steps)?.map((step) =>
+    failedReplaySteps.has(step.step) ? { ...step, replayable: false } : step,
+  )
   const lastSavedStep = savedSteps?.at(-1)?.step
-  const pickSavedStep = (step: number) =>
-    setRequestedStep(step === lastSavedStep ? undefined : step)
+
+  const showLatest = (knownStep: number | undefined) => {
+    if (knownStep !== undefined) {
+      // 이전 캐시를 비워 다시 연 결과가 다음 이어 묻기의 기준이 되게 한다.
+      if (cachedSession && (!hasSavedLocalTail || latestLocalStep < knownStep)) {
+        discardSession(cachedSession.key, querySession.version)
+      }
+      setMinimumLatestStep(knownStep)
+    }
+    setRequestedStep(undefined)
+  }
+
+  const pickSavedStep = (step: number) => {
+    if (unavailableReplay) {
+      setFailedReplaySteps((previous) => new Set([...previous, unavailableReplay.selectedStep]))
+    }
+    if (step === lastSavedStep) {
+      showLatest(step)
+    } else {
+      if (lastSavedStep !== undefined) setMinimumLatestStep(lastSavedStep)
+      setRequestedStep(step)
+    }
+  }
 
   // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
   const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
@@ -102,7 +138,7 @@ function SearchResultContent() {
     const questions = replayData?.questions?.filter((question) => question.trim()) ?? []
     const selectedStep = replayData?.steps?.find((step) => step.step === replayData.selectedStep)
     const base: SearchSessionEntry | null =
-      (requestedStep === undefined ? cachedSession : undefined) ??
+      (useCachedLatest ? cachedSession : undefined) ??
       (questionId && replayData
         ? {
             key: questionId,
@@ -134,7 +170,7 @@ function SearchResultContent() {
       ...base,
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
-  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record, requestedStep])
+  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record, useCachedLatest])
 
   if (isDeleted) {
     return (
@@ -154,6 +190,7 @@ function SearchResultContent() {
             : undefined
         }
         onPickSavedStep={pickSavedStep}
+        failedReplaySteps={failedReplaySteps}
         session={resolvedSession}
         resolveGraph={resolveGraphTurnView}
         GraphTurn={GraphTurn}
@@ -177,7 +214,7 @@ function SearchResultContent() {
     )
   }
 
-  if (canReopen && reopenQuery.isPending) {
+  if (canReopen && (reopenQuery.isPending || (latestResponseTooOld && reopenQuery.isFetching))) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-10 text-body-lead text-placeholder">
         <span
@@ -189,7 +226,7 @@ function SearchResultContent() {
     )
   }
 
-  if (canReopen && reopenQuery.isError) {
+  if (canReopen && (reopenQuery.isError || latestResponseTooOld)) {
     const code = getApiErrorCode(reopenQuery.error)
     if (code === 'SEARCH4043') {
       return (
@@ -221,7 +258,7 @@ function SearchResultContent() {
           <p className="text-body-medium leading-relaxed text-secondary">{fallbackNotice}</p>
           {unavailableReplay && (
             <ul aria-label="저장된 검색 단계" className="flex flex-col gap-2">
-              {unavailableReplay.steps.map((step) => (
+              {savedSteps?.map((step) => (
                 <li key={step.step}>
                   <button
                     type="button"
@@ -239,7 +276,7 @@ function SearchResultContent() {
           {requestedStep !== undefined && !unavailableReplay && (
             <button
               type="button"
-              onClick={() => setRequestedStep(undefined)}
+              onClick={() => showLatest(minimumLatestStep)}
               className="self-start text-brand"
             >
               마지막 단계로 돌아가기
@@ -300,5 +337,6 @@ function SearchResultContent() {
  */
 export default function SearchResultPage() {
   const { key } = useLocation()
-  return <SearchResultContent key={key} />
+  const { version } = useQuerySession()
+  return <SearchResultContent key={`${key}:${version}`} />
 }
