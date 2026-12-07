@@ -15,7 +15,9 @@ export const LAYER_LABEL_ATTR = 'data-layer-label'
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
 const FOV = 38
 const MIN_RADIUS = 260
-const MAX_RADIUS = 3200
+const MAX_RADIUS = 9000
+/** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
+const ZOOM_SCALE = { min: 0.4, max: 1.25 }
 /** 고른 노드에 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
 const FIT_PAD = { x: 120, z: 50 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
@@ -133,7 +135,7 @@ class EdgeBatch {
 export class LayeredScene {
   private readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
-  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 10, 8000)
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000)
   private readonly tokens: Tokens
   private readonly planes = new THREE.Group()
   private readonly batches = {
@@ -158,11 +160,20 @@ export class LayeredScene {
   private theta = VIEW.theta
   private phi = VIEW.phi
   private radius = 1400
+  /** 전체를 맞췄을 때의 거리 — 이보다 멀어지면 카드도 작게, 가까우면 조금 크게 */
+  private baseRadius = 1400
   private view: { target: THREE.Vector3; theta: number; phi: number; radius: number } | null = null
 
   private frame = 0
   private dirty = true
-  private drag: { x: number; y: number; moved: number; id: number } | null = null
+  /** 끌기 — rotate: 돌리기 (왼쪽), pan: 옮기기 (오른쪽 · 가운데 · Shift+왼쪽) */
+  private drag: {
+    x: number
+    y: number
+    moved: number
+    id: number
+    mode: 'rotate' | 'pan'
+  } | null = null
   private tooltip: { el: HTMLElement; id: string } | null = null
   private collapse: { el: HTMLElement; id: string } | null = null
 
@@ -185,6 +196,7 @@ export class LayeredScene {
     window.addEventListener('pointermove', this.onPointerMove)
     window.addEventListener('pointerup', this.onPointerUp)
     host.addEventListener('wheel', this.onWheel, { passive: false })
+    host.addEventListener('contextmenu', this.onContextMenu)
     this.loop()
   }
 
@@ -267,7 +279,9 @@ export class LayeredScene {
     }
     const theta = whole ? VIEW.theta : this.theta
     const phi = whole ? VIEW.phi : this.phi
-    this.moveCamera({ ...this.framing(box, theta, phi, whole), theta, phi }, animate)
+    const framed = this.framing(box, theta, phi, whole)
+    if (whole) this.baseRadius = framed.radius
+    this.moveCamera({ ...framed, theta, phi }, animate)
   }
 
   /**
@@ -367,6 +381,7 @@ export class LayeredScene {
     window.removeEventListener('pointermove', this.onPointerMove)
     window.removeEventListener('pointerup', this.onPointerUp)
     this.host.removeEventListener('wheel', this.onWheel)
+    this.host.removeEventListener('contextmenu', this.onContextMenu)
     for (const batch of Object.values(this.batches)) batch.dispose()
     this.disposePlanes()
     this.renderer.dispose()
@@ -435,11 +450,34 @@ export class LayeredScene {
   }
 
   private onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0) return
+    if (event.button > 2) return
     // 카드 위에서 누르면 카드 누르기 (React) — 돌리기 시작 안 함
     if ((event.target as HTMLElement).closest(`[${LAYER_NODE_ATTR}], button`)) return
-    this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId }
+    const mode = event.button === 0 && !event.shiftKey ? 'rotate' : 'pan'
+    this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId, mode }
     this.view = null
+  }
+
+  /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
+  private onContextMenu = (event: MouseEvent) => event.preventDefault()
+
+  /** 카드 배율 — 앞쪽일수록 크게, 멀리서 볼수록 작게 (너무 작아지거나 커지지 않게 막음) */
+  private chipScale(depth: number) {
+    const zoom = THREE.MathUtils.clamp(
+      this.baseRadius / this.radius,
+      ZOOM_SCALE.min,
+      ZOOM_SCALE.max,
+    )
+    return (0.82 + depth * 0.26) * zoom
+  }
+
+  /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
+  private pan(dx: number, dy: number) {
+    const perPixel =
+      (2 * this.radius * Math.tan((FOV * Math.PI) / 360)) / Math.max(this.host.clientHeight, 1)
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
+    this.target.addScaledVector(right, -dx * perPixel).addScaledVector(up, dy * perPixel)
   }
 
   private onPointerMove = (event: PointerEvent) => {
@@ -450,9 +488,14 @@ export class LayeredScene {
     drag.x = event.clientX
     drag.y = event.clientY
     drag.moved += Math.abs(dx) + Math.abs(dy)
-    this.theta -= dx * 0.005
-    this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
-    this.host.style.cursor = 'grabbing'
+    if (drag.mode === 'pan') {
+      this.pan(dx, dy)
+      this.host.style.cursor = 'move'
+    } else {
+      this.theta -= dx * 0.005
+      this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
+      this.host.style.cursor = 'grabbing'
+    }
     this.dirty = true
   }
 
@@ -461,7 +504,7 @@ export class LayeredScene {
     if (!drag || drag.id !== event.pointerId) return
     this.drag = null
     this.host.style.cursor = ''
-    if (drag.moved < TAP_SLOP) this.handlers.onBackgroundTap()
+    if (drag.moved < TAP_SLOP && event.button === 0) this.handlers.onBackgroundTap()
   }
 
   private onWheel = (event: WheelEvent) => {
@@ -545,7 +588,7 @@ export class LayeredScene {
         el.style.visibility = 'hidden'
         continue
       }
-      const scale = 0.82 + s.depth * 0.26
+      const scale = this.chipScale(s.depth)
       el.style.visibility = 'visible'
       el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
       el.style.zIndex = String(Math.round(s.depth * 1000) + LIFT[look.get(id) ?? 'normal'])
@@ -590,7 +633,7 @@ export class LayeredScene {
       )
       if (p && card) {
         const s = project(p)
-        const scale = 0.82 + s.depth * 0.26
+        const scale = this.chipScale(s.depth)
         const left = s.x + (card.offsetWidth * scale) / 2 + 6
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`

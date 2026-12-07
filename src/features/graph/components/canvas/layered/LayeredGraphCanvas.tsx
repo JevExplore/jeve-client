@@ -189,6 +189,12 @@ export default function LayeredGraphCanvas({
         </p>
       )}
 
+      {supported && (
+        <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
+          끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 옮기기 · 휠 당기기
+        </p>
+      )}
+
       <ZoomControls
         onZoomIn={() => scene?.zoomBy(1)}
         onZoomOut={() => scene?.zoomBy(-1)}
