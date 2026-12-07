@@ -202,9 +202,11 @@ export function useDictionaryData() {
     setSaveError(null)
     let succeeded = 0
     let syncedAliases = [...entry.aliases]
+    let failedAlias: { action: 'add' | 'deactivate'; alias: string } | null = null
     try {
       // 추가를 먼저 실행해 409 충돌 시 기존 별칭이 꺼진 채 남지 않도록 함
       for (const alias of toAdd) {
+        failedAlias = { action: 'add', alias }
         await tolerate(
           addDictionaryAlias({ type: entry.type, code: entry.code, alias }),
           ALREADY_ADDED,
@@ -213,6 +215,7 @@ export function useDictionaryData() {
         syncedAliases = [...syncedAliases, alias]
       }
       for (const alias of toDeactivate) {
+        failedAlias = { action: 'deactivate', alias }
         await tolerate(
           deactivateDictionaryAlias({ type: entry.type, code: entry.code, alias }),
           ALREADY_INACTIVE,
@@ -221,6 +224,7 @@ export function useDictionaryData() {
         const removedKey = aliasKey(alias)
         syncedAliases = syncedAliases.filter((a) => aliasKey(a) !== removedKey)
       }
+      failedAlias = null
       setPanel((prev) => (isSameEditPanel(prev, entry) ? null : prev))
     } catch (error) {
       if (succeeded > 0) {
@@ -232,7 +236,13 @@ export function useDictionaryData() {
         )
       }
       if (isSameEditPanel(panelRef.current, entry)) {
-        const base = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
+        const message = extractServerError(error, '별칭을 저장하지 못했어요. 다시 시도해 주세요.')
+        const base =
+          failedAlias?.action === 'add' && getApiErrorCode(error) === 'DICTIONARY4091'
+            ? `'${failedAlias.alias}' 등록 실패. ${message} 이 별칭을 수정하려면 칩을 지운 뒤 다시 입력해 주세요.`
+            : failedAlias
+              ? `'${failedAlias.alias}' ${failedAlias.action === 'add' ? '등록' : '삭제'} 실패. ${message}`
+              : message
         setSaveError(
           succeeded > 0 ? `${base} (${totalOps}건 중 ${succeeded}건은 먼저 저장됐어요.)` : base,
         )

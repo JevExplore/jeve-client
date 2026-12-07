@@ -165,10 +165,11 @@ it('다른 관리자가 먼저 처리한 별칭은 건너뛰고 나머지를 끝
     expect(container.querySelector('[role="alert"]')).toBeNull()
     await vi.waitFor(() => {
       expect(client.getQueryData<DictionaryList>(key)?.entries[0]?.aliases).toEqual(expectedAliases)
+      const row = container.querySelector('li')
+      expect(row?.textContent).toContain('공통 별칭')
+      expect(row?.textContent).toContain('내 별칭')
+      expect(row?.textContent).not.toContain('자바')
     })
-    expect(container.querySelector('li')?.textContent).toContain('공통 별칭')
-    expect(container.querySelector('li')?.textContent).toContain('내 별칭')
-    expect(container.querySelector('li')?.textContent).not.toContain('자바')
   } finally {
     act(() => root.unmount())
     client.clear()
@@ -176,7 +177,7 @@ it('다른 관리자가 먼저 처리한 별칭은 건너뛰고 나머지를 끝
   }
 })
 
-it('다른 코드와 충돌(DICTIONARY4091)하면 중단하고 오류를 안내하며 기존 별칭을 유지한다', async () => {
+it('다른 코드와 충돌(DICTIONARY4091)하면 실패한 별칭을 안내하고 칩을 지운 뒤 재저장하면 나머지만 반영한다', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.mocked(getDictionary).mockReset()
   vi.mocked(addDictionaryAlias).mockReset()
@@ -199,16 +200,22 @@ it('다른 코드와 충돌(DICTIONARY4091)하면 중단하고 오류를 안내�
     version: '1',
   }
   client.setQueryData(key, initial)
-  vi.mocked(getDictionary).mockResolvedValue({
-    ...initial,
-    entries: [{ ...initial.entries[0], aliases: ['자바', '정상 별칭'] }],
-  })
+  vi.mocked(getDictionary)
+    .mockResolvedValueOnce({
+      ...initial,
+      entries: [{ ...initial.entries[0], aliases: ['자바', '정상 별칭'] }],
+    })
+    .mockResolvedValue({
+      ...initial,
+      entries: [{ ...initial.entries[0], aliases: ['정상 별칭'] }],
+    })
   vi.mocked(addDictionaryAlias).mockImplementation(async ({ alias }) => {
     if (alias === '충돌 별칭') {
       throw apiError(409, 'DICTIONARY4091', '다른 코드에 이미 등록된 별칭입니다.')
     }
     return {} as never
   })
+  vi.mocked(deactivateDictionaryAlias).mockResolvedValue({} as never)
   const container = document.createElement('div')
   const root = createRoot(container)
   const input = () =>
@@ -238,12 +245,30 @@ it('다른 코드와 충돌(DICTIONARY4091)하면 중단하고 오류를 안내�
     expect(addDictionaryAlias).toHaveBeenCalledTimes(2)
     // 추가에서 충돌했으므로 기존 별칭 비활성화는 실행되지 않는다
     expect(deactivateDictionaryAlias).not.toHaveBeenCalled()
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      '다른 코드에 이미 등록된 별칭입니다.',
+    const alertText = container.querySelector('[role="alert"]')?.textContent ?? ''
+    expect(alertText).toContain("'충돌 별칭' 등록 실패.")
+    expect(alertText).toContain('다른 코드에 이미 등록된 별칭입니다.')
+    expect(alertText).toContain('칩을 지운 뒤 다시 입력해 주세요.')
+    expect(alertText).toContain('3건 중 1건은 먼저 저장됐어요.')
+
+    // 충돌 칩만 지우고 다시 저장하면 이미 반영된 '정상 별칭'은 재전송하지 않고 '자바'만 비활성화한다
+    vi.mocked(addDictionaryAlias).mockClear()
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[aria-label="\'충돌 별칭\' 지우기"]')!.click(),
     )
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      '3건 중 1건은 먼저 저장됐어요.',
-    )
+    await act(async () => button('저장').click())
+    expect(addDictionaryAlias).not.toHaveBeenCalled()
+    expect(deactivateDictionaryAlias).toHaveBeenCalledExactlyOnceWith({
+      type: 'tech',
+      code: 'S0001',
+      alias: '자바',
+    })
+    await vi.waitFor(() => {
+      expect(client.getQueryData<DictionaryList>(key)?.entries[0]?.aliases).toEqual(['정상 별칭'])
+      const row = container.querySelector('li')
+      expect(row?.textContent).toContain('정상 별칭')
+      expect(row?.textContent).not.toContain('자바')
+    })
   } finally {
     act(() => root.unmount())
     client.clear()
