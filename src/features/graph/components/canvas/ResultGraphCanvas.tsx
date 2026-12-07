@@ -27,6 +27,7 @@ interface ExplorerView {
   hoveredNodeId: string | null
   focusIds: string[]
   fitKey: number
+  resetKey: number
   pick: (id: string, repeated?: boolean) => void
   select: (id: string | null) => void
   canCollapse: boolean
@@ -157,7 +158,7 @@ export default function ResultGraphCanvas({
     <div ref={wrapperRef} className="absolute inset-0 isolate">
       {mode === 'layers' ? (
         <Suspense fallback={null}>
-          <LayeredGraphCanvas {...canvasProps} />
+          <LayeredGraphCanvas {...canvasProps} resetKey={explorer.resetKey} />
         </Suspense>
       ) : (
         <GraphCanvas {...canvasProps} mode={mode} />

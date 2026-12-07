@@ -32,6 +32,8 @@ interface LayeredGraphCanvasProps {
   fitKey: number
   /** 바뀌면 (정렬 버튼) 처음 각도로 돌려 전체를 맞춤 */
   tidyKey: number
+  /** 바뀌면 ('처음으로' 버튼) 층 집중 보기를 해제 */
+  resetKey?: number
   renderTooltip: (id: string) => ReactNode
   /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
   collapseId?: string | null
@@ -57,6 +59,7 @@ export default function LayeredGraphCanvas({
   insets,
   fitKey,
   tidyKey,
+  resetKey = 0,
   renderTooltip,
   collapseId = null,
   onCollapse,
@@ -69,13 +72,28 @@ export default function LayeredGraphCanvas({
   const [scene, setScene] = useState<LayeredScene | null>(null)
   // WebGL 렌더러 초기화가 실패하면 화면을 깨뜨리지 않고 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
   const [initFailed, setInitFailed] = useState(false)
-  // 층 이름표를 누르면 그 층만 위에서 내려다보는 각도로 집중 보기 (다시 누르거나 정렬 시 해제)
+  // 층 이름표를 누르면 그 층만 위에서 내려다보는 각도로 집중 보기 (다시 누르거나 정렬 · 처음으로 시 해제)
   const [activeLayer, setActiveLayer] = useState<LayerId | null>(null)
   const [prevTidyKey, setPrevTidyKey] = useState(tidyKey)
   if (prevTidyKey !== tidyKey) {
     setPrevTidyKey(tidyKey)
     if (tidyKey > 0) setActiveLayer(null)
   }
+  const [prevResetKey, setPrevResetKey] = useState(resetKey)
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey)
+    setActiveLayer(null)
+  }
+
+  const counts = new Map(LAYERS.map(({ id }) => [id, 0]))
+  for (const node of nodes) {
+    const layer = layerOf(node.kind)
+    counts.set(layer, (counts.get(layer) ?? 0) + 1)
+  }
+  const focusedLayer = activeLayer && (counts.get(activeLayer) ?? 0) > 0 ? activeLayer : null
+  const focusedLayerLabel = focusedLayer
+    ? (LAYERS.find((layer) => layer.id === focusedLayer)?.label ?? null)
+    : null
 
   useLayoutEffect(() => {
     if (!hostRef.current || !overlayRef.current) return
@@ -103,6 +121,11 @@ export default function LayeredGraphCanvas({
   useLayoutEffect(() => {
     scene?.sync(nodes, edges)
   }, [scene, nodes, edges])
+
+  // 층 집중 해제가 fit보다 먼저 반영돼야 '처음으로' 시 전체 각도로 돌아감
+  useLayoutEffect(() => {
+    scene?.setFocusedLayer(focusedLayer)
+  }, [scene, focusedLayer])
 
   // 질의 · 노드 누르기 — 고른 노드가 있으면 그 노드와 이웃, 없으면 답(focusIds) 쪽으로
   const focusRef = useRef(focusIds)
@@ -138,19 +161,6 @@ export default function LayeredGraphCanvas({
 
   // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
   const focusing = Boolean(anchorId ?? hoveredId)
-  const counts = new Map(LAYERS.map(({ id }) => [id, 0]))
-  for (const node of nodes) {
-    const layer = layerOf(node.kind)
-    counts.set(layer, (counts.get(layer) ?? 0) + 1)
-  }
-  const focusedLayer = activeLayer && (counts.get(activeLayer) ?? 0) > 0 ? activeLayer : null
-  const focusedLayerLabel = focusedLayer
-    ? (LAYERS.find((layer) => layer.id === focusedLayer)?.label ?? null)
-    : null
-
-  useLayoutEffect(() => {
-    scene?.setFocusedLayer(focusedLayer)
-  }, [scene, focusedLayer])
 
   // select-none: 끌어서 돌릴 때 카드 · 이름표 글자가 잡히지 않게
   return (

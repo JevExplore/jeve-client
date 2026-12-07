@@ -79,6 +79,8 @@ export interface ExplorerState {
   queryVersion: number
   /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때 · 그래프에서 노드를 누를 때) */
   revealVersion: number
+  /** '처음으로'를 누를 때마다 늘어남 (2.5D 층 집중 보기 해제 등) */
+  resetVersion: number
   /** 검색 근거(질의 중이면 그 답)만 보기 */
   pathOnly: boolean
   /** 눌러서 연 사업 — 나머지 사업은 단계 프로젝트를 사업 하나로 묶어서 보임 (사업이나 그 프로젝트를 누르면 엶) */
@@ -157,6 +159,7 @@ export const initialExplorerState = (graph: Subgraph): ExplorerState => {
     history: [],
     queryVersion: 0,
     revealVersion: 0,
+    resetVersion: 0,
     pathOnly: false,
     opened: new Set(),
     openClusters: new Set(),
@@ -403,6 +406,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         // 끌어 둔 화면이 처음 그래프로 안 돌아옴
         queryVersion: state.queryVersion + 1,
         revealVersion: state.revealVersion,
+        resetVersion: state.resetVersion + 1,
         pathOnly: state.pathOnly,
         last: { type: 'reset' },
       }

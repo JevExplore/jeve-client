@@ -396,6 +396,8 @@ export function useGraphExplorer(
     focusIds,
     /** 질의하거나 고른 노드로 옮겨 달라고 할 때마다 바뀜 — 바뀌면 화면을 다시 맞춤 (고른 노드가 있으면 그 노드 기준) */
     fitKey: state.queryVersion + state.revealVersion,
+    /** '처음으로'를 누를 때마다 바뀜 — 2.5D의 층 집중 보기 해제용 */
+    resetKey: state.resetVersion,
     /** 그래프에서 노드를 누름 — 묶음 카드면 해당 그룹을 펼치고, 일반 노드면 고르고 이웃을 펼침 */
     pick: (id: string, repeated = false) => {
       const cluster = collapsed.clusters.get(id)
@@ -492,9 +494,16 @@ export function useGraphExplorer(
       pending.delete(id)
       for (const removedId of removedNodes) pending.delete(removedId)
       // 연 사업을 접을 때는 초기 결과에 남아 있는 단계 프로젝트의 늦은 응답이 사업을 다시 열지 않게 취소
+      // (IN_PROGRAM 선이 아직 들어오기 전일 수도 있어 프로젝트의 attrs.program도 함께 확인)
       if (state.opened.has(id)) {
         for (const edge of state.edges.values()) {
           if (edge.type === 'IN_PROGRAM' && edge.target === id) pending.delete(edge.source)
+        }
+        for (const projectId of [...pending.keys()]) {
+          const node = state.nodes.get(projectId)
+          if (node?.kind === 'project' && node.attrs.program?.id === id) {
+            pending.delete(projectId)
+          }
         }
       }
       dispatch({ type: 'collapse', id, filter })
