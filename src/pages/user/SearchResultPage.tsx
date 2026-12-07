@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useParams } from 'react-router'
 
 import { historyQueries } from '@/api/query-keys'
-import type { SearchReadyResponse } from '@/api/search'
+import { getUnavailableReplay, type SearchReadyResponse } from '@/api/search'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { SearchResultView, toGraphSearchResult } from '@/features/graph'
@@ -61,6 +61,7 @@ function GraphTurn({
 
 function SearchResultContent() {
   const { questionId } = useParams()
+  const [requestedStep, setRequestedStep] = useState<number>()
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
   const isDeleted = useSearchSessionStore(
@@ -76,32 +77,43 @@ function SearchResultContent() {
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
 
   const canReopen = Boolean(
-    questionId && !isDeleted && !cachedSession && UUID_PATTERN.test(questionId),
+    questionId &&
+    !isDeleted &&
+    (requestedStep !== undefined || !cachedSession) &&
+    UUID_PATTERN.test(questionId),
   )
 
   const reopenQuery = useQuery({
-    ...historyQueries.result(querySession, questionId ?? ''),
+    ...historyQueries.result(querySession, questionId ?? '', requestedStep),
     enabled: canReopen,
   })
 
   // 재조회가 실패(SEARCH4043/4091 등)하면 이전 성공 캐시 데이터를 가리지 않고 오류 안내로 전환
   const replayData = reopenQuery.isError ? undefined : reopenQuery.data
+  const unavailableReplay = getUnavailableReplay(reopenQuery.error)
+  const savedSteps = replayData?.steps ?? unavailableReplay?.steps
+  const lastSavedStep = savedSteps?.at(-1)?.step
+  const pickSavedStep = (step: number) =>
+    setRequestedStep(step === lastSavedStep ? undefined : step)
 
   // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
   const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
-    // 다시 연 결과는 마지막 단계 것 — 질문 목록이 오면 마지막 질문이 이 결과의 질문이고 앞은 이어 물었던 질문
+    // questions는 선택한 단계까지의 질문이고 steps는 전체 기록이다.
     const questions = replayData?.questions?.filter((question) => question.trim()) ?? []
+    const selectedStep = replayData?.steps?.find((step) => step.step === replayData.selectedStep)
     const base: SearchSessionEntry | null =
-      cachedSession ??
+      (requestedStep === undefined ? cachedSession : undefined) ??
       (questionId && replayData
         ? {
             key: questionId,
             historyId: questionId,
             earlierQuestions: questions.slice(0, -1),
+            earlierSteps: replayData.steps?.slice(0, questions.length - 1),
             turns: [
               {
-                question: questions.at(-1) ?? record?.question ?? '',
+                question: selectedStep?.question ?? questions.at(-1) ?? record?.question ?? '',
                 askedAt:
+                  selectedStep?.askedAt ??
                   record?.askedAt ??
                   (reopenQuery.dataUpdatedAt > 0
                     ? new Date(reopenQuery.dataUpdatedAt).toISOString()
@@ -122,7 +134,7 @@ function SearchResultContent() {
       ...base,
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
-  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
+  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record, requestedStep])
 
   if (isDeleted) {
     return (
@@ -135,7 +147,13 @@ function SearchResultContent() {
   if (resolvedSession) {
     return (
       <LiveSearchResultView
-        key={resolvedSession.key}
+        key={`${resolvedSession.key}:${requestedStep ?? 'latest'}`}
+        savedSelection={
+          requestedStep !== undefined && savedSteps && replayData?.selectedStep !== undefined
+            ? { steps: savedSteps, current: replayData.selectedStep }
+            : undefined
+        }
+        onPickSavedStep={pickSavedStep}
         session={resolvedSession}
         resolveGraph={resolveGraphTurnView}
         GraphTurn={GraphTurn}
@@ -183,7 +201,9 @@ function SearchResultContent() {
 
     const isUnavailableReplay = code === 'SEARCH4091'
     const fallbackNotice = isUnavailableReplay
-      ? '저장된 실행 쿼리가 없어 이전 결과를 바로 다시 열 수 없어요. 아래 버튼으로 새 검색을 실행해 주세요.'
+      ? unavailableReplay?.steps.some((step) => step.replayable)
+        ? '이 단계의 결과를 다시 열 수 없어요. 열 수 있는 다른 단계를 선택할 수 있어요.'
+        : '이 단계의 결과를 다시 열 수 없어요. 아래 버튼으로 새 검색을 실행해 주세요.'
       : (getApiErrorMessage(reopenQuery.error) ?? '저장된 검색 결과를 불러오지 못했어요.')
 
     return (
@@ -199,6 +219,32 @@ function SearchResultContent() {
             )}
           </div>
           <p className="text-body-medium leading-relaxed text-secondary">{fallbackNotice}</p>
+          {unavailableReplay && (
+            <ul aria-label="저장된 검색 단계" className="flex flex-col gap-2">
+              {unavailableReplay.steps.map((step) => (
+                <li key={step.step}>
+                  <button
+                    type="button"
+                    disabled={!step.replayable || rerunPending}
+                    onClick={() => pickSavedStep(step.step)}
+                    className="w-full rounded-md border border-subtle px-3 py-2 text-left text-body-medium hover:bg-subtle disabled:text-placeholder"
+                  >
+                    {step.step}. {step.question}
+                    {!step.replayable && ' · 다시 열 수 없음'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {requestedStep !== undefined && !unavailableReplay && (
+            <button
+              type="button"
+              onClick={() => setRequestedStep(undefined)}
+              className="self-start text-brand"
+            >
+              마지막 단계로 돌아가기
+            </button>
+          )}
           {endState && (
             <SearchEndNotice
               question={endState.question}

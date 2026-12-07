@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import type { SearchReadyResponse } from '@/api/search'
+import type { ReplayStep, SearchReadyResponse } from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 export interface SearchTurn {
@@ -13,8 +13,9 @@ export interface SearchSessionEntry {
   key: string
   historyId: string | null
   turns: SearchTurn[]
-  /** 다시 연 기록에서 turns 앞에 이어 물었던 질문들 — 결과가 저장되지 않아 고를 수 없음 (jeve-server#146 전까지) */
+  /** 다시 연 기록에서 turns 앞에 이어 물었던 질문들 */
   earlierQuestions?: string[]
+  earlierSteps?: ReplayStep[]
 }
 
 interface SearchSessionState {
