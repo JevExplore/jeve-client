@@ -175,4 +175,22 @@ describe('layoutLayers 도메인 층', () => {
     expect(dist(py, a)).toBeLessThan(dist(py, b))
     expect(dist(dk, b)).toBeLessThan(dist(dk, a))
   })
+
+  it('여러 고객사에 프로젝트가 40개 몰려도 사업 · 프로젝트 층 카드가 겹치지 않음', () => {
+    const clients = ['C1', 'C2', 'C3'].map((id) => client(id))
+    const projects = Array.from({ length: 40 }, (_, i) => {
+      const node = project(`차세대 빌링 ${i + 1}차 코어 구축`, `C${(i % 3) + 1}`)
+      return { ...node, id: `P${i}` }
+    })
+    const { positions } = layoutLayers([...clients, ...projects], [])
+    for (let i = 0; i < projects.length; i++) {
+      for (let j = i + 1; j < projects.length; j++) {
+        const a = positions.get(projects[i]!.id)!
+        const b = positions.get(projects[j]!.id)!
+        const minX = (labelWidth(projects[i]!) + labelWidth(projects[j]!)) / 2 + 28
+        const apart = Math.abs(a.x - b.x) >= minX - 1e-6 || Math.abs(a.z - b.z) >= 92 - 1e-6
+        expect(apart).toBe(true)
+      }
+    }
+  })
 })

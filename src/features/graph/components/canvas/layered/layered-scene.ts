@@ -22,28 +22,28 @@ export const LAYER_LABEL_ATTR = 'data-layer-label'
 
 /** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
-/** 한 층만 집중 보기 각도 — 정면 위에서 내려다봐 그 층 카드가 겹치지 않게 */
-const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.42, minRadius: 760 }
+/** 한 층만 집중 보기 각도 — 거의 정면 위에서 내려다봐 그 층 카드가 앞뒤로 겹치지 않게 */
+const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.2, minRadius: 560 }
 const FOV = 38
-const MIN_RADIUS = 260
+const MIN_RADIUS = 220
 const MAX_RADIUS = 9000
 /** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
-const ZOOM_SCALE = { min: 0.4, max: 1.25 }
-/** 고른 노드에 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
-const FIT_PAD = { x: 120, z: 50 }
+const ZOOM_SCALE = { min: 0.48, max: 1.25 }
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
+const FIT_PAD = { x: 96, z: 36 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
-const LABEL_ROOM = 150
+const LABEL_ROOM = 96
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
-const FOCUS_MIN_RADIUS = 1000
+const FOCUS_MIN_RADIUS = 780
 /** 움직임이 이 값보다 작으면 멈춘 것으로 봄 (그리기를 쉼) */
 const SETTLE = 0.05
 /** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
 const TAP_SLOP = 5
 
-/** 선 굵기(px) — 2D 그래프(graph-style)와 같은 값 */
-const WIDTH = { base: 1.4, near: 2, path: 1.6 }
-/** 바탕색에 섞는 비율 — 선은 옅게 (근거 점선 빨강도 반만) */
-const ALPHA = { dim: 0.08, normal: 0.22, near: 0.45, path: 0.5 }
+/** 선 굵기(px) — 고른 노드에 이어진 선(near · nearPath)은 층 판 위에서도 또렷하게 굵힘 */
+const WIDTH = { base: 1.2, path: 1.6, near: 2.8, nearPath: 3 }
+/** 바탕색에 섞는 비율 — 평소 · 흐린 선은 옅게, 고른 노드와 이어진 선은 선명하게 */
+const ALPHA = { dim: 0.06, normal: 0.2, path: 0.45, near: 0.92, nearPath: 0.96 }
 
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
@@ -77,7 +77,7 @@ function readTokens(el: HTMLElement): Tokens {
   const color = (name: string) => new THREE.Color(css.getPropertyValue(name).trim() || '#999')
   return {
     line: color('--border-color-strong'),
-    near: color('--text-color-secondary'),
+    near: color('--text-color-primary'),
     path: color('--color-graph-person'),
     page: color('--background-color-page'),
     border: color('--border-color-default'),
@@ -99,17 +99,20 @@ class EdgeBatch {
   edges: CanvasEdge[] = []
   colors: number[] = []
 
-  constructor(width: number, dashed: boolean) {
+  constructor(width: number, dashed: boolean, onTop = false) {
     this.material = new LineMaterial({
       linewidth: width,
       vertexColors: true,
       dashed,
-      dashSize: 6,
-      gapSize: 6,
+      dashSize: onTop ? 8 : 6,
+      gapSize: onTop ? 4 : 6,
       worldUnits: false,
+      depthTest: !onTop,
+      depthWrite: !onTop,
     })
     this.mesh = new LineSegments2(this.geometry, this.material)
     this.mesh.visible = false
+    if (onTop) this.mesh.renderOrder = 10
   }
 
   set(edges: CanvasEdge[], colorOf: (edge: CanvasEdge) => THREE.Color) {
@@ -176,9 +179,10 @@ export class LayeredScene {
     { fill: THREE.MeshBasicMaterial; border: THREE.LineBasicMaterial }
   >()
   private readonly batches = {
-    base: new EdgeBatch(WIDTH.base, false),
-    near: new EdgeBatch(WIDTH.near, false),
-    path: new EdgeBatch(WIDTH.path, true),
+    base: new EdgeBatch(WIDTH.base, false, false),
+    path: new EdgeBatch(WIDTH.path, true, false),
+    near: new EdgeBatch(WIDTH.near, false, true),
+    nearPath: new EdgeBatch(WIDTH.nearPath, true, true),
   }
 
   private handlers: Handlers = { onBackgroundTap: () => {} }
@@ -204,8 +208,6 @@ export class LayeredScene {
   private theta = VIEW.theta
   private phi = VIEW.phi
   private radius = 1400
-  /** 전체를 맞췄을 때의 거리 — 이보다 멀어지면 카드도 작게, 가까우면 조금 크게 */
-  private baseRadius = 1400
   private view: { target: THREE.Vector3; theta: number; phi: number; radius: number } | null = null
 
   private frame = 0
@@ -320,15 +322,16 @@ export class LayeredScene {
     this.invalidate()
   }
 
-  /** 선 색 · 진하기 갱신 (특정 층 집중 보기 중이면 다른 층끼리의 선은 거의 안 보이게) */
+  /** 선 색 · 진하기 갱신 (고른 노드의 연결선은 층 판 위로 또렷하게, 나머지는 옅게) */
   private applyEdgeStyles() {
     const { line, path, page } = this.tokens
     const mix = (to: THREE.Color, alpha: number) => page.clone().lerp(to, alpha)
     const ghost = mix(line, ALPHA.dim * 0.35)
     const dim = mix(line, ALPHA.dim)
     const normal = mix(line, ALPHA.normal)
-    const near = mix(this.tokens.near, ALPHA.near)
+    const nearColor = mix(this.tokens.near, ALPHA.near)
     const pathColor = mix(path, ALPHA.path)
+    const nearPathColor = mix(path, ALPHA.nearPath)
     const layerById = this.focusedLayer
       ? new Map(this.nodes.map((n) => [n.id, layerOf(n.kind)]))
       : null
@@ -337,18 +340,17 @@ export class LayeredScene {
       layerById.get(e.source) === this.focusedLayer ||
       layerById.get(e.target) === this.focusedLayer
 
+    const isNear = (e: CanvasEdge) => e.look === 'near' && touchesFocused(e)
+    const isNearPath = (e: CanvasEdge) => e.look === 'near-path' && touchesFocused(e)
+    const isPath = (e: CanvasEdge) => e.look === 'path' && touchesFocused(e)
+
     this.batches.base.set(
-      this.edges.filter((e) => e.look === 'dim' || e.look === 'normal'),
+      this.edges.filter((e) => !isNear(e) && !isNearPath(e) && !isPath(e)),
       (e) => (!touchesFocused(e) ? ghost : e.look === 'dim' ? dim : normal),
     )
-    this.batches.near.set(
-      this.edges.filter((e) => e.look === 'near'),
-      (e) => (touchesFocused(e) ? near : ghost),
-    )
-    this.batches.path.set(
-      this.edges.filter((e) => e.look === 'path' || e.look === 'near-path'),
-      (e) => (touchesFocused(e) ? pathColor : ghost),
-    )
+    this.batches.path.set(this.edges.filter(isPath), () => pathColor)
+    this.batches.near.set(this.edges.filter(isNear), () => nearColor)
+    this.batches.nearPath.set(this.edges.filter(isNearPath), () => nearPathColor)
   }
 
   /** 특정 층만 집중 보기 (null이면 전체 2.5D로 복귀) */
@@ -423,7 +425,10 @@ export class LayeredScene {
       (id) => LAYER_Y[id],
     )
     const box = new THREE.Box3()
-    if (whole) {
+    if (points.length > 0) {
+      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
+      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+    } else {
       box.set(
         new THREE.Vector3(
           -this.half.x + PLANE_GROW.x,
@@ -432,21 +437,10 @@ export class LayeredScene {
         ),
         new THREE.Vector3(this.half.x - PLANE_GROW.x, Math.max(...ys), this.half.z - PLANE_GROW.z),
       )
-      // 직접 판 가장자리로 옮겨 둔 카드도 전체 맞춤 안에 들어오게 포함
-      for (const id of this.pinned.keys()) {
-        const p = this.goal.get(id)
-        if (!p) continue
-        box.expandByPoint(new THREE.Vector3(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z))
-        box.expandByPoint(new THREE.Vector3(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z))
-      }
-    } else {
-      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
-      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
     }
     const theta = whole ? VIEW.theta : (this.view?.theta ?? this.theta)
     const phi = whole ? VIEW.phi : (this.view?.phi ?? this.phi)
     const framed = this.framing(box, theta, phi, whole)
-    if (whole) this.baseRadius = framed.radius
     this.moveCamera({ ...framed, theta, phi }, animate)
   }
 
@@ -729,14 +723,14 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
-  /** 카드 배율 — 앞쪽일수록 크게, 멀리서 볼수록 작게 (너무 작아지거나 커지지 않게 막음) */
-  private chipScale(depth: number) {
-    const zoom = THREE.MathUtils.clamp(
-      this.baseRadius / this.radius,
-      ZOOM_SCALE.min,
-      ZOOM_SCALE.max,
-    )
-    return (0.82 + depth * 0.26) * zoom
+  /** 카드 배율 — 현재 카메라 투영 비율(px/월드)에 맞춰 축소해 큰 그래프에서도 카드끼리 안 겹치게 */
+  private chipScale(depth: number, hovered = false) {
+    const h = Math.max(this.host.clientHeight, 1)
+    const pxPerWorld = h / (2 * this.radius * Math.tan((FOV * Math.PI) / 360))
+    const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
+    const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
+    const base = fitScale * depthFactor
+    return hovered ? Math.max(base, 0.94) : base
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -892,13 +886,11 @@ export class LayeredScene {
         el.style.visibility = 'hidden'
         continue
       }
-      const scale = this.chipScale(s.depth)
+      const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
+      const scale = this.chipScale(s.depth, isHovered)
       el.style.visibility = 'visible'
       el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
-      const lift = Math.max(
-        LIFT[look.get(id) ?? 'normal'],
-        el.hasAttribute(LAYER_HOVER_ATTR) ? 2400 : 0,
-      )
+      const lift = Math.max(LIFT[look.get(id) ?? 'normal'], isHovered ? 2400 : 0)
       el.style.zIndex = String(Math.round(s.depth * 1000) + lift)
       el.style.setProperty('--layer-depth', s.depth.toFixed(2))
     }
@@ -941,7 +933,7 @@ export class LayeredScene {
       )
       if (p && card) {
         const s = project(p)
-        const scale = this.chipScale(s.depth)
+        const scale = this.chipScale(s.depth, card.hasAttribute(LAYER_HOVER_ATTR))
         const left = s.x + (card.offsetWidth * scale) / 2 + 6
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
