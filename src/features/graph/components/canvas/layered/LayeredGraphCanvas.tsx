@@ -34,6 +34,8 @@ interface LayeredGraphCanvasProps {
   tidyKey: number
   /** 바뀌면 ('처음으로' 버튼) 층 집중 보기를 해제 */
   resetKey?: number
+  /** 층 집중 보기 켜짐 · 꺼짐 알림 */
+  onLayerFocusChange?: (focused: boolean) => void
   renderTooltip: (id: string) => ReactNode
   /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
   collapseId?: string | null
@@ -60,6 +62,7 @@ export default function LayeredGraphCanvas({
   fitKey,
   tidyKey,
   resetKey = 0,
+  onLayerFocusChange,
   renderTooltip,
   collapseId = null,
   onCollapse,
@@ -126,6 +129,11 @@ export default function LayeredGraphCanvas({
   useLayoutEffect(() => {
     scene?.setFocusedLayer(focusedLayer)
   }, [scene, focusedLayer])
+
+  useEffect(() => {
+    onLayerFocusChange?.(focusedLayer !== null)
+    return () => onLayerFocusChange?.(false)
+  }, [focusedLayer, onLayerFocusChange])
 
   // 질의 · 노드 누르기 — 고른 노드가 있으면 그 노드와 이웃, 없으면 답(focusIds) 쪽으로
   const focusRef = useRef(focusIds)

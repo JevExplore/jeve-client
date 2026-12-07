@@ -46,6 +46,8 @@ interface ResultGraphCanvasProps {
   mode: GraphLayout
   /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
   tidyKey: number
+  /** 2.5D 층 집중 보기 켜짐 · 꺼짐 알림 ('처음으로' 버튼 활성 기준용) */
+  onLayerFocusChange?: (focused: boolean) => void
   /** 필터에 맞는 결과 인물 (말풍선 내용) */
   people: Person[]
   businessName: string
@@ -71,6 +73,7 @@ export default function ResultGraphCanvas({
   hover,
   mode,
   tidyKey,
+  onLayerFocusChange,
   people,
   businessName,
   onOpenDetail,
@@ -158,7 +161,11 @@ export default function ResultGraphCanvas({
     <div ref={wrapperRef} className="absolute inset-0 isolate">
       {mode === 'layers' ? (
         <Suspense fallback={null}>
-          <LayeredGraphCanvas {...canvasProps} resetKey={explorer.resetKey} />
+          <LayeredGraphCanvas
+            {...canvasProps}
+            resetKey={explorer.resetKey}
+            onLayerFocusChange={onLayerFocusChange}
+          />
         </Suspense>
       ) : (
         <GraphCanvas {...canvasProps} mode={mode} />

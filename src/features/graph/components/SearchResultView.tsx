@@ -81,6 +81,8 @@ export default function SearchResultView({
   const [panelTab, setPanelTab] = useState<SideTab>('filter')
   // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
   const [tidyKey, setTidyKey] = useState(0)
+  // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
+  const [layerFocused, setLayerFocused] = useState(false)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
@@ -275,6 +277,7 @@ export default function SearchResultView({
               hover={hovered}
               mode={mode}
               tidyKey={tidyKey}
+              onLayerFocusChange={setLayerFocused}
               people={people}
               businessName={businessName}
               onOpenDetail={openDetail}
@@ -305,7 +308,10 @@ export default function SearchResultView({
                   if (filter) setFilter(filter)
                 }}
               />
-              <GraphResetButton canReset={explorer.canReset} onReset={explorer.reset} />
+              <GraphResetButton
+                canReset={explorer.canReset || (mode === 'layers' && layerFocused)}
+                onReset={explorer.reset}
+              />
             </div>
           }
           onAsk={onAsk ?? explorer.runQuery}
