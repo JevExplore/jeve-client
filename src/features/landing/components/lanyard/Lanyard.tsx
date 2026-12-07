@@ -43,6 +43,8 @@ export interface LanyardProps {
   apiRef?: Ref<LanyardApi>
   /** WebGL을 못 만들어 카드를 그릴 수 없을 때 (그래픽 가속이 꺼진 PC 등) */
   onUnavailable?: () => void
+  /** 첫 3D 프레임 렌더링 직후 호출 (화면 전환 디졸브 시점 맞춤용) */
+  onReady?: () => void
   paintFront?: FacePainter
   paintBack?: FacePainter
   /** 그림 함수 결과가 바뀌면 이 값을 바꿔서 다시 그리게 함 */
@@ -1050,6 +1052,7 @@ const stepSimulation = (sim: Simulation, dt: number, physics: Physics, time: num
 const Lanyard = ({
   apiRef,
   onUnavailable,
+  onReady,
   paintFront,
   paintBack,
   paintKey = '',
@@ -1088,8 +1091,10 @@ const Lanyard = ({
   const applyRef = useRef<(() => void) | null>(null)
   const projectRef = useRef<LanyardApi['project'] | null>(null)
   const unavailableRef = useRef(onUnavailable)
+  const readyRef = useRef(onReady)
   useLayoutEffect(() => {
     unavailableRef.current = onUnavailable
+    readyRef.current = onReady
   })
   useImperativeHandle(apiRef, () => ({ project: (u, v) => projectRef.current?.(u, v) ?? null }), [])
 
@@ -1568,11 +1573,16 @@ const Lanyard = ({
       clampGroup.position.copy(hang)
     }
 
+    let notifiedReady = false
     const render = () => {
       cardGroup.position.copy(sim.body.position)
       cardGroup.quaternion.copy(sim.body.quaternion)
       updateBand()
       renderer.render(scene, camera)
+      if (!notifiedReady) {
+        notifiedReady = true
+        readyRef.current?.()
+      }
     }
 
     const physics = (): Physics => {

@@ -23,6 +23,8 @@ export function useJourneyCanvas(
   enabled: boolean,
   /** 나비 데이터를 못 불러옴 — 빈 장면 대신 글만 있는 화면으로 바꾸게 알림 */
   onUnavailable: () => void,
+  /** 화면 전환 중에는 마지막 프레임을 유지한 채 다시 그리기를 멈춤 */
+  paused?: RefObject<boolean>,
 ) {
   const sceneRef = useRef<JourneyScene>(emptyScene())
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -82,7 +84,9 @@ export function useJourneyCanvas(
       }
     }
 
+    let needsRedraw = false
     const resize = () => {
+      needsRedraw = true
       const rect = stage.getBoundingClientRect()
       const w = Math.max(320, Math.round(rect.width))
       const h = Math.max(320, Math.round(rect.height))
@@ -112,6 +116,8 @@ export function useJourneyCanvas(
     const start = performance.now()
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
+      if (paused?.current && !needsRedraw) return
+      needsRedraw = false
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       if (progress.current < FOLLOW_LOGO_UNTIL) updateHeroBox()
       const loupe = drawJourney(ctx, scene, {
@@ -133,7 +139,7 @@ export function useJourneyCanvas(
       cancelAnimationFrame(raf)
       observer.disconnect()
     }
-  }, [enabled, progress, selectedId])
+  }, [enabled, paused, progress, selectedId])
 
   return {
     sceneRef,

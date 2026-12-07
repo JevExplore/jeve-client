@@ -13,6 +13,7 @@ import { cn } from '@/common/utils/cn'
 
 import { CENTER_NODE_ID, JOURNEY, LANDING_POINTS } from '../constants'
 import { useJourneyCanvas } from '../hooks/useJourneyCanvas'
+import { loadHeroLanyard } from '../load-hero-lanyard'
 import { nodeAt } from '../utils/draw-journey'
 import { smoothstep, storyFromScroll } from '../utils/math'
 import { watchScrollProgress } from '../utils/smooth-scroll'
@@ -31,7 +32,7 @@ function UnavailableLanyard({ onUnavailable }: { onUnavailable: () => void }) {
 // memo: 사원증이 사라진 뒤 스크롤마다 다시 렌더되어 3D 루프가 깨어나지 않게 (넘기는 값이 같으면 건너뜀)
 const HeroLanyard = memo(
   lazy<ComponentType<HeroLanyardProps>>(() =>
-    import('./HeroLanyard').catch(() => ({ default: UnavailableLanyard })),
+    loadHeroLanyard().catch(() => ({ default: UnavailableLanyard })),
   ),
 )
 
@@ -46,21 +47,36 @@ const NETWORK_CLICK_FROM = 0.72
 interface HeroJourneyProps {
   /** 나비 데이터를 못 불러옴 (LandingPage가 글만 있는 화면으로 바꿈) */
   onUnavailable: () => void
+  /** 화면 전환 중에는 캔버스 · 사원증 상호작용을 멈춰 프레임 튐을 방지 */
+  paused?: boolean
+  /** 3D 사원증 첫 프레임이 준비되면 호출 */
+  onReady?: () => void
+  /** 사원증 위에서 떨어지는 등장 연출 사용 여부 */
+  badgeIntro?: boolean
 }
 
-export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
+export default function HeroJourney({
+  onUnavailable,
+  paused = false,
+  onReady,
+  badgeIntro = true,
+}: HeroJourneyProps) {
   const trackRef = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState(0)
   const [selectedId, setSelectedId] = useState(CENTER_NODE_ID)
   // 캔버스는 매 프레임 ref로 읽음 (진행도가 바뀔 때마다 그리기를 다시 걸지 않게)
   const progressRef = useRef(0)
   const selectedRef = useRef(selectedId)
+  const pausedRef = useRef(paused)
   useEffect(() => {
     selectedRef.current = selectedId
   }, [selectedId])
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
 
   const { sceneRef, canvasRef, stageRef, page2CopyRef, loupeRef, badgeRef, badgeApiRef } =
-    useJourneyCanvas(progressRef, selectedRef, true, onUnavailable)
+    useJourneyCanvas(progressRef, selectedRef, true, onUnavailable, pausedRef)
 
   useEffect(() => {
     const track = trackRef.current
@@ -86,8 +102,8 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
   const page2Alpha = smoothstep(0.2, 0.32, progress) * (1 - smoothstep(0.64, 0.78, progress))
   const suction = Math.pow(smoothstep(0.64, 0.87, progress), 2.25)
   const page3Alpha = smoothstep(0.76, 0.91, progress)
-  const clickable = progress > NETWORK_CLICK_FROM
-  const badgeActive = progress < 0.006
+  const clickable = progress > NETWORK_CLICK_FROM && !paused
+  const badgeActive = progress < 0.006 && !paused
 
   return (
     <section
@@ -126,6 +142,8 @@ export default function HeroJourney({ onUnavailable }: HeroJourneyProps) {
               interactive={badgeActive}
               logoAlpha={1 - smoothstep(0.008, 0.03, progress)}
               onUnavailable={onUnavailable}
+              onReady={onReady}
+              intro={badgeIntro}
             />
           </Suspense>
         </div>
