@@ -110,7 +110,7 @@ function PickerBody({
   else if (list.data === null) message = '마스터 데이터에 접근할 수 없어요.'
   else if (entries.length === 0) message = '맞는 항목이 없어요.'
 
-  if (creating) {
+  if (creating && masterType !== 'role') {
     return (
       // 추가 칸은 자기 여백이 있어서 대화 상자 여백을 지움
       <div className="-m-7 flex min-h-0 flex-col">
@@ -244,9 +244,11 @@ function PickerBody({
         >
           {requestLabel}
         </button>
-        <Button variant="secondary" onClick={() => setCreating(true)}>
-          <Icon name="plus" size={16} />새 {label} 만들기
-        </Button>
+        {masterType !== 'role' && (
+          <Button variant="secondary" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={16} />새 {label} 만들기
+          </Button>
+        )}
         <Button variant="secondary" className="w-28" onClick={onClose}>
           취소
         </Button>

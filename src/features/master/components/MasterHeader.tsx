@@ -3,7 +3,7 @@ import { Button, Icon, SearchField } from '@/common/components'
 interface MasterHeaderProps {
   query: string
   onQueryChange: (query: string) => void
-  /** 없으면 '새 항목' 버튼을 안 보여 줌 (도메인 · 사업 묶음은 아직 추가 안 됨) */
+  /** 없으면 '새 항목' 버튼을 안 보여 줌 (역할 · 도메인은 조회만 가능) */
   onAdd?: () => void
 }
 

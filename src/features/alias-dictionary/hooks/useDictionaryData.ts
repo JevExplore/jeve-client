@@ -225,7 +225,7 @@ export function useDictionaryData() {
       if (succeeded > 0) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) }),
-          queryClient.invalidateQueries({ queryKey: masterQueries.all(session) }),
+          queryClient.invalidateQueries({ queryKey: masterQueries.lists(session) }),
           queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) }),
         ])
       }

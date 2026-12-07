@@ -1,22 +1,21 @@
 import { useState, type FormEvent } from 'react'
 
+import { useQuery } from '@tanstack/react-query'
+
+import { masterQueries } from '@/api/query-keys'
 import type { CreatableMasterType, MasterConflict, MasterCreated } from '@/api/masters'
 import { getMasterConflict } from '@/api/masters'
 import { getApiErrorMessage } from '@/api/response'
 import { Button, Icon, SelectField, TextField } from '@/common/components'
+import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { subjectParticle } from '@/common/utils/korean'
 
 import { useCreateMaster } from '../hooks/useCreateMaster'
-import { useMasterList } from '../hooks/useMasterList'
 import { HAS_ALIASES, MASTER_TYPE_LABEL } from '../types'
 
-/** 고르기 칸 목록을 한 번에 받는 줄 수 (서버 최대. 고객사 60 · 기술 150 · 역할 20 · 도메인 10) */
-const OPTION_PAGE_SIZE = 200
-
-/** 역할 그룹 목록을 못 받았을 때 (서버 설명의 지금 값) */
-const ROLE_GROUPS = ['관리', '설계', '실무', '자문', '품질']
+const PROGRAM_TYPES = ['단계형', '일반', '연도별 운영', '연도별 용역', '대형']
 
 interface MasterAddPanelProps {
   type: CreatableMasterType
@@ -59,33 +58,35 @@ export default function MasterAddPanel({
   const [contractStart, setContractStart] = useState('')
   const [contractEnd, setContractEnd] = useState('')
   const [category, setCategory] = useState('')
-  const [roleGroup, setRoleGroup] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [koName, setKoName] = useState('')
+  const [programType, setProgramType] = useState('')
   const [firstAlias, setFirstAlias] = useState('')
 
-  // 고르기 칸 목록 — 종류에 필요한 것만 받음
-  const listOf = (listType: 'client' | 'domain' | 'tech' | 'role', enabled: boolean) => ({
-    params: { type: listType, query: '', page: 0, size: OPTION_PAGE_SIZE },
-    options: { enabled },
+  const session = useQuerySession()
+  const needsClient = type === 'program' || type === 'project'
+  const needsDomain = type === 'project' || type === 'client'
+  const clientList = useQuery({
+    ...masterQueries.options(session, 'client'),
+    enabled: active && needsClient,
   })
-  const clientsQuery = listOf('client', active && type === 'project')
-  const clients = useMasterList(clientsQuery.params, clientsQuery.options).data?.entries ?? []
-  const domainsQuery = listOf('domain', active && (type === 'project' || type === 'client'))
-  const domains = useMasterList(domainsQuery.params, domainsQuery.options).data?.entries ?? []
-  const techQuery = listOf('tech', active && type === 'tech')
-  const techs = useMasterList(techQuery.params, techQuery.options).data?.entries ?? []
-  const roleQuery = listOf('role', active && type === 'role')
-  const roles = useMasterList(roleQuery.params, roleQuery.options).data?.entries ?? []
+  const domainList = useQuery({
+    ...masterQueries.options(session, 'domain'),
+    enabled: active && needsDomain,
+  })
+  const techList = useQuery({
+    ...masterQueries.options(session, 'tech'),
+    enabled: active && type === 'tech',
+  })
+  const clients = clientList.data ?? []
+  const domains = domainList.data ?? []
+  const techs = techList.data ?? []
 
   const techCategories = uniqueSorted(techs.map((entry) => entry.category))
-  const roleGroups = uniqueSorted(roles.map((entry) => entry.category))
 
   // 저장 중에는 닫지 않음 (닫으면 만든 결과 안내 · 자동 선택을 놓침)
   const close = () => {
     if (!create.isPending) onClose()
   }
-  useEscapeKey(closeOnEscape && !create.isPending, onClose)
+  useEscapeKey(active && closeOnEscape && !create.isPending, onClose)
 
   /**
    * 프로젝트: 따로 고르지 않았으면 고른 고객사의 도메인으로 채움 (마스터 목록의 고객사 category가 도메인 이름).
@@ -103,17 +104,19 @@ export default function MasterAddPanel({
   const periodInvalid = Boolean(contractStart && contractEnd && contractStart > contractEnd)
   const filled = (() => {
     if (!name.trim()) return false
+    if (needsClient && !clients.some((entry) => entry.code === clientId)) return false
+    if (needsDomain && !domains.some((entry) => entry.code === selectedDomainId)) return false
     switch (type) {
       case 'project':
-        return (
-          Boolean(clientId && selectedDomainId && contractStart && contractEnd) && !periodInvalid
-        )
+        return Boolean(contractStart && contractEnd) && !periodInvalid
       case 'client':
-        return Boolean(displayName.trim() && domainId)
+        return Boolean(displayName.trim())
       case 'tech':
-        return Boolean(category)
-      case 'role':
-        return Boolean(roleGroup)
+        return techList.data?.length === 0
+          ? Boolean(category.trim())
+          : techCategories.includes(category)
+      case 'program':
+        return Boolean(programType)
     }
   })()
 
@@ -146,12 +149,8 @@ export default function MasterAddPanel({
             contractStart,
             contractEnd,
           }),
-          ...(type === 'tech' && { category }),
-          ...(type === 'role' && {
-            roleGroup,
-            fullName: optional(fullName),
-            koName: optional(koName),
-          }),
+          ...(type === 'tech' && { category: category.trim() }),
+          ...(type === 'program' && { clientId, programType }),
         },
         firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
         sessionVersion: useAuthStore.getState().sessionVersion,
@@ -193,7 +192,7 @@ export default function MasterAddPanel({
           label={type === 'client' ? '정식 이름' : '이름'}
           leadingIcon="pencil"
           placeholder={type === 'client' ? '공시된 회사 이름' : `${label} 이름을 입력하세요`}
-          maxLength={300}
+          maxLength={type === 'client' ? 200 : type === 'tech' ? 100 : 300}
           value={name}
           onChange={(event) => setName(event.target.value)}
           data-autofocus
@@ -220,29 +219,37 @@ export default function MasterAddPanel({
           </>
         )}
 
-        {type === 'project' && (
-          <SelectField
-            label="고객사"
-            leadingIcon="sliders"
-            placeholder={`${clients.length}곳 중 선택`}
-            options={clients.map((entry) => ({
-              value: entry.code,
-              label: `${entry.name} (${entry.code})`,
-            }))}
-            value={clientId}
-            onChange={(event) => pickClient(event.target.value)}
-          />
+        {needsClient && (
+          <>
+            <SelectField
+              label="고객사"
+              leadingIcon="sliders"
+              placeholder={clientList.isPending ? '불러오는 중…' : '고객사 선택'}
+              disabled={!clients.length}
+              options={clients.map((entry) => ({
+                value: entry.code,
+                label: `${entry.name} (${entry.code})`,
+              }))}
+              value={clientId}
+              onChange={(event) => pickClient(event.target.value)}
+            />
+            <OptionListStatus label="고객사" list={clientList} />
+          </>
         )}
 
-        {(type === 'project' || type === 'client') && (
-          <SelectField
-            label="도메인"
-            leadingIcon="sliders"
-            placeholder={`${domains.length}개 도메인 중 선택`}
-            options={domains.map((entry) => ({ value: entry.code, label: entry.name }))}
-            value={selectedDomainId}
-            onChange={(event) => setDomainId(event.target.value)}
-          />
+        {needsDomain && (
+          <>
+            <SelectField
+              label="도메인"
+              leadingIcon="sliders"
+              placeholder={domainList.isPending ? '불러오는 중…' : '도메인 선택'}
+              disabled={!domains.length}
+              options={domains.map((entry) => ({ value: entry.code, label: entry.name }))}
+              value={selectedDomainId}
+              onChange={(event) => setDomainId(event.target.value)}
+            />
+            <OptionListStatus label="도메인" list={domainList} />
+          </>
         )}
 
         {type === 'project' && (
@@ -265,43 +272,40 @@ export default function MasterAddPanel({
         )}
 
         {type === 'tech' && (
-          <SelectField
-            label="분류"
-            leadingIcon="sliders"
-            placeholder={`${techCategories.length}개 분류 중 선택`}
-            options={techCategories}
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-          />
+          <>
+            {techList.data?.length === 0 ? (
+              <TextField
+                label="분류"
+                placeholder="첫 기술의 분류 입력"
+                maxLength={100}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              />
+            ) : (
+              <SelectField
+                label="분류"
+                leadingIcon="sliders"
+                placeholder={techList.isPending ? '불러오는 중…' : '분류 선택'}
+                disabled={!techCategories.length}
+                options={techCategories}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              />
+            )}
+            {(techList.isError || techList.data === null) && (
+              <OptionListStatus label="분류" list={techList} />
+            )}
+          </>
         )}
 
-        {type === 'role' && (
-          <>
-            <SelectField
-              label="그룹"
-              leadingIcon="sliders"
-              placeholder="그룹 선택"
-              options={roleGroups.length > 0 ? roleGroups : ROLE_GROUPS}
-              value={roleGroup}
-              onChange={(event) => setRoleGroup(event.target.value)}
-            />
-            <TextField
-              label="전체 이름 (선택)"
-              leadingIcon="pencil"
-              placeholder="예: Project Manager"
-              maxLength={100}
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-            />
-            <TextField
-              label="한글 이름 (선택)"
-              leadingIcon="pencil"
-              placeholder="예: 프로젝트관리자"
-              maxLength={100}
-              value={koName}
-              onChange={(event) => setKoName(event.target.value)}
-            />
-          </>
+        {type === 'program' && (
+          <SelectField
+            label="사업 묶음 유형"
+            placeholder="유형 선택"
+            options={PROGRAM_TYPES}
+            value={programType}
+            onChange={(event) => setProgramType(event.target.value)}
+          />
         )}
 
         {HAS_ALIASES.includes(type) && (
@@ -346,4 +350,43 @@ export default function MasterAddPanel({
       </footer>
     </form>
   )
+}
+
+function OptionListStatus({
+  label,
+  list,
+}: {
+  label: string
+  list: {
+    data: unknown[] | null | undefined
+    isError: boolean
+    isFetching: boolean
+    refetch: () => Promise<unknown>
+  }
+}) {
+  if (list.data === null)
+    return (
+      <p role="alert" className="text-small text-error">
+        {label} 목록을 볼 권한이 없어요.
+      </p>
+    )
+  if (list.isError)
+    return (
+      <div role="alert" className="flex items-center justify-between gap-2 text-small text-error">
+        {list.data?.length
+          ? `최신 ${label} 목록을 불러오지 못했어요. 이전 목록을 표시하고 있어요.`
+          : `${label} 목록을 불러오지 못했어요.`}
+        <Button
+          variant="secondary"
+          size="small"
+          disabled={list.isFetching}
+          onClick={() => void list.refetch()}
+        >
+          다시 불러오기
+        </Button>
+      </div>
+    )
+  if (list.data?.length === 0)
+    return <p className="text-small text-secondary">등록된 {label} 항목이 없어요.</p>
+  return null
 }

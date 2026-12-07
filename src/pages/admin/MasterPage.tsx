@@ -16,7 +16,7 @@ import type { MasterType } from '@/features/master'
 const isCreatable = (type: MasterType): type is CreatableMasterType =>
   (CREATABLE_MASTER_TYPES as readonly MasterType[]).includes(type)
 
-/** Figma User2 / Master (116:2151) — 서버 마스터 목록 · 추가만 가능 (도메인 · 사업 묶음은 아직 추가 안 됨) */
+/** Figma User2 / Master (116:2151) — 서버 마스터 목록 · 추가만 가능 (역할 · 도메인은 조회만 가능) */
 export default function MasterPage() {
   const master = useMasterData()
   const { tab } = master

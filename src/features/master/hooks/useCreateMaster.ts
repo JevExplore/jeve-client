@@ -9,7 +9,7 @@ import { useAuthStore } from '@/common/stores/auth-store'
 
 export interface CreateMasterInput {
   body: MasterCreateBody
-  /** 고객사 · 기술 · 역할만. 만든 뒤 별칭 사전에 따로 넣음 */
+  /** 고객사 · 기술만. 만든 뒤 별칭 사전에 따로 넣음 */
   firstAlias?: string
   /** 추가를 누른 때의 로그인 세션 번호. 그사이 로그아웃 · 다른 계정 로그인이면 보내지 않음 */
   sessionVersion: number
@@ -45,7 +45,7 @@ export function useCreateMaster() {
       }
       const created = await createMaster(body)
       let aliasError: string | null = null
-      if (firstAlias && body.type !== 'project') {
+      if (firstAlias && (body.type === 'client' || body.type === 'tech')) {
         // 마스터를 만드는 사이 계정이 바뀌었으면 첫 별칭은 다른 계정으로 보내지 않음
         if (!isCurrentSession(sessionVersion)) {
           aliasError = `${created.code}는 만들었는데 로그인 세션이 바뀌어서 첫 별칭은 넣지 않았어요. 별칭 사전에서 넣어 주세요.`
@@ -61,11 +61,20 @@ export function useCreateMaster() {
       }
       return { created, aliasError }
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: masterQueries.all(session) }),
-        queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) }),
-        queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) }),
-      ]),
+    onSuccess: async (_, { body }) => {
+      // 생성 전부터 진행 중이던 선택지 조회 결과가 새 항목을 빠뜨린 채 캐시에 남지 않게 한다.
+      if (body.type === 'client' || body.type === 'tech') {
+        const selection = {
+          queryKey: masterQueries.options(session, body.type).queryKey,
+          exact: true,
+        }
+        await queryClient.cancelQueries(selection)
+        await queryClient.invalidateQueries({ ...selection, refetchType: 'none' })
+      }
+      void queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) })
+      void queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) })
+      // 뒤에 떠 있는 마스터 표 재조회가 느려도 등록 결과 안내와 패널 닫기를 막지 않음
+      void queryClient.invalidateQueries({ queryKey: masterQueries.lists(session) })
+    },
   })
 }
