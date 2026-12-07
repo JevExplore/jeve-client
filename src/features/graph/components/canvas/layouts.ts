@@ -280,6 +280,13 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       layoutOptions: { 'elk.partitioning.partition': String(COLUMN[kind]) },
     }
   })
+  // 사람 열을 프로젝트별로 모아 쌓을 때 쓸 이웃 (계산하는 사이 빠진 노드가 있어도 되게 미리 모음)
+  const neighbors = new Map<string, string[]>()
+  cy.edges().forEach((e) => {
+    const [a, b] = [e.source().id(), e.target().id()]
+    neighbors.set(a, [...(neighbors.get(a) ?? []), b])
+    neighbors.set(b, [...(neighbors.get(b) ?? []), a])
+  })
   // 선은 왼쪽 열 → 오른쪽 열 방향으로 (열 순서를 거스르지 않게)
   const edges = cy.edges().map((e) => {
     const [a, b] = [e.source().id(), e.target().id()]
@@ -307,7 +314,93 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       { x: (c.x ?? 0) + (c.width ?? 0) / 2, y: (c.y ?? 0) + (c.height ?? 0) / 2 },
     ]),
   )
-  return withColumnHeadRoom(positions, (id) => kinds.get(id)!)
+  const kindOfId = (id: string) => kinds.get(id)!
+  return withColumnHeadRoom(
+    packPeople(positions, kindOfId, (id) => neighbors.get(id) ?? []),
+    kindOfId,
+  )
+}
+
+/** 사람 열 한 줄에 이보다 많으면 줄을 늘림 (한 줄로 길게 늘이면 맞출 때 카드가 너무 작아짐) */
+const PEOPLE_PER_LANE = 14
+const MAX_PEOPLE_LANES = 3
+/** 프로젝트 무리 사이 틈 (무리 안은 CARD_GAP) */
+const PEOPLE_GROUP_GAP = 32
+
+/**
+ * 사람 열 정리 — ELK는 사람이 많으면 한 줄로 길게 늘이고, 몇 명은 옆 층으로 따로 빼 놓음
+ * 같은 프로젝트(오른쪽 열에서 이어진 첫 노드) 사람끼리 모아 그 프로젝트 높이에 붙이고,
+ * 사람이 많으면 2~3줄로 접어 쌓음. 사람 열이 넓어지거나 좁아진 만큼 오른쪽 열을 옮김
+ * @returns 노드 가운데 좌표
+ */
+export function packPeople(
+  positions: Map<string, Point>,
+  kindOfId: (id: string) => NodeKind,
+  neighborsOf: (id: string) => string[],
+): Map<string, Point> {
+  const people = [...positions.keys()].filter((id) => kindOfId(id) === 'person')
+  if (people.length === 0) return positions
+  const [w, h] = CARD_SIZE.person
+  const lanes = Math.min(MAX_PEOPLE_LANES, Math.ceil(people.length / PEOPLE_PER_LANE))
+  const xs = people.map((id) => positions.get(id)!.x)
+  const left = Math.min(...xs)
+  const right = Math.max(...xs)
+
+  // 이어진 오른쪽 열 노드 중 가장 가까운 열 · 가장 위 — 없으면 혼자 무리
+  const anchorOf = (id: string) =>
+    neighborsOf(id)
+      .filter((other) => positions.has(other) && COLUMN[kindOfId(other)] > COLUMN.person)
+      .sort(
+        (a, b) =>
+          COLUMN[kindOfId(a)] - COLUMN[kindOfId(b)] || positions.get(a)!.y - positions.get(b)!.y,
+      )[0]
+  const groups = new Map<string, { anchor?: string; y: number; ids: string[] }>()
+  for (const id of people) {
+    const anchor = anchorOf(id)
+    const key = anchor ?? `self:${id}`
+    const y = positions.get(anchor ?? id)!.y
+    const group = groups.get(key)
+    if (group) group.ids.push(id)
+    else groups.set(key, { anchor, y, ids: [id] })
+  }
+
+  // 무리를 위에서부터 촘촘히 쌓음 (ELK가 길게 벌려 둔 높이는 버림)
+  const result = new Map(positions)
+  const ordered = [...groups.values()].sort((a, b) => a.y - b.y)
+  const top0 = Math.min(...people.map((id) => positions.get(id)!.y)) - h / 2
+  let cursor = top0
+  /** 무리를 붙인 노드 → 옮긴 높이 (무리 가운데) */
+  const anchorY = new Map<string, number>()
+  for (const { anchor, ids } of ordered) {
+    ids.sort((a, b) => positions.get(a)!.y - positions.get(b)!.y)
+    const rows = Math.ceil(ids.length / lanes)
+    const height = rows * h + (rows - 1) * CARD_GAP
+    ids.forEach((id, i) => {
+      result.set(id, {
+        x: left + (i % lanes) * (w + CARD_GAP),
+        y: cursor + Math.floor(i / lanes) * (h + CARD_GAP) + h / 2,
+      })
+    })
+    if (anchor) anchorY.set(anchor, cursor + height / 2)
+    cursor += height + PEOPLE_GROUP_GAP
+  }
+
+  // 오른쪽 열 — 무리를 붙인 노드는 무리 가운데로, 나머지는 줄어든 높이에 맞춰 비례로 당김
+  // (겹치면 그리기 전에 separated가 벌림)
+  const before = [...anchorY.keys()].map((id) => positions.get(id)!.y)
+  const after = [...anchorY.values()]
+  const scale =
+    before.length > 1 && Math.max(...before) > Math.min(...before)
+      ? (Math.max(...after) - Math.min(...after)) / (Math.max(...before) - Math.min(...before))
+      : 1
+  const from = before.length > 0 ? Math.min(...before) : 0
+  const to = after.length > 0 ? Math.min(...after) : 0
+  const shift = left + (lanes - 1) * (w + CARD_GAP) - right
+  for (const [id, p] of positions) {
+    if (kindOfId(id) === 'person' || p.x <= right) continue
+    result.set(id, { x: p.x + shift, y: anchorY.get(id) ?? to + (p.y - from) * scale })
+  }
+  return result
 }
 
 /**

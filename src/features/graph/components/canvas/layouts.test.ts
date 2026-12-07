@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 
 import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
-import { COLUMN_HEAD_SPACE, LABEL_EDGE_GAP, separated, withColumnHeadRoom } from './layouts'
+import {
+  COLUMN_HEAD_SPACE,
+  LABEL_EDGE_GAP,
+  packPeople,
+  separated,
+  withColumnHeadRoom,
+} from './layouts'
 
 const kinds: Record<string, NodeKind> = {
   D1: 'domain',
@@ -121,5 +127,42 @@ describe('separated', () => {
       CARD_SIZE.person[1] / 2 -
       (result.get('PR1')!.y + CARD_SIZE.project[1] / 2)
     expect(gap).toBeGreaterThanOrEqual(LABEL_EDGE_GAP - 1e-6)
+  })
+})
+
+describe('packPeople', () => {
+  // ELK처럼 사람을 한 줄로 길게 (몇 명은 옆 층으로 빠짐), 프로젝트 둘은 멀리
+  const people = Array.from({ length: 20 }, (_, i) => `H${i}`)
+  const kind = (id: string): NodeKind => (id.startsWith('H') ? 'person' : 'project')
+  const positions = new Map([
+    ...people.map((id, i) => [id, { x: i < 2 ? 100 : 300, y: i * 66 }] as const),
+    ['PA', { x: 600, y: 0 }],
+    ['PB', { x: 600, y: 1200 }],
+  ])
+  // 짝수 번은 PA, 홀수 번은 PB 참여
+  const neighborsOf = (id: string) =>
+    id.startsWith('H') ? [Number(id.slice(1)) % 2 === 0 ? 'PA' : 'PB'] : []
+  const result = packPeople(positions, kind, neighborsOf)
+  const [w, h] = CARD_SIZE.person
+
+  it('사람이 많으면 여러 줄로 접고, 옆 층으로 빠진 사람도 같은 열로 모음', () => {
+    const xs = new Set(people.map((id) => result.get(id)!.x))
+    expect(xs).toEqual(new Set([100, 100 + w + 16]))
+  })
+
+  it('같은 프로젝트 사람끼리 붙여 쌓고, 프로젝트를 그 무리 가운데로 옮김', () => {
+    const ys = (even: boolean) =>
+      people.filter((_, i) => (i % 2 === 0) === even).map((id) => result.get(id)!.y)
+    const a = ys(true)
+    const b = ys(false)
+    expect(Math.max(...a)).toBeLessThan(Math.min(...b))
+    // 무리 안은 카드 높이 + 16 간격으로 촘촘히
+    expect(Math.max(...a) - Math.min(...a)).toBe(4 * (h + 16))
+    expect(result.get('PA')!.y).toBeCloseTo((Math.max(...a) + Math.min(...a)) / 2)
+    expect(result.get('PB')!.y).toBeCloseTo((Math.max(...b) + Math.min(...b)) / 2)
+  })
+
+  it('사람 열이 넓어진 만큼 오른쪽 열을 옮김', () => {
+    expect(result.get('PA')!.x).toBe(600 + (100 + w + 16 - 300))
   })
 })
