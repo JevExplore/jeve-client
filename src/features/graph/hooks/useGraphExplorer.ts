@@ -509,6 +509,18 @@ export function useGraphExplorer(
     canCollapse: (() => {
       if (selected === null) return false
       if (state.opened.has(selected) || state.openClusters.has(selected)) return true
+      // 같은 선 · 노드를 양쪽에서 펼친 경우에도 첫 접기에서 펼치기 기록을 비울 수 있어야 함
+      const expansion = state.expansions.get(selected)
+      if (expansion) {
+        const hasShownNode = expansion.nodeIds.some(
+          (id) => shown.ids.has(id) && !state.seedNodeIds.has(id),
+        )
+        const expandedEdges = new Set(expansion.edgeIds)
+        const hasShownEdge = shown.edges.some(
+          (edge) => expandedEdges.has(edge.id) && !state.seedEdgeIds.has(edge.id),
+        )
+        if (hasShownNode || hasShownEdge) return true
+      }
       const { removedNodes, removedEdges } = collapsePreview(state, selected)
       if ([...removedNodes].some((id) => drawnIds.has(id))) return true
       if (

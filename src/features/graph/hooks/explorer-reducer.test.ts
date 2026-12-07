@@ -170,6 +170,54 @@ describe('explorerReducer collapse', () => {
     expect(collapsedBoth.visibleEdges.size).toBe(0)
   })
 
+  it('초기 노드 둘 사이의 같은 선을 양쪽에서 펼친 뒤 차례로 접으면 마지막 접기에서 선을 제거함', () => {
+    const person = (id: string) => ({
+      id,
+      kind: 'person' as const,
+      name: id,
+      attrs: {
+        startYm: null,
+        hireYm: null,
+        careerYears: null,
+        projectCount: 1,
+        colleagueCount: 0,
+        topSkills: [],
+      },
+    })
+    const edge = {
+      id: 'P-HAS_SKILL-S',
+      type: 'HAS_SKILL' as const,
+      source: 'P',
+      target: 'S',
+      attrs: { proficiency: null, projectCount: null, declared: null },
+    }
+    const initial = initialExplorerState({
+      nodes: [person('P'), skill('S')],
+      edges: [],
+    })
+    const afterP = explorerReducer(explorerReducer(initial, { type: 'pick', id: 'P', filter }), {
+      type: 'expanded',
+      id: 'P',
+      neighbors: { nodes: [person('P'), skill('S')], edges: [edge], total: 1, truncated: false },
+    })
+    const afterBoth = explorerReducer(explorerReducer(afterP, { type: 'pick', id: 'S', filter }), {
+      type: 'expanded',
+      id: 'S',
+      neighbors: { nodes: [skill('S'), person('P')], edges: [edge], total: 1, truncated: false },
+    })
+
+    // 첫 접기: S의 기록이 남아 선은 유지되지만 P의 펼치기 기록은 비워짐
+    const collapsedP = explorerReducer(afterBoth, { type: 'collapse', id: 'P', filter })
+    expect(collapsedP).not.toBe(afterBoth)
+    expect(collapsedP.expansions.has('P')).toBe(false)
+    expect(collapsedP.visibleEdges.has(edge.id)).toBe(true)
+
+    // 두 번째 접기: 마지막으로 S를 접으면 선이 제거됨
+    const collapsedBoth = explorerReducer(collapsedP, { type: 'collapse', id: 'S', filter })
+    expect(collapsedBoth.expansions.size).toBe(0)
+    expect(collapsedBoth.visibleEdges.has(edge.id)).toBe(false)
+  })
+
   it('고른 노드의 이웃 응답으로 새 노드 · 선이 들어오면 revealVersion을 올림', () => {
     const picked = explorerReducer(initialExplorerState(baseGraph), {
       type: 'pick',

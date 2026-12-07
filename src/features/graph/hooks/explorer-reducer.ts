@@ -221,8 +221,6 @@ function computeCollapse(state: ExplorerState, id: string) {
 
   const visible = new Set(state.seedNodeIds)
   const visibleEdges = new Set(state.seedEdgeIds)
-  for (const nodeId of state.query?.nodes ?? []) visible.add(nodeId)
-  for (const edgeId of state.query?.edges ?? []) visibleEdges.add(edgeId)
 
   for (const owner of visible) {
     const expansion = expansions.get(owner)
@@ -462,7 +460,8 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         removedNodes.size === 0 &&
         removedEdges.size === 0 &&
         opened.size === state.opened.size &&
-        openClusters.size === state.openClusters.size
+        openClusters.size === state.openClusters.size &&
+        expansions.size === state.expansions.size
       ) {
         return state
       }
