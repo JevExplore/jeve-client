@@ -141,6 +141,12 @@ function SearchResultContent() {
     }
   }
 
+  const showLocalFallback = () => {
+    rememberReplayFailure()
+    setLatestSource({ kind: 'local' })
+    setRequestedStep(undefined)
+  }
+
   const pickSavedStep = (step: number) => {
     rememberReplayFailure()
     if (step === lastSavedStep) {
@@ -229,6 +235,17 @@ function SearchResultContent() {
             저장된 최신 결과 다시 불러오기
           </button>
         )}
+        {requestedStep !== undefined &&
+          cachedSession &&
+          savedSteps?.at(-1)?.replayable === false && (
+            <button
+              type="button"
+              className="self-start px-8 pt-4 text-body-medium text-brand hover:underline"
+              onClick={showLocalFallback}
+            >
+              이 탭의 이전 결과 보기
+            </button>
+          )}
         <LiveSearchResultView
           key={`${resolvedSession.key}:${requestedStep ?? 'latest'}`}
           savedSelection={
@@ -364,11 +381,7 @@ function SearchResultContent() {
               <button
                 type="button"
                 disabled={rerunPending || reopenQuery.isFetching}
-                onClick={() => {
-                  rememberReplayFailure()
-                  setLatestSource({ kind: 'local' })
-                  setRequestedStep(undefined)
-                }}
+                onClick={showLocalFallback}
                 className="rounded-lg border border-subtle bg-surface px-4 py-2 text-label-strong text-secondary hover:border-strong disabled:opacity-60"
               >
                 이 탭의 이전 결과 보기

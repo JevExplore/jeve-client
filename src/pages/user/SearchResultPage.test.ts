@@ -68,6 +68,7 @@ function cannotReplay() {
 it.each([
   { latestUnavailable: false, outdatedReplica: false },
   { latestUnavailable: true, outdatedReplica: false },
+  { latestUnavailable: true, outdatedReplica: false, staleLocal: true },
   { latestUnavailable: false, outdatedReplica: true },
   { latestUnavailable: false, outdatedReplica: false, staleLocal: true },
   { latestUnavailable: false, outdatedReplica: false, staleLocal: true, latestFetchFails: true },
@@ -90,7 +91,7 @@ it.each([
       step: 4,
       question: '다른 탭의 네 번째 질문',
       resultCount: 5,
-      replayable: true,
+      replayable: !latestUnavailable,
       askedAt: '2026-12-03T00:00:00Z',
     }
     const remoteSteps = staleLocal ? [...steps, otherTabStep] : steps
@@ -107,10 +108,13 @@ it.each([
             turns: [
               {
                 askedAt: steps[2].askedAt!,
-                question: latestFetchFails ? '저장되지 않은 로컬 결과' : steps[2].question,
+                question:
+                  latestFetchFails || latestUnavailable
+                    ? '저장되지 않은 로컬 결과'
+                    : steps[2].question,
                 response: {
                   ...local,
-                  historyId: latestFetchFails ? undefined : id,
+                  historyId: latestFetchFails || latestUnavailable ? undefined : id,
                   shape: { type: 'count' },
                 },
               },
@@ -171,7 +175,7 @@ it.each([
       )
       await waitForView(() => expect(select('2. 두 번째 질문')).toBeDefined())
       expect(select('1. 예전 질문').disabled).toBe(true)
-      if (latestUnavailable) expect(select('3. 마지막 질문').disabled).toBe(true)
+      if (latestUnavailable && !staleLocal) expect(select('3. 마지막 질문').disabled).toBe(true)
       await act(async () => select('2. 두 번째 질문').click())
       if (outdatedReplica) {
         await waitForView(() => expect(select('마지막 단계로 돌아가기')).toBeDefined())
@@ -193,7 +197,21 @@ it.each([
       )
       expect(select('2. 두 번째 질문').getAttribute('aria-current')).toBe('true')
       expect(post).not.toHaveBeenCalled()
-      if (latestUnavailable) expect(select('3. 마지막 질문').disabled).toBe(true)
+      if (latestUnavailable && !staleLocal) expect(select('3. 마지막 질문').disabled).toBe(true)
+      if (latestUnavailable && staleLocal) {
+        expect(select('4. 다른 탭의 네 번째 질문').disabled).toBe(true)
+        expect(select('이 탭의 이전 결과 보기')).toBeDefined()
+        const reads = get.mock.calls.length
+        await act(async () => select('이 탭의 이전 결과 보기').click())
+        expect(container.querySelector('h1')?.textContent).toBe('저장되지 않은 로컬 결과')
+        expect(
+          container.querySelector<HTMLTextAreaElement>(
+            'textarea[aria-label="결과에서 이어서 질문하기"]',
+          )?.disabled,
+        ).toBe(true)
+        expect(get).toHaveBeenCalledTimes(reads)
+        return
+      }
       if (!latestUnavailable) {
         const latestLabel = remoteSteps[last - 1].question
         await act(async () => select(`${last}. ${latestLabel}`).click())
