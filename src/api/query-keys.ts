@@ -19,7 +19,7 @@ import {
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
 import { getNeighbors, type NeighborsResult } from './graph'
 import { getQuestionHistories } from './histories'
-import { getMasters, type MasterList, type MasterListParams } from './masters'
+import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
 import { reopenSearchHistory, type ReopenReadyResponse } from './search'
@@ -92,6 +92,26 @@ export const reviewQueries = {
 
 export const masterQueries = {
   all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
+  options: (session: QuerySession, type: Extract<MasterType, 'client' | 'domain' | 'tech'>) =>
+    queryOptions({
+      queryKey: [...masterQueries.all(session), 'options', type] as const,
+      networkMode: 'always',
+      queryFn: async ({ signal }) => {
+        const entries: MasterList['entries'] = []
+        const size = 200
+        try {
+          for (let page = 0; ; page++) {
+            if (!isSameSession(session)) throw new CanceledError()
+            const result = await getMasters({ type, query: '', page, size }, signal)
+            entries.push(...result.entries)
+            if (!result.entries.length || (page + 1) * size >= result.total) return entries
+          }
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          return null
+        }
+      },
+    }),
   /** 새 마스터 추가 요청 (저장 중이면 추가 칸을 못 닫게 어디서든 셈) */
   create: (session: QuerySession) => [...masterQueries.all(session), 'create'] as const,
   /**
