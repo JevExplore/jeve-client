@@ -97,7 +97,7 @@ export const masterQueries = {
     queryOptions({
       queryKey: [...masterQueries.all(session), 'options', type] as const,
       networkMode: 'always',
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ signal, client, queryKey }) => {
         const entries: MasterList['entries'] = []
         const size = 200
         try {
@@ -109,6 +109,13 @@ export const masterQueries = {
           }
         } catch (error) {
           if (signal.aborted || !isDenied(error)) throw error
+          // 권한이 없으면 받아 둔 다른 탭 · 선택지 캐시도 지움 (list와 같음. 지금 쿼리는 null을 저장해야 해서 뺌)
+          const current = hashKey(queryKey)
+          client.removeQueries({
+            queryKey: masterQueries.all(session),
+            type: 'inactive',
+            predicate: (query) => query.queryHash !== current,
+          })
           return null
         }
       },

@@ -73,7 +73,8 @@ export function useCreateMaster() {
       }
       void queryClient.invalidateQueries({ queryKey: dictionaryQueries.all(session) })
       void queryClient.invalidateQueries({ queryKey: dashboardQueries.all(session) })
-      await queryClient.invalidateQueries({ queryKey: masterQueries.lists(session) })
+      // 뒤에 떠 있는 마스터 표 재조회가 느려도 등록 결과 안내와 패널 닫기를 막지 않음
+      void queryClient.invalidateQueries({ queryKey: masterQueries.lists(session) })
     },
   })
 }
