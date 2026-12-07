@@ -135,4 +135,21 @@ describe('packPeople', () => {
     // 30명을 4줄 × 8칸으로 배치 → 가로 폭은 7 * (w + 16)
     expect(Math.max(...xs) - Math.min(...xs)).toBe(7 * (w + 16))
   })
+
+  it('묶음별 실제 배치 줄 수에 맞춰 기술 줄을 내림 (17명 4·4·4·4·1 → 실제 2줄)', () => {
+    const ids = Array.from({ length: 17 }, (_, i) => `H${i}`)
+    const projects = ['P0', 'P1', 'P2', 'P3', 'P4']
+    const pos = new Map([
+      ...ids.map((id, i) => [id, { x: i * 192, y: 300 }] as const),
+      ...projects.map((id, i) => [id, { x: i * 800, y: 100 }] as const),
+      ['S1', { x: 1600, y: 500 }],
+    ])
+    const kindOf = (id: string) =>
+      id.startsWith('H') ? 'person' : id.startsWith('P') ? 'project' : 'skill'
+    const packed = packPeople(pos, kindOf, (id) =>
+      id.startsWith('H') ? [`P${Math.floor(Number(id.slice(1)) / 4)}`] : [],
+    )
+    // 목표 줄 수(3줄)와 달리 4명 묶음은 2칸 × 2줄로 배치되므로 기술 줄은 1줄 높이(h + 16)만 내려감
+    expect(packed.get('S1')!.y).toBe(500 + (h + 16))
+  })
 })

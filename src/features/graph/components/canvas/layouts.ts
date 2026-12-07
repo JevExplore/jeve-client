@@ -371,9 +371,11 @@ export function packPeople(
   let cursor = Math.min(...people.map((id) => positions.get(id)!.x)) - w / 2
   /** 무리를 붙인 노드 → 옮긴 가로 자리 (무리 가운데) */
   const anchorX = new Map<string, number>()
+  let usedRows = 0
   for (const { anchor, ids } of ordered) {
     ids.sort((a, b) => positions.get(a)!.x - positions.get(b)!.x)
     const cols = Math.ceil(ids.length / rows)
+    usedRows = Math.max(usedRows, Math.ceil(ids.length / cols))
     const width = cols * w + (cols - 1) * CARD_GAP
     ids.forEach((id, i) => {
       result.set(id, {
@@ -395,8 +397,7 @@ export function packPeople(
       : 1
   const from = before.length > 0 ? Math.min(...before) : 0
   const to = after.length > 0 ? Math.min(...after) : 0
-  const used = Math.max(...[...groups.values()].map(({ ids }) => Math.min(rows, ids.length)))
-  const shift = top + (used - 1) * (h + CARD_GAP) - bottom
+  const shift = top + (usedRows - 1) * (h + CARD_GAP) - bottom
   // 아래 줄(기술)은 이어진 사람들 가운데 아래로 (비례로 옮기면 한쪽 끝으로 밀려남)
   const belowX = (id: string) => {
     const xs = neighborsOf(id)
