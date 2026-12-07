@@ -30,11 +30,13 @@ const MAX_RADIUS = 9000
 /** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
 const ZOOM_SCALE = { min: 0.48, max: 1.25 }
 /** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
-const FIT_PAD = { x: 96, z: 36 }
+const FIT_PAD = { x: 64, z: 24 }
+/** 전체 2.5D 맞춤 · 정렬 시 카메라를 조금 더 가깝게 당기는 배율 */
+const WHOLE_FIT_SCALE = 0.84
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
-const LABEL_ROOM = 96
+const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
-const FOCUS_MIN_RADIUS = 780
+const FOCUS_MIN_RADIUS = 720
 /** 움직임이 이 값보다 작으면 멈춘 것으로 봄 (그리기를 쉼) */
 const SETTLE = 0.05
 /** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
@@ -384,7 +386,7 @@ export class LayeredScene {
         new THREE.Vector3(this.half.x - PLANE_GROW.x, y, this.half.z - PLANE_GROW.z),
       )
     }
-    const framed = this.framing(box, LAYER_VIEW.theta, LAYER_VIEW.phi, true)
+    const framed = this.framing(points, box, LAYER_VIEW.theta, LAYER_VIEW.phi, false)
     this.moveCamera(
       {
         target: framed.target,
@@ -440,15 +442,15 @@ export class LayeredScene {
     }
     const theta = whole ? VIEW.theta : (this.view?.theta ?? this.theta)
     const phi = whole ? VIEW.phi : (this.view?.phi ?? this.phi)
-    const framed = this.framing(box, theta, phi, whole)
+    const framed = this.framing(points, box, theta, phi, whole)
     this.moveCamera({ ...framed, theta, phi }, animate)
   }
 
   /**
-   * 상자 꼭짓점 8개가 (머리 · 입력창 · 층 이름표 자리를 뺀) 화면 안에 들어오는 가장 가까운 거리
-   * 구로 감싸서 재면 납작한 층 판 위아래가 많이 남아서, 보는 방향으로 꼭짓점을 직접 잼
+   * 실제 노드 좌표들(없으면 상자 꼭짓점 8개)이 화면 안에 들어오는 가장 가까운 거리
+   * 위층은 좁고 아래층은 넓은 구조에서 허공 모서리 때문에 카메라가 과하게 뒤로 물러나지 않게 노드 단위로 잼
    */
-  private framing(box: THREE.Box3, theta: number, phi: number, whole: boolean) {
+  private framing(samples: Point3[], box: THREE.Box3, theta: number, phi: number, whole: boolean) {
     const { clientWidth: w, clientHeight: h } = this.host
     const inset = { ...this.insets, left: this.insets.left + (whole ? LABEL_ROOM : 0) }
     const usableW = Math.max(w - inset.left - inset.right, w * 0.4)
@@ -465,19 +467,26 @@ export class LayeredScene {
     const y = z.clone().cross(x)
     const center = box.getCenter(new THREE.Vector3())
     let radius = whole ? MIN_RADIUS : FOCUS_MIN_RADIUS
-    for (const sx of [box.min.x, box.max.x])
-      for (const sy of [box.min.y, box.max.y])
-        for (const sz of [box.min.z, box.max.z]) {
-          const d = new THREE.Vector3(sx, sy, sz).sub(center)
-          const cx = Math.abs(d.dot(x))
-          const cy = Math.abs(d.dot(y))
-          const cz = d.dot(z)
-          radius = Math.max(
-            radius,
-            cz + cx / (tanH * (usableW / w)),
-            cz + cy / (tanV * (usableH / h)),
-          )
-        }
+    const measure = (px: number, py: number, pz: number) => {
+      const d = new THREE.Vector3(px, py, pz).sub(center)
+      const cx = Math.abs(d.dot(x))
+      const cy = Math.abs(d.dot(y))
+      const cz = d.dot(z)
+      radius = Math.max(radius, cz + cx / (tanH * (usableW / w)), cz + cy / (tanV * (usableH / h)))
+    }
+    if (samples.length > 0) {
+      for (const p of samples) {
+        measure(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z)
+        measure(p.x + FIT_PAD.x, p.y, p.z - FIT_PAD.z)
+        measure(p.x - FIT_PAD.x, p.y, p.z + FIT_PAD.z)
+        measure(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z)
+      }
+    } else {
+      for (const sx of [box.min.x, box.max.x])
+        for (const sy of [box.min.y, box.max.y])
+          for (const sz of [box.min.z, box.max.z]) measure(sx, sy, sz)
+    }
+    if (whole) radius = Math.max(MIN_RADIUS, radius * WHOLE_FIT_SCALE)
     radius = Math.min(radius, MAX_RADIUS)
     // 쓸 수 있는 칸의 가운데로 옮김 (위가 더 막혔으면 내용을 아래로)
     const shiftY = ((inset.top - inset.bottom) / 2 / h) * 2 * radius * tanV
