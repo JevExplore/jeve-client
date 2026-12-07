@@ -10,9 +10,9 @@ import { CardLines } from './CardText'
 function PersonName({ name, participant }: { name: string; participant: boolean }) {
   return (
     <span
-      style={{ transform: 'scale(var(--name-scale, 1))' }}
+      style={{ fontSize: 'calc(var(--text-title-panel) * var(--name-scale, 1))' }}
       className={cn(
-        'inline-block origin-center truncate text-title-panel',
+        'min-w-0 truncate text-title-panel leading-tight',
         // 다른 참여자는 진한 회색 — 결과 인물(남색)보다 한 단계 약하게
         participant ? 'text-secondary' : 'text-primary',
       )}
