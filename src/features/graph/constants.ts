@@ -67,6 +67,9 @@ const withRoles = (
   return roles.length > 0 ? `${prefix} · ${roles.join(', ')}` : fallback
 }
 
+/** 사람끼리 협업 선 이름 (줄 배치는 이 짧은 이름일 때만 카드를 좁게 붙임) */
+export const WORKED_WITH_LABEL = '협업'
+
 /**
  * 선 위에 쓰는 관계 이름
  * @param offRoles 필터로 끈 역할 — 역할이 여럿인 참여 선은 남은 역할만 (PM, PL 중 PM을 끄면 'PL')
@@ -87,7 +90,7 @@ export function relationLabel(edge: GraphEdge, offRoles: ReadonlySet<string> = n
     case 'IN_DOMAIN':
       return '도메인'
     case 'WORKED_WITH':
-      return '협업'
+      return WORKED_WITH_LABEL
   }
 }
 

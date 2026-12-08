@@ -5,7 +5,9 @@ import { CARD_SIZE } from '../../constants'
 import type { NodeKind } from '../../types'
 import {
   COLUMN_HEAD_SPACE,
+  edgeLabelGap,
   LABEL_EDGE_GAP,
+  ROW_LABEL_EDGE_GAP,
   MAX_ROW_ITEMS,
   packColumns,
   packFreeComponents,
@@ -199,7 +201,7 @@ describe('packColumns', () => {
       initial,
       () => 'person',
       () => [],
-      new Set<NodeKind>(['person']),
+      new Map<NodeKind, number>([['person', ROW_LABEL_EDGE_GAP]]),
     )
     const settled = separated(cy, packed, undefined, true)
 
@@ -214,7 +216,42 @@ describe('packColumns', () => {
     expect(rows.map((r) => r.length)).toEqual([4, 4])
     for (const row of rows) {
       expect((Math.min(...row) + Math.max(...row)) / 2).toBeCloseTo(0)
+      // 줄 배치에서는 자유 배치 라벨 간격(108)이 아니라 짧은 줄 간격으로 붙임
+      const xs = [...row].sort((a, b) => a - b)
+      expect(xs[1]! - xs[0]!).toBeCloseTo(CARD_SIZE.person[0] + ROW_LABEL_EDGE_GAP)
     }
+  })
+})
+
+describe('edgeLabelGap', () => {
+  it("줄 배치의 짧은 '협업'만 좁은 틈, 묶음 협업 · 역할 이름 · 자유 배치는 넓은 틈", () => {
+    expect(edgeLabelGap('WORKED_WITH', '협업', true)).toBe(ROW_LABEL_EDGE_GAP)
+    expect(edgeLabelGap('WORKED_WITH', '협업 · 3명', true)).toBe(LABEL_EDGE_GAP)
+    expect(edgeLabelGap('PARTICIPATED_IN', '아키텍트', true)).toBe(LABEL_EDGE_GAP)
+    expect(edgeLabelGap('WORKED_WITH', '협업', false)).toBe(LABEL_EDGE_GAP)
+    expect(edgeLabelGap('HAS_SKILL', '보유', true)).toBeUndefined()
+    expect(edgeLabelGap('PARTICIPATED_IN', '  ', true)).toBeUndefined()
+  })
+
+  it("줄 배치 후처리에서 '협업 · 3명' 묶음끼리는 이름이 들어갈 만큼 벌림", () => {
+    const cy = cytoscape({
+      headless: true,
+      elements: [
+        { data: { id: 'H0', kind: 'person' } },
+        { data: { id: 'H1', kind: 'person' } },
+        {
+          data: { id: 'E', source: 'H0', target: 'H1', type: 'WORKED_WITH', label: '협업 · 3명' },
+        },
+      ],
+    })
+    const w = CARD_SIZE.person[0]
+    const close = new Map([
+      ['H0', { x: 0, y: 0 }],
+      ['H1', { x: w + ROW_LABEL_EDGE_GAP, y: 0 }],
+    ])
+    const settled = separated(cy, close, undefined, true)
+    const gap = settled.get('H1')!.x - settled.get('H0')!.x - w
+    expect(gap).toBeGreaterThanOrEqual(LABEL_EDGE_GAP - 1e-6)
   })
 })
 
