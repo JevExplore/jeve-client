@@ -193,7 +193,8 @@ export default function SearchResultView({
 
   // 질문 기록 상자: 검색 단계를 받으면 단계들(고르면 그 단계 탭), 아니면 처음 검색 + 관계 질의 (고르면 그때 그래프로)
   // 지금 보는 단계 줄은 저장 당시 건수 대신 이 그래프 기준으로 요약 (머리 배지와 같은 '58명 중 5명')
-  const currentTurnIndex = turnHistory?.current
+  // 인물 답(find · top_n, total 있음)일 때만. 표 결과는 '결과 N건 · 표 결과' 요약을 그대로 둠
+  const currentTurnIndex = total === null ? undefined : turnHistory?.current
   const turnEntries = useMemo<HistoryEntry[] | null>(
     () =>
       turnHistory?.entries.map(({ askedAt: at, ...entry }, index) => ({
