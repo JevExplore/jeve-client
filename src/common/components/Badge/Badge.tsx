@@ -15,7 +15,7 @@ const TONE_CLASS: Record<BadgeTone, string> = {
   success: 'bg-status-success text-status-success',
   info: 'bg-status-info text-status-info',
   warning: 'bg-status-warning text-status-warning',
-  danger: 'bg-status-danger text-status-danger',
+  danger: 'border border-error bg-surface text-status-danger',
   outline: 'border border-default bg-surface text-secondary',
 }
 

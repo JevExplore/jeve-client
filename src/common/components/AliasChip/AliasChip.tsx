@@ -16,7 +16,7 @@ export default function AliasChip({ children, isNew = false, onRemove }: AliasCh
       className={cn(
         'inline-flex max-w-full items-center gap-1 rounded-md py-1 pr-2 pl-2.5 text-small-medium',
         isNew
-          ? 'border border-dashed border-brand bg-brand-subtle text-brand'
+          ? 'border border-dashed border-brand bg-surface text-primary'
           : 'bg-subtle text-secondary',
       )}
     >

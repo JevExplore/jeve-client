@@ -71,7 +71,7 @@ export default function PieceIssue({
             className={cn(
               'flex gap-2.5 rounded-control px-3 py-2 transition-colors',
               checked
-                ? 'border-thick border-brand bg-brand-subtle'
+                ? 'border-thick border-brand bg-surface'
                 : 'border border-subtle bg-surface hover:border-strong',
             )}
           >
@@ -104,7 +104,7 @@ export default function PieceIssue({
           className={cn(
             'flex gap-2.5 rounded-control px-3 py-2 transition-colors',
             value === picked.code
-              ? 'border-thick border-brand bg-brand-subtle'
+              ? 'border-thick border-brand bg-surface'
               : 'border border-subtle bg-surface hover:border-strong',
           )}
         >

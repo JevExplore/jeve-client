@@ -12,7 +12,7 @@ export default function Avatar({ name, className }: AvatarProps) {
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-8.5 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-label-strong text-brand',
+        'inline-flex size-8.5 shrink-0 items-center justify-center rounded-full bg-subtle text-label-strong text-primary',
         className,
       )}
     >

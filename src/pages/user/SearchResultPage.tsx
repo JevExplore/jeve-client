@@ -375,7 +375,7 @@ function SearchResultContent() {
           {errorMessage && (
             <p
               role="alert"
-              className="rounded-xl border border-subtle bg-brand-subtle px-4 py-3 text-body-medium text-brand"
+              className="rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-primary"
             >
               {errorMessage}
             </p>

@@ -106,7 +106,7 @@ export default function QueryHistory({
                 className={cn(
                   'flex w-full flex-col gap-0.75 rounded-md px-2 py-1.5 text-left transition-[opacity,background-color] focus-visible:outline-2 focus-visible:outline-focus',
                   isCurrent
-                    ? 'bg-brand-subtle'
+                    ? 'bg-chip-selected'
                     : entry.unavailable
                       ? 'cursor-default opacity-65'
                       : cn(

@@ -24,7 +24,7 @@ export default function ResultHeader({
         {title}
       </h1>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="max-w-44 shrink-0 truncate rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
+        <span className="max-w-44 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
           {countLabel ?? `결과 ${count}명`}
         </span>
         {criteria && (

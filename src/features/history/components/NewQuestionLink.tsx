@@ -10,10 +10,10 @@ export default function NewQuestionLink({ ref }: { ref?: Ref<HTMLAnchorElement> 
     <Link
       ref={ref}
       to={PATHS.USER_HOME}
-      className="flex h-10 shrink-0 items-center gap-2.5 rounded-md bg-brand-subtle px-3 transition-colors hover:bg-action-tonal focus-visible:outline-2 focus-visible:outline-focus"
+      className="flex h-10 shrink-0 items-center gap-2.5 rounded-md bg-subtle px-3 transition-colors hover:bg-chip-selected focus-visible:outline-2 focus-visible:outline-focus"
     >
-      <Icon name="plus" className="text-icon-brand" />
-      <span className="min-w-0 flex-1 truncate text-label-strong text-brand">새 질문</span>
+      <Icon name="plus" className="text-icon-primary" />
+      <span className="min-w-0 flex-1 truncate text-label-strong text-primary">새 질문</span>
     </Link>
   )
 }

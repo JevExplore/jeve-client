@@ -33,7 +33,7 @@ export default function SearchEndNotice({ question, guide, notFound }: SearchEnd
       className="flex w-full flex-col gap-3 rounded-xl border border-subtle bg-surface px-5 py-4"
     >
       <div className="flex items-center gap-2">
-        <span className="rounded-full bg-brand-subtle px-2.5 py-0.5 text-label-strong text-brand">
+        <span className="rounded-full bg-subtle px-2.5 py-0.5 text-label-strong text-primary">
           검색 안내
         </span>
         <span className="text-body-medium text-secondary">
@@ -47,7 +47,7 @@ export default function SearchEndNotice({ question, guide, notFound }: SearchEnd
             seg.highlighted ? (
               <mark
                 key={`${idx}-${seg.text}`}
-                className="rounded bg-brand-subtle px-1 py-0.5 font-semibold text-brand"
+                className="rounded bg-chip-selected px-1 py-0.5 font-semibold text-primary"
               >
                 {seg.text}
               </mark>

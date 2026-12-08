@@ -80,7 +80,7 @@ export default function PeopleList({
       <button
         type="button"
         onClick={scope.onClear}
-        className="shrink-0 rounded-sm bg-surface px-2 py-1 text-caption-strong text-brand transition-colors hover:bg-brand-faint focus-visible:outline-2 focus-visible:outline-focus"
+        className="shrink-0 rounded-sm bg-surface px-2 py-1 text-caption-strong text-brand transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
       >
         전체 보기
       </button>

@@ -50,7 +50,7 @@ export default function Tabs<T extends string>({
               <span
                 className={cn(
                   'rounded-full px-1.75 py-px text-caption-strong',
-                  selected ? 'bg-brand-subtle text-brand' : 'bg-subtle text-placeholder',
+                  selected ? 'bg-chip-selected text-primary' : 'bg-subtle text-placeholder',
                 )}
               >
                 {option.count === null ? '–' : option.count.toLocaleString('ko-KR')}

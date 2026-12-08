@@ -496,7 +496,7 @@ export default function LiveSearchResultView({
             <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand">
+            <span className="rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
               {formatTotalBadge(response)}
             </span>
             <span className="rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
@@ -525,7 +525,7 @@ export default function LiveSearchResultView({
               onClick={() => pickHistoryEntry(index)}
               className={
                 index === activeHistoryIndex
-                  ? 'rounded-full bg-brand-subtle px-3 py-1 text-label-strong text-brand'
+                  ? 'rounded-full bg-chip-selected px-3 py-1 text-label-strong text-primary'
                   : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary enabled:hover:text-primary disabled:text-placeholder'
               }
             >
@@ -706,7 +706,7 @@ export default function LiveSearchResultView({
       {errorMessage && (
         <p
           role="alert"
-          className="rounded-xl border border-subtle bg-brand-subtle px-4 py-3 text-body-medium text-brand"
+          className="rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-primary"
         >
           {errorMessage}
         </p>

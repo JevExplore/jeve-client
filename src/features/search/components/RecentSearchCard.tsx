@@ -14,7 +14,7 @@ export default function RecentSearchCard({ record }: { record: QuestionRecord })
       to={searchResultPath(record.id)}
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-subtle bg-surface p-4 transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-focus"
     >
-      <span className="flex size-8 items-center justify-center rounded-full bg-brand-subtle text-icon-brand">
+      <span className="flex size-8 items-center justify-center rounded-full bg-subtle text-icon-primary">
         <Icon name="graph" size={18} />
       </span>
       <span className="line-clamp-2 text-label-nav text-primary">{record.question}</span>
