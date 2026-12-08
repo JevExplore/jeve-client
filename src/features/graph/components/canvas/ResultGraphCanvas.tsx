@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { GraphLayout } from '@/common/stores/layout-store'
 
@@ -94,6 +94,13 @@ export default function ResultGraphCanvas({
     people.some((p) => p.id === id)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
+  // 2.5D 입장은 이 검색 결과에서 한 번만 — 2.5D ↔ 자유 · 줄 배치를 오가며 장면이 새로 생겨도 다시 기다리지 않게
+  const layerIntroPlayedRef = useRef(false)
+  const claimLayerIntro = useCallback(() => {
+    if (layerIntroPlayedRef.current) return false
+    layerIntroPlayedRef.current = true
+    return true
+  }, [])
   const [narrow, setNarrow] = useState(false)
   const [stacked, setStacked] = useState(false)
   // ResizeObserver는 observe하자마자 한 번 부르므로 첫 크기도 여기서 잡힘
@@ -170,6 +177,7 @@ export default function ResultGraphCanvas({
             {...canvasProps}
             resetKey={explorer.resetKey}
             onLayerFocusChange={onLayerFocusChange}
+            claimIntro={claimLayerIntro}
           />
         </Suspense>
       ) : (

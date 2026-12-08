@@ -273,6 +273,7 @@ export class LayeredScene {
   }
 
   private handlers: Handlers = { onBackgroundTap: () => {} }
+  private claimIntro: () => boolean = () => true
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
 
   /** 지금 자리(그리는 자리) · 가야 할 자리 — 펼치면 새 자리로 미끄러지듯 옮김 */
@@ -378,9 +379,19 @@ export class LayeredScene {
     this.invalidate()
   }
 
-  configure({ handlers, insets }: { handlers: Handlers; insets: Insets }) {
+  configure({
+    handlers,
+    insets,
+    claimIntro,
+  }: {
+    handlers: Handlers
+    insets: Insets
+    /** 입장을 재생해도 되는지 — 같은 검색 결과에서 이미 재생했으면 false (보기를 바꿔 장면이 새로 생겨도 한 번만) */
+    claimIntro?: () => boolean
+  }) {
     this.handlers = handlers
     this.insets = insets
+    this.claimIntro = claimIntro ?? (() => true)
   }
 
   /** 노드 · 선이 바뀌면 필요할 때만 다시 배치하고, 선 색 · 강조는 매번 갱신 */
@@ -450,6 +461,7 @@ export class LayeredScene {
     // 가운데(사업 · 프로젝트) 층이 비면 처음 장면이 빈 화면이라 재생 안 함 (필터로 다 숨긴 경우)
     if (!this.filled.includes('work')) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!this.claimIntro()) return
     this.intro = {
       start: performance.now(),
       raw: 0,
