@@ -409,6 +409,15 @@
   --color-orange-500: #f26a2a; /* 로그인 물결 그라데이션 끝 (Figma Brand Shape) */
 }
 
+/* 스크롤바는 평소엔 숨기고 마우스를 올리거나 안에 포커스가 있을 때만 보임 (자리는 그대로 차지해서 내용이 안 밀림) */
+@utility scrollbar-on-hover {
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: var(--color-gray-300) transparent;
+  }
+}
+
 /* 입력창 포커스·오류, 체크박스 테두리 (Figma 1.5px). Tailwind 기본은 정수 두께만 있음 */
 @utility border-thick {
   border-width: 1.5px;
