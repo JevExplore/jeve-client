@@ -86,8 +86,9 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       (heading) => heading.textContent === '프로필 요약',
     )!
     const summary = summaryTitle.closest('section')!
-    expect(summaryTitle.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-    expect(summary.textContent).toContain('(AI가 자동으로 생성한 요약입니다)')
+    expect(summary.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(summary.textContent).toContain('AI가 자동으로 생성한 요약입니다')
+    expect(summary.textContent).not.toContain('(AI가 자동으로 생성한 요약입니다)')
     expect(summary.textContent).toContain('아직 표시할 AI 요약이 없어요.')
     expect(summary.parentElement?.textContent).toContain('테스트 인물')
     expect(summary.parentElement?.textContent).toContain('V0001')
@@ -98,7 +99,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     const scrollRegion = host.querySelector('[aria-label="프로필 상세 내용"]')!
     expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(true)
     expect(scrollRegion.contains(summary)).toBe(false)
-    expect(scrollRegion.contains(profile)).toBe(true)
+    expect(scrollRegion.contains(profile)).toBe(false)
 
     const [history, skills, certs] = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')
     const project = host.querySelector('[aria-label="전체 프로젝트 이력"]')!
@@ -153,7 +154,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
         }),
       ),
     )
-    expect(summary.querySelector('p')?.textContent?.split('\n')).toEqual([
+    expect([...summary.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       '첫 번째 요약',
       '두 번째 요약',
       '세 번째 요약',
@@ -169,7 +170,8 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(activities.querySelector('p')?.textContent).toBe(expertActivities)
     expect(activities.querySelector('ul')).toBeNull()
 
-    const content = scrollRegion.parentElement!
+    const tabsWrapper = scrollRegion.parentElement!
+    const content = tabsWrapper.parentElement!
     const contentHeight = vi.spyOn(content, 'clientHeight', 'get').mockReturnValue(220)
     const cardHeight = vi
       .spyOn(content.firstElementChild as HTMLElement, 'offsetHeight', 'get')
@@ -178,7 +180,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       .spyOn(profile as HTMLElement, 'offsetHeight', 'get')
       .mockReturnValue(52)
     const tabsRegionBounds = vi
-      .spyOn(scrollRegion, 'getBoundingClientRect')
+      .spyOn(tabsWrapper, 'getBoundingClientRect')
       .mockImplementation(() => new DOMRect(0, 155 - content.scrollTop))
 
     try {
