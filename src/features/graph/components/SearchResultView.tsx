@@ -7,8 +7,8 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
-import { countOff } from '../utils/graph-filter'
-import { summarizeAnswer } from '../utils/query-history'
+import { countOff, shownResultPeople } from '../utils/graph-filter'
+import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
@@ -31,8 +31,6 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
-  /** 서버 전체 건수 기준 배지 문구 (예: 결과 230명 · 100명 이상) */
-  totalLabel?: string
   /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
   embedded?: boolean
   /**
@@ -69,7 +67,6 @@ export default function SearchResultView({
   question,
   askedAt,
   result,
-  totalLabel,
   embedded = false,
   onAsk,
   asking = false,
@@ -101,19 +98,23 @@ export default function SearchResultView({
   const explorer = useGraphExplorer(result, filter, hovered.hoveredId)
   // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
-  // 필터는 그래프의 노드 · 선만 거르고 결과 인물은 그대로 둠
-  // 단, 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
+  // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
+  // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
+  const shownPeople = useMemo(
+    () => shownResultPeople(people, explorer.filteredOut),
+    [people, explorer.filteredOut],
+  )
   const { selectedScope } = explorer
   const scopedPeople = useMemo(
     () =>
       selectedScope
         ? [
-            ...people.filter((person) => selectedScope.personIds.has(person.id)),
+            ...shownPeople.filter((person) => selectedScope.personIds.has(person.id)),
             ...selectedScope.otherParticipants,
           ]
-        : people,
-    [people, selectedScope],
+        : shownPeople,
+    [shownPeople, selectedScope],
   )
   // 프로젝트·기술·묶음을 새로 고르면 오른쪽 패널이 열려 있을 때 결과 인물 탭으로 자연스럽게 전환
   // 이름이 아니라 id로 비교 (펼친 묶음 → 같은 허브 전체처럼 이름이 같아도 범위가 바뀌면 전환)
@@ -186,14 +187,16 @@ export default function SearchResultView({
     ),
   ]
 
-  // 질문 기록: 처음 검색 (전체 결과 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
-  const countSummary = totalLabel ?? `${people.length}명`
+  // 질문 기록: 처음 검색 (결과 인물 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  // 명수는 머리 배지와 같은 지금 보이는 결과 인물 수 (필터를 바꾸면 따라 바뀜)
+  const countSummary = `${shownPeople.length}명`
+  const noResult = people.length === 0
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
       {
         question,
         summary: criteria ? `${countSummary} · ${criteria}` : countSummary,
-        empty: people.length === 0,
+        empty: noResult,
         at: askedAt ? new Date(askedAt) : new Date(0),
       },
       ...explorer.history.map(({ result: answer, askedAt: at }) => ({
@@ -203,17 +206,24 @@ export default function SearchResultView({
         at,
       })),
     ],
-    [question, askedAt, people.length, countSummary, criteria, explorer.history],
+    [question, askedAt, noResult, countSummary, criteria, explorer.history],
   )
 
   // 질문 기록 상자: 검색 단계를 받으면 단계들(고르면 그 단계 탭), 아니면 처음 검색 + 관계 질의 (고르면 그때 그래프로)
+  // 지금 보는 단계 줄은 서버 건수 대신 머리 배지와 같은 지금 보이는 결과 인물로 요약
+  // 인물 답(find · top_n)이고 그래프 인물 요약이 있을 때만. 표 결과 · 행에만 사람이 있는 답은 원래 요약 · 빈 결과 판정을 그대로 둠
+  const currentTurnIndex =
+    result.personAnswer && people.length > 0 ? turnHistory?.current : undefined
   const turnEntries = useMemo<HistoryEntry[] | null>(
     () =>
-      turnHistory?.entries.map(({ askedAt: at, ...entry }) => ({
+      turnHistory?.entries.map(({ askedAt: at, ...entry }, index) => ({
         ...entry,
+        ...(index === currentTurnIndex && {
+          summary: summarizePeople(shownPeople.map((person) => person.name)),
+        }),
         at: at === null ? null : at ? new Date(at) : new Date(0),
       })) ?? null,
-    [turnHistory?.entries],
+    [turnHistory?.entries, currentTurnIndex, shownPeople],
   )
   const history: FollowUpHistory =
     turnHistory && turnEntries
@@ -252,7 +262,7 @@ export default function SearchResultView({
       {explorer.failedMessage && (
         <p
           role="alert"
-          className="rounded-xl border border-subtle bg-brand-subtle px-4 py-2.5 text-body-medium text-brand"
+          className="rounded-xl border border-subtle bg-subtle px-4 py-2.5 text-body-medium text-primary"
         >
           {explorer.failedMessage}
         </p>
@@ -265,8 +275,7 @@ export default function SearchResultView({
           header={
             <ResultHeader
               title={question}
-              count={people.length}
-              countLabel={totalLabel}
+              count={shownPeople.length}
               criteria={criteria}
               scope={scope || undefined}
             />
@@ -286,7 +295,7 @@ export default function SearchResultView({
                 <PanelOpenButton
                   icon="user"
                   label="결과 인물"
-                  count={people.length}
+                  count={shownPeople.length}
                   controls={RESULT_SIDE_PANEL_ID}
                   autoFocus={panelTab === 'people'}
                   onClick={() => togglePanel(true, 'people')}
@@ -303,6 +312,7 @@ export default function SearchResultView({
               tidyKey={tidyKey}
               onLayerFocusChange={setLayerFocused}
               people={people}
+              shownCount={shownPeople.length}
               businessName={businessName}
               onOpenDetail={openDetail}
             />
@@ -367,7 +377,8 @@ export default function SearchResultView({
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}
             filterCount={offCount}
-            peopleCount={scopedPeople.length}
+            // 탭 숫자는 머리 배지 · 접힌 버튼과 같은 결과 인물 수. 고른 범위 인원은 목록 위 'N명 표시 중'
+            peopleCount={shownPeople.length}
             focusOnOpen={panelToggled}
             filter={
               <FilterContent

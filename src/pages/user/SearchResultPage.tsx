@@ -34,14 +34,7 @@ function resolveGraphTurnView(turn: SearchTurn): GraphTurnView | null {
 }
 
 /** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
-function GraphTurn({
-  turn,
-  totalLabel,
-  onAsk,
-  asking,
-  askDisabledHint,
-  turnHistory,
-}: GraphTurnProps) {
+function GraphTurn({ turn, onAsk, asking, askDisabledHint, turnHistory }: GraphTurnProps) {
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
   return (
@@ -49,7 +42,6 @@ function GraphTurn({
       question={turn.question}
       askedAt={turn.askedAt}
       result={graphResult}
-      totalLabel={totalLabel}
       onAsk={onAsk}
       asking={asking}
       askDisabledHint={askDisabledHint}
@@ -375,7 +367,7 @@ function SearchResultContent() {
           {errorMessage && (
             <p
               role="alert"
-              className="rounded-xl border border-subtle bg-brand-subtle px-4 py-3 text-body-medium text-brand"
+              className="rounded-xl border border-subtle bg-subtle px-4 py-3 text-body-medium text-primary"
             >
               {errorMessage}
             </p>

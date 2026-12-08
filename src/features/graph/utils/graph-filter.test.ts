@@ -11,6 +11,7 @@ import {
   periodYears,
   recentPeriod,
   sameGraphFilter,
+  shownResultPeople,
 } from './graph-filter'
 
 const person = (id: string): GraphNode => ({
@@ -206,6 +207,34 @@ describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
     expect(sameGraphFilter(withPeriod, { ...empty, period: { from: '2023-01', to: null } })).toBe(
       true,
     )
+  })
+})
+
+describe('지금 보이는 결과 인물 (shownResultPeople)', () => {
+  const nodes: GraphNode[] = [
+    person('U1'),
+    person('U2'),
+    project('P-OLD', '2015-01', '2016-12'),
+    project('P-NEW', '2024-01', null),
+  ]
+  const edges: GraphEdge[] = [
+    participated('U1', 'P-OLD', '2015-01', '2016-12'),
+    participated('U2', 'P-NEW', '2024-01', null),
+  ]
+  const people = [{ id: 'U1' }, { id: 'U2' }]
+  const roots = new Set(['U1', 'U2'])
+
+  it('필터가 없으면 다 보임', () => {
+    const applied = applyGraphFilter(nodes, edges, emptyGraphFilter(), roots)
+    expect(shownResultPeople(people, applied).map(({ id }) => id)).toEqual(['U1', 'U2'])
+  })
+
+  it('처음부터 걸린 기간 필터(예: 최근 5년)로 선이 다 끊긴 결과 인물은 뺌', () => {
+    const filter = { ...emptyGraphFilter(), period: { from: '2021-01', to: null } }
+    const applied = applyGraphFilter(nodes, edges, filter, roots)
+    // U1은 그래프에 흐리게 남지만 명수에서는 뺌
+    expect(applied.dimmed.has('U1')).toBe(true)
+    expect(shownResultPeople(people, applied).map(({ id }) => id)).toEqual(['U2'])
   })
 })
 

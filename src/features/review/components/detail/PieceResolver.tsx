@@ -45,7 +45,7 @@ export default function PieceResolver({
           marker ? (
             <span
               key={index}
-              className="flex items-center gap-1 rounded-sm border border-brand bg-brand-subtle px-2 py-0.75 text-small-strong"
+              className="flex items-center gap-1 rounded-sm border border-brand bg-surface px-2 py-0.75 text-small-strong"
             >
               <span className="text-primary">{piece.text}</span>
               <span className="text-brand">{marker}</span>

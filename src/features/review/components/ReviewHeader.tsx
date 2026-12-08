@@ -30,7 +30,7 @@ export default function ReviewHeader({
       <div className="flex min-w-0 items-center gap-2.5">
         <h1 className="text-title-page text-primary">{title}</h1>
         {total !== null && (
-          <span className="rounded-full bg-brand-subtle px-2 py-0.5 text-small-strong text-brand">
+          <span className="rounded-full bg-subtle px-2 py-0.5 text-small-strong text-primary">
             {total}
           </span>
         )}

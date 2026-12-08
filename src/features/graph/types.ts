@@ -111,6 +111,8 @@ export const searchResultSchema = z.object({
    * people 요약 변환에 실패한 사람도 목록에는 보이므로, 그래프에서 다시 묻기의 '이 중' 범위는 이걸 씀
    */
   resultPersonIds: z.array(z.string()).optional(),
+  /** 사람 답(find · top_n)인지. 표 결과면 질문 기록 요약을 결과 인물 수로 바꾸지 않음 */
+  personAnswer: z.boolean().default(false),
   /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
   graph: subgraphSchema,
 })

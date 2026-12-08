@@ -77,7 +77,6 @@
   --background-color-brand-subtle: var(--color-red-50);
   /* 결과 인물 줄 hover (고른 줄 bg-brand-subtle보다 옅게) */
   --background-color-brand-faint: var(--color-red-25);
-  --background-color-action-tonal: var(--color-red-100); /* 강조한 보조 버튼 (예: 사전에 추가) */
   --background-color-selected: var(--color-sk-navy);
   --background-color-chip-selected: var(--color-navy-50); /* 켠 필터 칩 (빨강은 결과에만) */
   --background-color-error-subtle: var(--color-red-50);
@@ -91,7 +90,6 @@
   --background-color-status-success: var(--color-green-50);
   --background-color-status-warning: var(--color-yellow-50);
   --background-color-status-info: var(--color-navy-50);
-  --background-color-status-danger: var(--color-red-50);
   --background-color-status-neutral: var(--color-gray-100);
 
   /* ── Semantic: 글자 · 아이콘 (아이콘은 currentColor라 text-icon-*) ── */

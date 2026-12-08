@@ -316,6 +316,17 @@ export function applyGraphFilter(
 }
 
 /**
+ * 지금 그래프에 남아 보이는 결과 인물 — 필터로 숨겼거나(hidden) 선이 다 끊겨 흐려진(dimmed) 사람은 없는 사람으로 봄.
+ * 머리 배지 · 결과 인물 버튼 · 목록 명수의 기준. 처음 열 때부터 걸려 있는 기본 필터(예: 기간)도 같은 규칙
+ */
+export function shownResultPeople<T extends { id: string }>(
+  people: readonly T[],
+  { hiddenNodes, dimmed }: { hiddenNodes: ReadonlySet<string>; dimmed: ReadonlySet<string> },
+) {
+  return people.filter((person) => !hiddenNodes.has(person.id) && !dimmed.has(person.id))
+}
+
+/**
  * 그래프에서 다시 묻기의 결과 인물 범위 — 필터로 숨겼거나(hidden) 필터가 선을 다 끊어 흐려진(dimmed) 사람은
  * '이 중' 범위(visible)에서 빼고 excluded로 보냄 (scope=all 답에도 다시 나오지 않게, 명세 5절)
  */

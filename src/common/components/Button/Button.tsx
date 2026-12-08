@@ -20,7 +20,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   secondary:
     'h-12 rounded-control border border-default bg-surface px-5 text-label-button text-primary enabled:hover:border-strong enabled:hover:bg-surface-hover disabled:text-disabled',
   tonal:
-    'h-12 rounded-control bg-action-tonal px-5 text-label-button text-brand enabled:hover:bg-action-tonal/70 disabled:text-disabled',
+    'h-12 rounded-control bg-subtle px-5 text-label-button text-primary enabled:hover:bg-chip-selected disabled:text-disabled',
 }
 
 // 표 안의 작은 버튼: 크기만 줄이고, 흰 버튼은 테두리를 옅게

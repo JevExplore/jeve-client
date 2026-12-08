@@ -14,3 +14,14 @@ export function summarizeAnswer({ items, graph }: QueryResult) {
   const rest = items.length - shown.length
   return `${items.length}명 · ${shown.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`
 }
+
+/**
+ * 그래프 결과 인물 요약 — 질문 기록의 지금 보는 검색 단계 줄 ('5명 · 김민수, 이서연, 박지훈 외 2명')
+ * 필터로 숨긴 사람을 뺀 이름만 받음. 다 숨겼으면 결과가 없는 게 아니라 필터에 가려진 것
+ */
+export function summarizePeople(names: readonly string[]) {
+  if (names.length === 0) return '0명 · 필터에 모두 가려졌어요'
+  const shown = names.slice(0, NAMES_SHOWN)
+  const rest = names.length - shown.length
+  return `${names.length}명 · ${shown.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`
+}

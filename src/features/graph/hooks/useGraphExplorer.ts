@@ -236,12 +236,17 @@ export function useGraphExplorer(
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
-        // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음
+        // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음.
+        // 단 결과 인물(묶음 포함)은 필터로 빠지면 명수에서도 빠지니 근거만 보기에서도 흐리게 (화면과 숫자를 맞춤)
         // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)
         const filteredOut = cluster
           ? cluster.memberIds.every((id) => dimmed.has(id))
           : dimmed.has(node.id)
-        const dimByFilter = !highlight.showPath && filteredOut && !highlight.near?.has(node.id)
+        const resultCard = cluster
+          ? cluster.memberIds.every((id) => resultIds.has(id))
+          : card === 'result'
+        const dimByFilter =
+          filteredOut && (!highlight.showPath || resultCard) && !highlight.near?.has(node.id)
         return {
           ...node,
           card,
@@ -423,6 +428,11 @@ export function useGraphExplorer(
   return {
     nodes,
     edges,
+    /**
+     * 필터에 걸린 노드 — 숨겼거나(hidden) 선이 다 끊겨 흐려진(dimmed) 것. 결과 인물은 흐리게 남으니 둘 다 '없는 사람'으로 셈.
+     * 근거만 보기 · 노드 고르기와 상관없이 필터 결과 그대로 (근거만 보기에서도 이 결과 인물 카드는 흐리게 그림)
+     */
+    filteredOut: applied,
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     /** 기간 필터 드롭다운에 쓸 연도 목록 (최신 순) */

@@ -88,6 +88,28 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         .map((row) => row.personId ?? (shapeType === 'table' ? undefined : row.id))
         .filter((id): id is string => typeof id === 'string' && id.length > 0)
     : []
+  // shape가 없으면 find로 봄 (LiveSearchResultView 요약과 같은 규칙)
+  const personAnswer = shapeType === undefined || shapeType === 'find' || shapeType === 'top_n'
+  // people 요약이 빠졌어도 결과 행과 그래프에 함께 있는 사람은 그래프 노드 정보로 채움 (배지 · 목록에 들게).
+  // 그래프에 없는 행은 그대로 두어 '그래프에 없는 결과'로 보임
+  if (personAnswer) {
+    const missingIds = new Set(rowIds)
+    for (const { id } of people) missingIds.delete(id)
+    for (const node of parsedGraph.data.nodes) {
+      if (node.kind !== 'person' || !missingIds.delete(node.id)) continue
+      const { careerYears, topSkills, projectCount, colleagueCount } = node.attrs
+      people.push({
+        id: node.id,
+        name: node.name,
+        years: careerYears,
+        roles: [],
+        phases: '',
+        skills: topSkills.map(({ name }) => name),
+        projectCount,
+        colleagueCount,
+      })
+    }
+  }
   const resultPersonIds = [...new Set([...people.map(({ id }) => id), ...rowIds])]
 
   const parsedResult = searchResultSchema.safeParse({
@@ -98,6 +120,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     notes: response.notes ?? [],
     people,
     resultPersonIds,
+    personAnswer,
     graph: parsedGraph.data,
   })
   return parsedResult.success ? parsedResult.data : null
