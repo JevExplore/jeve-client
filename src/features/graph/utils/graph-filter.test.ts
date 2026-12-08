@@ -225,6 +225,11 @@ describe('기본 필터', () => {
       from: '2018-01',
       to: '2018-12',
     })
+    // 점으로 온 연월도 그래프와 같은 YYYY-MM으로
+    expect(defaultGraphFilter({ from: '2018.06', to: '2018.09' }).period).toEqual({
+      from: '2018-06',
+      to: '2018-09',
+    })
     expect(defaultGraphFilter({ from: null, to: null }).period).toEqual(
       recentPeriod(DEFAULT_PERIOD_YEARS),
     )

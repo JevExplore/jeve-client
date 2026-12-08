@@ -32,6 +32,9 @@ export function recentPeriod(years: number, now = new Date()): PeriodFilter {
   return { from: `${year - years}-01`, to: `${year}-12` }
 }
 
+/** 질문 기간은 YYYY.MM도 와서 그래프 연월(YYYY-MM)과 문자열로 비교되게 구분자를 맞춤 */
+const dashMonth = (ym: string | null) => (ym === null ? null : ym.replace('.', '-'))
+
 /**
  * 결과 화면 기본 필터 — 칩은 다 켜고 기간만 최근 5년
  * 질문에 기간이 있으면(예: '2018년에 Spring 쓴 사람') 그 기간으로 — 최근 5년으로 두면 답이 전부 가려짐
@@ -40,7 +43,7 @@ export const defaultGraphFilter = (questionPeriod: PeriodFilter | null = null): 
   ...emptyGraphFilter(),
   period:
     questionPeriod && hasPeriodFilter(questionPeriod)
-      ? { from: questionPeriod.from, to: questionPeriod.to }
+      ? { from: dashMonth(questionPeriod.from), to: dashMonth(questionPeriod.to) }
       : recentPeriod(DEFAULT_PERIOD_YEARS),
 })
 
