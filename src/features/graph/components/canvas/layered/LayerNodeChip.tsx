@@ -4,7 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import type { CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
-import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
+import { CHIP_HOVER_SCALE, LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }
 
@@ -55,6 +55,8 @@ interface LayerNodeChipProps {
   onTap: (id: string) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void
+  /** 호버 확장 애니메이션 프레임마다 캔버스 경계 보정을 갱신 */
+  onHoverAnimationFrame?: () => void
 }
 
 /**
@@ -69,6 +71,7 @@ export default function LayerNodeChip({
   onTap,
   onHover,
   onUnhover,
+  onHoverAnimationFrame,
 }: LayerNodeChipProps) {
   const { cluster } = node
   return (
@@ -96,8 +99,9 @@ export default function LayerNodeChip({
           {showName || cluster ? (
             <motion.div
               initial={false}
-              animate={{ maxWidth: hovered ? 520 : 224, scale: hovered ? 1.08 : 1 }}
+              animate={{ maxWidth: hovered ? 520 : 224, scale: hovered ? CHIP_HOVER_SCALE : 1 }}
               transition={HOVER_TRANSITION}
+              onUpdate={hovered ? onHoverAnimationFrame : undefined}
               className={cn(
                 'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color]',
                 SHELL[node.card],

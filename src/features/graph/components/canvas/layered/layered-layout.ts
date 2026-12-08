@@ -46,10 +46,11 @@ interface LayeredLayout {
 
 /**
  * 같은 층 이름표 사이 앞뒤(z) 간격 · 옆(x) 여백
- * 비스듬히 내려다봐서 앞뒤 거리는 화면에서 반쯤으로 줄어듦 — 칩 높이의 3~4배를 띄워 겹치지 않게
+ * 겹치지 않을 만큼만 콤팩트하게 띄워 2.5D 판이 지나치게 커지지 않게 함
  */
-const GAP_Z = 108
-const GAP_X = 44
+const GAP_Z = 84
+const WORK_GAP_Z = 116
+const GAP_X = 28
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
@@ -60,16 +61,19 @@ export function labelWidth(node: LayoutNode) {
   return Math.min(224, text.length * 12 + 44 + (node.cluster ? 30 : 0))
 }
 
-/** 고객사 무리 안에서 프로젝트 사이 간격 (해바라기 나선) */
-const SPIRAL_STEP = 72
+/** 고객사 무리 격자 사이 가로 · 앞뒤 여백 */
+const CLIENT_GROUP_GAP_X = 64
+const CLIENT_GROUP_GAP_Z = 88
+/** 한 고객사 무리 격자의 최대 가로 카드 수 */
+const MAX_WORK_GROUP_COLS = 6
 /** 판을 넓히는 몫 — 전체 맞춤은 이만큼 빼고 잡아서, 판만 커지고 카드 크기는 그대로 */
-export const PLANE_GROW = { x: 60, z: 80 }
+export const PLANE_GROW = { x: 40, z: 52 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
-const PLANE_PAD = { x: 80 + PLANE_GROW.x, z: 120 + PLANE_GROW.z }
+const PLANE_PAD = { x: 48 + PLANE_GROW.x, z: 64 + PLANE_GROW.z }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 /** 한 자리에 모인 인재를 펼치는 간격 · 가로로 더 넓히는 배율 (이름표가 옆으로 길어서) */
-const CROWD_STEP = 120
-const CROWD_STRETCH_X = 1.9
+const CROWD_STEP = 96
+const CROWD_STRETCH_X = 1.65
 const NO_CLIENT = '__none__'
 
 /** 프로젝트 · 사업이 어느 고객사 무리에 들지 — 속성의 고객사, 없으면 고객사 선, 단계는 사업을 거쳐 찾음 */
@@ -93,7 +97,7 @@ function clientKeys(nodes: GraphNode[], edges: GraphEdge[]) {
 }
 
 /** 같은 층 이름표가 겹치지 않게 밀어냄 (위치는 결정적 — 같은 입력이면 같은 자리) */
-function relax(points: (Point3 & { width: number })[], gapZ: number, rounds = 120) {
+function relax(points: (Point3 & { width: number })[], gapZ: number, rounds = 200) {
   for (let round = 0; round < rounds; round++) {
     let moved = false
     for (let i = 0; i < points.length; i++) {
@@ -143,9 +147,9 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     neighbors.set(edge.target, [...(neighbors.get(edge.target) ?? []), edge.source])
   }
 
-  // 1) 고객사 무리 자리 — 큰 무리부터 원 위에 (무리가 하나면 가운데)
+  // 1) 고객사 무리별 사업 · 프로젝트 격자 미리 계산 (실제 이름표 폭 + 여백으로 겹침 0 보장)
   const keyOf = clientKeys(nodes, edges)
-  const groups = new Map<string, GraphNode[]>()
+  const groups = new Map<string, LayoutNode[]>()
   for (const node of byLayer('work')) {
     const key = keyOf.get(node.id) ?? NO_CLIENT
     groups.set(key, [...(groups.get(key) ?? []), node])
@@ -155,43 +159,102 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   const ordered = [...groups.entries()].sort(
     ([ka, a], [kb, b]) => b.length - a.length || ka.localeCompare(kb),
   )
-  const radiusOf = (count: number) => SPIRAL_STEP * Math.sqrt(Math.max(count, 1)) + 60
-  const ring =
-    ordered.length <= 1
-      ? 0
-      : Math.max(
-          280,
-          ordered.reduce((sum, [, list]) => sum + radiusOf(list.length) * 2 + 60, 0) /
-            (2 * Math.PI),
-        )
-  const anchors = new Map<string, { x: number; z: number }>()
-  ordered.forEach(([key], i) => {
-    const angle = (i / ordered.length) * Math.PI * 2 - Math.PI / 2
-    anchors.set(key, { x: Math.cos(angle) * ring * 1.35, z: Math.sin(angle) * ring * 0.85 })
-  })
 
-  // 2) 고객사 — 무리 자리
-  for (const node of byLayer('client')) {
-    const anchor = anchors.get(node.id) ?? { x: 0, z: 0 }
-    positions.set(node.id, { x: anchor.x, y: LAYER_Y.client, z: anchor.z })
-  }
-
-  // 3) 사업 · 프로젝트 — 무리 자리에서 사업을 먼저, 나머지는 해바라기 나선
-  for (const [key, list] of ordered) {
-    const anchor = anchors.get(key)!
+  const workBlocks = ordered.map(([key, list]) => {
     const sorted = [...list].sort(
       (a, b) =>
         Number(b.kind === 'program') - Number(a.kind === 'program') || a.id.localeCompare(b.id),
     )
-    sorted.forEach((node, k) => {
-      const r = SPIRAL_STEP * Math.sqrt(k)
-      const angle = k * GOLDEN_ANGLE
-      positions.set(node.id, {
-        x: anchor.x + Math.cos(angle) * r * 1.6,
-        y: LAYER_Y.work,
-        z: anchor.z + Math.sin(angle) * r * 0.8,
-      })
+    if (sorted.length === 0) {
+      return {
+        key,
+        width: 220,
+        depth: WORK_GAP_Z,
+        items: [] as { id: string; x: number; z: number }[],
+      }
+    }
+    const cols = Math.min(
+      MAX_WORK_GROUP_COLS,
+      Math.max(1, Math.ceil(Math.sqrt(sorted.length * 1.4))),
+    )
+    const rowCount = Math.ceil(sorted.length / cols)
+    const base = Math.floor(sorted.length / rowCount)
+    const extra = sorted.length % rowCount
+    const rows: LayoutNode[][] = []
+    let cursor = 0
+    for (let row = 0; row < rowCount; row++) {
+      const size = base + (row < extra ? 1 : 0)
+      rows.push(sorted.slice(cursor, cursor + size))
+      cursor += size
+    }
+    const rowWidths = rows.map(
+      (row) =>
+        row.reduce((sum, node) => sum + labelWidth(node), 0) + Math.max(row.length - 1, 0) * GAP_X,
+    )
+    const blockWidth = Math.max(220, ...rowWidths)
+    const blockDepth = Math.max(WORK_GAP_Z, (rowCount - 1) * WORK_GAP_Z + WORK_GAP_Z * 0.6)
+    const items: { id: string; x: number; z: number }[] = []
+    rows.forEach((row, r) => {
+      const rowWidth = rowWidths[r]!
+      let xCursor = -rowWidth / 2
+      const z = (r - (rowCount - 1) / 2) * WORK_GAP_Z
+      for (const node of row) {
+        const w = labelWidth(node)
+        items.push({ id: node.id, x: xCursor + w / 2, z })
+        xCursor += w + GAP_X
+      }
     })
+    return { key, width: blockWidth, depth: blockDepth, items }
+  })
+
+  // 고객사 무리 블록을 가로 비율(1.5)에 맞는 직사각형 줄로 중앙 배치 (무리끼리도 겹치지 않게)
+  const totalBlockArea = workBlocks.reduce(
+    (sum, block) => sum + (block.width + CLIENT_GROUP_GAP_X) * (block.depth + CLIENT_GROUP_GAP_Z),
+    0,
+  )
+  const maxBlockWidth = workBlocks.reduce((max, block) => Math.max(max, block.width), 0)
+  const targetWidth = Math.max(maxBlockWidth, Math.sqrt(totalBlockArea * 1.5))
+  const blockRows: { items: typeof workBlocks; width: number; depth: number }[] = []
+  for (const block of workBlocks) {
+    const last = blockRows.at(-1)
+    if (last && last.width + CLIENT_GROUP_GAP_X + block.width <= targetWidth) {
+      last.items.push(block)
+      last.width += CLIENT_GROUP_GAP_X + block.width
+      last.depth = Math.max(last.depth, block.depth)
+    } else {
+      blockRows.push({ items: [block], width: block.width, depth: block.depth })
+    }
+  }
+  const totalBlockDepth =
+    blockRows.reduce((sum, row) => sum + row.depth, 0) +
+    Math.max(blockRows.length - 1, 0) * CLIENT_GROUP_GAP_Z
+  const anchors = new Map<string, { x: number; z: number }>()
+  let zCursor = -totalBlockDepth / 2
+  for (const row of blockRows) {
+    let xCursor = -row.width / 2
+    const rowCenterZ = zCursor + row.depth / 2
+    for (const block of row.items) {
+      const anchor = { x: xCursor + block.width / 2, z: rowCenterZ }
+      anchors.set(block.key, anchor)
+      for (const item of block.items) {
+        positions.set(item.id, { x: anchor.x + item.x, y: LAYER_Y.work, z: anchor.z + item.z })
+      }
+      xCursor += block.width + CLIENT_GROUP_GAP_X
+    }
+    zCursor += row.depth + CLIENT_GROUP_GAP_Z
+  }
+  const ring = Math.max(
+    280,
+    ...workBlocks.map((block) => {
+      const a = anchors.get(block.key)!
+      return Math.hypot(a.x, a.z) + Math.max(block.width, block.depth) / 2
+    }),
+  )
+
+  // 2) 고객사 — 제 사업 · 프로젝트 무리 격자의 정가운데 위
+  for (const node of byLayer('client')) {
+    const anchor = anchors.get(node.id) ?? { x: 0, z: 0 }
+    positions.set(node.id, { x: anchor.x, y: LAYER_Y.client, z: anchor.z })
   }
 
   // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없으면 바깥 원
@@ -261,8 +324,10 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   })
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)
+  // 사업 · 프로젝트 층은 위에서 이미 GAP_X · WORK_GAP_Z 무겹침 격자로 배치해 중복 검사를 생략함
   // 기술은 인재 층 배치(해바라기 펼침 · 밀어내기)가 끝난 뒤 실제 인재 좌표 아래에 놓음
   for (const { id } of LAYERS) {
+    if (id === 'work') continue
     if (id === 'skill') placeUnder('skill', ['people'])
     const list = byLayer(id).sort((a, b) => a.id.localeCompare(b.id))
     const points = list.map((node) => ({ ...positions.get(node.id)!, width: labelWidth(node) }))
@@ -287,11 +352,11 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     p.x -= cx
     p.z -= cz
   }
-  // 판은 카드보다 넉넉하게 — 겹친 카드를 위아래로 비켜 놓아도 판 안에 있어 보이게
+  // 판은 카드보다 적당히 넉넉하게 — 겹친 카드를 비켜 놓아도 판 안에 있어 보이되 과하게 멀어지지 않게
   const halfX = Math.max(
-    460,
+    360,
     ...entries.map(([id, p]) => Math.abs(p.x) + (widthOf.get(id) ?? 0) / 2 + PLANE_PAD.x),
   )
-  const halfZ = Math.max(320, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
+  const halfZ = Math.max(240, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
   return { positions, halfX, halfZ }
 }

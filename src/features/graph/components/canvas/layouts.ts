@@ -25,6 +25,7 @@ export function fcoseLayout(
   animate: boolean,
   fixed?: NodeCollection,
   preservePositions = false,
+  compact = false,
 ): Layouts {
   return cy.layout({
     name: 'fcose',
@@ -32,94 +33,156 @@ export function fcoseLayout(
     animate,
     animationDuration: 500,
     // 고정할 노드가 있거나 클러스터 펼침 직후면 지금 자리에서 이어서 (전체가 뒤섞이지 않게)
-    randomize: !fixed && !preservePositions && addedCount > 4,
+    // 정렬(compact)일 때는 흩어진 좌표를 버리고 처음부터 화면 안에 보기 좋게 다시 모음
+    randomize: compact || (!fixed && !preservePositions && addedCount > 4),
     fixedNodeConstraint: fixed?.map((node) => ({ nodeId: node.id(), position: node.position() })),
-    nodeRepulsion: () => 85000,
+    packComponents: true,
+    tile: true,
+    tilingPaddingHorizontal: compact ? 56 : 40,
+    tilingPaddingVertical: compact ? 48 : 40,
+    nodeRepulsion: () => (compact ? 68000 : 85000),
     // 프로젝트 반폭(100) + 사람 반폭(88) + 역할 라벨 여유(70)를 고려해 기본 선 길이를 넉넉하게 둠
     // 공통 기술(HAS_SKILL) 선은 사람들을 프로젝트에서 멀리 끌고 가지 않게 더 길고 약하게 당김
     idealEdgeLength: (edge: cytoscape.EdgeSingular) =>
-      edge.data('type') === 'HAS_SKILL' ? 340 : 250,
+      edge.data('type') === 'HAS_SKILL' ? (compact ? 280 : 340) : compact ? 220 : 250,
     edgeElasticity: (edge: cytoscape.EdgeSingular) =>
       edge.data('type') === 'HAS_SKILL' ? 0.06 : 0.38,
-    nodeSeparation: 110,
-    gravity: 0.18,
+    nodeSeparation: compact ? 96 : 110,
+    gravity: compact ? 0.36 : 0.18,
+    gravityRange: compact ? 3.6 : 3.8,
     nodeDimensionsIncludeLabels: true,
     fit: false,
   } as cytoscape.LayoutOptions)
 }
 
-/** 정렬 버튼의 원 순서 — 0이 가운데 (고객사 · 사업 → 프로젝트 → 사람 → 기술) */
-const RING: Record<NodeKind, number> = {
-  client: 0,
-  domain: 0,
-  program: 0,
-  project: 1,
-  person: 2,
-  skill: 3,
-}
-/** 원 하나에 놓을 때 카드 사이 둘레 길이 (카드 폭 + 틈) */
-const RING_SLOT: Record<NodeKind, number> = {
-  client: 0,
-  domain: 0,
-  program: 0,
-  project: 220,
-  person: 190,
-  skill: 150,
-}
-/** 원과 원 사이 최소 간격 (역할 라벨이 들어갈 틈 확보) */
-const RING_GAP = 155
+/** 자유 배치 정렬에서 서로 떨어진 연결 무리 사이 여백 px */
+const COMPONENT_GAP = 84
 
 /**
- * 정렬 (동심원) — 가운데에 고객사 · 사업, 바깥으로 프로젝트 · 사람 · 기술 원
- * 원 크기는 그 원에 놓을 카드 수에 맞추고, 바깥 원 노드는 안쪽에서 이어진 노드 쪽 각도에 놓아 선이 덜 엇갈리게
- * @returns 노드 가운데 좌표
+ * 자유 배치 정렬 — 동심원 대신 연결된 무리끼리 뭉친 형태를 유지하면서
+ * 겹침을 풀고, 세로로 길쭉한 무리는 가로 화면에 맞춰 눕힌 뒤,
+ * 여러 무리는 화면 가로세로 비율에 맞는 직사각형 줄로 중앙 정렬해 채움
  */
-export function radialPositions(cy: Core): Map<string, Point> {
-  const rings: string[][] = [[], [], [], []]
-  cy.nodes().forEach((node) => {
-    rings[RING[kindOf(cy, node.id())]]!.push(node.id())
+export function packFreeComponents(
+  cy: Core,
+  positions: Map<string, Point>,
+  aspectRatio = 1.6,
+): Map<string, Point> {
+  if (positions.size === 0) return new Map()
+  const ids = [...positions.keys()]
+  const adjacency = new Map<string, string[]>(ids.map((id) => [id, []]))
+  cy.edges().forEach((edge) => {
+    const a = edge.source().id()
+    const b = edge.target().id()
+    if (!adjacency.has(a) || !adjacency.has(b)) return
+    adjacency.get(a)!.push(b)
+    adjacency.get(b)!.push(a)
   })
-  const positions = new Map<string, Point>()
-  const angles = new Map<string, number>()
 
-  // 가운데 — 사업 · 고객사를 가로로 나란히
-  const center = rings[0]!
-  center.forEach((id, i) => {
-    positions.set(id, { x: (i - (center.length - 1) / 2) * 260, y: 0 })
-    angles.set(id, i === 0 ? -Math.PI / 2 : Math.PI / 2)
-  })
-
-  let radius = center.length > 0 ? 120 : 0
-  for (let level = 1; level < rings.length; level++) {
-    const ids = rings[level]!
-    if (ids.length === 0) continue
-    const kind = kindOf(cy, ids[0]!)
-    radius = Math.max(radius + RING_GAP, (ids.length * RING_SLOT[kind]) / (2 * Math.PI))
-    // 이미 놓은 이웃의 평균 각도 순으로 (없으면 원래 순서)
-    const order = ids
-      .map((id, index) => {
-        const placed = cy
-          .getElementById(id)
-          .neighborhood('node')
-          .map((n) => angles.get(n.id()))
-          .filter((a): a is number => a !== undefined)
-        const mean =
-          placed.length > 0
-            ? Math.atan2(
-                placed.reduce((sum, a) => sum + Math.sin(a), 0),
-                placed.reduce((sum, a) => sum + Math.cos(a), 0),
-              )
-            : index
-        return { id, mean }
-      })
-      .sort((a, b) => a.mean - b.mean)
-    order.forEach(({ id }, i) => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / order.length
-      angles.set(id, angle)
-      positions.set(id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })
-    })
+  // 연결 무리(컴포넌트) 분리
+  const visited = new Set<string>()
+  const groups: string[][] = []
+  for (const start of ids) {
+    if (visited.has(start)) continue
+    const group: string[] = []
+    const queue = [start]
+    visited.add(start)
+    while (queue.length > 0) {
+      const id = queue.shift()!
+      group.push(id)
+      for (const next of adjacency.get(id) ?? []) {
+        if (visited.has(next)) continue
+        visited.add(next)
+        queue.push(next)
+      }
+    }
+    groups.push(group)
   }
-  return positions
+
+  const boundsOf = (map: Map<string, Point>) => {
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    for (const [id, p] of map) {
+      const [w, h] = CARD_SIZE[kindOf(cy, id)]
+      minX = Math.min(minX, p.x - w / 2)
+      maxX = Math.max(maxX, p.x + w / 2)
+      minY = Math.min(minY, p.y - h / 2)
+      maxY = Math.max(maxY, p.y + h / 2)
+    }
+    return { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY }
+  }
+
+  // 각 무리 내부 겹침 해소 + 가로 화면에서 지나치게 세로로 긴 무리는 90도 눕혀 가로 활용
+  const labeledNeighbors = collectLabeledNeighbors(cy)
+  const packed = groups.map((group) => {
+    const subset = new Map(group.map((id) => [id, positions.get(id)!]))
+    let settled = separated(cy, subset, undefined, false, labeledNeighbors)
+    let box = boundsOf(settled)
+    if (aspectRatio >= 1 && group.length > 2 && box.height > box.width * 1.15) {
+      const cx = (box.minX + box.maxX) / 2
+      const cyMid = (box.minY + box.maxY) / 2
+      const rotated = new Map(
+        [...settled].map(([id, p]) => [id, { x: cx + (p.y - cyMid), y: cyMid + (p.x - cx) }]),
+      )
+      settled = separated(cy, rotated, undefined, false, labeledNeighbors)
+      box = boundsOf(settled)
+    }
+    const local = new Map(
+      [...settled].map(([id, p]) => [id, { x: p.x - box.minX, y: p.y - box.minY }]),
+    )
+    const key = [...group].sort()[0] ?? ''
+    return {
+      key,
+      count: group.length,
+      width: box.width,
+      height: box.height,
+      local,
+    }
+  })
+
+  // 큰 무리부터 화면 비율에 맞는 직사각형 줄에 쌓고 각 줄을 가로 중앙 정렬
+  packed.sort(
+    (a, b) =>
+      b.width * b.height - a.width * a.height || b.count - a.count || a.key.localeCompare(b.key),
+  )
+
+  const totalArea = packed.reduce(
+    (sum, item) => sum + (item.width + COMPONENT_GAP) * (item.height + COMPONENT_GAP),
+    0,
+  )
+  const maxItemWidth = Math.max(...packed.map((item) => item.width))
+  const targetWidth = Math.max(maxItemWidth, Math.sqrt(totalArea * Math.max(aspectRatio, 1)))
+
+  const rows: { items: typeof packed; width: number; height: number }[] = []
+  for (const item of packed) {
+    const last = rows.at(-1)
+    if (last && last.width + COMPONENT_GAP + item.width <= targetWidth) {
+      last.items.push(item)
+      last.width += COMPONENT_GAP + item.width
+      last.height = Math.max(last.height, item.height)
+    } else {
+      rows.push({ items: [item], width: item.width, height: item.height })
+    }
+  }
+
+  const totalHeight =
+    rows.reduce((sum, row) => sum + row.height, 0) + Math.max(rows.length - 1, 0) * COMPONENT_GAP
+  const result = new Map<string, Point>()
+  let cursorY = -totalHeight / 2
+  for (const row of rows) {
+    let cursorX = -row.width / 2
+    for (const item of row.items) {
+      const offsetY = cursorY + (row.height - item.height) / 2
+      for (const [id, p] of item.local) {
+        result.set(id, { x: cursorX + p.x, y: offsetY + p.y })
+      }
+      cursorX += item.width + COMPONENT_GAP
+    }
+    cursorY += row.height + COMPONENT_GAP
+  }
+  return result
 }
 
 /** 지금 노드 자리 (가운데 좌표) */
@@ -144,16 +207,37 @@ const POSITION_EPSILON = 1e-6
  */
 const OVERLAP_SLACK = 0.5
 
+/** 라벨이 붙는 선(HAS_SKILL 제외)으로 연결된 이웃 쌍을 한 번에 수집 */
+function collectLabeledNeighbors(cy: Core): Map<string, Set<string>> {
+  const labeledNeighbors = new Map<string, Set<string>>()
+  cy.edges().forEach((edge) => {
+    const type = edge.data('type') as string | undefined
+    const label = String(edge.data('label') ?? '').trim()
+    if (type === 'HAS_SKILL' || label.length === 0) return
+    const source = edge.source().id()
+    const target = edge.target().id()
+    let fromSource = labeledNeighbors.get(source)
+    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
+    fromSource.add(target)
+    let fromTarget = labeledNeighbors.get(target)
+    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
+    fromTarget.add(source)
+  })
+  return labeledNeighbors
+}
+
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
  * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
  * @param headRoom 열 배치 — 열 이름이 붙는 카드(종류마다 맨 위)와 그 위 다른 종류 카드 사이는 열 이름 자리만큼 띄움
+ * @param precomputedLabeled 미리 수집한 라벨 이웃 맵 (무리별 반복 호출 시 전체 간선 재순회 방지)
  */
 export function separated(
   cy: Core,
   positions: Map<string, Point>,
   movable?: Set<string>,
   headRoom = false,
+  precomputedLabeled?: Map<string, Set<string>>,
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
     const kind = kindOf(cy, id)
@@ -173,21 +257,7 @@ export function separated(
       }
     }
   }
-  // 라벨이 붙는 선으로 연결된 쌍을 한 번만 모아 두고, 반복문 안에서는 집합 조회만 함
-  const labeledNeighbors = new Map<string, Set<string>>()
-  cy.edges().forEach((edge) => {
-    const type = edge.data('type') as string | undefined
-    const label = String(edge.data('label') ?? '').trim()
-    if (type === 'HAS_SKILL' || label.length === 0) return
-    const source = edge.source().id()
-    const target = edge.target().id()
-    let fromSource = labeledNeighbors.get(source)
-    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
-    fromSource.add(target)
-    let fromTarget = labeledNeighbors.get(target)
-    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
-    fromTarget.add(source)
-  })
+  const labeledNeighbors = precomputedLabeled ?? collectLabeledNeighbors(cy)
   const gapBetween = (a: Card, b: Card) =>
     labeledNeighbors.get(a.id)?.has(b.id) ? LABEL_EDGE_GAP : CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
@@ -280,12 +350,20 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       layoutOptions: { 'elk.partitioning.partition': String(COLUMN[kind]) },
     }
   })
-  // 사람 열을 프로젝트별로 모아 쌓을 때 쓸 이웃 (계산하는 사이 빠진 노드가 있어도 되게 미리 모음)
+  // 사람 열을 위층 연결 순으로 모을 때 쓸 이웃 · 같은 종류끼리 라벨 선이 있는 층(예: 사람 간 협업)을 미리 수집
   const neighbors = new Map<string, string[]>()
+  const kindsWithLabeledEdges = new Set<NodeKind>()
   cy.edges().forEach((e) => {
     const [a, b] = [e.source().id(), e.target().id()]
     neighbors.set(a, [...(neighbors.get(a) ?? []), b])
     neighbors.set(b, [...(neighbors.get(b) ?? []), a])
+    const kindA = kindOf(cy, a)
+    const kindB = kindOf(cy, b)
+    const type = e.data('type') as string | undefined
+    const label = String(e.data('label') ?? '').trim()
+    if (kindA === kindB && type !== 'HAS_SKILL' && label.length > 0) {
+      kindsWithLabeledEdges.add(kindA)
+    }
   })
   // 선은 위 줄 → 아래 줄 방향으로 (줄 순서를 거스르지 않게)
   const edges = cy.edges().map((e) => {
@@ -318,101 +396,89 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  return packPeople(positions, kindOfId, (id) => neighbors.get(id) ?? [])
+  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], kindsWithLabeledEdges)
 }
 
-/** 사람 줄 한 줄에 이보다 많으면 줄을 늘림 (한 줄로 길게 늘이면 맞출 때 카드가 너무 작아짐) */
-const PEOPLE_PER_ROW = 8
-const MAX_PEOPLE_ROWS = 5
-/** 프로젝트 무리 사이 틈 (무리 안은 CARD_GAP) */
-const PEOPLE_GROUP_GAP = 40
+/** 줄 배치 한 줄 최대 카드 수 — 7개 초과 시 2줄 이상으로 균형 있게 줄바꿈 */
+export const MAX_ROW_ITEMS = 7
+/** 서로 다른 종류 줄 사이 세로 간격 (열 제목과 역할 라벨 여유 확보) */
+const BAND_GAP = 116
+const BAND_ORDER: NodeKind[] = ['domain', 'client', 'program', 'project', 'person', 'skill']
 
 /**
- * 사람 줄 정리 — ELK는 사람이 많으면 한 줄로 길게 늘이고, 몇 명은 아래위 층으로 따로 빼 놓음
- * 같은 프로젝트(위 줄에서 이어진 가장 가까운 노드) 사람끼리 모아 왼쪽부터 붙여 놓고,
- * 사람이 많으면 2~4줄로 접어 쌓음. 프로젝트는 제 무리 가운데 위로, 나머지 위아래 줄은 줄어든 폭에 맞춰 당김
+ * 줄 배치 정리 — 도메인 · 고객사 · 사업 · 프로젝트 · 사람 · 기술 모든 줄에 공통 적용
+ * - 한 줄에 7개가 넘어가면 균형 있게 2줄 이상으로 접음 (예: 8개 → 4+4, 10개 → 5+5)
+ * - 각 줄과 모든 층을 x=0 기준으로 중앙 정렬
+ * - 위층 연결 평균 위치와 ELK 가로 순서를 왼쪽→오른쪽 열 순으로 유지해 선 꼬임을 줄임
+ * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 LABEL_EDGE_GAP으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
  * @returns 노드 가운데 좌표
  */
-export function packPeople(
+export function packColumns(
   positions: Map<string, Point>,
   kindOfId: (id: string) => NodeKind,
   neighborsOf: (id: string) => string[],
+  kindsWithLabeledEdges: ReadonlySet<NodeKind> = new Set(),
 ): Map<string, Point> {
-  const people = [...positions.keys()].filter((id) => kindOfId(id) === 'person')
-  if (people.length === 0) return positions
-  const [w, h] = CARD_SIZE.person
-  const rows = Math.min(MAX_PEOPLE_ROWS, Math.ceil(people.length / PEOPLE_PER_ROW))
-  const ys = people.map((id) => positions.get(id)!.y)
-  const top = Math.min(...ys)
-  const bottom = Math.max(...ys)
-
-  // 이어진 위 줄 노드 중 가장 가까운 줄 · 가장 왼쪽 — 없으면 위쪽 연결 없는 인물끼리 한 무리로
-  const anchorOf = (id: string) =>
-    neighborsOf(id)
-      .filter((other) => positions.has(other) && COLUMN[kindOfId(other)] < COLUMN.person)
-      .sort(
-        (a, b) =>
-          COLUMN[kindOfId(b)] - COLUMN[kindOfId(a)] || positions.get(a)!.x - positions.get(b)!.x,
-      )[0]
-  const unanchored = Symbol()
-  const groups = new Map<string | symbol, { anchor?: string; x: number; ids: string[] }>()
-  for (const id of people) {
-    const anchor = anchorOf(id)
-    const key = anchor ?? unanchored
-    const x = positions.get(anchor ?? id)!.x
-    const group = groups.get(key)
-    if (group) group.ids.push(id)
-    else groups.set(key, { anchor, x, ids: [id] })
+  if (positions.size === 0) return new Map()
+  const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
+  for (const id of positions.keys()) {
+    byKind.get(kindOfId(id))?.push(id)
   }
 
-  // 무리를 왼쪽부터 촘촘히 놓음 (ELK가 길게 벌려 둔 자리는 버림)
-  const result = new Map(positions)
-  const ordered = [...groups.values()].sort((a, b) => a.x - b.x)
-  let cursor = Math.min(...people.map((id) => positions.get(id)!.x)) - w / 2
-  /** 무리를 붙인 노드 → 옮긴 가로 자리 (무리 가운데) */
-  const anchorX = new Map<string, number>()
-  let usedRows = 0
-  for (const { anchor, ids } of ordered) {
-    ids.sort((a, b) => positions.get(a)!.x - positions.get(b)!.x)
-    const cols = Math.ceil(ids.length / rows)
-    usedRows = Math.max(usedRows, Math.ceil(ids.length / cols))
-    const width = cols * w + (cols - 1) * CARD_GAP
-    ids.forEach((id, i) => {
-      result.set(id, {
-        x: cursor + (i % cols) * (w + CARD_GAP) + w / 2,
-        y: top + Math.floor(i / cols) * (h + CARD_GAP),
-      })
+  const result = new Map<string, Point>()
+  let cursorY = 0
+
+  for (const kind of BAND_ORDER) {
+    const ids = byKind.get(kind)!
+    if (ids.length === 0) continue
+    const [w, h] = CARD_SIZE[kind]
+    const gap = kindsWithLabeledEdges.has(kind) ? LABEL_EDGE_GAP : CARD_GAP
+
+    // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
+    const sortKey = new Map<string, number>()
+    for (const id of ids) {
+      const upperXs = neighborsOf(id)
+        .filter((other) => result.has(other) && COLUMN[kindOfId(other)] < COLUMN[kind])
+        .map((other) => result.get(other)!.x)
+      const key =
+        upperXs.length > 0
+          ? upperXs.reduce((sum, x) => sum + x, 0) / upperXs.length
+          : positions.get(id)!.x
+      sortKey.set(id, key)
+    }
+    ids.sort(
+      (a, b) =>
+        sortKey.get(a)! - sortKey.get(b)! ||
+        positions.get(a)!.x - positions.get(b)!.x ||
+        a.localeCompare(b),
+    )
+
+    const rowCount = Math.ceil(ids.length / MAX_ROW_ITEMS)
+    const base = Math.floor(ids.length / rowCount)
+    const extra = ids.length % rowCount
+    const slots: { x: number; y: number; row: number }[] = []
+    for (let row = 0; row < rowCount; row++) {
+      const cols = base + (row < extra ? 1 : 0)
+      const rowWidth = cols * w + (cols - 1) * gap
+      const y = cursorY + h / 2 + row * (h + gap)
+      for (let col = 0; col < cols; col++) {
+        slots.push({
+          x: -rowWidth / 2 + col * (w + gap) + w / 2,
+          y,
+          row,
+        })
+      }
+    }
+    // 왼쪽 열부터 채워 위층과 같은 방향(좌→우)의 연결이 서로 엇갈리지 않게
+    slots.sort((a, b) => a.x - b.x || a.row - b.row)
+    ids.forEach((id, index) => {
+      const slot = slots[index]!
+      result.set(id, { x: slot.x, y: slot.y })
     })
-    if (anchor) anchorX.set(anchor, cursor + width / 2)
-    cursor += width + PEOPLE_GROUP_GAP
+
+    cursorY += rowCount * h + (rowCount - 1) * gap + BAND_GAP
   }
 
-  // 다른 줄 — 무리를 붙인 노드는 무리 가운데로, 나머지는 바뀐 폭에 맞춰 비례로 옮김
-  // 사람 줄이 두꺼워지거나 얇아진 만큼 아래 줄(기술)을 옮김. 겹치면 그리기 전에 separated가 벌림
-  const before = [...anchorX.keys()].map((id) => positions.get(id)!.x)
-  const after = [...anchorX.values()]
-  const scale =
-    before.length > 1 && Math.max(...before) > Math.min(...before)
-      ? (Math.max(...after) - Math.min(...after)) / (Math.max(...before) - Math.min(...before))
-      : 1
-  const from = before.length > 0 ? Math.min(...before) : 0
-  const to = after.length > 0 ? Math.min(...after) : 0
-  const shift = top + (usedRows - 1) * (h + CARD_GAP) - bottom
-  // 아래 줄(기술)은 이어진 사람들 가운데 아래로 (비례로 옮기면 한쪽 끝으로 밀려남)
-  const belowX = (id: string) => {
-    const xs = neighborsOf(id)
-      .filter((other) => result.has(other) && kindOfId(other) === 'person')
-      .map((other) => result.get(other)!.x)
-    return xs.length > 0 ? xs.reduce((sum, x) => sum + x, 0) / xs.length : undefined
-  }
-  for (const [id, p] of positions) {
-    if (kindOfId(id) === 'person') continue
-    const below = COLUMN[kindOfId(id)] > COLUMN.person ? belowX(id) : undefined
-    result.set(id, {
-      x: below ?? anchorX.get(id) ?? to + (p.x - from) * scale,
-      y: p.y > bottom ? p.y + shift : p.y,
-    })
-  }
   return result
 }
 
