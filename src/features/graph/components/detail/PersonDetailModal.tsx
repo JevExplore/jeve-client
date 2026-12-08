@@ -1,9 +1,9 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 import { Dialog, Icon } from '@/common/components'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
-import type { Person } from '../../types'
+import type { Person, PersonDetail } from '../../types'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 
@@ -17,10 +17,173 @@ interface PersonDetailModalProps {
   onClose: () => void
 }
 
+type DetailTab = 'history' | 'skills' | 'certs' | 'awards'
+
+const TABS: { id: DetailTab; label: string }[] = [
+  { id: 'history', label: '경력 및 이력' },
+  { id: 'skills', label: '보유 역량 및 기술' },
+  { id: 'certs', label: '자격 및 전문활동' },
+  { id: 'awards', label: '포상' },
+]
+
+function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
+  const [activeTab, setActiveTab] = useState<DetailTab>('history')
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        role="tablist"
+        aria-label="역량 프로필 상세 탭"
+        className="flex items-center gap-6 border-b border-divider"
+      >
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative pb-2.5 text-body-medium transition-colors ${
+                active ? 'text-primary' : 'text-placeholder hover:text-secondary'
+              }`}
+            >
+              {tab.label}
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-brand"
+                />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {activeTab === 'history' && (
+        <ProjectHistorySection
+          businessProjects={detail.businessProjects}
+          history={detail.history}
+        />
+      )}
+
+      {activeTab === 'skills' && (
+        <div className="flex flex-col gap-5 py-1">
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              보유 기술 ({detail.skills.length})
+            </h3>
+            {detail.skills.length > 0 ? (
+              <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
+                {detail.skills.map((skill) => (
+                  <li
+                    key={skill}
+                    className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
+                  >
+                    {skill}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              주요 고객사 ({detail.clients.length})
+            </h3>
+            {detail.clients.length > 0 ? (
+              <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
+                {detail.clients.map((client) => (
+                  <li
+                    key={client}
+                    className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
+                  >
+                    {client}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'certs' && (
+        <div className="flex flex-col gap-5 py-1">
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              자격증 ({detail.certifications.length})
+            </h3>
+            {detail.certifications.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {detail.certifications.map((cert, idx) => (
+                  <li
+                    key={`${cert.name}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                  >
+                    <span className="font-medium text-primary">{cert.name}</span>
+                    <span className="text-placeholder">
+                      {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 자격증 정보가 없어요.</p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              전문활동 ({detail.expertActivities.length})
+            </h3>
+            {detail.expertActivities.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {detail.expertActivities.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 전문활동이 없어요.</p>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'awards' && (
+        <div className="flex flex-col gap-2.5 py-1">
+          <h3 className="text-body-medium text-primary">포상 ({detail.awards.length})</h3>
+          {detail.awards.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {detail.awards.map((award, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                >
+                  {award}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-small text-placeholder">등록된 포상 이력이 없어요.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
- * Figma User1 / Main – 인물 상세 모달 (96:812 · Person Detail Modal 96:31)
- * 아래 인물 카드를 누르거나, 그래프에서 고른 사람을 한 번 더 누르면 열림
- * 머리(닫기)는 고정하고 본문만 스크롤 — 화면이 낮아도 닫기 버튼이 늘 보임
+ * 역량 프로필 모달 — 상단 프로필·AI 3줄 요약 + 하단 4개 탭(경력 및 이력 · 보유 역량 및 기술 · 자격 및 전문활동 · 포상)
  */
 export default function PersonDetailModal({
   personId,
@@ -41,8 +204,8 @@ export default function PersonDetailModal({
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
     >
       <div className="flex shrink-0 items-center justify-between">
-        <p id={headId} className="text-body-medium text-placeholder">
-          인물 상세
+        <p id={headId} className="text-body-medium text-primary">
+          역량 프로필
         </p>
         <button
           type="button"
@@ -59,11 +222,7 @@ export default function PersonDetailModal({
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
-            <ProjectHistorySection
-              key={state.detail.id}
-              businessProjects={state.detail.businessProjects}
-              history={state.detail.history}
-            />
+            <PersonDetailTabs key={state.detail.id} detail={state.detail} />
           </>
         ) : state.status === 'idle' ? null : (
           <p role="status" className="py-16 text-center text-body text-placeholder">

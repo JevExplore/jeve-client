@@ -54,8 +54,25 @@ const projectItemApiSchema = z.object({
   sourceName: z.string().nullable().optional(),
 })
 
+const certificationApiSchema = z.union([
+  z.string().transform((name) => ({ name, issuer: null, acquiredDate: null })),
+  z.object({
+    name: z.string(),
+    issuer: z.string().nullable().optional(),
+    acquiredDate: z.string().nullable().optional(),
+  }),
+])
+
 const personProjectsApiSchema = z.object({
   personId: z.string(),
+  personName: z.string().nullable().optional(),
+  startYear: z.string().nullable().optional(),
+  axStartYear: z.string().nullable().optional(),
+  summary: z.string().nullable().optional(),
+  summaryGeneratedAt: z.string().nullable().optional(),
+  certifications: z.array(certificationApiSchema).optional().default([]),
+  expertActivities: z.array(z.string()).optional().default([]),
+  awards: z.array(z.string()).optional().default([]),
   clients: z
     .array(
       z.union([z.string(), z.object({ code: z.string().optional(), name: z.string().nullable() })]),
@@ -172,10 +189,17 @@ export async function getPersonDetail(
 
   return personDetailSchema.parse({
     id: parsed.personId,
-    name: options.person?.name ?? parsed.personId,
+    name: parsed.personName ?? options.person?.name ?? parsed.personId,
     years: options.person?.years ?? null,
+    startYear: parsed.startYear ?? null,
+    axStartYear: parsed.axStartYear ?? null,
+    summary: parsed.summary ?? null,
+    summaryGeneratedAt: parsed.summaryGeneratedAt ?? null,
     clients,
-    certificates: [],
+    certificates: parsed.certifications.map((c) => c.name),
+    certifications: parsed.certifications,
+    expertActivities: parsed.expertActivities,
+    awards: parsed.awards,
     skills: parsed.skills,
     businessProjects: parsed.programProjects.map((item, i) => toProjectHistory(item, 'prog', i)),
     history: parsed.history.map((item, i) => toProjectHistory(item, 'hist', i)),
