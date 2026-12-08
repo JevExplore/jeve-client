@@ -11,9 +11,12 @@ export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
   { id: 'skill', label: '기술', kinds: ['skill'] },
 ]
 
-/** 층 높이 (월드 좌표 y) — 층 사이 간격을 넉넉히 둬 비스듬히 볼 때도 위아래 층 칩이 겹치지 않게 */
+/**
+ * 층 높이 (월드 좌표 y) — 층 사이 간격을 넉넉히 둬 비스듬히 볼 때도 위아래 층 칩이 겹치지 않게
+ * 도메인은 카드가 몇 개 없어서 고객사 층에 조금 더 붙임
+ */
 export const LAYER_Y: Record<LayerId, number> = {
-  domain: 480,
+  domain: 380,
   client: 240,
   work: 0,
   people: -240,
