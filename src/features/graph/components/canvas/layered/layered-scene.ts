@@ -738,9 +738,9 @@ export class LayeredScene {
     const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
     const base = fitScale * depthFactor
-    // 집중 보기에서는 카드 폭이 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 제한
-    const scale = this.focusedLayer ? Math.min(base, pxPerWorld) : base
-    return hovered ? Math.max(scale, 0.94) : scale
+    // 집중 보기에서는 카드 폭이 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 유지
+    if (this.focusedLayer) return Math.min(base, pxPerWorld)
+    return hovered ? Math.max(base, 0.94) : base
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -907,8 +907,14 @@ export class LayeredScene {
       }
       const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
       const scale = this.chipScale(s.depth, s.cameraDepth, isHovered)
+      // 호버로 넓어진 가장자리 카드가 캔버스 좌우 밖으로 잘리지 않게 화면 안으로 살짝 당김
+      const halfW = (el.offsetWidth * scale) / 2
+      const drawX =
+        isHovered && w > halfW * 2 + 24
+          ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)
+          : s.x
       el.style.visibility = 'visible'
-      el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
+      el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
       const lift = Math.max(LIFT[look.get(id) ?? 'normal'], isHovered ? 2400 : 0)
       el.style.zIndex = String(Math.round(s.depth * 1000) + lift)
       el.style.setProperty('--layer-depth', s.depth.toFixed(2))

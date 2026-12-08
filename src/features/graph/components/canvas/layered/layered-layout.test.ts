@@ -188,7 +188,7 @@ describe('layoutLayers 도메인 층', () => {
         const a = positions.get(projects[i]!.id)!
         const b = positions.get(projects[j]!.id)!
         const minX = (labelWidth(projects[i]!) + labelWidth(projects[j]!)) / 2 + 28
-        const apart = Math.abs(a.x - b.x) >= minX - 1e-6 || Math.abs(a.z - b.z) >= 92 - 1e-6
+        const apart = Math.abs(a.x - b.x) >= minX - 1e-6 || Math.abs(a.z - b.z) >= 116 - 1e-6
         expect(apart).toBe(true)
       }
     }

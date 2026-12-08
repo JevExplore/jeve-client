@@ -49,7 +49,7 @@ interface LayeredLayout {
  * 겹치지 않을 만큼만 콤팩트하게 띄워 2.5D 판이 지나치게 커지지 않게 함
  */
 const GAP_Z = 84
-const WORK_GAP_Z = 92
+const WORK_GAP_Z = 116
 const GAP_X = 28
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */

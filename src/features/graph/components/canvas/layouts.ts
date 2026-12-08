@@ -115,9 +115,10 @@ export function packFreeComponents(
   }
 
   // 각 무리 내부 겹침 해소 + 가로 화면에서 지나치게 세로로 긴 무리는 90도 눕혀 가로 활용
+  const labeledNeighbors = collectLabeledNeighbors(cy)
   const packed = groups.map((group) => {
     const subset = new Map(group.map((id) => [id, positions.get(id)!]))
-    let settled = separated(cy, subset)
+    let settled = separated(cy, subset, undefined, false, labeledNeighbors)
     let box = boundsOf(settled)
     if (aspectRatio >= 1 && group.length > 2 && box.height > box.width * 1.15) {
       const cx = (box.minX + box.maxX) / 2
@@ -125,7 +126,7 @@ export function packFreeComponents(
       const rotated = new Map(
         [...settled].map(([id, p]) => [id, { x: cx + (p.y - cyMid), y: cyMid + (p.x - cx) }]),
       )
-      settled = separated(cy, rotated)
+      settled = separated(cy, rotated, undefined, false, labeledNeighbors)
       box = boundsOf(settled)
     }
     const local = new Map(
@@ -206,16 +207,37 @@ const POSITION_EPSILON = 1e-6
  */
 const OVERLAP_SLACK = 0.5
 
+/** 라벨이 붙는 선(HAS_SKILL 제외)으로 연결된 이웃 쌍을 한 번에 수집 */
+function collectLabeledNeighbors(cy: Core): Map<string, Set<string>> {
+  const labeledNeighbors = new Map<string, Set<string>>()
+  cy.edges().forEach((edge) => {
+    const type = edge.data('type') as string | undefined
+    const label = String(edge.data('label') ?? '').trim()
+    if (type === 'HAS_SKILL' || label.length === 0) return
+    const source = edge.source().id()
+    const target = edge.target().id()
+    let fromSource = labeledNeighbors.get(source)
+    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
+    fromSource.add(target)
+    let fromTarget = labeledNeighbors.get(target)
+    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
+    fromTarget.add(source)
+  })
+  return labeledNeighbors
+}
+
 /**
  * 겹친 카드를 덜 겹친 쪽(가로 · 세로)으로 겹치지 않을 만큼 벌린 자리
  * @param movable 주면 이 노드만 움직임 (나머지는 그 자리 고정). 없으면 모두
  * @param headRoom 열 배치 — 열 이름이 붙는 카드(종류마다 맨 위)와 그 위 다른 종류 카드 사이는 열 이름 자리만큼 띄움
+ * @param precomputedLabeled 미리 수집한 라벨 이웃 맵 (무리별 반복 호출 시 전체 간선 재순회 방지)
  */
 export function separated(
   cy: Core,
   positions: Map<string, Point>,
   movable?: Set<string>,
   headRoom = false,
+  precomputedLabeled?: Map<string, Set<string>>,
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
     const kind = kindOf(cy, id)
@@ -235,21 +257,7 @@ export function separated(
       }
     }
   }
-  // 라벨이 붙는 선으로 연결된 쌍을 한 번만 모아 두고, 반복문 안에서는 집합 조회만 함
-  const labeledNeighbors = new Map<string, Set<string>>()
-  cy.edges().forEach((edge) => {
-    const type = edge.data('type') as string | undefined
-    const label = String(edge.data('label') ?? '').trim()
-    if (type === 'HAS_SKILL' || label.length === 0) return
-    const source = edge.source().id()
-    const target = edge.target().id()
-    let fromSource = labeledNeighbors.get(source)
-    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
-    fromSource.add(target)
-    let fromTarget = labeledNeighbors.get(target)
-    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
-    fromTarget.add(source)
-  })
+  const labeledNeighbors = precomputedLabeled ?? collectLabeledNeighbors(cy)
   const gapBetween = (a: Card, b: Card) =>
     labeledNeighbors.get(a.id)?.has(b.id) ? LABEL_EDGE_GAP : CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
