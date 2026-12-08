@@ -30,6 +30,8 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     id: 'V0001',
     name: '테스트 인물',
     team: '플랫폼개발팀',
+    job: '개발자',
+    grade: 'Master',
     topUsedSkills: ['React', 'Kafka'],
     primaryDomain: { name: '유통/물류/서비스', projectCount: 10 },
     years: 5,
@@ -100,6 +102,8 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(summary.parentElement?.textContent).toContain('V0001')
     expect(summary.parentElement?.textContent).toContain('2021.03.04 (총 경력 5년)')
     expect(summary.parentElement?.textContent).toContain('현재 부서플랫폼개발팀')
+    expect(summary.parentElement?.textContent?.match(/플랫폼개발팀/g)).toHaveLength(1)
+    expect(summary.parentElement?.textContent).toContain('개발자, 직무등급 Master')
     expect(summary.parentElement?.textContent).not.toContain('경력기산일')
     expect(summary.previousElementSibling?.textContent).toContain('유통/물류/서비스 10건')
     expect(
