@@ -406,14 +406,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  const labeledNeighbors = collectLabeledNeighbors(cy, true)
-  return packColumns(
-    positions,
-    kindOfId,
-    (id) => neighbors.get(id) ?? [],
-    labelGapByKind,
-    (a, b) => labeledNeighbors.get(a)?.get(b),
-  )
+  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], labelGapByKind)
 }
 
 /** 줄 배치 한 줄 최대 카드 수 — 7개 초과 시 2줄 이상으로 균형 있게 줄바꿈 */
@@ -435,7 +428,6 @@ export function packColumns(
   kindOfId: (id: string) => NodeKind,
   neighborsOf: (id: string) => string[],
   labelGapByKind: ReadonlyMap<NodeKind, number> = new Map(),
-  pairGap: (a: string, b: string) => number | undefined = () => undefined,
 ): Map<string, Point> {
   if (positions.size === 0) return new Map()
   const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
@@ -450,9 +442,7 @@ export function packColumns(
     const ids = byKind.get(kind)!
     if (ids.length === 0) continue
     const [w, h] = CARD_SIZE[kind]
-    // 줄 사이(세로)는 그 종류에서 가장 넓은 선 이름 틈, 옆 카드 사이(가로)는 기본 틈에서 시작해 카드 쌍마다 넓힘
     const gap = labelGapByKind.get(kind) ?? CARD_GAP
-    const baseGap = Math.min(gap, ROW_LABEL_EDGE_GAP)
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
@@ -479,29 +469,22 @@ export function packColumns(
     const slots: { x: number; y: number; row: number }[] = []
     for (let row = 0; row < rowCount; row++) {
       const cols = base + (row < extra ? 1 : 0)
+      const rowWidth = cols * w + (cols - 1) * gap
       const y = cursorY + h / 2 + row * (h + gap)
-      for (let col = 0; col < cols; col++) slots.push({ x: col - (cols - 1) / 2, y, row })
+      for (let col = 0; col < cols; col++) {
+        slots.push({
+          x: -rowWidth / 2 + col * (w + gap) + w / 2,
+          y,
+          row,
+        })
+      }
     }
     // 왼쪽 열부터 채워 위층과 같은 방향(좌→우)의 연결이 서로 엇갈리지 않게
     slots.sort((a, b) => a.x - b.x || a.row - b.row)
-    const rows = new Map<number, { id: string; x: number; y: number }[]>()
     ids.forEach((id, index) => {
       const slot = slots[index]!
-      rows.set(slot.row, [...(rows.get(slot.row) ?? []), { id, x: slot.x, y: slot.y }])
+      result.set(id, { x: slot.x, y: slot.y })
     })
-    // 줄마다 옆 카드 쌍의 선 이름 틈('협업 · 3명'은 넓게)을 더해 가로 자리를 잡고 가운데 정렬
-    for (const cards of rows.values()) {
-      cards.sort((a, b) => a.x - b.x)
-      const gaps = cards
-        .slice(1)
-        .map((card, i) => Math.max(baseGap, pairGap(cards[i]!.id, card.id) ?? 0))
-      const rowWidth = cards.length * w + gaps.reduce((sum, g) => sum + g, 0)
-      let left = -rowWidth / 2
-      cards.forEach((card, i) => {
-        result.set(card.id, { x: left + w / 2, y: card.y })
-        left += w + (gaps[i] ?? 0)
-      })
-    }
 
     cursorY += rowCount * h + (rowCount - 1) * gap + BAND_GAP
   }
