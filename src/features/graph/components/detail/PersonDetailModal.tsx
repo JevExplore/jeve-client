@@ -1,6 +1,15 @@
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { Dialog, Icon } from '@/common/components'
+import { cn } from '@/common/utils/cn'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
 import type { Person, PersonDetail } from '../../types'
@@ -50,10 +59,26 @@ function ProfileTabPanel({
   )
 }
 
-function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
+function PersonDetailTabs({
+  detail,
+  tabListRef,
+  stickyTabList,
+  onTabChange,
+}: {
+  detail: PersonDetail
+  tabListRef: Ref<HTMLDivElement>
+  stickyTabList: boolean
+  onTabChange: () => void
+}) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
   const tabsId = useId()
   const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
+
+  function selectTab(tab: DetailTab) {
+    if (tab === activeTab) return
+    onTabChange()
+    setActiveTab(tab)
+  }
 
   function handleTabKey(event: KeyboardEvent, index: number) {
     let nextIndex: number
@@ -75,16 +100,20 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
     }
     event.preventDefault()
     const nextTab = TABS[nextIndex].id
-    setActiveTab(nextTab)
-    tabButtonsRef.current[nextTab]?.focus()
+    selectTab(nextTab)
+    tabButtonsRef.current[nextTab]?.focus({ preventScroll: true })
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div
+        ref={tabListRef}
         role="tablist"
         aria-label="프로필 상세정보 탭"
-        className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6"
+        className={cn(
+          'grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6',
+          stickyTabList && 'sticky top-0 z-10 bg-surface',
+        )}
       >
         {TABS.map((tab, index) => {
           const active = activeTab === tab.id
@@ -101,7 +130,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
                 if (button) tabButtonsRef.current[tab.id] = button
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={`relative shrink-0 pb-2.5 text-left text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
@@ -194,22 +223,11 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
           </section>
 
           <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              전문활동
-              {(detail.profileAvailable || detail.expertActivities.length > 0) &&
-                ` (${detail.expertActivities.length})`}
-            </h3>
-            {detail.expertActivities.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {detail.expertActivities.map((item, idx) => (
-                  <li
-                    key={idx}
-                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
-                  >
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            <h3 className="text-body-medium text-primary">전문활동</h3>
+            {detail.expertActivities?.trim() ? (
+              <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small wrap-anywhere whitespace-pre-wrap text-primary">
+                {detail.expertActivities}
+              </p>
             ) : (
               <p className="text-small text-placeholder">
                 {detail.profileAvailable
@@ -251,8 +269,81 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
   )
 }
 
+function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
+  const contentRef = useRef<HTMLDivElement>(null)
+  const profileRef = useRef<HTMLDivElement>(null)
+  const tabsRegionRef = useRef<HTMLElement>(null)
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const [scrollWholeContent, setScrollWholeContent] = useState(false)
+
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    const profile = profileRef.current
+    const tabList = tabListRef.current
+    if (!content || !profile || !tabList) return
+
+    const measure = () => {
+      // 탭과 아래 내용이 함께 보일 공간이 부족하면 프로필 본문을 한 영역으로 스크롤합니다.
+      setScrollWholeContent(content.clientHeight - profile.offsetHeight < tabList.offsetHeight * 2)
+    }
+    measure()
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(content)
+    observer.observe(profile)
+    observer.observe(tabList)
+    return () => observer.disconnect()
+  }, [])
+
+  function showTabStart() {
+    const content = contentRef.current
+    const tabsRegion = tabsRegionRef.current
+    if (!content || !tabsRegion) return
+
+    if (scrollWholeContent) {
+      // 고정된 탭 바 대신 탭 영역의 원래 위치를 기준으로 되돌아갑니다.
+      const aboveViewport =
+        content.getBoundingClientRect().top - tabsRegion.getBoundingClientRect().top
+      if (aboveViewport > 0) content.scrollTop -= aboveViewport
+    } else {
+      tabsRegion.scrollTop = 0
+    }
+  }
+
+  return (
+    <div
+      ref={contentRef}
+      className={cn(
+        '-mx-2 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col px-2',
+        scrollWholeContent ? 'overflow-y-auto overscroll-y-contain' : 'overflow-hidden',
+      )}
+    >
+      <div ref={profileRef} className="shrink-0 pb-5">
+        <DetailProfile detail={detail} nameId={nameId} />
+      </div>
+      <section
+        ref={tabsRegionRef}
+        aria-label="프로필 상세 내용"
+        className={cn(
+          '-mx-2 px-2 pb-1',
+          scrollWholeContent
+            ? 'shrink-0'
+            : 'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain',
+        )}
+      >
+        <PersonDetailTabs
+          detail={detail}
+          tabListRef={tabListRef}
+          stickyTabList={scrollWholeContent}
+          onTabChange={showTabStart}
+        />
+      </section>
+    </div>
+  )
+}
+
 /**
- * 역량 프로필 모달 — 상단 프로필·AI 3줄 요약 + 하단 4개 탭(경력 및 이력 · 보유 역량 및 기술 · 자격 및 전문활동 · 포상)
+ * 역량 프로필 모달 — 상단 프로필 카드와 스크롤 가능한 하단 탭으로 구성합니다.
  */
 export default function PersonDetailModal({
   personId,
@@ -269,8 +360,8 @@ export default function PersonDetailModal({
       open={personId !== null}
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
-      className="w-180 rounded-xl border border-modal shadow-modal"
-      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
+      className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
+      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
     >
       <div className="flex shrink-0 items-center justify-between">
         <p id={headId} className="text-body-medium text-primary">
@@ -287,20 +378,15 @@ export default function PersonDetailModal({
         </button>
       </div>
 
-      <div className="-mx-2 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-5 overflow-y-auto overscroll-y-contain px-2 pb-1">
-        {state.status === 'ready' ? (
-          <>
-            <DetailProfile detail={state.detail} nameId={nameId} />
-            <PersonDetailTabs key={state.detail.id} detail={state.detail} />
-          </>
-        ) : state.status === 'idle' ? null : (
-          <p role="status" className="py-16 text-center text-body text-placeholder">
-            {state.status === 'error'
-              ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
-              : '인물 정보를 불러오는 중이에요.'}
-          </p>
-        )}
-      </div>
+      {state.status === 'ready' ? (
+        <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
+      ) : state.status === 'idle' ? null : (
+        <p role="status" className="py-16 text-center text-body text-placeholder">
+          {state.status === 'error'
+            ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
+            : '인물 정보를 불러오는 중이에요.'}
+        </p>
+      )}
     </Dialog>
   )
 }
