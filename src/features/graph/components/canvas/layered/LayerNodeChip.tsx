@@ -55,8 +55,6 @@ interface LayerNodeChipProps {
   onTap: (id: string) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void
-  /** 호버 확장 애니메이션 프레임마다 캔버스 경계 보정을 갱신 */
-  onHoverAnimationFrame?: () => void
 }
 
 /**
@@ -71,7 +69,6 @@ export default function LayerNodeChip({
   onTap,
   onHover,
   onUnhover,
-  onHoverAnimationFrame,
 }: LayerNodeChipProps) {
   const { cluster } = node
   return (
@@ -99,9 +96,8 @@ export default function LayerNodeChip({
           {showName || cluster ? (
             <motion.div
               initial={false}
-              animate={{ maxWidth: hovered ? 520 : 224, scale: hovered ? CHIP_HOVER_SCALE : 1 }}
+              animate={{ maxWidth: hovered ? 520 : 176, scale: hovered ? CHIP_HOVER_SCALE : 1 }}
               transition={HOVER_TRANSITION}
-              onUpdate={hovered ? onHoverAnimationFrame : undefined}
               className={cn(
                 'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color]',
                 SHELL[node.card],
@@ -112,8 +108,9 @@ export default function LayerNodeChip({
               )}
             >
               <span
+                style={{ fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }}
                 className={cn(
-                  'truncate',
+                  'truncate leading-tight',
                   TEXT[node.card],
                   node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
                   // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
@@ -123,7 +120,13 @@ export default function LayerNodeChip({
                 {cluster ? cluster.hubName : node.name}
               </span>
               {cluster && (
-                <span className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong text-on-brand tabular-nums">
+                <span
+                  style={{
+                    fontSize:
+                      'calc(var(--text-caption-strong) * min(var(--layer-text-scale, 1), 1.5))',
+                  }}
+                  className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong leading-tight text-on-brand tabular-nums"
+                >
                   +{cluster.count}
                 </span>
               )}

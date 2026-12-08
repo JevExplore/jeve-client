@@ -46,30 +46,30 @@ interface LayeredLayout {
 
 /**
  * 같은 층 이름표 사이 앞뒤(z) 간격 · 옆(x) 여백
- * 겹치지 않을 만큼만 콤팩트하게 띄워 2.5D 판이 지나치게 커지지 않게 함
+ * 카드들이 너무 멀리 떨어지지 않게 촘촘히 붙여 가독 크기를 키움
  */
-const GAP_Z = 84
-const WORK_GAP_Z = 116
-const GAP_X = 28
+const GAP_Z = 62
+const WORK_GAP_Z = 56
+const GAP_X = 14
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
 
-/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 12, 표시 · 여백 44, 묶음 수 표시 30, 최대 224 */
+/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 */
 export function labelWidth(node: LayoutNode) {
   const text = node.cluster?.hubName ?? node.name
-  return Math.min(224, text.length * 12 + 44 + (node.cluster ? 30 : 0))
+  return Math.min(176, text.length * 11 + 36 + (node.cluster ? 28 : 0))
 }
 
 /** 고객사 무리 격자 사이 가로 · 앞뒤 여백 */
-const CLIENT_GROUP_GAP_X = 64
-const CLIENT_GROUP_GAP_Z = 88
+const CLIENT_GROUP_GAP_X = 32
+const CLIENT_GROUP_GAP_Z = 44
 /** 한 고객사 무리 격자의 최대 가로 카드 수 */
-const MAX_WORK_GROUP_COLS = 6
+const MAX_WORK_GROUP_COLS = 7
 /** 판을 넓히는 몫 — 전체 맞춤은 이만큼 빼고 잡아서, 판만 커지고 카드 크기는 그대로 */
-export const PLANE_GROW = { x: 40, z: 52 }
+export const PLANE_GROW = { x: 24, z: 32 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
-const PLANE_PAD = { x: 48 + PLANE_GROW.x, z: 64 + PLANE_GROW.z }
+const PLANE_PAD = { x: 32 + PLANE_GROW.x, z: 40 + PLANE_GROW.z }
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 /** 한 자리에 모인 인재를 펼치는 간격 · 가로로 더 넓히는 배율 (이름표가 옆으로 길어서) */
 const CROWD_STEP = 96
@@ -175,7 +175,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     }
     const cols = Math.min(
       MAX_WORK_GROUP_COLS,
-      Math.max(1, Math.ceil(Math.sqrt(sorted.length * 1.4))),
+      Math.max(1, Math.ceil(Math.sqrt(sorted.length * 2.2))),
     )
     const rowCount = Math.ceil(sorted.length / cols)
     const base = Math.floor(sorted.length / rowCount)
@@ -191,8 +191,8 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       (row) =>
         row.reduce((sum, node) => sum + labelWidth(node), 0) + Math.max(row.length - 1, 0) * GAP_X,
     )
-    const blockWidth = Math.max(220, ...rowWidths)
-    const blockDepth = Math.max(WORK_GAP_Z, (rowCount - 1) * WORK_GAP_Z + WORK_GAP_Z * 0.6)
+    const blockWidth = Math.max(180, ...rowWidths)
+    const blockDepth = Math.max(WORK_GAP_Z, (rowCount - 1) * WORK_GAP_Z + WORK_GAP_Z * 0.5)
     const items: { id: string; x: number; z: number }[] = []
     rows.forEach((row, r) => {
       const rowWidth = rowWidths[r]!
@@ -207,20 +207,29 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     return { key, width: blockWidth, depth: blockDepth, items }
   })
 
-  // 고객사 무리 블록을 가로 비율(1.5)에 맞는 직사각형 줄로 중앙 배치 (무리끼리도 겹치지 않게)
+  // 고객사 무리 블록을 와이드 화면 비율(가로 넓게)에 맞춰 채워 세로로 길게 쌓이지 않게 함
   const totalBlockArea = workBlocks.reduce(
     (sum, block) => sum + (block.width + CLIENT_GROUP_GAP_X) * (block.depth + CLIENT_GROUP_GAP_Z),
     0,
   )
   const maxBlockWidth = workBlocks.reduce((max, block) => Math.max(max, block.width), 0)
-  const targetWidth = Math.max(maxBlockWidth, Math.sqrt(totalBlockArea * 1.5))
+  const twoSideBySide =
+    workBlocks.length >= 2 ? workBlocks[0]!.width + CLIENT_GROUP_GAP_X + workBlocks[1]!.width : 0
+  const targetWidth = Math.max(
+    maxBlockWidth,
+    Math.min(twoSideBySide, 2200),
+    Math.sqrt(totalBlockArea * 3.6),
+  )
   const blockRows: { items: typeof workBlocks; width: number; depth: number }[] = []
   for (const block of workBlocks) {
-    const last = blockRows.at(-1)
-    if (last && last.width + CLIENT_GROUP_GAP_X + block.width <= targetWidth) {
-      last.items.push(block)
-      last.width += CLIENT_GROUP_GAP_X + block.width
-      last.depth = Math.max(last.depth, block.depth)
+    // 들어갈 여유가 있는 기존 줄을 먼저 채워 좌우 빈 공간을 최소화
+    const fitRow = blockRows.find(
+      (row) => row.width + CLIENT_GROUP_GAP_X + block.width <= targetWidth,
+    )
+    if (fitRow) {
+      fitRow.items.push(block)
+      fitRow.width += CLIENT_GROUP_GAP_X + block.width
+      fitRow.depth = Math.max(fitRow.depth, block.depth)
     } else {
       blockRows.push({ items: [block], width: block.width, depth: block.depth })
     }

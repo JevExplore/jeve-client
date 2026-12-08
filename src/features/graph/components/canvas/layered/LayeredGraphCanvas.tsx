@@ -241,7 +241,6 @@ export default function LayeredGraphCanvas({
               onTap={onNodeTap}
               onHover={onHover}
               onUnhover={onUnhover}
-              onHoverAnimationFrame={scene?.refreshOverlay}
             />
           )
         })}

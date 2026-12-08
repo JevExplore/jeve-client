@@ -78,12 +78,20 @@ export type SearchCondition = z.infer<typeof searchConditionSchema>
 /** 필터 섹션 — 역할(참여 선) · 기술 · 프로젝트 · 사업 · 고객사(노드) */
 export type FilterFacet = 'role' | 'skill' | 'project' | 'business' | 'client'
 
+/** 기간 필터 (YYYY-MM). 둘 다 null이면 전체 기간 */
+export interface PeriodFilter {
+  from: string | null
+  to: string | null
+}
+
 /**
- * 결과 화면 필터 — 처음엔 다 켜져 있고 끈 값만 기억함 (펼쳐서 새로 생긴 값은 켜진 채로 들어옴)
+ * 결과 화면 필터 — 처음엔 다 켜져 있고 끈 값과 기간 범위만 기억함 (펼쳐서 새로 생긴 값은 켜진 채로 들어옴)
  * off: 섹션마다 끈 값 (역할은 역할 이름, 나머지는 노드 id)
+ * period: 기간 범위 (선택한 기간과 겹치는 프로젝트 · 사업 · 참여 이력만 표시, 날짜 없는 항목은 유지)
  */
 export interface GraphFilter {
   off: Record<FilterFacet, string[]>
+  period: PeriodFilter
 }
 
 /** 검색 결과 — 실 API ready 응답에서 변환해 그래프 화면에 전달 */

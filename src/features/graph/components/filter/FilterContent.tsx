@@ -2,6 +2,7 @@ import type { CardKind } from '../../constants'
 import type { FilterFacet, GraphFilter } from '../../types'
 import type { FacetOptions } from '../../utils/graph-filter'
 import FacetSection from './FacetSection'
+import PeriodSection from './PeriodSection'
 
 interface FilterContentProps {
   filter: GraphFilter
@@ -9,10 +10,12 @@ interface FilterContentProps {
   onChange: (update: (prev: GraphFilter) => GraphFilter) => void
   /** 다 켬 */
   onReset: () => void
-  /** 꺼 둔 값 수 */
+  /** 적용된 필터 수 (꺼 둔 칩 + 기간 필터) */
   offCount: number
   /** 지금 그래프에서 만든 칩 항목 */
   facets: FacetOptions
+  /** 기간 필터에 표시할 연도 목록 (최신 순) */
+  periodYears: number[]
 }
 
 const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: string }[] = [
@@ -38,19 +41,20 @@ const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: 
   },
 ]
 
-/** Figma Filter Panel (82:375) 내용 — 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩 (머리는 ResultSidePanel) */
+/** Figma Filter Panel (82:375) 내용 — 기간 + 그래프에서 만든 역할 · 기술 · 프로젝트 · 사업 · 고객사 칩 (머리는 ResultSidePanel) */
 export default function FilterContent({
   filter,
   onChange,
   onReset,
   offCount,
   facets,
+  periodYears,
 }: FilterContentProps) {
   return (
     <div className="flex flex-col gap-5.5">
       <div className="flex items-center justify-between">
         <p className="text-small text-placeholder">
-          {offCount > 0 ? `꺼 둔 항목 ${offCount}개` : '모두 보는 중'}
+          {offCount > 0 ? `필터 ${offCount}개 적용 중` : '모두 보는 중'}
         </p>
         <button
           type="button"
@@ -60,6 +64,12 @@ export default function FilterContent({
           초기화
         </button>
       </div>
+
+      <PeriodSection
+        period={filter.period}
+        years={periodYears}
+        onChange={(period) => onChange((prev) => ({ ...prev, period }))}
+      />
 
       {SECTIONS.map(({ facet, ...section }) => (
         <FacetSection

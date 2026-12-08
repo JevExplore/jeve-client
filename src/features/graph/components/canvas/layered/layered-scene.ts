@@ -29,10 +29,10 @@ const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.2 }
 const FOV = 38
 const MIN_RADIUS = 220
 const MAX_RADIUS = 9000
-/** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
-const ZOOM_SCALE = { min: 0.48, max: 1.25 }
-/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 224의 절반) */
-const FIT_PAD = { x: 112, z: 32 }
+/** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 (줄어든 만큼 --layer-text-scale로 글자 크기 보정) */
+const ZOOM_SCALE = { min: 0.56, max: 1.25 }
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반) */
+const FIT_PAD = { x: 88, z: 28 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
@@ -238,6 +238,8 @@ export class LayeredScene {
   private readonly raycaster = new THREE.Raycaster()
   private tooltip: { el: HTMLElement; id: string } | null = null
   private collapse: { el: HTMLElement; id: string } | null = null
+  /** overlay에 마지막으로 적용한 글자 보정 배율 — 값이 바뀔 때만 CSS 변수를 갱신해 매 프레임 텍스트 리플로우 방지 */
+  private lastTextScale = ''
 
   private readonly host: HTMLElement
   private readonly overlay: HTMLElement
@@ -733,21 +735,18 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
-  /** 호버 확장 애니메이션 도중 바뀐 카드 폭을 반영해 오버레이 위치만 다시 계산 */
-  refreshOverlay = () => {
-    this.invalidate()
-  }
-
-  /** 카드 배율 — 각 카드의 실제 카메라 깊이 기준 투영 비율(px/월드)에 맞춰 겹침을 막음 */
+  /** 카드 배율 — 투영 비율(px/월드)에 맞추되 글씨가 읽히는 최소 배율(ZOOM_SCALE.min)은 항상 유지 */
   private chipScale(depth: number, cameraDepth: number, hovered = false) {
     const h = Math.max(this.host.clientHeight, 1)
     const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
-    const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
+    const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.24, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
     const base = fitScale * depthFactor
-    // 집중 보기와 비호버 일반 카드는 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 유지
-    if (this.focusedLayer || !hovered) return Math.min(base, pxPerWorld)
-    return Math.max(base, 0.94)
+    // 집중 보기와 비호버 일반 카드는 격자 슬롯 여유(1.12배) 안으로 맞추되 최소 가독 크기는 유지
+    if (this.focusedLayer || !hovered) {
+      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * 1.12))
+    }
+    return Math.max(base, 0.96)
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -901,9 +900,47 @@ export class LayeredScene {
       }
     }
 
+    // 글자 보정 배율은 현재 줌(radius) 기준으로 0.1 단위 반올림해 부모 overlay 한 곳에만 반영
+    // (회전 · 호버 중에는 값이 안 바뀌므로 100개 카드의 텍스트 리플로우가 전혀 발생하지 않음)
+    const centerPxPerWorld = h / (2 * Math.max(this.radius, 1) * Math.tan((FOV * Math.PI) / 360))
+    const approxScale = THREE.MathUtils.clamp(centerPxPerWorld * 1.12, ZOOM_SCALE.min, 1)
+    const nextTextScale = (
+      Math.round(Math.min(1.8, Math.max(1, 1 / approxScale)) * 10) / 10
+    ).toFixed(1)
+
+    // DOM 읽기(크기 측정)를 쓰기보다 먼저 수행해 강제 동기 리플로우를 막음
+    const nodeEls = [...this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)]
+    const labelEls = [...this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)]
+    const labelSizes = labelEls.map((el) => ({ width: el.offsetWidth, height: el.offsetHeight }))
+    let hoveredExpandedWidth = 0
+    for (const el of nodeEls) {
+      if (!el.hasAttribute(LAYER_HOVER_ATTR)) continue
+      const inner = el.querySelector<HTMLElement>('span')
+      hoveredExpandedWidth = Math.min(520, Math.max(el.offsetWidth, (inner?.scrollWidth ?? 0) + 32))
+      break
+    }
+    const collapseCard = this.collapse
+      ? this.overlay.querySelector<HTMLElement>(
+          `[${LAYER_NODE_ATTR}="${CSS.escape(this.collapse.id)}"]`,
+        )
+      : null
+    const collapseCardWidth = collapseCard?.offsetWidth ?? 0
+    const collapseCardHovered = collapseCard?.hasAttribute(LAYER_HOVER_ATTR) ?? false
+    const tooltipCard = this.tooltip
+      ? this.overlay.querySelector<HTMLElement>(
+          `[${LAYER_NODE_ATTR}="${CSS.escape(this.tooltip.id)}"]`,
+        )
+      : null
+    const tooltipCardHeight = tooltipCard?.offsetHeight ?? 0
+
+    if (nextTextScale !== this.lastTextScale) {
+      this.lastTextScale = nextTextScale
+      this.overlay.style.setProperty('--layer-text-scale', nextTextScale)
+    }
+
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
     const look = new Map(this.nodes.map((node) => [node.id, node.look]))
-    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)) {
+    for (const el of nodeEls) {
       const id = el.getAttribute(LAYER_NODE_ATTR)!
       const p = this.current.get(id)
       if (!p) continue
@@ -914,8 +951,8 @@ export class LayeredScene {
       }
       const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
       const scale = this.chipScale(s.depth, s.cameraDepth, isHovered)
-      // 호버로 넓어진 가장자리 카드가 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
-      const halfW = isHovered ? (el.offsetWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
+      // 호버로 넓어질 최종 폭(scrollWidth 기준)과 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
+      const halfW = isHovered ? (hoveredExpandedWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
       const drawX =
         isHovered && w > halfW * 2 + 24
           ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)
@@ -937,7 +974,7 @@ export class LayeredScene {
       minY: number
       maxY: number
     }[] = []
-    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)) {
+    labelEls.forEach((el, idx) => {
       const id = el.getAttribute(LAYER_LABEL_ATTR) as LayerId
       const corners = [-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => project({ x: sx * this.half.x, y: LAYER_Y[id], z: sz * this.half.z })),
@@ -945,8 +982,7 @@ export class LayeredScene {
       const left =
         corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0] ??
         project({ x: 0, y: LAYER_Y[id], z: 0 })
-      const width = el.offsetWidth
-      const height = el.offsetHeight
+      const { width, height } = labelSizes[idx]!
       const minX = Math.max(width + 16, this.insets.left + width + 12)
       const maxX = Math.max(minX, w - this.insets.right - 16)
       const minY = this.insets.top + height / 2 + 4
@@ -954,7 +990,7 @@ export class LayeredScene {
       const x = left.behind ? minX : THREE.MathUtils.clamp(left.x, minX, maxX)
       const y = THREE.MathUtils.clamp(left.y, minY, maxY)
       placedLabels.push({ el, x, y, width, height, minY, maxY })
-    }
+    })
     const overlapsX = (a: (typeof placedLabels)[number], b: (typeof placedLabels)[number]) =>
       a.x - a.width < b.x && b.x - b.width < a.x
     // 위에서 아래로 겹침 해소
@@ -998,13 +1034,10 @@ export class LayeredScene {
 
     if (this.collapse) {
       const p = this.current.get(this.collapse.id)
-      const card = this.overlay.querySelector<HTMLElement>(
-        `[${LAYER_NODE_ATTR}="${CSS.escape(this.collapse.id)}"]`,
-      )
-      if (p && card) {
+      if (p && collapseCard) {
         const s = project(p)
-        const scale = this.chipScale(s.depth, s.cameraDepth, card.hasAttribute(LAYER_HOVER_ATTR))
-        const left = s.x + (card.offsetWidth * scale) / 2 + 6
+        const scale = this.chipScale(s.depth, s.cameraDepth, collapseCardHovered)
+        const left = s.x + (collapseCardWidth * scale) / 2 + 6
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
       } else {
@@ -1014,12 +1047,9 @@ export class LayeredScene {
 
     if (this.tooltip) {
       const p = this.current.get(this.tooltip.id)
-      const card = this.overlay.querySelector<HTMLElement>(
-        `[${LAYER_NODE_ATTR}="${CSS.escape(this.tooltip.id)}"]`,
-      )
-      if (p && card) {
+      if (p && tooltipCard) {
         const s = project(p)
-        const top = s.y - card.offsetHeight / 2 - 10
+        const top = s.y - tooltipCardHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
       } else {

@@ -1,0 +1,149 @@
+import { useId } from 'react'
+
+import { Icon } from '@/common/components'
+
+import type { PeriodFilter } from '../../types'
+import { hasPeriodFilter } from '../../utils/graph-filter'
+import ToggleChip from '../shared/ToggleChip'
+
+const PRESETS = [
+  { label: '전체', years: null },
+  { label: '최근 1년', years: 1 },
+  { label: '최근 3년', years: 3 },
+  { label: '최근 5년', years: 5 },
+] as const
+
+/** 현재 시점 기준 N년 전 YYYY-MM */
+function recentFrom(years: number): string {
+  const now = new Date()
+  const year = now.getFullYear() - years
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  return `${year}-${month}`
+}
+
+function formatYm(ym: string) {
+  return ym.replace('-', '.')
+}
+
+interface PeriodSectionProps {
+  period: PeriodFilter
+  years: number[]
+  onChange: (period: PeriodFilter) => void
+}
+
+/**
+ * 기간 필터 섹션 — 빠른 프리셋(전체 · 최근 1/3/5년) + 직접 시작/종료 연도 선택
+ * 선택한 기간과 겹치는 프로젝트 · 사업 · 참여 이력만 남기고, 날짜 없는 이력은 유지
+ */
+export default function PeriodSection({ period, years, onChange }: PeriodSectionProps) {
+  const titleId = useId()
+  const active = hasPeriodFilter(period)
+  const fromYear = period.from ? period.from.slice(0, 4) : ''
+  const toYear = period.to ? period.to.slice(0, 4) : ''
+
+  const presetMatches = (presetYears: number | null) => {
+    if (presetYears === null) return !active
+    return period.to === null && period.from === recentFrom(presetYears)
+  }
+
+  const pickPreset = (presetYears: number | null) => {
+    if (presetYears === null) {
+      onChange({ from: null, to: null })
+      return
+    }
+    onChange({ from: recentFrom(presetYears), to: null })
+  }
+
+  const handleFromYear = (nextYear: string) => {
+    const nextFrom = nextYear ? `${nextYear}-01` : null
+    const nextTo = nextFrom && period.to && nextFrom > period.to ? `${nextYear}-12` : period.to
+    onChange({ from: nextFrom, to: nextTo })
+  }
+
+  const handleToYear = (nextYear: string) => {
+    const nextTo = nextYear ? `${nextYear}-12` : null
+    const nextFrom = nextTo && period.from && period.from > nextTo ? `${nextYear}-01` : period.from
+    onChange({ from: nextFrom, to: nextTo })
+  }
+
+  // 직접 연도 드롭다운에 현재 선택된 연도가 빠져 있지 않도록 보장
+  const optionYears = [
+    ...new Set([
+      ...years,
+      ...(fromYear ? [Number(fromYear)] : []),
+      ...(toYear ? [Number(toYear)] : []),
+    ]),
+  ]
+    .filter((y) => Number.isInteger(y))
+    .sort((a, b) => b - a)
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2.5">
+      <h3 id={titleId} className="flex items-center gap-2 text-body-strong text-primary">
+        <Icon name="calendar" size={14} className="shrink-0 text-secondary" />
+        기간
+      </h3>
+
+      {optionYears.length === 0 ? (
+        <p className="text-caption text-placeholder">기간 정보가 있는 프로젝트가 보이면 생겨요</p>
+      ) : (
+        <>
+          <div
+            role="group"
+            aria-labelledby={titleId}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {PRESETS.map((preset) => (
+              <ToggleChip
+                key={preset.label}
+                selected={presetMatches(preset.years)}
+                onClick={() => pickPreset(preset.years)}
+              >
+                {preset.label}
+              </ToggleChip>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label="시작 연도"
+              value={fromYear}
+              onChange={(event) => handleFromYear(event.target.value)}
+              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <option value="">시작 전체</option>
+              {optionYears.map((year) => (
+                <option key={year} value={String(year)}>
+                  {year}년
+                </option>
+              ))}
+            </select>
+            <span aria-hidden className="text-small text-placeholder">
+              ~
+            </span>
+            <select
+              aria-label="종료 연도"
+              value={toYear}
+              onChange={(event) => handleToYear(event.target.value)}
+              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <option value="">현재까지</option>
+              {optionYears.map((year) => (
+                <option key={year} value={String(year)}>
+                  {year}년
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {active && (
+            <p className="text-caption text-placeholder">
+              {period.from ? formatYm(period.from) : '처음'} ~{' '}
+              {period.to ? formatYm(period.to) : '현재'} · 날짜 없는 이력 포함
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
