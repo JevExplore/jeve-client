@@ -55,13 +55,27 @@ const sampleResult: SearchResult = {
         id: 'V0001',
         kind: 'person',
         name: '홍선희',
-        attrs: { careerYears: 14 },
+        attrs: {
+          startYm: null,
+          hireYm: null,
+          careerYears: 14,
+          projectCount: 2,
+          colleagueCount: 1,
+          topSkills: [{ id: 'S0001', name: 'Java' }],
+        },
       },
       {
         id: 'V0002',
         kind: 'person',
         name: '김민수',
-        attrs: { careerYears: 7 },
+        attrs: {
+          startYm: null,
+          hireYm: null,
+          careerYears: 7,
+          projectCount: 1,
+          colleagueCount: 1,
+          topSkills: [{ id: 'S0002', name: 'Spring' }],
+        },
       },
     ],
     edges: [],
@@ -71,6 +85,7 @@ const sampleResult: SearchResult = {
 describe('SearchResultView 결과 인물 선택 토글', () => {
   afterEach(() => {
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
   })
 
   it('처음 선택·다른 인물 선택 시 상세 모달을 열고, 이미 선택한 인물을 다시 클릭하면 선택을 취소한다', async () => {
