@@ -141,6 +141,27 @@ describe('graph api client', () => {
     expect(res.graph.nodes).toHaveLength(1)
   })
 
+  it('uses confirmed career years and distinguishes unavailable supplemental data', async () => {
+    const response = (careerYears: number | null, profileAvailable: boolean) => ({
+      data: {
+        isSuccess: true,
+        code: 'COMMON200',
+        message: '성공',
+        result: { personId: 'V0001', careerYears, profileAvailable },
+      },
+    })
+    const person = { name: '테스트 인물', years: 26 }
+    mockGet.mockResolvedValueOnce(response(null, false)).mockResolvedValueOnce(response(5, true))
+
+    const unavailable = await getPersonDetail('V0001', { person })
+    expect(unavailable.years).toBeNull()
+    expect(unavailable.profileAvailable).toBe(false)
+
+    const confirmed = await getPersonDetail('V0001', { person })
+    expect(confirmed.years).toBe(5)
+    expect(confirmed.profileAvailable).toBe(true)
+  })
+
   it('fetches person projects via GET /people/{id} without sending sessionId', async () => {
     mockGet.mockResolvedValueOnce({
       data: {

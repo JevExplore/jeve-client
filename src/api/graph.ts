@@ -66,6 +66,8 @@ const certificationApiSchema = z.union([
 const personProjectsApiSchema = z.object({
   personId: z.string(),
   personName: z.string().nullable().optional(),
+  profileAvailable: z.boolean().optional().catch(false),
+  careerYears: z.number().int().nonnegative().nullable().optional().catch(null),
   startYear: z.string().nullable().optional(),
   axStartYear: z.string().nullable().optional(),
   summary: z.string().nullable().optional(),
@@ -190,7 +192,8 @@ export async function getPersonDetail(
   return personDetailSchema.parse({
     id: parsed.personId,
     name: parsed.personName ?? options.person?.name ?? parsed.personId,
-    years: options.person?.years ?? null,
+    years: parsed.careerYears === undefined ? (options.person?.years ?? null) : parsed.careerYears,
+    profileAvailable: parsed.profileAvailable,
     startYear: parsed.startYear ?? null,
     axStartYear: parsed.axStartYear ?? null,
     summary: parsed.summary ?? null,
