@@ -8,7 +8,7 @@ import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
 import { countOff } from '../utils/graph-filter'
-import { summarizeAnswer } from '../utils/query-history'
+import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
@@ -190,13 +190,19 @@ export default function SearchResultView({
   )
 
   // 질문 기록 상자: 검색 단계를 받으면 단계들(고르면 그 단계 탭), 아니면 처음 검색 + 관계 질의 (고르면 그때 그래프로)
+  // 지금 보는 단계 줄은 서버 total · 저장 당시 건수 대신 이 그래프의 결과 인물로 요약 (머리 배지와 같은 수)
+  const currentTurnIndex = turnHistory?.current
   const turnEntries = useMemo<HistoryEntry[] | null>(
     () =>
-      turnHistory?.entries.map(({ askedAt: at, ...entry }) => ({
+      turnHistory?.entries.map(({ askedAt: at, ...entry }, index) => ({
         ...entry,
+        ...(index === currentTurnIndex && {
+          summary: summarizePeople(people.map((person) => person.name)),
+          empty: people.length === 0,
+        }),
         at: at === null ? null : at ? new Date(at) : new Date(0),
       })) ?? null,
-    [turnHistory?.entries],
+    [turnHistory?.entries, currentTurnIndex, people],
   )
   const history: FollowUpHistory =
     turnHistory && turnEntries
