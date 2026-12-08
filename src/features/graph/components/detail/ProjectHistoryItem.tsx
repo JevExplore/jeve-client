@@ -13,7 +13,7 @@ export default function ProjectHistoryItem({ project, badge }: ProjectHistoryIte
 
   return (
     <li className="flex gap-3.5 rounded-tile bg-page px-4 py-3">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-popover bg-selected text-body-strong text-on-brand">
+      <span className="flex size-11 shrink-0 items-center justify-center self-center rounded-popover bg-selected text-body-strong text-on-brand">
         {badge}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.75">
