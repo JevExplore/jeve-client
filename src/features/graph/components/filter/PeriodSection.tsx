@@ -13,12 +13,12 @@ const PRESETS = [
   { label: '최근 5년', years: 5 },
 ] as const
 
-/** 현재 시점 기준 N년 전 YYYY-MM */
-function recentFrom(years: number): string {
+/** 최근 N년 — 현재 달 기준 N년 전 같은 달 ~ 현재 달 (미래에 시작하는 예정 이력은 빼게 끝도 현재 달로) */
+function recentPeriod(years: number): PeriodFilter {
   const now = new Date()
-  const year = now.getFullYear() - years
+  const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
-  return `${year}-${month}`
+  return { from: `${year - years}-${month}`, to: `${year}-${month}` }
 }
 
 function formatYm(ym: string) {
@@ -43,15 +43,12 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
 
   const presetMatches = (presetYears: number | null) => {
     if (presetYears === null) return !active
-    return period.to === null && period.from === recentFrom(presetYears)
+    const preset = recentPeriod(presetYears)
+    return period.from === preset.from && period.to === preset.to
   }
 
   const pickPreset = (presetYears: number | null) => {
-    if (presetYears === null) {
-      onChange({ from: null, to: null })
-      return
-    }
-    onChange({ from: recentFrom(presetYears), to: null })
+    onChange(presetYears === null ? { from: null, to: null } : recentPeriod(presetYears))
   }
 
   const handleFromYear = (nextYear: string) => {
