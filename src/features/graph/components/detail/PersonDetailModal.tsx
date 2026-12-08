@@ -62,12 +62,14 @@ function ProfileTabPanel({
 function PersonDetailTabs({
   detail,
   tabListRef,
-  stickyTabList,
+  scrollRegionRef,
+  scrollWholeContent,
   onTabChange,
 }: {
   detail: PersonDetail
   tabListRef: Ref<HTMLDivElement>
-  stickyTabList: boolean
+  scrollRegionRef: Ref<HTMLElement>
+  scrollWholeContent: boolean
   onTabChange: () => void
 }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
@@ -105,14 +107,19 @@ function PersonDetailTabs({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className={cn(
+        'flex flex-col gap-4',
+        scrollWholeContent ? 'shrink-0' : 'min-h-0 flex-1 overflow-hidden',
+      )}
+    >
       <div
         ref={tabListRef}
         role="tablist"
         aria-label="프로필 상세정보 탭"
         className={cn(
-          'grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6',
-          stickyTabList && 'sticky top-0 z-10 bg-surface',
+          'grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6',
+          scrollWholeContent && 'sticky top-0 z-10 bg-surface',
         )}
       >
         {TABS.map((tab, index) => {
@@ -147,124 +154,138 @@ function PersonDetailTabs({
         })}
       </div>
 
-      <ProfileTabPanel tabsId={tabsId} tab="history" activeTab={activeTab}>
-        <ProjectHistorySection history={detail.history} />
-      </ProfileTabPanel>
+      <section
+        ref={scrollRegionRef}
+        aria-label="프로필 상세 내용"
+        className={cn(
+          '-mx-2 px-2 pb-1',
+          scrollWholeContent
+            ? 'shrink-0'
+            : 'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain',
+        )}
+      >
+        <ProfileTabPanel tabsId={tabsId} tab="history" activeTab={activeTab}>
+          <ProjectHistorySection history={detail.history} />
+        </ProfileTabPanel>
 
-      <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
-        <div className="flex flex-col gap-5 py-1">
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
-            {detail.skills.length > 0 ? (
-              <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
-                {detail.skills.map((skill) => (
-                  <li
-                    key={skill}
-                    className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
-                  >
-                    {skill}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
-            )}
-          </section>
+        <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
+          <div className="flex flex-col gap-5 py-1">
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
+              {detail.skills.length > 0 ? (
+                <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
+                  {detail.skills.map((skill) => (
+                    <li
+                      key={skill}
+                      className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
+                    >
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
+              )}
+            </section>
 
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">주요 고객사 ({detail.clients.length})</h3>
-            {detail.clients.length > 0 ? (
-              <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
-                {detail.clients.map((client) => (
-                  <li
-                    key={client}
-                    className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
-                  >
-                    {client}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
-            )}
-          </section>
-        </div>
-      </ProfileTabPanel>
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">
+                주요 고객사 ({detail.clients.length})
+              </h3>
+              {detail.clients.length > 0 ? (
+                <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
+                  {detail.clients.map((client) => (
+                    <li
+                      key={client}
+                      className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
+                    >
+                      {client}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
+              )}
+            </section>
+          </div>
+        </ProfileTabPanel>
 
-      <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
-        <div className="flex flex-col gap-5 py-1">
-          <section className="flex flex-col gap-2.5">
+        <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
+          <div className="flex flex-col gap-5 py-1">
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">
+                자격증
+                {(detail.profileAvailable || detail.certifications.length > 0) &&
+                  ` (${detail.certifications.length})`}
+              </h3>
+              {detail.certifications.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {detail.certifications.map((cert, idx) => (
+                    <li
+                      key={`${cert.name}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                    >
+                      <span className="font-medium text-primary">{cert.name}</span>
+                      <span className="text-placeholder">
+                        {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">
+                  {detail.profileAvailable
+                    ? '등록된 자격증 정보가 없어요.'
+                    : '자격증 정보를 확인할 수 없어요.'}
+                </p>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">전문활동</h3>
+              {detail.expertActivities?.trim() ? (
+                <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small wrap-anywhere whitespace-pre-wrap text-primary">
+                  {detail.expertActivities}
+                </p>
+              ) : (
+                <p className="text-small text-placeholder">
+                  {detail.profileAvailable
+                    ? '등록된 전문활동이 없어요.'
+                    : '전문활동 정보를 확인할 수 없어요.'}
+                </p>
+              )}
+            </section>
+          </div>
+        </ProfileTabPanel>
+
+        <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
+          <div className="flex flex-col gap-2.5 py-1">
             <h3 className="text-body-medium text-primary">
-              자격증
-              {(detail.profileAvailable || detail.certifications.length > 0) &&
-                ` (${detail.certifications.length})`}
+              포상
+              {(detail.profileAvailable || detail.awards.length > 0) &&
+                ` (${detail.awards.length})`}
             </h3>
-            {detail.certifications.length > 0 ? (
+            {detail.awards.length > 0 ? (
               <ul className="flex flex-col gap-2">
-                {detail.certifications.map((cert, idx) => (
+                {detail.awards.map((award, idx) => (
                   <li
-                    key={`${cert.name}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                    key={idx}
+                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
                   >
-                    <span className="font-medium text-primary">{cert.name}</span>
-                    <span className="text-placeholder">
-                      {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
-                    </span>
+                    {award}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="text-small text-placeholder">
                 {detail.profileAvailable
-                  ? '등록된 자격증 정보가 없어요.'
-                  : '자격증 정보를 확인할 수 없어요.'}
+                  ? '등록된 포상 이력이 없어요.'
+                  : '포상 정보를 확인할 수 없어요.'}
               </p>
             )}
-          </section>
-
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">전문활동</h3>
-            {detail.expertActivities?.trim() ? (
-              <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small wrap-anywhere whitespace-pre-wrap text-primary">
-                {detail.expertActivities}
-              </p>
-            ) : (
-              <p className="text-small text-placeholder">
-                {detail.profileAvailable
-                  ? '등록된 전문활동이 없어요.'
-                  : '전문활동 정보를 확인할 수 없어요.'}
-              </p>
-            )}
-          </section>
-        </div>
-      </ProfileTabPanel>
-
-      <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
-        <div className="flex flex-col gap-2.5 py-1">
-          <h3 className="text-body-medium text-primary">
-            포상
-            {(detail.profileAvailable || detail.awards.length > 0) && ` (${detail.awards.length})`}
-          </h3>
-          {detail.awards.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {detail.awards.map((award, idx) => (
-                <li
-                  key={idx}
-                  className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
-                >
-                  {award}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-small text-placeholder">
-              {detail.profileAvailable
-                ? '등록된 포상 이력이 없어요.'
-                : '포상 정보를 확인할 수 없어요.'}
-            </p>
-          )}
-        </div>
-      </ProfileTabPanel>
+          </div>
+        </ProfileTabPanel>
+      </section>
     </div>
   )
 }
@@ -298,12 +319,13 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
   function showTabStart() {
     const content = contentRef.current
     const tabsRegion = tabsRegionRef.current
+    const tabList = tabListRef.current
     if (!content || !tabsRegion) return
 
     if (scrollWholeContent) {
       // 고정된 탭 바 대신 탭 영역의 원래 위치를 기준으로 되돌아갑니다.
-      const aboveViewport =
-        content.getBoundingClientRect().top - tabsRegion.getBoundingClientRect().top
+      const anchor = tabList?.parentElement ?? tabsRegion
+      const aboveViewport = content.getBoundingClientRect().top - anchor.getBoundingClientRect().top
       if (aboveViewport > 0) content.scrollTop -= aboveViewport
     } else {
       tabsRegion.scrollTop = 0
@@ -321,23 +343,13 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
       <div ref={profileRef} className="shrink-0 pb-5">
         <DetailProfile detail={detail} nameId={nameId} />
       </div>
-      <section
-        ref={tabsRegionRef}
-        aria-label="프로필 상세 내용"
-        className={cn(
-          '-mx-2 px-2 pb-1',
-          scrollWholeContent
-            ? 'shrink-0'
-            : 'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain',
-        )}
-      >
-        <PersonDetailTabs
-          detail={detail}
-          tabListRef={tabListRef}
-          stickyTabList={scrollWholeContent}
-          onTabChange={showTabStart}
-        />
-      </section>
+      <PersonDetailTabs
+        detail={detail}
+        tabListRef={tabListRef}
+        scrollRegionRef={tabsRegionRef}
+        scrollWholeContent={scrollWholeContent}
+        onTabChange={showTabStart}
+      />
     </div>
   )
 }
