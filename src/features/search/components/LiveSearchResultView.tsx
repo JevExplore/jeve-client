@@ -79,7 +79,6 @@ function summarizeSavedStep(step: ReplayStep): TurnHistoryEntry {
 /** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
 export interface GraphTurnProps extends GraphFollowUp {
   turn: SearchTurn
-  totalLabel: string
   /** 질문 기록 상자: 이 세션의 단계들. 고르면 그 단계 탭으로 감 */
   turnHistory: {
     entries: TurnHistoryEntry[]
@@ -238,7 +237,6 @@ export default function LiveSearchResultView({
   const rows = response.rows ?? []
   const notes = response.notes ?? []
   const followUps = response.followUps ?? []
-  const totalLabel = formatTotalBadge(response)
   // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
   const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS
   const earlierCount = earlierQuestions.length
@@ -557,7 +555,6 @@ export default function LiveSearchResultView({
             // 단계마다 그래프 탐색 상태를 새로
             key={`${session.key}:${currentTurn.response.sessionId}`}
             turn={currentTurn}
-            totalLabel={totalLabel}
             onAsk={askFromGraph}
             asking={pending}
             turnHistory={{

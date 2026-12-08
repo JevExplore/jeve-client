@@ -31,8 +31,6 @@ interface SearchResultViewProps {
   /** 처음 물어본 시각 (질문 기록 첫 줄). 예전 검색을 다시 열어도 그때 시각 */
   askedAt: string
   result: SearchResult
-  /** 서버 전체 건수 기준 배지 문구 (예: 결과 230명 · 100명 이상) */
-  totalLabel?: string
   /** LiveSearchResultView 안에 포함될 때 바깥 여백 중복 제거 · 검색 notes는 바깥에서 표시 */
   embedded?: boolean
   /**
@@ -69,7 +67,6 @@ export default function SearchResultView({
   question,
   askedAt,
   result,
-  totalLabel,
   embedded = false,
   onAsk,
   asking = false,
@@ -171,8 +168,9 @@ export default function SearchResultView({
     ),
   ]
 
-  // 질문 기록: 처음 검색 (전체 결과 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
-  const countSummary = totalLabel ?? `${people.length}명`
+  // 질문 기록: 처음 검색 (결과 인물 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
+  // 명수는 머리 배지 · 결과 인물 버튼과 같은 people.length (서버 total은 people에 다 안 담길 수 있음)
+  const countSummary = `${people.length}명`
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
       {
@@ -251,7 +249,6 @@ export default function SearchResultView({
             <ResultHeader
               title={question}
               count={people.length}
-              countLabel={totalLabel}
               criteria={criteria}
               scope={scope || undefined}
             />
