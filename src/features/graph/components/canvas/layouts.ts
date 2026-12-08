@@ -2,7 +2,13 @@ import cytoscape, { type Core, type Layouts, type NodeCollection } from 'cytosca
 import fcose from 'cytoscape-fcose'
 import type { ELK } from 'elkjs/lib/elk.bundled.js'
 
-import { CARD_SIZE, COLUMN, COLUMN_LABEL, WORKED_WITH_LABEL } from '../../constants'
+import {
+  CARD_SIZE,
+  COLUMN,
+  COLUMN_LABEL,
+  FOCUS_SCALE_MAX,
+  WORKED_WITH_LABEL,
+} from '../../constants'
 import type { NodeKind } from '../../types'
 
 cytoscape.use(fcose)
@@ -194,8 +200,11 @@ export function currentPositions(cy: Core): Map<string, Point> {
 const CARD_GAP = 16
 /** 자유 배치에서 관계 라벨이 있는 선으로 연결된 두 카드 사이 최소 틈 (축소 상태에서도 역할 글자가 가려지지 않게) */
 export const LABEL_EDGE_GAP = 108
-/** 줄 배치에서 '협업' 두 글자 선으로 이어진 카드 사이 틈 (같은 줄 옆 사람끼리) */
-export const ROW_LABEL_EDGE_GAP = 36
+/**
+ * 줄 배치에서 '협업' 두 글자 선으로 이어진 카드 사이 틈 (같은 줄 옆 사람끼리)
+ * 축소 화면에서 두 사람이 다 강조돼 커져도(FOCUS_SCALE_MAX) '협업'이 가려지지 않게 커지는 폭만큼 더 둠
+ */
+export const ROW_LABEL_EDGE_GAP = 36 + CARD_SIZE.person[0] * (FOCUS_SCALE_MAX - 1)
 
 /**
  * 선 이름이 가려지지 않게 두 카드 사이에 둘 틈. 이름 없는 선 · 기술 선은 undefined
