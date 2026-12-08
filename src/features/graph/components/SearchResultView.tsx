@@ -14,6 +14,7 @@ import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
 import GraphPanel from './panel/GraphPanel'
 import GraphBackButton from './panel/GraphBackButton'
+import GraphExpandToggle from './panel/GraphExpandToggle'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
@@ -83,6 +84,8 @@ export default function SearchResultView({
   const [tidyKey, setTidyKey] = useState(0)
   // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
   const [layerFocused, setLayerFocused] = useState(false)
+  // 켜져 있을 때만 노드 클릭 시 이웃을 펼침 (기본 꺼짐: 클릭 시 선택 · 강조만)
+  const [expandMode, setExpandMode] = useState(false)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
   const [panelToggled, setPanelToggled] = useState(false)
   const hovered = useHoveredNode()
@@ -281,6 +284,7 @@ export default function SearchResultView({
               explorer={explorer}
               hover={hovered}
               mode={mode}
+              expandMode={expandMode}
               tidyKey={tidyKey}
               onLayerFocusChange={setLayerFocused}
               people={people}
@@ -304,8 +308,10 @@ export default function SearchResultView({
               onClearFilter={resetFilter}
             />
           }
+          inputNotice={explorer.expandNotice}
           inputAction={
             <div className="flex items-center gap-2">
+              <GraphExpandToggle active={expandMode} onToggle={() => setExpandMode((on) => !on)} />
               <GraphBackButton
                 canGoBack={explorer.canGoBack}
                 onBack={() => {
@@ -355,6 +361,7 @@ export default function SearchResultView({
                 onReset={resetFilter}
                 offCount={offCount}
                 facets={explorer.facets}
+                periodYears={explorer.periodYears}
               />
             }
             people={

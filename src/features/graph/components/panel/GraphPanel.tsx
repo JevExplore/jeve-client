@@ -14,8 +14,10 @@ interface GraphPanelProps {
   canvas: ReactNode
   /** 왼쪽 아래 배치 (자유 · 열) */
   toolbar: ReactNode
-  /** 후속 질문 입력창 오른쪽 (처음으로) */
+  /** 후속 질문 입력창 오른쪽 (펼치기 · 뒤로 · 처음으로) */
   inputAction?: ReactNode
+  /** 후속 질문 입력창 위 가운데에 짧게 띄우는 안내 (예: 더 펼칠 연결이 없어요) */
+  inputNotice?: string | null
   /** 결과 안에서 다시 묻기 */
   onAsk: (question: string) => boolean
   /** 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시) */
@@ -34,6 +36,7 @@ export default function GraphPanel({
   canvas,
   toolbar,
   inputAction,
+  inputNotice = null,
   onAsk,
   asking = false,
   askDisabledHint,
@@ -90,6 +93,14 @@ export default function GraphPanel({
             양옆 23rem은 왼쪽 도구 모음(배치 · 정렬 · 근거만 보기), 오른쪽 뒤로 · 처음으로 · 확대 버튼 자리 */}
         {/* 질문 기록이 열려도 흐림 막(z-10) 위에 있게 z-20 */}
         <div className="relative z-20 flex w-full flex-col items-center gap-2.5 *:pointer-events-auto @5xl:absolute @5xl:bottom-0 @5xl:left-1/2 @5xl:w-140 @5xl:max-w-[calc(100%-46rem)] @5xl:-translate-x-1/2">
+          {inputNotice && (
+            <p
+              role="status"
+              className="pointer-events-none! rounded-full border border-focus bg-selected px-4 py-1.5 text-small-strong whitespace-nowrap text-on-brand shadow-popover select-none"
+            >
+              {inputNotice}
+            </p>
+          )}
           <div className="relative flex w-full items-center gap-2">
             <FollowUpInput
               onAsk={onAsk}

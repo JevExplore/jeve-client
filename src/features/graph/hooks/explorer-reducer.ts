@@ -122,12 +122,14 @@ type ExplorerAction =
       id: string | null
       reveal?: boolean
       openClusterHub?: string
+      /** 그래프 캔버스에서 직접 노드를 눌렀을 때(근거만 보기가 아니면 후속 질문 강조 해제) */
+      clearQuery?: boolean
       /** 묶음을 함께 열 때 뒤로 가기에 남길 지금 필터 */
       filter?: GraphFilter
     }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
-  | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
+  /** repeated: 그래프에서 방금 누른 노드를 또 누름. reveal: false면 직후 expanded에서 한 번만 화면 맞춤 */
+  | { type: 'pick'; id: string; repeated?: boolean; reveal?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
   | { type: 'expanded'; id: string; neighbors: NeighborsResult }
@@ -288,6 +290,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         ...state,
         selectedId: action.id,
         selectedCluster: null,
+        query: action.clearQuery && !state.pathOnly ? null : state.query,
         openClusters,
         revealVersion:
           action.reveal || action.openClusterHub ? state.revealVersion + 1 : state.revealVersion,
@@ -325,7 +328,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         selectedCluster: null,
         // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
         query: state.pathOnly ? state.query : null,
-        revealVersion: state.revealVersion + 1,
+        revealVersion: action.reveal === false ? state.revealVersion : state.revealVersion + 1,
         opened: openFor(state, action.id),
         back: pushBack(state, action.filter),
       }

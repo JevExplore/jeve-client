@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { queryGraph } from '@/api/graph'
@@ -17,6 +17,7 @@ import { collectScopedPeople } from '../utils/scoped-people'
 import {
   applyGraphFilter,
   facetOptions,
+  periodYears,
   sameGraphFilter,
   splitQueryPeople,
 } from '../utils/graph-filter'
@@ -53,6 +54,14 @@ export function useGraphExplorer(
   const queryTicketRef = useRef(0)
   // 진행 중인 이웃 조회 토큰 — 같은 노드 연타 중복을 막고, 처음으로 · 뒤로 가기 · 접기 시 해당 토큰만 지워 늦은 응답을 버림
   const pendingNeighborsRef = useRef<Map<string, symbol>>(new Map())
+  // 펼치기 모드에서 더 펼칠 연결이 없거나 필터에 모두 가려졌을 때 짧게 띄우는 안내
+  const [expandNotice, setExpandNotice] = useState<string | null>(null)
+  const expandNoticeTimerRef = useRef(0)
+  const showExpandNotice = (message: string) => {
+    window.clearTimeout(expandNoticeTimerRef.current)
+    setExpandNotice(message)
+    expandNoticeTimerRef.current = window.setTimeout(() => setExpandNotice(null), 2400)
+  }
   // 그래프에서 다시 묻기는 에이전트(LLM)를 부르는 느린 요청이라, 답이 오기 전에는 다시 보내지 않음 (서버 작업 중복 방지).
   // 그래프가 내려가면(다른 단계 탭 · 화면 이동) 진행 중 요청을 취소해서 다시 올라온 그래프가 같은 질문을 또 보내지 않게
   const [queryPending, setQueryPending] = useState(false)
@@ -62,6 +71,7 @@ export function useGraphExplorer(
     return () => {
       queryGate.cancel()
       pending.clear()
+      window.clearTimeout(expandNoticeTimerRef.current)
     }
   }, [queryGate])
 
@@ -85,11 +95,17 @@ export function useGraphExplorer(
     return { nodes, edges }
   }, [state.visible, state.visibleEdges, state.nodes, state.edges])
   const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
+  const years = useMemo(() => periodYears(expanded.nodes, expanded.edges), [expanded])
   const applied = useMemo(
     () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
     [expanded, filter, resultIds],
   )
   const { hiddenNodes, hiddenEdges, dimmed } = applied
+  // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
+  const latestRef = useRef({ state, expanded, filter, resultIds })
+  useLayoutEffect(() => {
+    latestRef.current = { state, expanded, filter, resultIds }
+  })
 
   // 필터, 그리고 검색 근거만 보기(질의 중이면 그 답)까지 거친 노드 · 선
   const shown = useMemo(() => {
@@ -359,6 +375,7 @@ export function useGraphExplorer(
     // 답을 버리는 지점에서는 기다리던 다시 묻기도 취소 — 안 하면 버린 답이 올 때까지 새 질문이 조용히 막힘
     queryGate.cancel()
     pendingNeighborsRef.current.clear()
+    setExpandNotice(null)
     dispatch({ type: 'reset', graph: result.graph })
   }
   // 이미 보이는 노드 사이에 선만 펼쳐진 경우도 처음 그래프와 다름
@@ -398,6 +415,8 @@ export function useGraphExplorer(
     edges,
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
+    /** 기간 필터 드롭다운에 쓸 연도 목록 (최신 순) */
+    periodYears: years,
     selectedId: selected,
     /** 마우스를 올린 사람이 그래프에 그려진 자리 (묶여 있으면 그 묶음 카드) — 말풍선 위치 */
     hoveredNodeId: hovered,
@@ -411,6 +430,8 @@ export function useGraphExplorer(
     failedMessage: state.last.type === 'failed' ? state.last.message : null,
     /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
     queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
+    /** 펼치기 모드에서 더 펼칠 연결이 없을 때 짧게 띄우는 안내 */
+    expandNotice,
     /** 지금 강조 중인 질의 */
     query: visibleQuery,
     /** 그래프에서 다시 묻기 답을 기다리는 중 (보내기 버튼 진행 표시 · 중복 제출 막기) */
@@ -425,8 +446,8 @@ export function useGraphExplorer(
     fitKey: state.queryVersion + state.revealVersion,
     /** '처음으로'를 누를 때마다 바뀜 — 2.5D의 층 집중 보기 해제용 */
     resetKey: state.resetVersion,
-    /** 그래프에서 노드를 누름 — 묶음 카드면 해당 그룹을 펼치고, 일반 노드면 고르고 이웃을 펼침 */
-    pick: (id: string, repeated = false) => {
+    /** 그래프에서 노드를 누름 — 묶음 카드는 바로 열고, 일반 노드는 expand=true(펼치기 모드)일 때만 이웃 펼침 */
+    tap: (id: string, options?: { expand?: boolean }) => {
       const cluster = collapsed.clusters.get(id)
       if (cluster) {
         dispatch({
@@ -440,22 +461,76 @@ export function useGraphExplorer(
         })
         return
       }
+      if (!options?.expand) {
+        dispatch({ type: 'select', id, clearQuery: true })
+        return
+      }
       queryTicketRef.current++
       queryGate.cancel()
-      dispatch({ type: 'pick', id, repeated, filter })
+      // 접혀 있는 사업 단계가 로컬에 있으면 바로 펼침
+      const opensLocalPhases =
+        state.nodes.get(id)?.kind === 'program' &&
+        !state.opened.has(id) &&
+        shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === id)
+      // 화면 맞춤은 응답 뒤 한 번만 (바로 맞추고 expanded에서 또 맞추면 2D 배치 애니메이션 중에 카메라가 튐)
+      if (opensLocalPhases) {
+        dispatch({ type: 'pick', id, filter, reveal: false })
+      } else {
+        dispatch({ type: 'select', id, clearQuery: true })
+      }
       const pending = pendingNeighborsRef.current
       if (pending.has(id)) return
       const token = Symbol()
       pending.set(id, token)
       const isCurrent = () => pending.get(id) === token
       const name = state.nodes.get(id)?.name ?? ''
+      // 응답으로 expanded를 보내지 않았으면, 로컬로 연 사업 단계가 보이게 직접 한 번 맞춤
+      let expandedSent = false
       void request(
         queryClient.fetchQuery(graphQueries.neighbors(querySession, id)),
-        (neighbors) => dispatch({ type: 'expanded', id, neighbors }),
+        (neighbors) => {
+          const latest = latestRef.current
+          const newNodes = neighbors.nodes.filter((n) => !latest.state.visible.has(n.id))
+          const newEdges = neighbors.edges.filter((e) => !latest.state.visibleEdges.has(e.id))
+          if (newNodes.length === 0 && newEdges.length === 0) {
+            if (!opensLocalPhases) showExpandNotice('더 펼칠 연결이 없어요')
+            return
+          }
+          // 현재 필터(기간 · 역할 등)에 전부 가려져 화면에 하나도 안 나올 연결이면 펼치지 않고 안내만 표시
+          const mergedNodes = [...latest.expanded.nodes, ...newNodes]
+          const mergedEdges = [...latest.expanded.edges, ...newEdges]
+          const previewFilter = applyGraphFilter(
+            mergedNodes,
+            mergedEdges,
+            latest.filter,
+            latest.resultIds,
+          )
+          const hasVisibleNew =
+            newNodes.some((n) => !previewFilter.hiddenNodes.has(n.id)) ||
+            newEdges.some(
+              (e) =>
+                !previewFilter.hiddenEdges.has(e.id) &&
+                !previewFilter.hiddenNodes.has(e.source) &&
+                !previewFilter.hiddenNodes.has(e.target),
+            )
+          if (!hasVisibleNew) {
+            if (!opensLocalPhases) showExpandNotice('현재 필터에 맞는 새 연결이 없어요')
+            return
+          }
+          if (!opensLocalPhases) {
+            dispatch({ type: 'pick', id, filter: latest.filter, reveal: false })
+          }
+          dispatch({ type: 'expanded', id, neighbors })
+          expandedSent = true
+        },
         `${name}의 연결을 불러오지 못했어요.`,
         isCurrent,
       ).finally(() => {
-        if (isCurrent()) pending.delete(id)
+        if (!isCurrent()) return
+        pending.delete(id)
+        if (opensLocalPhases && !expandedSent && latestRef.current.state.selectedId === id) {
+          dispatch({ type: 'select', id, reveal: true })
+        }
       })
     },
     /** 펼치지 않고 고르기만 (아래 카드 · 결과 목록) · null이면 고른 것을 풂. 묶인 사람이면 그 묶음을 함께 엶 */
@@ -507,6 +582,7 @@ export function useGraphExplorer(
       queryTicketRef.current++
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
+      setExpandNotice(null)
       dispatch({ type: 'back' })
       return previous?.filter ?? null
     },
@@ -520,6 +596,7 @@ export function useGraphExplorer(
       const pending = pendingNeighborsRef.current
       pending.delete(id)
       for (const removedId of removedNodes) pending.delete(removedId)
+      setExpandNotice(null)
       // 연 사업을 접을 때는 초기 결과에 남아 있는 단계 프로젝트의 늦은 응답이 사업을 다시 열지 않게 취소
       // (IN_PROGRAM 선이 아직 들어오기 전일 수도 있어 프로젝트의 attrs.program도 함께 확인)
       if (state.opened.has(id)) {
@@ -577,6 +654,7 @@ export function useGraphExplorer(
       // 아직 안 온 질의 · 이웃 펼치기 응답이 되돌린 그래프에 섞이지 않게 (처음으로와 같이 그 전 요청을 모두 버림)
       queryGate.cancel()
       pendingNeighborsRef.current.clear()
+      setExpandNotice(null)
       dispatch({ type: 'restore', turn, filter })
     },
   }

@@ -30,8 +30,8 @@ interface GraphCanvasProps {
   tidyKey: number
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
-  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
-  collapseId?: string | null
+  /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
+  collapseNodeId?: string | null
   onCollapse?: () => void
   /** 화면 읽기 도구용 그래프 요약 */
   'aria-label': string
@@ -58,7 +58,7 @@ export default function GraphCanvas({
   fitKey,
   tidyKey,
   renderTooltip,
-  collapseId = null,
+  collapseNodeId = null,
   onCollapse,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
@@ -143,8 +143,8 @@ export default function GraphCanvas({
         </div>
       </div>
 
-      {controller && collapseId && onCollapse && (
-        <AnchoredCollapse controller={controller} nodeId={collapseId} onCollapse={onCollapse} />
+      {controller && collapseNodeId && onCollapse && (
+        <AnchoredCollapse controller={controller} nodeId={collapseNodeId} onCollapse={onCollapse} />
       )}
 
       {controller && anchorNodeId && tooltip && (

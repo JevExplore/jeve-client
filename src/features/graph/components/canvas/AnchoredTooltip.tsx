@@ -30,7 +30,7 @@ export default function AnchoredTooltip({ controller, nodeId, children }: Anchor
   )
 }
 
-/** 고른 노드 오른쪽에 붙어 다니는 접기 버튼 (말풍선처럼 이동 · 확대 때 이것만 다시 그림) */
+/** 고른 노드 바로 아래 중앙에 붙어 다니는 접기 버튼 (호버로 카드가 가로로 넓어져도 겹치지 않음) */
 export function AnchoredCollapse({
   controller,
   nodeId,
@@ -46,8 +46,8 @@ export function AnchoredCollapse({
   return (
     <CollapseChip
       onCollapse={onCollapse}
-      style={{ left: anchor.right + 6, top: anchor.middle }}
-      className="absolute z-10 -translate-y-1/2"
+      style={{ left: anchor.x, top: anchor.bottom + 8 }}
+      className="absolute z-10 -translate-x-1/2"
     />
   )
 }

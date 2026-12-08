@@ -108,6 +108,39 @@ describe('explorerReducer collapse', () => {
     })
   })
 
+  it('pick(reveal: false)는 뒤로가기 이력만 쌓고 revealVersion을 중복 증가시키지 않음', () => {
+    const initial = initialExplorerState(baseGraph)
+    const picked = explorerReducer(initial, {
+      type: 'pick',
+      id: 'PRJ-1',
+      reveal: false,
+      filter,
+    })
+    expect(picked.selectedId).toBe('PRJ-1')
+    expect(picked.back).toHaveLength(1)
+    expect(picked.revealVersion).toBe(initial.revealVersion)
+
+    const withNew = explorerReducer(picked, {
+      type: 'expanded',
+      id: 'PRJ-1',
+      neighbors: neighbors('PRJ-1', 'S1'),
+    })
+    expect(withNew.revealVersion).toBe(initial.revealVersion + 1)
+  })
+
+  it('캔버스 단순 선택(select + clearQuery)은 펼치기 · 뒤로가기 이력을 쌓지 않음', () => {
+    const initial = initialExplorerState(baseGraph)
+    const selected = explorerReducer(initial, {
+      type: 'select',
+      id: 'PRJ-1',
+      clearQuery: true,
+    })
+    expect(selected.selectedId).toBe('PRJ-1')
+    expect(selected.expansions.size).toBe(0)
+    expect(selected.back).toHaveLength(0)
+    expect(selected.revealVersion).toBe(initial.revealVersion)
+  })
+
   it('펼친 게 없으면 그대로', () => {
     const collapsed = explorerReducer(expanded, { type: 'collapse', id: 'S2', filter })
     expect(collapsed).toBe(expanded)
