@@ -962,15 +962,21 @@ export class LayeredScene {
     this.swallowClick = false
     const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     const id = el?.getAttribute(LAYER_NODE_ATTR)
-    const point = id ? this.current.get(id) : undefined
-    if (!id || !point) return
-    this.finishIntro()
+    if (!el || !id || !this.current.has(id)) return
+    if (this.intro) {
+      // 입장 중에 눌렀으면 카드가 최종 자리로 옮겨 가도 뗄 때 click이 이 카드로 오게 포인터를 잡아 둠
+      if (event.button === 0) el.setPointerCapture(event.pointerId)
+      this.finishIntro()
+      // 끌기 시작점을 최종 카메라 기준으로 재야 첫 이동에서 카드가 튀지 않음
+      this.updateCamera()
+    }
     // 카드 위에서도 오른쪽 · 가운데 · Shift+왼쪽 끌기는 화면 이동으로 처리
     if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
       this.onPointerDown(event)
       return
     }
     if (event.button !== 0) return
+    const point = this.current.get(id)!
     const start = this.hitLayer(event.clientX, event.clientY, point.y)
     this.nodeDrag = {
       id,
@@ -1173,6 +1179,14 @@ export class LayeredScene {
     if (!cameraMoving && !nodesMoving && !this.dirty) return
     this.dirty = false
 
+    this.updateCamera()
+    this.renderer.render(this.scene, this.camera)
+    this.placeOverlay()
+    if (this.view || nodesMoving || this.intro) this.scheduleFrame()
+  }
+
+  /** 카메라를 지금 target · theta · phi · radius 자리로 옮김 */
+  private updateCamera() {
     this.camera.position.set(
       this.target.x + this.radius * Math.sin(this.phi) * Math.cos(this.theta),
       this.target.y + this.radius * Math.cos(this.phi),
@@ -1180,9 +1194,6 @@ export class LayeredScene {
     )
     this.camera.lookAt(this.target)
     this.camera.updateMatrixWorld()
-    this.renderer.render(this.scene, this.camera)
-    this.placeOverlay()
-    if (this.view || nodesMoving || this.intro) this.scheduleFrame()
   }
 
   /** 카드 · 층 이름표 · 말풍선을 화면 좌표로 옮김 (가까운 것은 크고 또렷하게) */
