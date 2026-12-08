@@ -92,7 +92,7 @@ export default function SearchResultView({
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
 
-  const { filter, setFilter, reset: resetFilter } = useResultFilters()
+  const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = useResultFilters()
   const explorer = useGraphExplorer(result, filter, hovered.hoveredId)
   // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
   const offCount = useMemo(() => countOff(filter, explorer.facets), [filter, explorer.facets])
@@ -305,7 +305,7 @@ export default function SearchResultView({
               onTidy={() => setTidyKey((key) => key + 1)}
               status={explorer.status}
               notice={explorer.queryNotice}
-              onClearFilter={resetFilter}
+              onClearFilter={clearFilter}
             />
           }
           inputNotice={explorer.expandNotice}

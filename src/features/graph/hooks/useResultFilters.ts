@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { defaultGraphFilter } from '../utils/graph-filter'
+import { defaultGraphFilter, emptyGraphFilter } from '../utils/graph-filter'
 
 /**
  * 결과 화면 필터 — 처음엔 칩은 다 켜고 기간은 최근 5년. 초기화하면 이 상태로 되돌림
@@ -13,5 +13,7 @@ export function useResultFilters() {
     filter,
     setFilter,
     reset: () => setFilter(defaultGraphFilter()),
+    /** 기간까지 모두 풂 — 답이 전부 필터에 가려졌을 때 '필터 모두 켜기' (기본 기간으로 되돌리면 그대로 가려질 수 있음) */
+    clearAll: () => setFilter(emptyGraphFilter()),
   }
 }
