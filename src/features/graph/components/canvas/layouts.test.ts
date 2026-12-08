@@ -6,6 +6,7 @@ import type { NodeKind } from '../../types'
 import {
   COLUMN_HEAD_SPACE,
   LABEL_EDGE_GAP,
+  ROW_LABEL_EDGE_GAP,
   MAX_ROW_ITEMS,
   packColumns,
   packFreeComponents,
@@ -214,6 +215,9 @@ describe('packColumns', () => {
     expect(rows.map((r) => r.length)).toEqual([4, 4])
     for (const row of rows) {
       expect((Math.min(...row) + Math.max(...row)) / 2).toBeCloseTo(0)
+      // 줄 배치에서는 자유 배치 라벨 간격(108)이 아니라 짧은 줄 간격으로 붙임
+      const xs = [...row].sort((a, b) => a - b)
+      expect(xs[1]! - xs[0]!).toBeCloseTo(CARD_SIZE.person[0] + ROW_LABEL_EDGE_GAP)
     }
   })
 })

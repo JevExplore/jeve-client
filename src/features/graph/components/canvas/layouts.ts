@@ -194,6 +194,8 @@ export function currentPositions(cy: Core): Map<string, Point> {
 const CARD_GAP = 16
 /** 자유 배치에서 관계 라벨이 있는 선으로 연결된 두 카드 사이 최소 틈 (축소 상태에서도 역할 글자가 가려지지 않게) */
 export const LABEL_EDGE_GAP = 108
+/** 줄 배치에서 라벨 선으로 이어진 카드 사이 틈 — 같은 줄 옆 카드끼리라 '협업' 같은 짧은 이름만 들어가면 됨 */
+export const ROW_LABEL_EDGE_GAP = 36
 
 /** 열 이름이 들어갈 자리 (카드 위) */
 export const COLUMN_HEAD_SPACE = 30
@@ -258,8 +260,9 @@ export function separated(
     }
   }
   const labeledNeighbors = precomputedLabeled ?? collectLabeledNeighbors(cy)
+  const labelGap = headRoom ? ROW_LABEL_EDGE_GAP : LABEL_EDGE_GAP
   const gapBetween = (a: Card, b: Card) =>
-    labeledNeighbors.get(a.id)?.has(b.id) ? LABEL_EDGE_GAP : CARD_GAP
+    labeledNeighbors.get(a.id)?.has(b.id) ? labelGap : CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
     const lower = a.y <= b.y ? b : a
     const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
@@ -410,7 +413,7 @@ const BAND_ORDER: NodeKind[] = ['domain', 'client', 'program', 'project', 'perso
  * - 한 줄에 7개가 넘어가면 균형 있게 2줄 이상으로 접음 (예: 8개 → 4+4, 10개 → 5+5)
  * - 각 줄과 모든 층을 x=0 기준으로 중앙 정렬
  * - 위층 연결 평균 위치와 ELK 가로 순서를 왼쪽→오른쪽 열 순으로 유지해 선 꼬임을 줄임
- * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 LABEL_EDGE_GAP으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
+ * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 ROW_LABEL_EDGE_GAP으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
  * @returns 노드 가운데 좌표
  */
 export function packColumns(
@@ -432,7 +435,7 @@ export function packColumns(
     const ids = byKind.get(kind)!
     if (ids.length === 0) continue
     const [w, h] = CARD_SIZE[kind]
-    const gap = kindsWithLabeledEdges.has(kind) ? LABEL_EDGE_GAP : CARD_GAP
+    const gap = kindsWithLabeledEdges.has(kind) ? ROW_LABEL_EDGE_GAP : CARD_GAP
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
