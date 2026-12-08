@@ -53,6 +53,8 @@ const FOCUS_MIN_RADIUS = 720
 const SETTLE = 0.05
 /** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
 const TAP_SLOP = 5
+/** 입장 카메라가 이만큼 진행한 뒤 들어온 맞춤은 입장이 끝난 뒤에 옮김 */
+const LATE_FIT_CAM = 0.85
 
 /** 선 굵기(px) — 고른 노드에 이어진 선(near · nearPath)은 층 판 위에서도 또렷하게 굵힘 */
 const WIDTH = { base: 1.2, path: 1.6, near: 2.8, nearPath: 3 }
@@ -249,6 +251,8 @@ export class LayeredScene {
     goal: CameraPose
     /** 도중에 맞춤이 들어왔을 때 그 순간의 카메라 · 카메라 진행도 (없으면 정면 시작 자리에서 출발) */
     from: { pose: CameraPose; cam: number } | null
+    /** 거의 다 끝났을 때 들어온 맞춤 — 남은 구간이 짧아 튀므로 입장이 끝난 뒤 평소처럼 옮김 */
+    fitAfter: CameraPose | null
   } | null = null
   /** 입장 애니메이션 중 층별 높이 · 카드 · 이름표 진하기 (placeOverlay가 씀) */
   private introLayerY = new Map<LayerId, number>()
@@ -444,6 +448,7 @@ export class LayeredScene {
       start: performance.now(),
       raw: 0,
       from: null,
+      fitAfter: null,
       goal: {
         target: this.target.clone(),
         theta: this.theta,
@@ -514,7 +519,8 @@ export class LayeredScene {
   }
 
   /** 입장 애니메이션을 끝내고 판 · 카드 · 선 · 카메라를 정확히 최종 상태로 */
-  private finishIntro() {
+  /** smooth: 끝까지 재생돼 끝난 경우 — 마지막에 들어온 맞춤으로 부드럽게 옮김 (끊었으면 바로 맞춤) */
+  private finishIntro(smooth = false) {
     const intro = this.intro
     if (!intro) return
     this.intro = null
@@ -543,6 +549,7 @@ export class LayeredScene {
       `[${LAYER_NODE_ATTR}], [${LAYER_LABEL_ATTR}]`,
     )
     for (const el of faded) el.style.opacity = ''
+    if (intro.fitAfter) this.moveCamera(intro.fitAfter, smooth)
     this.invalidate()
   }
 
@@ -906,9 +913,16 @@ export class LayeredScene {
   ) {
     // 입장 도중 맞춤(질의 · 노드 누르기)이 들어오면 끝나는 자리만 바꿈
     if (this.intro) {
-      // 카메라가 이미 움직이기 시작했으면 지금 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
+      const goal = { ...next, target: next.target.clone() }
       const cam = introCamera(this.intro.raw)
-      if (cam > 0) {
+      if (cam >= LATE_FIT_CAM) {
+        this.intro.fitAfter = goal
+        this.invalidate()
+        return
+      }
+      // 이미 시작했으면 지금 카메라 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
+      // 시작 프레임(장면을 열 때 함께 오는 맞춤)이면 새 목표 기준 정면 자리에서 그대로 출발
+      if (this.intro.raw > 0) {
         this.intro.from = {
           pose: {
             target: this.target.clone(),
@@ -919,7 +933,7 @@ export class LayeredScene {
           cam,
         }
       }
-      this.intro.goal = { ...next, target: next.target.clone() }
+      this.intro.goal = goal
       this.invalidate()
       return
     }
@@ -1186,7 +1200,7 @@ export class LayeredScene {
 
     if (this.intro) {
       const raw = Math.min(1, (performance.now() - this.intro.start) / INTRO_DURATION_MS)
-      if (raw >= 1) this.finishIntro()
+      if (raw >= 1) this.finishIntro(true)
       else this.applyIntro(raw)
     }
 
