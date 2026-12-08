@@ -18,15 +18,14 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
   const joinDate = formatDateDots(detail.axStartYear)
   const careerStartDate = formatDateDots(detail.startYear)
   const summaryTitleId = `${nameId}-summary`
-  const summary = detail.summary
-    ?.split(/\r?\n/)
+  const summaryLines = (detail.summary ?? '')
+    .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .join('\n')
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 px-4 py-4 sm:px-6 sm:py-5">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
+    <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-5 sm:p-4 sm:ps-6">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pr-9">
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}
         </h2>
@@ -52,16 +51,16 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
 
       <section
         aria-labelledby={summaryTitleId}
-        className="flex flex-col gap-1.5 border-t border-divider pt-3"
+        className="flex flex-col gap-1.5 border-t border-divider pt-2"
       >
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h3
-            id={summaryTitleId}
-            className="flex items-center gap-1.5 text-small-strong text-primary"
-          >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <h3 id={summaryTitleId} className="text-small-strong text-primary">
+            프로필 요약
+          </h3>
+          <span className="inline-flex items-center gap-1 text-small text-secondary">
             <svg
               aria-hidden="true"
-              className="size-4 shrink-0 text-icon-default"
+              className="size-3.5 shrink-0 text-icon-default"
               viewBox="0 0 24 24"
               fill="none"
             >
@@ -74,14 +73,21 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
                 strokeLinecap="round"
               />
             </svg>
-            프로필 요약
-          </h3>
-          <span className="text-small text-secondary">(AI가 자동으로 생성한 요약입니다)</span>
+            AI가 자동으로 생성한 요약입니다
+          </span>
         </div>
-        {summary ? (
-          <p className="text-body wrap-anywhere break-keep whitespace-pre-line text-primary">
-            {summary}
-          </p>
+        {summaryLines.length > 0 ? (
+          <ul className="flex flex-col gap-1 text-body wrap-anywhere break-keep text-primary">
+            {summaryLines.map((line, index) => (
+              <li key={index} className="flex items-start gap-2">
+                <span
+                  aria-hidden="true"
+                  className="mt-2 size-1.5 shrink-0 rounded-full bg-current text-secondary"
+                />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-small text-secondary">아직 표시할 AI 요약이 없어요.</p>
         )}
