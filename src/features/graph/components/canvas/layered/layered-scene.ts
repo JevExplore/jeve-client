@@ -252,6 +252,7 @@ export class LayeredScene {
   } | null = null
   /** 입장 애니메이션 중 층별 높이 · 카드 · 이름표 진하기 (placeOverlay가 씀) */
   private introLayerY = new Map<LayerId, number>()
+  private introHandled = false
   private introNodeAlpha = new Map<LayerId, number>()
   private introLabelAlpha = new Map<LayerId, number>()
   private readonly batches = {
@@ -425,8 +426,10 @@ export class LayeredScene {
     this.domDirty = true
     this.applyEdgeStyles()
     this.updateEdges()
-    if (first) {
-      this.fit([], false)
+    if (first) this.fit([], false)
+    // 입장은 이 장면이 처음 노드를 받았을 때 한 번만 (빈 결과에서 돌아와도 다시 안 함)
+    if (!this.introHandled && nodes.length > 0) {
+      this.introHandled = true
       this.startIntro()
     }
     this.invalidate()
