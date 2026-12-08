@@ -8,6 +8,7 @@ import {
   edgeLabelGap,
   LABEL_EDGE_GAP,
   ROW_LABEL_EDGE_GAP,
+  ROW_LABEL_TEXT_GAP,
   MAX_ROW_ITEMS,
   packColumns,
   packFreeComponents,
@@ -220,6 +221,29 @@ describe('packColumns', () => {
       const xs = [...row].sort((a, b) => a - b)
       expect(xs[1]! - xs[0]!).toBeCloseTo(CARD_SIZE.person[0] + ROW_LABEL_EDGE_GAP)
     }
+  })
+})
+
+describe('packColumns 협업 틈', () => {
+  it('협업선으로 이어진 옆 카드 사이만 넓히고 나머지는 기본 틈', () => {
+    const people = ['H0', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']
+    const initial = new Map(people.map((id, i) => [id, { x: i * 200, y: 0 }]))
+    const linked = (a: string, b: string) =>
+      (a === 'H0' && b === 'H1') || (a === 'H1' && b === 'H0') ? ROW_LABEL_EDGE_GAP : undefined
+    const packed = packColumns(
+      initial,
+      () => 'person',
+      () => [],
+      new Map<NodeKind, number>([['person', ROW_LABEL_EDGE_GAP]]),
+      linked,
+    )
+    const xs = people.map((id) => packed.get(id)!.x)
+    const w = CARD_SIZE.person[0]
+    expect(xs[1]! - xs[0]!).toBeCloseTo(w + ROW_LABEL_EDGE_GAP)
+    for (let i = 2; i < xs.length; i++) {
+      expect(xs[i]! - xs[i - 1]!).toBeCloseTo(w + ROW_LABEL_TEXT_GAP)
+    }
+    expect((xs[0]! + xs.at(-1)!) / 2).toBeCloseTo(0)
   })
 })
 

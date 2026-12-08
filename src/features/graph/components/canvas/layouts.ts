@@ -200,11 +200,13 @@ export function currentPositions(cy: Core): Map<string, Point> {
 const CARD_GAP = 16
 /** 자유 배치에서 관계 라벨이 있는 선으로 연결된 두 카드 사이 최소 틈 (축소 상태에서도 역할 글자가 가려지지 않게) */
 export const LABEL_EDGE_GAP = 108
+/** 줄 배치에서 '협업' 선이 있는 줄의 기본 카드 틈 ('협업' 두 글자 자리) */
+export const ROW_LABEL_TEXT_GAP = 36
 /**
- * 줄 배치에서 '협업' 두 글자 선으로 이어진 카드 사이 틈 (같은 줄 옆 사람끼리)
+ * 줄 배치에서 '협업' 두 글자 선으로 실제 이어진 옆 카드 사이 틈 (같은 줄 옆 사람끼리)
  * 축소 화면에서 두 사람이 다 강조돼 커져도(FOCUS_SCALE_MAX) '협업'이 가려지지 않게 커지는 폭만큼 더 둠
  */
-export const ROW_LABEL_EDGE_GAP = 36 + CARD_SIZE.person[0] * (FOCUS_SCALE_MAX - 1)
+export const ROW_LABEL_EDGE_GAP = ROW_LABEL_TEXT_GAP + CARD_SIZE.person[0] * (FOCUS_SCALE_MAX - 1)
 
 /**
  * 선 이름이 가려지지 않게 두 카드 사이에 둘 틈. 이름 없는 선 · 기술 선은 undefined
@@ -415,7 +417,14 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], labelGapByKind)
+  const pairGaps = collectLabeledNeighbors(cy, true)
+  return packColumns(
+    positions,
+    kindOfId,
+    (id) => neighbors.get(id) ?? [],
+    labelGapByKind,
+    (a, b) => pairGaps.get(a)?.get(b),
+  )
 }
 
 /** 줄 배치 한 줄 최대 카드 수 — 7개 초과 시 2줄 이상으로 균형 있게 줄바꿈 */
@@ -430,6 +439,8 @@ const BAND_ORDER: NodeKind[] = ['domain', 'client', 'program', 'project', 'perso
  * - 각 줄과 모든 층을 x=0 기준으로 중앙 정렬
  * - 위층 연결 평균 위치와 ELK 가로 순서를 왼쪽→오른쪽 열 순으로 유지해 선 꼬임을 줄임
  * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 그 선 이름에 맞는 틈(edgeLabelGap)으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
+ *   짧은 '협업'만 있는 줄은 기본 틈(ROW_LABEL_TEXT_GAP)으로 두고, 실제 협업선으로 이어진 옆 카드 사이만 커진 카드 몫까지 벌림
+ * @param pairGapOf 두 카드 사이 선 이름 틈 (없으면 줄 전체를 같은 틈으로)
  * @returns 노드 가운데 좌표
  */
 export function packColumns(
@@ -437,6 +448,7 @@ export function packColumns(
   kindOfId: (id: string) => NodeKind,
   neighborsOf: (id: string) => string[],
   labelGapByKind: ReadonlyMap<NodeKind, number> = new Map(),
+  pairGapOf?: (a: string, b: string) => number | undefined,
 ): Map<string, Point> {
   if (positions.size === 0) return new Map()
   const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
@@ -451,7 +463,10 @@ export function packColumns(
     const ids = byKind.get(kind)!
     if (ids.length === 0) continue
     const [w, h] = CARD_SIZE[kind]
-    const gap = labelGapByKind.get(kind) ?? CARD_GAP
+    const labelGap = labelGapByKind.get(kind)
+    // 쌍별 틈을 알면 '협업'만 있는 줄은 기본 틈으로 두고 아래에서 이어진 쌍만 벌림 (협업선 하나로 줄 전체가 넓어지지 않게)
+    const gap =
+      labelGap === ROW_LABEL_EDGE_GAP && pairGapOf ? ROW_LABEL_TEXT_GAP : (labelGap ?? CARD_GAP)
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
@@ -490,10 +505,28 @@ export function packColumns(
     }
     // 왼쪽 열부터 채워 위층과 같은 방향(좌→우)의 연결이 서로 엇갈리지 않게
     slots.sort((a, b) => a.x - b.x || a.row - b.row)
+    const rows: { id: string; x: number; y: number }[][] = Array.from(
+      { length: rowCount },
+      () => [],
+    )
     ids.forEach((id, index) => {
       const slot = slots[index]!
-      result.set(id, { x: slot.x, y: slot.y })
+      rows[slot.row]!.push({ id, x: slot.x, y: slot.y })
     })
+    for (const row of rows) {
+      row.sort((a, b) => a.x - b.x)
+      if (pairGapOf) {
+        // 옆 카드와 선 이름 틈이 더 필요하면 그 쌍만 벌리고 줄을 다시 가운데로
+        const xs = [0]
+        for (let i = 1; i < row.length; i++) {
+          const pairGap = pairGapOf(row[i - 1]!.id, row[i]!.id) ?? 0
+          xs.push(xs[i - 1]! + w + Math.max(gap, pairGap))
+        }
+        const center = xs.at(-1)! / 2
+        row.forEach((cell, i) => (cell.x = xs[i]! - center))
+      }
+      for (const { id, x, y } of row) result.set(id, { x, y })
+    }
 
     cursorY += rowCount * h + (rowCount - 1) * gap + BAND_GAP
   }
