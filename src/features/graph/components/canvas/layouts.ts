@@ -467,6 +467,8 @@ export function packColumns(
     // 쌍별 틈을 알면 '협업'만 있는 줄은 기본 틈으로 두고 아래에서 이어진 쌍만 벌림 (협업선 하나로 줄 전체가 넓어지지 않게)
     const gap =
       labelGap === ROW_LABEL_EDGE_GAP && pairGapOf ? ROW_LABEL_TEXT_GAP : (labelGap ?? CARD_GAP)
+    // 줄 사이(세로)는 위아래 카드가 협업선으로 이어질 수 있어 후처리(separated)가 요구하는 틈 그대로
+    const rowGapY = labelGap ?? CARD_GAP
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
@@ -494,7 +496,7 @@ export function packColumns(
     for (let row = 0; row < rowCount; row++) {
       const cols = base + (row < extra ? 1 : 0)
       const rowWidth = cols * w + (cols - 1) * gap
-      const y = cursorY + h / 2 + row * (h + gap)
+      const y = cursorY + h / 2 + row * (h + rowGapY)
       for (let col = 0; col < cols; col++) {
         slots.push({
           x: -rowWidth / 2 + col * (w + gap) + w / 2,
@@ -528,7 +530,7 @@ export function packColumns(
       for (const { id, x, y } of row) result.set(id, { x, y })
     }
 
-    cursorY += rowCount * h + (rowCount - 1) * gap + BAND_GAP
+    cursorY += rowCount * h + (rowCount - 1) * rowGapY + BAND_GAP
   }
 
   return result

@@ -203,6 +203,8 @@ describe('packColumns', () => {
       () => 'person',
       () => [],
       new Map<NodeKind, number>([['person', ROW_LABEL_EDGE_GAP]]),
+      // 실제 호출처럼 쌍별 틈도 넘김 — H0 · H1은 같은 열 위아래 줄에 놓임
+      (a, b) => ([a, b].sort().join() === 'H0,H1' ? ROW_LABEL_EDGE_GAP : undefined),
     )
     const settled = separated(cy, packed, undefined, true)
 
@@ -217,9 +219,9 @@ describe('packColumns', () => {
     expect(rows.map((r) => r.length)).toEqual([4, 4])
     for (const row of rows) {
       expect((Math.min(...row) + Math.max(...row)) / 2).toBeCloseTo(0)
-      // 줄 배치에서는 자유 배치 라벨 간격(108)이 아니라 짧은 줄 간격으로 붙임
+      // 줄 배치에서는 자유 배치 라벨 간격(108)이 아니라 짧은 줄 간격으로 붙임 (옆 카드끼리는 협업선이 없어 기본 틈)
       const xs = [...row].sort((a, b) => a - b)
-      expect(xs[1]! - xs[0]!).toBeCloseTo(CARD_SIZE.person[0] + ROW_LABEL_EDGE_GAP)
+      expect(xs[1]! - xs[0]!).toBeCloseTo(CARD_SIZE.person[0] + ROW_LABEL_TEXT_GAP)
     }
   })
 })
