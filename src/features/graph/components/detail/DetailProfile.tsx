@@ -1,3 +1,5 @@
+import { Icon } from '@/common/components'
+
 import type { PersonDetail } from '../../types'
 import { positionLabel } from '../../utils/person-detail'
 
@@ -5,6 +7,7 @@ interface DetailProfileProps {
   detail: PersonDetail
   /** 이름 요소 id (모달 이름으로 읽힘) */
   nameId: string
+  onClose?: () => void
 }
 
 function formatDateDots(iso: string | null | undefined): string | null {
@@ -13,7 +16,7 @@ function formatDateDots(iso: string | null | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed.replaceAll('-', '.') : null
 }
 
-export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
+export default function DetailProfile({ detail, nameId, onClose }: DetailProfileProps) {
   const position = positionLabel(detail)
   const joinDate = formatDateDots(detail.axStartYear)
   const careerStartDate = formatDateDots(detail.startYear)
@@ -24,29 +27,43 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
     .filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 px-4 py-4 sm:px-6 sm:py-5">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
-        <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
-          {detail.name}
-        </h2>
-        <span className="rounded-sm bg-surface px-2 py-0.5 text-small-medium text-secondary">
-          {detail.employeeNo ?? detail.id}
-        </span>
+    <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
+          <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
+            {detail.name}
+          </h2>
+          <span className="rounded-sm bg-surface px-2 py-0.5 text-small-medium text-secondary">
+            {detail.employeeNo ?? detail.id}
+          </span>
 
-        <dl className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-small text-secondary">
-          <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-primary">입사일</dt>
-            <dd>{joinDate ?? '—'}</dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-primary">경력기산일</dt>
-            <dd>
-              {careerStartDate ?? '—'}
-              {detail.years !== null && ` (${detail.years}년)`}
-            </dd>
-          </div>
-        </dl>
-        {position && <span className="text-small-medium text-secondary">{position}</span>}
+          <dl className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-small text-secondary">
+            <div className="flex items-baseline gap-1.5">
+              <dt className="font-semibold text-primary">입사일</dt>
+              <dd>{joinDate ?? '—'}</dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="font-semibold text-primary">경력기산일</dt>
+              <dd>
+                {careerStartDate ?? '—'}
+                {detail.years !== null && ` (${detail.years}년)`}
+              </dd>
+            </div>
+          </dl>
+          {position && <span className="text-small-medium text-secondary">{position}</span>}
+        </div>
+
+        {onClose && (
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            data-autofocus
+            className="shadow-sm flex size-8 shrink-0 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Icon name="x" />
+          </button>
+        )}
       </div>
 
       <section

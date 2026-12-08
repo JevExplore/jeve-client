@@ -292,7 +292,15 @@ function PersonDetailTabs({
 
 const MIN_TAB_PANEL_HEIGHT = 96
 
-function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
+function ProfileContent({
+  detail,
+  nameId,
+  onClose,
+}: {
+  detail: PersonDetail
+  nameId: string
+  onClose: () => void
+}) {
   const contentRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
   const tabsRegionRef = useRef<HTMLElement>(null)
@@ -350,8 +358,8 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
         scrollWholeContent ? 'overflow-y-auto overscroll-y-contain' : 'overflow-hidden',
       )}
     >
-      <div ref={profileRef} className="shrink-0 pb-4">
-        <DetailProfile detail={detail} nameId={nameId} />
+      <div ref={profileRef} className="shrink-0 pb-5">
+        <DetailProfile detail={detail} nameId={nameId} onClose={onClose} />
       </div>
       <PersonDetailTabs
         detail={detail}
@@ -383,31 +391,38 @@ export default function PersonDetailModal({
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
-      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col px-4 pt-3 pb-5 sm:px-7 sm:pt-3.5 sm:pb-6"
+      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col p-5 sm:p-6"
     >
-      <div className="flex shrink-0 items-center justify-end pb-2">
-        <p id={headId} className="sr-only">
-          프로필 상세정보
-        </p>
-        <button
-          type="button"
-          aria-label="닫기"
-          onClick={onClose}
-          data-autofocus
-          className="shadow-sm flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <Icon name="x" />
-        </button>
-      </div>
+      <p id={headId} className="sr-only">
+        프로필 상세정보
+      </p>
 
       {state.status === 'ready' ? (
-        <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
+        <ProfileContent
+          key={state.detail.id}
+          detail={state.detail}
+          nameId={nameId}
+          onClose={onClose}
+        />
       ) : state.status === 'idle' ? null : (
-        <p role="status" className="py-16 text-center text-body text-placeholder">
-          {state.status === 'error'
-            ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
-            : '인물 정보를 불러오는 중이에요.'}
-        </p>
+        <>
+          <div className="flex shrink-0 items-center justify-end">
+            <button
+              type="button"
+              aria-label="닫기"
+              onClick={onClose}
+              data-autofocus
+              className="shadow-sm flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+          <p role="status" className="py-16 text-center text-body text-placeholder">
+            {state.status === 'error'
+              ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
+              : '인물 정보를 불러오는 중이에요.'}
+          </p>
+        </>
       )}
     </Dialog>
   )
