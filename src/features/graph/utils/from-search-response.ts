@@ -98,7 +98,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     notes: response.notes ?? [],
     people,
     resultPersonIds,
-    total: shapeType === 'find' || shapeType === 'top_n' ? (response.total ?? null) : null,
+    personAnswer: shapeType === 'find' || shapeType === 'top_n',
     graph: parsedGraph.data,
   })
   return parsedResult.success ? parsedResult.data : null

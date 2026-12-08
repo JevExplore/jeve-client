@@ -16,18 +16,12 @@ export function summarizeAnswer({ items, graph }: QueryResult) {
 }
 
 /**
- * 그래프 결과 명수 — 서버 전체 수보다 결과 인물(오른쪽 목록)이 적으면 '58명 중 5명', 같거나 모르면 '5명'
- * 결과 인물은 근거 그래프에 든 사람만이라 그래프가 잘리면 전체 수보다 적음 (필터는 목록을 줄이지 않음)
+ * 그래프 결과 인물 요약 — 질문 기록의 지금 보는 검색 단계 줄 ('5명 · 김민수, 이서연, 박지훈 외 2명')
+ * 필터로 숨긴 사람을 뺀 이름만 받음. 다 숨겼으면 결과가 없는 게 아니라 필터에 가려진 것
  */
-export function peopleCount(shown: number, total: number | null) {
-  return total !== null && total > shown ? `${total}명 중 ${shown}명` : `${shown}명`
-}
-
-/** 그래프 결과 인물 요약 — 질문 기록의 지금 보는 검색 단계 줄 ('58명 중 5명 · 김민수, 이서연, 박지훈 외 2명') */
-export function summarizePeople(names: readonly string[], total: number | null) {
-  if (names.length === 0 && !total) return '0명 · 맞는 사람이 없어요'
+export function summarizePeople(names: readonly string[]) {
+  if (names.length === 0) return '0명 · 필터에 모두 가려졌어요'
   const shown = names.slice(0, NAMES_SHOWN)
   const rest = names.length - shown.length
-  const who = shown.length > 0 ? ` · ${shown.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}` : ''
-  return `${peopleCount(names.length, total)}${who}`
+  return `${names.length}명 · ${shown.join(', ')}${rest > 0 ? ` 외 ${rest}명` : ''}`
 }

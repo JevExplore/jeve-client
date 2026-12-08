@@ -126,22 +126,21 @@ describe('graph feature utilities', () => {
     expect(result?.resultPersonIds).toEqual(['V0067'])
   })
 
-  it('keeps the server total for person answers only (badge shows total vs graph people)', () => {
+  it('marks person answers (find · top_n) only, not tables', () => {
     const base = {
       status: 'ready' as const,
-      sessionId: 'sess-total',
+      sessionId: 'sess-shape',
       total: 58,
       context: null,
       people: [],
       evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
     }
-    // people 요약이 비어도 '58명 중 0명'으로 결과가 있다는 걸 알 수 있게 total을 남김
-    expect(toGraphSearchResult({ ...base, shape: { type: 'find' } })?.total).toBe(58)
-    expect(toGraphSearchResult({ ...base, shape: { type: 'top_n' } })?.total).toBe(58)
-    // 표 결과의 total은 행 수라 인물 수로 쓰지 않음
+    expect(toGraphSearchResult({ ...base, shape: { type: 'find' } })?.personAnswer).toBe(true)
+    expect(toGraphSearchResult({ ...base, shape: { type: 'top_n' } })?.personAnswer).toBe(true)
+    // 표 결과는 질문 기록 요약을 결과 인물 수로 덮지 않음
     expect(
-      toGraphSearchResult({ ...base, shape: { type: 'table', kind: 'project' } })?.total,
-    ).toBeNull()
+      toGraphSearchResult({ ...base, shape: { type: 'table', kind: 'project' } })?.personAnswer,
+    ).toBe(false)
   })
 
   it('collects result person ids from people and person rows (dedup), not from non-person tables', () => {
