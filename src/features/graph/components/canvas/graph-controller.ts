@@ -42,9 +42,9 @@ const ZOOM_STEP = 1.25
 /** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
 const NAME_SCALE_MAX = 2
 /** 이보다 축소되면 강조 카드(고른 · 결과 · 이어진)를 키움 */
-const FOCUS_FROM_ZOOM = 0.9
+const FOCUS_FROM_ZOOM = 0.8
 /** 강조 카드를 키우는 한도 (옆 카드와 많이 겹치지 않게) */
-const FOCUS_SCALE_MAX = 1.3
+const FOCUS_SCALE_MAX = 1.15
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
