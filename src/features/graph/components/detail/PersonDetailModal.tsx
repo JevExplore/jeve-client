@@ -118,7 +118,7 @@ function PersonDetailTabs({
         role="tablist"
         aria-label="프로필 상세정보 탭"
         className={cn(
-          'grid shrink-0 grid-cols-[repeat(2,max-content)] justify-end justify-items-end gap-x-4 gap-y-1 border-b border-divider sm:flex sm:flex-wrap sm:gap-x-6',
+          'grid shrink-0 grid-cols-[repeat(2,max-content)] justify-start justify-items-start gap-x-4 gap-y-1 border-b border-divider sm:flex sm:flex-wrap sm:gap-x-6',
           scrollWholeContent && 'sticky top-0 z-10 bg-surface',
         )}
       >
@@ -138,7 +138,7 @@ function PersonDetailTabs({
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => selectTab(tab.id)}
-              className={`relative min-w-0 px-1 pb-2 text-right text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
+              className={`relative min-w-0 px-1 pb-2 text-left text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
