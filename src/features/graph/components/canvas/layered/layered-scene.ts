@@ -156,6 +156,11 @@ class EdgeBatch {
    * progress가 1보다 작으면 가운데 층에 가까운 끝에서 바깥 끝 쪽으로 그만큼만 그림 (입장 애니메이션)
    */
   update(at: (id: string) => Point3 | undefined, progress = 1) {
+    // 아직 뻗기 전이면 버퍼를 채우지 않고 숨기기만 함
+    if (progress <= 0) {
+      this.mesh.visible = false
+      return
+    }
     const points: number[] = []
     const colors: number[] = []
     const src = this.colors
