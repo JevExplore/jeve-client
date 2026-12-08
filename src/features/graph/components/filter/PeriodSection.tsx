@@ -1,7 +1,7 @@
 import { Icon } from '@/common/components'
 
 import type { PeriodFilter } from '../../types'
-import { hasPeriodFilter } from '../../utils/graph-filter'
+import { hasPeriodFilter, recentPeriod } from '../../utils/graph-filter'
 import ToggleChip from '../shared/ToggleChip'
 import FilterSection from './FilterSection'
 
@@ -12,11 +12,8 @@ const PRESETS = [
   { label: '최근 5년', years: 5 },
 ] as const
 
-/** 최근 N년 — 연 단위로 N년 전 1월 ~ 올해 12월 (직접 고르는 연도 드롭다운과 같은 기준) */
-function recentPeriod(years: number): PeriodFilter {
-  const year = new Date().getFullYear()
-  return { from: `${year - years}-01`, to: `${year}-12` }
-}
+/** 2018-06 → 2018.06 */
+const formatMonth = (ym: string | null) => (ym === null ? null : ym.replace('-', '.'))
 
 interface PeriodSectionProps {
   period: PeriodFilter
@@ -43,21 +40,24 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
     onChange(presetYears === null ? { from: null, to: null } : recentPeriod(presetYears))
   }
 
-  // 연도를 직접 고르면 양쪽 경계를 연 단위(1월 · 12월)로 맞춤 — 최근 N년 프리셋의 달이 남아 한 달만 조회되지 않게
-  const fromBound = fromYear ? `${fromYear}-01` : null
-  const toBound = toYear ? `${toYear}-12` : null
-
+  // 직접 고른 쪽만 연 단위(1월 · 12월)로 맞추고, 반대편은 그대로 둠 — 질문에서 온 기간(예: 2018-06 ~ 2018-09)의 달이
+  // 한쪽 연도만 바꿔도 바뀌지 않게. 범위가 뒤집힐 때만 반대편을 같은 해로 맞춤
   const handleFromYear = (nextYear: string) => {
     const nextFrom = nextYear ? `${nextYear}-01` : null
-    const nextTo = nextFrom && toBound && nextFrom > toBound ? `${nextYear}-12` : toBound
+    const nextTo = nextFrom && period.to && nextFrom > period.to ? `${nextYear}-12` : period.to
     onChange({ from: nextFrom, to: nextTo })
   }
 
   const handleToYear = (nextYear: string) => {
     const nextTo = nextYear ? `${nextYear}-12` : null
-    const nextFrom = nextTo && fromBound && fromBound > nextTo ? `${nextYear}-01` : fromBound
+    const nextFrom = nextTo && period.from && period.from > nextTo ? `${nextYear}-01` : period.from
     onChange({ from: nextFrom, to: nextTo })
   }
+
+  // 연 단위(1월 · 12월)가 아닌 경계가 있는지 — 있으면 연도 칸 아래에 실제 범위를 보임
+  const monthBounded =
+    (period.from !== null && !period.from.endsWith('-01')) ||
+    (period.to !== null && !period.to.endsWith('-12'))
 
   // 직접 연도 드롭다운에 현재 선택된 연도가 빠져 있지 않도록 보장
   const optionYears = [
@@ -127,6 +127,12 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
                 ))}
               </select>
             </div>
+            {monthBounded && (
+              // 질문에서 온 기간처럼 달까지 정해져 있으면 연도 칸만으론 안 보여서 실제 범위를 적어 둠
+              <p className="text-caption text-secondary">
+                적용 기간 {formatMonth(period.from) ?? '처음'} ~ {formatMonth(period.to) ?? '현재'}
+              </p>
+            )}
           </>
         )
       }

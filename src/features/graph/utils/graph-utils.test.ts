@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SearchReadyResponse } from '@/api/search'
 
 import type { GraphNode, ProjectHistory } from '../types'
-import { describeLastAction } from './explorer-status'
+import { describeLastAction, queryNotice } from './explorer-status'
 import { toGraphSearchResult } from './from-search-response'
 import { splitQueryPeople } from './graph-filter'
 import { formatPeriod, projectBadge, projectMetaLabel } from './person-detail'
@@ -224,5 +224,16 @@ describe('graph feature utilities', () => {
     expect(formatPeriod(ongoing.period)).toBe('2025.06 – 진행 중')
     expect(projectMetaLabel(preHire)).toBe('입사 전 · PL')
     expect(projectBadge(preHire)).toBe('입사전')
+  })
+})
+
+describe('queryNotice', () => {
+  const none = new Set<string>()
+  it('질의 없이 결과 인물이 전부 필터에 가려지면 알림', () => {
+    expect(queryNotice(null, { hidden: new Set(['A']), dimmed: new Set(['B']) }, ['A', 'B'])).toBe(
+      'results-filtered',
+    )
+    expect(queryNotice(null, { hidden: new Set(['A']), dimmed: none }, ['A', 'B'])).toBeNull()
+    expect(queryNotice(null, { hidden: none, dimmed: none }, [])).toBeNull()
   })
 })
