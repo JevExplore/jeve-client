@@ -29,11 +29,11 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}
         </h2>
-        <span className="rounded-sm bg-surface px-2 py-0.5 text-small-medium text-secondary">
+        <span className="rounded-sm bg-surface px-2 py-0.5 text-body-medium text-secondary">
           {detail.employeeNo ?? detail.id}
         </span>
 
-        <dl className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-small text-secondary">
+        <dl className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-body text-secondary">
           <div className="flex items-baseline gap-1.5">
             <dt className="font-semibold text-primary">입사일</dt>
             <dd>{joinDate ?? '—'}</dd>
@@ -46,7 +46,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
             </dd>
           </div>
         </dl>
-        {position && <span className="text-small-medium text-secondary">{position}</span>}
+        {position && <span className="text-body-medium text-secondary">{position}</span>}
       </div>
 
       <section
@@ -54,13 +54,13 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
         className="flex flex-col gap-1.5 border-t border-divider pt-2"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <h3 id={summaryTitleId} className="text-small-strong text-primary">
+          <h3 id={summaryTitleId} className="text-label-strong text-primary">
             프로필 요약
           </h3>
-          <span className="inline-flex items-center gap-1 text-small text-secondary">
+          <span className="inline-flex items-center gap-1 text-body text-secondary">
             <svg
               aria-hidden="true"
-              className="size-3.5 shrink-0 text-icon-default"
+              className="size-4 shrink-0 text-icon-default"
               viewBox="0 0 24 24"
               fill="none"
             >
@@ -77,7 +77,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
           </span>
         </div>
         {summaryLines.length > 0 ? (
-          <ul className="flex flex-col gap-1 text-body wrap-anywhere break-keep text-primary">
+          <ul className="flex flex-col gap-1 text-body-large wrap-anywhere break-keep text-primary">
             {summaryLines.map((line, index) => (
               <li key={index} className="flex items-start gap-2">
                 <span
@@ -89,7 +89,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
             ))}
           </ul>
         ) : (
-          <p className="text-small text-secondary">아직 표시할 AI 요약이 없어요.</p>
+          <p className="text-body-large text-secondary">아직 표시할 AI 요약이 없어요.</p>
         )}
       </section>
     </div>
