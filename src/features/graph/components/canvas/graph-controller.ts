@@ -43,6 +43,9 @@ const ZOOM_STEP = 1.25
 const NAME_SCALE_MAX = 2
 /** 이보다 축소되면 강조 카드(고른 · 결과 · 이어진)를 키움 */
 const FOCUS_FROM_ZOOM = 0.8
+/** 이 줌에서 강조 카드를 키울 배율 — 0.1 단위, 반올림한 뒤에 한도를 걸어야 1.15가 1.2로 올라가지 않음 */
+const focusScaleAt = (zoom: number) =>
+  Math.min(FOCUS_SCALE_MAX, Math.round(Math.max(1, FOCUS_FROM_ZOOM / zoom) * 10) / 10)
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
@@ -355,13 +358,22 @@ export class GraphController {
     const cy = this.cy
     if (cy.nodes().empty()) return
     const anchorId = scope === 'all' ? null : this.anchorId
-    const viewport = fittedViewport(cy, {
+    const fitOptions = {
       insets: this.insets,
       focusIds: scope === 'all' ? [] : this.focusIds,
       centerOnFocus: anchorId !== null,
       anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
-    })
+    }
+    let viewport = fittedViewport(cy, fitOptions)
+    // 맞춘 줌에서 강조 카드가 커질 크기를 먼저 반영하고 다시 맞춤 — 첫 클릭부터 커진 카드까지 여백 안에 들어오게
+    // (배율이 커지면 줌이 줄기만 해서 두세 번 안에 멈춤)
+    for (let i = 0; i < 3 && Number.isFinite(viewport.zoom) && viewport.zoom > 0; i++) {
+      const scale = focusScaleAt(viewport.zoom)
+      if (scale === this.focusScale) break
+      this.setFocusScale(scale)
+      viewport = fittedViewport(cy, fitOptions)
+    }
     // 패널이 비운 자리보다 작으면(높이 0 등) 맞출 수 없음
     if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) return
     // 전체 맞춤 배율이 기본 축소 한계보다 작으면 한계를 내려서 cytoscape가 배율을 잘라 내지 않게
@@ -704,18 +716,7 @@ export class GraphController {
       this.viewport.style.setProperty('--name-scale', nextNameScale)
     }
     // 많이 축소되면 강조 카드만 키움 — 0.1 단위로 바뀔 때만 (카드 · 누르는 자리 · 선 이름 자리 같이)
-    // 반올림한 뒤에 한도를 걸어야 1.15가 1.2로 올라가지 않음
-    const focusScale = Math.min(
-      FOCUS_SCALE_MAX,
-      Math.round(Math.max(1, FOCUS_FROM_ZOOM / zoom) * 10) / 10,
-    )
-    if (focusScale !== this.focusScale) {
-      this.focusScale = focusScale
-      if (this.applyFocusScale()) {
-        this.labelsDirty = true
-        this.enlargedDirty = true
-      }
-    }
+    this.setFocusScale(focusScaleAt(zoom))
     // 일정 이상 축소되면 작은 보조 줄(코드 · 종류)을 숨겨 제목이 카드 높이를 꽉 채우며 커지게
     const zoomedOut = nameScale > 1.25
     if (zoomedOut !== this.lastZoomedOut) {
@@ -764,6 +765,16 @@ export class GraphController {
     }
     this.version++
     this.listeners.forEach((listener) => listener())
+  }
+
+  /** 강조 카드 배율을 바꾸고 노드 크기 · 카드 · 선 이름 자리를 다시 잡게 표시 */
+  private setFocusScale(scale: number) {
+    if (scale === this.focusScale) return
+    this.focusScale = scale
+    if (this.applyFocusScale()) {
+      this.labelsDirty = true
+      this.enlargedDirty = true
+    }
   }
 
   /** 강조 카드의 Cytoscape 노드 크기를 지금 배율로 (카드 요소는 placeCards가 scale로). 바뀐 게 있으면 true */
