@@ -118,7 +118,7 @@ function PersonDetailTabs({
         role="tablist"
         aria-label="프로필 상세정보 탭"
         className={cn(
-          'grid shrink-0 grid-cols-[repeat(2,max-content)] justify-start justify-items-start gap-x-4 gap-y-1 border-b border-divider ps-4 sm:flex sm:flex-wrap sm:gap-x-6 sm:ps-5',
+          'grid shrink-0 grid-cols-[repeat(2,max-content)] justify-start justify-items-start gap-x-4 gap-y-1 border-b border-divider ps-3 sm:flex sm:flex-wrap sm:gap-x-6 sm:ps-4',
           scrollWholeContent && 'sticky top-0 z-10 bg-surface',
         )}
       >
@@ -169,7 +169,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
-          <div className="flex flex-col gap-5 py-1 ps-5 sm:ps-6">
+          <div className="flex flex-col gap-5 py-1 ps-4 sm:ps-5">
             <section className="flex flex-col gap-2.5">
               <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
               {detail.skills.length > 0 ? (
@@ -211,7 +211,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
-          <div className="flex flex-col gap-5 py-1 ps-5 sm:ps-6">
+          <div className="flex flex-col gap-5 py-1 ps-4 sm:ps-5">
             <section className="flex flex-col gap-2.5">
               <h3 className="text-body-medium text-primary">
                 자격증
@@ -259,7 +259,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
-          <div className="flex flex-col gap-2.5 py-1 ps-5 sm:ps-6">
+          <div className="flex flex-col gap-2.5 py-1 ps-4 sm:ps-5">
             <h3 className="text-body-medium text-primary">
               포상
               {(detail.profileAvailable || detail.awards.length > 0) &&
@@ -350,7 +350,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
           : 'overflow-hidden',
       )}
     >
-      <div ref={profileRef} className="shrink-0 pb-3">
+      <div ref={profileRef} className="shrink-0 pb-5">
         <DetailProfile detail={detail} nameId={nameId} />
       </div>
       <PersonDetailTabs
