@@ -290,6 +290,8 @@ function PersonDetailTabs({
   )
 }
 
+const MIN_TAB_PANEL_HEIGHT = 96
+
 function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -304,8 +306,16 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
     if (!content || !profile || !tabList) return
 
     const measure = () => {
-      // 탭과 아래 내용이 함께 보일 공간이 부족하면 프로필 본문을 한 영역으로 스크롤합니다.
-      setScrollWholeContent(content.clientHeight - profile.offsetHeight < tabList.offsetHeight * 2)
+      if (content.clientHeight === 0) {
+        setScrollWholeContent(false)
+        return
+      }
+      // 탭 바 높이와 탭·본문 간격(gap-4)까지 뺀 뒤 읽을 수 있는 최소 본문 높이가 남지 않으면 전체 스크롤로 전환합니다.
+      const tabsWrapper = tabList.parentElement
+      const tabsGap = tabsWrapper ? parseFloat(getComputedStyle(tabsWrapper).rowGap) || 16 : 16
+      const remainingPanelHeight =
+        content.clientHeight - profile.offsetHeight - tabList.offsetHeight - tabsGap
+      setScrollWholeContent(remainingPanelHeight < MIN_TAB_PANEL_HEIGHT)
     }
     measure()
 
@@ -340,7 +350,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
         scrollWholeContent ? 'overflow-y-auto overscroll-y-contain' : 'overflow-hidden',
       )}
     >
-      <div ref={profileRef} className="shrink-0 pb-5">
+      <div ref={profileRef} className="shrink-0 pb-4">
         <DetailProfile detail={detail} nameId={nameId} />
       </div>
       <PersonDetailTabs
@@ -373,22 +383,20 @@ export default function PersonDetailModal({
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
-      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
+      bodyClassName="relative flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col px-4 pt-5 pb-5 sm:px-7 sm:pt-6 sm:pb-6"
     >
-      <div className="flex shrink-0 items-center justify-between">
-        <p id={headId} className="text-body-medium text-primary">
-          프로필 상세정보
-        </p>
-        <button
-          type="button"
-          aria-label="닫기"
-          onClick={onClose}
-          data-autofocus
-          className="flex size-8 items-center justify-center rounded-full text-icon-default transition-colors hover:bg-subtle hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <Icon name="x" />
-        </button>
-      </div>
+      <p id={headId} className="sr-only">
+        프로필 상세정보
+      </p>
+      <button
+        type="button"
+        aria-label="닫기"
+        onClick={onClose}
+        data-autofocus
+        className="shadow-sm absolute top-3.5 right-3.5 z-20 flex size-9 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-4 sm:right-4"
+      >
+        <Icon name="x" />
+      </button>
 
       {state.status === 'ready' ? (
         <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
