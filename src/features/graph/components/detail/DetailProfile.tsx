@@ -24,7 +24,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
     .filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 sm:p-4">
+    <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-4 sm:p-4 sm:ps-5">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pr-9">
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}

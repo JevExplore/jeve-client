@@ -118,7 +118,7 @@ function PersonDetailTabs({
         role="tablist"
         aria-label="프로필 상세정보 탭"
         className={cn(
-          'grid shrink-0 grid-cols-2 gap-x-2 gap-y-1 border-b border-divider sm:grid-cols-4',
+          'grid shrink-0 grid-cols-[repeat(2,max-content)] justify-end justify-items-end gap-x-4 gap-y-1 border-b border-divider sm:flex sm:flex-wrap sm:gap-x-6',
           scrollWholeContent && 'sticky top-0 z-10 bg-surface',
         )}
       >
@@ -138,7 +138,7 @@ function PersonDetailTabs({
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => selectTab(tab.id)}
-              className={`relative min-w-0 px-1 pb-2 text-center text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
+              className={`relative min-w-0 px-1 pb-2 text-right text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
@@ -394,7 +394,7 @@ export default function PersonDetailModal({
         aria-label="닫기"
         onClick={onClose}
         data-autofocus
-        className="shadow-sm absolute top-3 right-3 z-20 flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-4 sm:right-4"
+        className="shadow-sm absolute top-3.5 right-3.5 z-20 flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-4.5 sm:right-4.5"
       >
         <Icon name="x" />
       </button>
