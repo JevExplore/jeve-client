@@ -16,7 +16,7 @@ function formatDateDots(iso: string | null | undefined): string | null {
 export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
   const position = positionLabel(detail)
   const joinDate = formatDateDots(detail.axStartYear)
-  const careerStartDate = formatDateDots(detail.startYear)
+  const { team, topUsedSkills, primaryDomain } = detail
   const summaryTitleId = `${nameId}-summary`
   const summaryLines = (detail.summary ?? '')
     .split(/\r?\n/)
@@ -36,18 +36,51 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
         <dl className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 text-body text-secondary">
           <div className="flex items-baseline gap-1.5">
             <dt className="font-semibold text-primary">입사일</dt>
-            <dd>{joinDate ?? '—'}</dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-primary">경력기산일</dt>
             <dd>
-              {careerStartDate ?? '—'}
-              {detail.years !== null && ` (${detail.years}년)`}
+              {joinDate ?? '—'}
+              {detail.years !== null && ` (총 경력 ${detail.years}년)`}
             </dd>
           </div>
+          {team && (
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <dt className="shrink-0 font-semibold text-primary">현재 부서</dt>
+              <dd className="wrap-anywhere">{team}</dd>
+            </div>
+          )}
         </dl>
         {position && <span className="text-body-medium text-secondary">{position}</span>}
       </div>
+
+      {(topUsedSkills.length > 0 || primaryDomain) && (
+        <dl className="flex flex-col gap-2 border-t border-divider pt-2 text-body text-primary">
+          {topUsedSkills.length > 0 && (
+            <div className="flex items-start gap-3">
+              <dt className="w-18 shrink-0 pt-0.5 font-semibold">주요 기술</dt>
+              <dd className="min-w-0">
+                <ul aria-label="주요 기술" className="flex flex-wrap gap-1.5">
+                  {topUsedSkills.map((skill) => (
+                    <li
+                      key={skill}
+                      className="rounded-full border border-divider bg-surface px-2.5 py-0.5 text-body-medium wrap-anywhere"
+                    >
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {primaryDomain && (
+            <div className="flex items-baseline gap-3">
+              <dt className="w-18 shrink-0 font-semibold">주 도메인</dt>
+              <dd className="wrap-anywhere">
+                {primaryDomain.name}{' '}
+                <span className="font-semibold tabular-nums">{primaryDomain.projectCount}건</span>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
 
       <section
         aria-labelledby={summaryTitleId}

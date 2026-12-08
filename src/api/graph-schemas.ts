@@ -219,6 +219,11 @@ export const certificationItemSchema = z.object({
 })
 export type CertificationItem = z.infer<typeof certificationItemSchema>
 
+export const primaryDomainSchema = z.object({
+  name: z.string().trim().min(1),
+  projectCount: z.number().int().positive(),
+})
+
 /** 인물 상세 (Figma Person Detail Modal 96:31 + RDS final.person_profile) */
 export const personDetailSchema = z.object({
   id: z.string(),
@@ -246,6 +251,8 @@ export const personDetailSchema = z.object({
   expertActivities: z.string().nullable().default(null),
   awards: z.array(z.string()).default([]),
   skills: z.array(z.string()),
+  topUsedSkills: z.array(z.string()).default([]),
+  primaryDomain: primaryDomainSchema.nullable().default(null),
   /** 검색한 사업에서 한 프로젝트 (최근 순) */
   businessProjects: z.array(projectHistorySchema),
   /** 전체 프로젝트 이력 (최근 순) */

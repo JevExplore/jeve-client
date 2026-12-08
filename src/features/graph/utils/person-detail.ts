@@ -1,8 +1,8 @@
 import type { Period, PersonDetail, ProjectHistory } from '../types'
 
-/** 반도체MES팀 · PM · 직무등급 Master */
-export const positionLabel = ({ team, job, grade }: PersonDetail) =>
-  [team, job, grade && `직무등급 ${grade}`].filter(Boolean).join(' · ')
+/** 직무와 직무등급 표시 */
+export const positionLabel = ({ job, grade }: Pick<PersonDetail, 'job' | 'grade'>) =>
+  [job, grade && `직무등급 ${grade}`].filter(Boolean).join(', ')
 
 /** 경력 · 주 고객사 · 자격 (값이 있는 항목만) */
 export const profileFacts = (detail: PersonDetail) => {
