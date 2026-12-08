@@ -2,7 +2,7 @@ import { memo } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
-import { CARD_SIZE, type CardKind } from '../../../constants'
+import { cardSizeOf, type CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
 import { CARD_ID_ATTR } from '../graph-controller'
 import CardBody from './CardBody'
@@ -41,7 +41,7 @@ const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
  * 자리는 GraphController가 잡음 — 잡기 전에는 숨겨 둠
  */
 function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boolean }) {
-  const [width, height] = CARD_SIZE[node.kind]
+  const [width, height] = cardSizeOf(node.kind, node.name)
   const frame = {
     [CARD_ID_ATTR]: node.id,
     style: { width, height, visibility: 'hidden' as const },

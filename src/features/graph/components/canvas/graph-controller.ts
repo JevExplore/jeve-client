@@ -6,7 +6,7 @@ import cytoscape, {
   type NodeSingular,
 } from 'cytoscape'
 
-import { CARD_SIZE, FOCUS_SCALE_MAX } from '../../constants'
+import { cardSizeOf, FOCUS_SCALE_MAX } from '../../constants'
 import { emphasizedIds, type CanvasEdge, type CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
@@ -204,12 +204,16 @@ export class GraphController {
     let topologyChanged = removed.nonempty()
     cy.batch(() => {
       for (const node of nodes) {
-        if (cy.getElementById(node.id).nonempty()) continue
+        const existing = cy.getElementById(node.id)
+        if (existing.nonempty()) {
+          if (existing.data('name') !== node.name) existing.data('name', node.name)
+          continue
+        }
         topologyChanged = true
         const remembered = this.lastPositions.get(node.id)
         cy.add({
           group: 'nodes',
-          data: { id: node.id, kind: node.kind },
+          data: { id: node.id, kind: node.kind, name: node.name },
           position: remembered ?? this.spawnPoint(node.id, edges),
         })
         if (remembered) restored.push(node.id)
@@ -676,11 +680,17 @@ export class GraphController {
   /** 끄는 카드와 겹치거나 라벨 공간을 침범하는 카드를 덜 겹친 쪽으로 부드럽게 밀어냄 */
   private pushAway(dragged: NodeSingular) {
     const p = dragged.position()
-    const [w, h] = CARD_SIZE[dragged.data('kind') as NodeKind]
+    const [w, h] = cardSizeOf(
+      dragged.data('kind') as NodeKind,
+      dragged.data('name') as string | undefined,
+    )
     this.cy.nodes().forEach((other) => {
       if (other.same(dragged)) return
       const q = other.position()
-      const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
+      const [ow, oh] = cardSizeOf(
+        other.data('kind') as NodeKind,
+        other.data('name') as string | undefined,
+      )
       // 배치(separated)와 같은 기준 — 줄 배치의 '협업' 옆 카드는 좁은 틈 그대로 두고 밀지 않음
       let gap = PUSH_GAP
       dragged.edgesWith(other).forEach((edge) => {
@@ -761,7 +771,10 @@ export class GraphController {
         const node = cy.getElementById(id)
         if (node.empty()) continue
         const p = node.position()
-        const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
+        const [w, h] = cardSizeOf(
+          node.data('kind') as NodeKind,
+          node.data('name') as string | undefined,
+        )
         // scale은 translate 뒤에 둬야 자리는 그대로 두고 카드 가운데 기준으로만 커짐
         const scale = this.enlargedIds.has(id) ? this.focusScale : 1
         const transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)${scale > 1 ? ` scale(${scale})` : ''}`

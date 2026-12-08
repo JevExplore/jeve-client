@@ -33,10 +33,9 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
     >
       <div
         style={{
-          width: hovered ? 'auto' : width,
+          width: 'auto',
           minWidth: width,
           height,
-          maxWidth: 'calc(360px * var(--name-scale, 1))',
         }}
         className={cn(
           'flex shrink-0 items-center justify-center transition-transform duration-150 ease-out',
@@ -50,13 +49,13 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
       >
         <span
           className={cn(
-            'flex size-full min-w-0 items-center justify-center bg-graph-skill-subtle px-5',
+            'flex size-full items-center justify-center bg-graph-skill-subtle px-5',
             HEXAGON,
           )}
         >
           <span
             style={{ fontSize: 'calc(var(--text-title-card) * min(var(--name-scale, 1), 1.5))' }}
-            className="truncate text-title-card leading-none text-primary"
+            className="text-title-card leading-none whitespace-nowrap text-primary"
           >
             {node.name}
           </span>

@@ -1,6 +1,6 @@
 import type { Core, EdgeSingular, NodeSingular, StylesheetJson } from 'cytoscape'
 
-import { CARD_SIZE } from '../../constants'
+import { cardSizeOf } from '../../constants'
 import type { CanvasEdge } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { EDGE_LABEL, labelSizeAt } from './edge-labels'
@@ -72,8 +72,10 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
       style: {
         shape: (node: NodeSingular) => SHAPE[kindOf(node)],
         // 강조 카드를 키우면(GraphController focusScale) 누르는 자리 · 선 끝도 같이 커짐
-        width: (node: NodeSingular) => CARD_SIZE[kindOf(node)][0] * scaleOf(node),
-        height: (node: NodeSingular) => CARD_SIZE[kindOf(node)][1] * scaleOf(node),
+        width: (node: NodeSingular) =>
+          cardSizeOf(kindOf(node), node.data('name') as string | undefined)[0] * scaleOf(node),
+        height: (node: NodeSingular) =>
+          cardSizeOf(kindOf(node), node.data('name') as string | undefined)[1] * scaleOf(node),
         'z-index': (node: NodeSingular) => (scaleOf(node) > 1 ? 10 : 0),
         'background-opacity': 0,
         'border-width': 0,
