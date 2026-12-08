@@ -14,9 +14,9 @@ import { labelSizeAt, placeEdgeLabels } from './edge-labels'
 import { applyEdgeLooks, buildGraphStyle, readLabelFont } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
-  LABEL_EDGE_GAP,
   columnHeads,
   currentPositions,
+  edgeLabelGap,
   elkPositions,
   fcoseLayout,
   packFreeComponents,
@@ -47,8 +47,6 @@ const SPAWN_SPREAD = 120
 const RING_RADIUS = 310
 /** 끄는 카드와 다른 카드 사이에 두는 틈 */
 const PUSH_GAP = 14
-/** 라벨이 있는 선으로 연결된 카드를 끌 때 역할 글자가 보이도록 띄우는 틈 */
-const LABEL_PUSH_GAP = LABEL_EDGE_GAP
 /** 놓은 뒤 겹친 카드가 비켜나는 시간 */
 const SETTLE_MS = 180
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
@@ -647,12 +645,12 @@ export class GraphController {
       if (other.same(dragged)) return
       const q = other.position()
       const [ow, oh] = CARD_SIZE[other.data('kind') as NodeKind]
-      const hasLabeledEdge = dragged.edgesWith(other).some((edge) => {
-        const type = edge.data('type') as string | undefined
-        const label = String(edge.data('label') ?? '').trim()
-        return type !== 'HAS_SKILL' && label.length > 0
+      // 배치(separated)와 같은 기준 — 줄 배치의 '협업' 옆 카드는 좁은 틈 그대로 두고 밀지 않음
+      let gap = PUSH_GAP
+      dragged.edgesWith(other).forEach((edge) => {
+        const labelGap = edgeLabelGap(edge.data('type'), edge.data('label'), this.hasColumns)
+        if (labelGap !== undefined) gap = Math.max(gap, labelGap)
       })
-      const gap = hasLabeledEdge ? LABEL_PUSH_GAP : PUSH_GAP
       const dx = q.x - p.x
       const dy = q.y - p.y
       const overlapX = (w + ow) / 2 + gap - Math.abs(dx)

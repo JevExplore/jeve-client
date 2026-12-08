@@ -115,7 +115,7 @@ export function packFreeComponents(
   }
 
   // 각 무리 내부 겹침 해소 + 가로 화면에서 지나치게 세로로 긴 무리는 90도 눕혀 가로 활용
-  const labeledNeighbors = collectLabeledNeighbors(cy)
+  const labeledNeighbors = collectLabeledNeighbors(cy, false)
   const packed = groups.map((group) => {
     const subset = new Map(group.map((id) => [id, positions.get(id)!]))
     let settled = separated(cy, subset, undefined, false, labeledNeighbors)
@@ -194,8 +194,20 @@ export function currentPositions(cy: Core): Map<string, Point> {
 const CARD_GAP = 16
 /** 자유 배치에서 관계 라벨이 있는 선으로 연결된 두 카드 사이 최소 틈 (축소 상태에서도 역할 글자가 가려지지 않게) */
 export const LABEL_EDGE_GAP = 108
-/** 줄 배치에서 라벨 선으로 이어진 카드 사이 틈 — 같은 줄 옆 카드끼리라 '협업' 같은 짧은 이름만 들어가면 됨 */
+/** 줄 배치에서 '협업' 두 글자 선으로 이어진 카드 사이 틈 (같은 줄 옆 사람끼리) */
 export const ROW_LABEL_EDGE_GAP = 36
+
+/**
+ * 선 이름이 가려지지 않게 두 카드 사이에 둘 틈. 이름 없는 선 · 기술 선은 undefined
+ * 줄 배치의 '협업'만 짧아서 좁게 두고, '협업 · 3명' · 역할 이름처럼 긴 이름은 자유 배치와 같은 틈
+ */
+export function edgeLabelGap(type: unknown, label: unknown, rowLayout: boolean) {
+  const text = String(label ?? '').trim()
+  if (type === 'HAS_SKILL' || text.length === 0) return undefined
+  return rowLayout && type === 'WORKED_WITH' && text === '협업'
+    ? ROW_LABEL_EDGE_GAP
+    : LABEL_EDGE_GAP
+}
 
 /** 열 이름이 들어갈 자리 (카드 위) */
 export const COLUMN_HEAD_SPACE = 30
@@ -209,21 +221,21 @@ const POSITION_EPSILON = 1e-6
  */
 const OVERLAP_SLACK = 0.5
 
-/** 라벨이 붙는 선(HAS_SKILL 제외)으로 연결된 이웃 쌍을 한 번에 수집 */
-function collectLabeledNeighbors(cy: Core): Map<string, Set<string>> {
-  const labeledNeighbors = new Map<string, Set<string>>()
+/** 라벨이 붙는 선(HAS_SKILL 제외)으로 연결된 이웃 쌍과 그 사이 틈을 한 번에 수집 (여러 선이면 큰 쪽) */
+function collectLabeledNeighbors(cy: Core, rowLayout: boolean): Map<string, Map<string, number>> {
+  const labeledNeighbors = new Map<string, Map<string, number>>()
+  const record = (from: string, to: string, gap: number) => {
+    let gaps = labeledNeighbors.get(from)
+    if (!gaps) labeledNeighbors.set(from, (gaps = new Map()))
+    gaps.set(to, Math.max(gaps.get(to) ?? 0, gap))
+  }
   cy.edges().forEach((edge) => {
-    const type = edge.data('type') as string | undefined
-    const label = String(edge.data('label') ?? '').trim()
-    if (type === 'HAS_SKILL' || label.length === 0) return
+    const gap = edgeLabelGap(edge.data('type'), edge.data('label'), rowLayout)
+    if (gap === undefined) return
     const source = edge.source().id()
     const target = edge.target().id()
-    let fromSource = labeledNeighbors.get(source)
-    if (!fromSource) labeledNeighbors.set(source, (fromSource = new Set()))
-    fromSource.add(target)
-    let fromTarget = labeledNeighbors.get(target)
-    if (!fromTarget) labeledNeighbors.set(target, (fromTarget = new Set()))
-    fromTarget.add(source)
+    record(source, target, gap)
+    record(target, source, gap)
   })
   return labeledNeighbors
 }
@@ -239,7 +251,7 @@ export function separated(
   positions: Map<string, Point>,
   movable?: Set<string>,
   headRoom = false,
-  precomputedLabeled?: Map<string, Set<string>>,
+  precomputedLabeled?: Map<string, Map<string, number>>,
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
     const kind = kindOf(cy, id)
@@ -259,10 +271,8 @@ export function separated(
       }
     }
   }
-  const labeledNeighbors = precomputedLabeled ?? collectLabeledNeighbors(cy)
-  const labelGap = headRoom ? ROW_LABEL_EDGE_GAP : LABEL_EDGE_GAP
-  const gapBetween = (a: Card, b: Card) =>
-    labeledNeighbors.get(a.id)?.has(b.id) ? labelGap : CARD_GAP
+  const labeledNeighbors = precomputedLabeled ?? collectLabeledNeighbors(cy, headRoom)
+  const gapBetween = (a: Card, b: Card) => labeledNeighbors.get(a.id)?.get(b.id) ?? CARD_GAP
   const verticalClearance = (a: Card, b: Card) => {
     const lower = a.y <= b.y ? b : a
     const needsHead = a.kind !== b.kind && heads.get(lower.kind) === lower
@@ -355,18 +365,15 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
   })
   // 사람 열을 위층 연결 순으로 모을 때 쓸 이웃 · 같은 종류끼리 라벨 선이 있는 층(예: 사람 간 협업)을 미리 수집
   const neighbors = new Map<string, string[]>()
-  const kindsWithLabeledEdges = new Set<NodeKind>()
+  const labelGapByKind = new Map<NodeKind, number>()
   cy.edges().forEach((e) => {
     const [a, b] = [e.source().id(), e.target().id()]
     neighbors.set(a, [...(neighbors.get(a) ?? []), b])
     neighbors.set(b, [...(neighbors.get(b) ?? []), a])
     const kindA = kindOf(cy, a)
     const kindB = kindOf(cy, b)
-    const type = e.data('type') as string | undefined
-    const label = String(e.data('label') ?? '').trim()
-    if (kindA === kindB && type !== 'HAS_SKILL' && label.length > 0) {
-      kindsWithLabeledEdges.add(kindA)
-    }
+    const gap = kindA === kindB ? edgeLabelGap(e.data('type'), e.data('label'), true) : undefined
+    if (gap !== undefined) labelGapByKind.set(kindA, Math.max(labelGapByKind.get(kindA) ?? 0, gap))
   })
   // 선은 위 줄 → 아래 줄 방향으로 (줄 순서를 거스르지 않게)
   const edges = cy.edges().map((e) => {
@@ -399,7 +406,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], kindsWithLabeledEdges)
+  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], labelGapByKind)
 }
 
 /** 줄 배치 한 줄 최대 카드 수 — 7개 초과 시 2줄 이상으로 균형 있게 줄바꿈 */
@@ -413,14 +420,14 @@ const BAND_ORDER: NodeKind[] = ['domain', 'client', 'program', 'project', 'perso
  * - 한 줄에 7개가 넘어가면 균형 있게 2줄 이상으로 접음 (예: 8개 → 4+4, 10개 → 5+5)
  * - 각 줄과 모든 층을 x=0 기준으로 중앙 정렬
  * - 위층 연결 평균 위치와 ELK 가로 순서를 왼쪽→오른쪽 열 순으로 유지해 선 꼬임을 줄임
- * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 ROW_LABEL_EDGE_GAP으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
+ * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 그 선 이름에 맞는 틈(edgeLabelGap)으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
  * @returns 노드 가운데 좌표
  */
 export function packColumns(
   positions: Map<string, Point>,
   kindOfId: (id: string) => NodeKind,
   neighborsOf: (id: string) => string[],
-  kindsWithLabeledEdges: ReadonlySet<NodeKind> = new Set(),
+  labelGapByKind: ReadonlyMap<NodeKind, number> = new Map(),
 ): Map<string, Point> {
   if (positions.size === 0) return new Map()
   const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
@@ -435,7 +442,7 @@ export function packColumns(
     const ids = byKind.get(kind)!
     if (ids.length === 0) continue
     const [w, h] = CARD_SIZE[kind]
-    const gap = kindsWithLabeledEdges.has(kind) ? ROW_LABEL_EDGE_GAP : CARD_GAP
+    const gap = labelGapByKind.get(kind) ?? CARD_GAP
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
