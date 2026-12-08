@@ -2,7 +2,7 @@ import cytoscape, { type Core, type Layouts, type NodeCollection } from 'cytosca
 import fcose from 'cytoscape-fcose'
 import type { ELK } from 'elkjs/lib/elk.bundled.js'
 
-import { CARD_SIZE, COLUMN, COLUMN_LABEL } from '../../constants'
+import { CARD_SIZE, COLUMN, COLUMN_LABEL, WORKED_WITH_LABEL } from '../../constants'
 import type { NodeKind } from '../../types'
 
 cytoscape.use(fcose)
@@ -204,7 +204,7 @@ export const ROW_LABEL_EDGE_GAP = 36
 export function edgeLabelGap(type: unknown, label: unknown, rowLayout: boolean) {
   const text = String(label ?? '').trim()
   if (type === 'HAS_SKILL' || text.length === 0) return undefined
-  return rowLayout && type === 'WORKED_WITH' && text === '협업'
+  return rowLayout && type === 'WORKED_WITH' && text === WORKED_WITH_LABEL
     ? ROW_LABEL_EDGE_GAP
     : LABEL_EDGE_GAP
 }
