@@ -8,6 +8,7 @@ import {
   MasterAddPanel,
   useCreatingMaster,
   useMasterList,
+  type CreateMasterResult,
 } from '@/features/master'
 
 /** 한 번에 받는 줄 수. 더 있으면 검색어로 좁히게 안내 */
@@ -41,11 +42,12 @@ interface MasterPickerDialogProps {
   /** 제목 아래 회색 설명 (인물 · 고객사 · 기간 등) */
   context: string
   onClose: () => void
-  /**
-   * 고른 항목으로 승인할 값을 정함.
-   * 여기서 새로 만들었는데 첫 별칭을 못 넣었으면 aliasError (창이 닫혀도 남게 검토 상세에 보여 줌)
-   */
-  onPick: (master: PickedMaster, aliasError?: string | null) => void
+  /** 목록에서 고른 기존 마스터를 선택 */
+  onPick: (master: PickedMaster) => void
+  /** 여기서 새 마스터를 만들었을 때 (저장 중 창이 닫혀도 호출됨) */
+  onCreated: (result: CreateMasterResult) => void
+  /** 저장 중 창이 닫힌 뒤 등록 여부를 알 수 없는 오류가 났을 때 */
+  onCreateError?: (error: unknown) => void
   /** 마스터에도 없음 */
   onRequestChanges: () => void
   /** 마스터에도 없음 버튼 글자 (프로젝트는 바로 보냄, 조각은 그 조각만 '목록에 없음'으로) */
@@ -81,6 +83,8 @@ function PickerBody({
   context,
   onClose,
   onPick,
+  onCreated,
+  onCreateError,
   onRequestChanges,
   requestLabel,
 }: Omit<MasterPickerDialogProps, 'open'> & { titleId: string }) {
@@ -119,12 +123,8 @@ function PickerBody({
           titleId={titleId}
           initialName={source}
           closeOnEscape={false}
-          onCreated={(created, aliasError) =>
-            onPick(
-              { code: created.code, name: created.name, category: created.category },
-              aliasError,
-            )
-          }
+          onCreated={onCreated}
+          onCreateError={onCreateError}
           onClose={() => setCreating(false)}
           // 이미 있으면 목록으로 돌아가 그 코드로 찾아 줌 (줄을 눌러 확인하고 고름)
           onPickExisting={(conflict) => {

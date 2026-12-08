@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import type { ReviewDecision } from '@/api/reviews'
-import { Button, ReloadFailedAlert } from '@/common/components'
+import { Button, Icon, ReloadFailedAlert } from '@/common/components'
 import { useFitRowCount } from '@/common/hooks/useFitRowCount'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { cn } from '@/common/utils/cn'
+import { objectParticle } from '@/common/utils/korean'
+import type { CreateMasterResult } from '@/features/master'
 import {
   ReviewDetailDrawer,
   ReviewHeader,
@@ -82,6 +84,8 @@ function ReviewQueue({
   const decide = useDecideReview()
   // 실패는 보낸 카드(와 그때 버전)에만 보임. 다른 카드로 옮기면 안 따라감
   const [failure, setFailure] = useState<{ key: string; revision: number; message: string }>()
+  /** 마스터 고르기 안에서 새 마스터를 만들었을 때 결과 안내 (저장 중 카드가 사라져도 남게 목록이 소유) */
+  const [masterNotice, setMasterNotice] = useState<string | null>(null)
   const errorMessage =
     failure &&
     selected &&
@@ -92,6 +96,18 @@ function ReviewQueue({
 
   // 보내는 중이거나 처리한 행이 접히는 동안은 어느 카드도 못 보냄 (접히는 사이 연 다음 카드 중복 전송 막기)
   const submitting = decide.isPending || queue.leavingKey !== null
+
+  const handleMasterSaved = ({ created, aliasError }: CreateMasterResult) => {
+    setMasterNotice(
+      aliasError ?? `${created.code} ${created.name}${objectParticle(created.name)} 추가했어요.`,
+    )
+  }
+
+  const handleMasterSaveUnknown = () => {
+    setMasterNotice(
+      '등록 여부를 확인하지 못했어요. 다시 추가하기 전에 마스터 목록에서 이름을 확인해 주세요.',
+    )
+  }
 
   // 결정 값은 상세 패널이 만듦 (마스터에서 직접 고른 프로젝트처럼 패널에만 있는 값이 있어서)
   const resolve = (item: ReviewItem, decision: ReviewDecision) => {
@@ -140,6 +156,23 @@ function ReviewQueue({
         searchDisabled={blocked}
       />
 
+      {masterNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-control bg-page px-4 py-2.5 text-body-medium text-secondary"
+        >
+          <span>{masterNotice}</span>
+          <button
+            type="button"
+            aria-label="알림 닫기"
+            onClick={() => setMasterNotice(null)}
+            className="flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+      )}
+
       <ReviewTable
         toolbar={
           <ReviewToolbar
@@ -174,6 +207,8 @@ function ReviewQueue({
         onClose={queue.clearSelection}
         onResolve={resolve}
         onMove={queue.moveSelection}
+        onMasterSaved={handleMasterSaved}
+        onMasterSaveUnknown={handleMasterSaveUnknown}
         submitting={submitting || (selected !== null && decide.isDecided(selected))}
         errorMessage={errorMessage}
       />

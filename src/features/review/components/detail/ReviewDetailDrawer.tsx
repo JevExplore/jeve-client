@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { SidePanel } from '@/common/components'
 
 import type { ReviewDecision } from '@/api/reviews'
+import type { CreateMasterResult } from '@/features/master'
 
 import type { ReviewItem } from '../../types'
 import { reviewKey } from '../../utils'
@@ -14,6 +15,10 @@ interface ReviewDetailDrawerProps {
   onClose: () => void
   onResolve: (item: ReviewItem, decision: ReviewDecision) => void
   onMove: (step: 1 | -1) => void
+  /** 마스터 고르기 안에서 새 마스터를 만들었을 때 (저장 중 카드가 사라져도 호출됨) */
+  onMasterSaved?: (result: CreateMasterResult) => void
+  /** 저장 중 카드가 사라진 뒤 등록 여부를 알 수 없는 오류가 났을 때 */
+  onMasterSaveUnknown?: () => void
   submitting?: boolean
   errorMessage?: string
 }
@@ -24,6 +29,8 @@ export default function ReviewDetailDrawer({
   onClose,
   onResolve,
   onMove,
+  onMasterSaved,
+  onMasterSaveUnknown,
   submitting,
   errorMessage,
 }: ReviewDetailDrawerProps) {
@@ -44,6 +51,8 @@ export default function ReviewDetailDrawer({
           onClose={onClose}
           onResolve={(decision) => onResolve(shown, decision)}
           onMove={onMove}
+          onMasterSaved={onMasterSaved}
+          onMasterSaveUnknown={onMasterSaveUnknown}
           submitting={submitting}
           errorMessage={errorMessage}
         />

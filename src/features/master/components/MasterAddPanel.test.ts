@@ -107,7 +107,9 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
     expect(submit.disabled).toBe(false)
     vi.mocked(getMasters).mockClear()
     await act(async () => submit.click())
-    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(created, null))
+    await vi.waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith({ created, aliasError: null, savedFirstAlias: null }),
+    )
     expect(createMaster).toHaveBeenCalledExactlyOnceWith({
       type: 'program',
       name: '신규 사업',
@@ -124,7 +126,7 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
   }
 })
 
-it('원천 표기 길이를 검사하고, 중복 제출을 막으며, 시간 초과는 등록 여부 미확인으로 안내한다', async () => {
+it('원천 표기 길이를 검사하고, 중복 제출을 막으며, 응답 끊김·504는 등록 여부 미확인으로 안내한다', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const container = document.createElement('div')
@@ -140,7 +142,9 @@ it('원천 표기 길이를 검사하고, 중복 제출을 막으며, 시간 초
   }
   vi.mocked(createMaster)
     .mockReset()
-    .mockRejectedValueOnce(new AxiosError('timeout', 'ECONNABORTED'))
+    .mockRejectedValueOnce(
+      Object.assign(new AxiosError('gateway timeout'), { response: { status: 504 } }),
+    )
     .mockResolvedValue(created)
   vi.mocked(getMasters)
     .mockReset()
@@ -201,7 +205,9 @@ it('원천 표기 길이를 검사하고, 중복 제출을 막으며, 시간 초
     expect(onCreated).not.toHaveBeenCalled()
 
     await act(async () => submit.click())
-    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(created, null))
+    await vi.waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith({ created, aliasError: null, savedFirstAlias: null }),
+    )
     expect(createMaster).toHaveBeenCalledTimes(2)
     expect(createMaster).toHaveBeenLastCalledWith({
       type: 'tech',

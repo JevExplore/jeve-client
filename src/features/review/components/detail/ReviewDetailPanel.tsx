@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { ReviewDecision } from '@/api/reviews'
 import { Badge, Button, Checkbox, Icon } from '@/common/components'
 import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
+import type { CreateMasterResult } from '@/features/master'
 
 import { toDecision } from '../../adapter'
 import type { PieceChoice, ReviewItem } from '../../types'
@@ -20,6 +21,10 @@ interface ReviewDetailPanelProps {
   onClose: () => void
   /** 승인 · 제출 · 수정 요청 */
   onResolve: (decision: ReviewDecision) => void
+  /** 마스터 고르기 안에서 새 마스터를 만들었을 때 (저장 중 카드가 사라져도 호출됨) */
+  onMasterSaved?: (result: CreateMasterResult) => void
+  /** 저장 중 카드가 사라진 뒤 등록 여부를 알 수 없는 오류가 났을 때 */
+  onMasterSaveUnknown?: () => void
   /** 보내는 중이면 버튼을 막음 */
   submitting?: boolean
   /** 실패 안내 (버튼 위에 보임) */
@@ -29,6 +34,8 @@ interface ReviewDetailPanelProps {
 }
 
 const SOURCE_WORD = { project: '표기', role: '역할', tech: '기술' } as const
+
+const aliasKey = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** 조각마다 처음엔 가장 확신도 높은 후보를 골라 둠 */
 function initialChoices(item: ReviewItem) {
@@ -61,6 +68,8 @@ export default function ReviewDetailPanel({
   active,
   onClose,
   onResolve,
+  onMasterSaved,
+  onMasterSaveUnknown,
   onMove,
   submitting = false,
   errorMessage,
@@ -75,7 +84,21 @@ export default function ReviewDetailPanel({
   if (!active && pickerIndex !== null) setPickerIndex(null)
   /** 고르기 창에서 새 마스터를 만들었는데 첫 별칭을 못 넣었을 때 안내 (창이 닫혀도 남게) */
   const [pickNotices, setPickNotices] = useState<Record<string, string>>({})
+  /** 고르기 창에서 마스터와 함께 등록 성공이 확인된 첫 별칭 (코드별, 승인 시 중복 등록 방지) */
+  const [savedFirstAliases, setSavedFirstAliases] = useState<Record<string, string>>({})
   const shownItem = withPicked(item, picked)
+
+  // 비동기 마스터 생성이 끝났을 때 원래 카드와 조각의 고르기 창이 여전히 열려 있는지 확인
+  const liveRef = useRef({ active, pickerIndex, mounted: true })
+  useLayoutEffect(() => {
+    liveRef.current = { active, pickerIndex, mounted: true }
+  }, [active, pickerIndex])
+  useLayoutEffect(
+    () => () => {
+      liveRef.current.mounted = false
+    },
+    [],
+  )
 
   const pieceMode = isPieceMode(item)
   // 조각이 여럿이면(여러 행으로 저장) 한 번에 제출, 하나면 승인 — Figma 역할 · 기술 패널과 같음
@@ -83,8 +106,24 @@ export default function ReviewDetailPanel({
   // 목록에 없음이 있거나 고를 후보가 없으면 승인 대신 작성자에게 수정 요청
   const requestsChanges = toDecision(shownItem, choices, false).action === 'changes_requested'
   const submitLabel = requestsChanges ? '수정 요청' : batch ? '한 번에 제출' : '승인'
+
+  // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
+  const onlyIndex = item.pieces.length === 1 ? 0 : -1
+  const chosenCandidate = shownItem.pieces[onlyIndex]?.candidates?.find(
+    (c) => (c.code ?? c.label) === choices[onlyIndex],
+  )
+  const onlyPieceText = item.pieces[onlyIndex]?.text ?? ''
+  // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만. 빈 표기도 안 넣음
+  const aliasTarget =
+    item.type === 'project' || !onlyPieceText.trim() ? undefined : chosenCandidate?.code
+  // 마스터 생성에서 방금 같은 표기를 첫 별칭으로 저장했으면 승인에서 다시 등록 요청하지 않음
+  const savedFirstAlias = aliasTarget ? savedFirstAliases[aliasTarget] : undefined
+  const canRegisterAlias =
+    Boolean(aliasTarget) &&
+    (!savedFirstAlias || aliasKey(savedFirstAlias) !== aliasKey(onlyPieceText))
+
   const submit = () => {
-    if (!submitting) onResolve(toDecision(shownItem, choices, addAlias))
+    if (!submitting) onResolve(toDecision(shownItem, choices, addAlias && canRegisterAlias))
   }
 
   const panelRef = useRef<HTMLDivElement>(null)
@@ -108,17 +147,66 @@ export default function ReviewDetailPanel({
       Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== index)),
     )
 
-  /** 마스터 고르기에서 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
-  const pickMaster = (master: PickedMaster, aliasError?: string | null) => {
-    if (!active || pickerIndex === null) return
-    const index = pickerIndex
+  const applyPickedMaster = (
+    index: number,
+    master: PickedMaster,
+    aliasError?: string | null,
+    firstAlias?: string | null,
+  ) => {
     setPickerIndex(null)
     if (aliasError) setPickNotices((previous) => ({ ...previous, [master.code]: aliasError }))
+    if (firstAlias) {
+      setSavedFirstAliases((previous) => ({ ...previous, [master.code]: firstAlias }))
+    }
     const isCandidate = item.pieces[index]?.candidates?.some((c) => c.code === master.code)
     if (isCandidate) dropPicked(index)
     else setPicked((prev) => ({ ...prev, [index]: master }))
     setChoices((prev) => ({ ...prev, [index]: master.code }))
     focusChoice(index, master.code)
+  }
+
+  /** 마스터 고르기에서 기존 항목을 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
+  const pickMaster = (master: PickedMaster) => {
+    if (!active || pickerIndex === null) return
+    applyPickedMaster(pickerIndex, master)
+  }
+
+  /**
+   * 고르기 창 안에서 새 마스터를 만들었을 때.
+   * 저장 중 카드가 사라지거나 다른 카드로 바뀌어도 목록 안내는 유지하고,
+   * 자동 선택은 원래 카드와 조각의 고르기 창이 열려 있을 때만 반영함
+   */
+  const handleMasterCreated = (result: CreateMasterResult) => {
+    onMasterSaved?.(result)
+    const index = pickerIndex
+    if (
+      index === null ||
+      !liveRef.current.mounted ||
+      !liveRef.current.active ||
+      liveRef.current.pickerIndex !== index
+    ) {
+      return
+    }
+    const { created, aliasError, savedFirstAlias: firstAlias } = result
+    applyPickedMaster(
+      index,
+      { code: created.code, name: created.name, category: created.category },
+      aliasError,
+      firstAlias,
+    )
+  }
+
+  /** 저장 중 카드가 사라져 폼이 내려간 뒤 등록 여부를 알 수 없는 오류가 났을 때만 목록 안내로 넘김 */
+  const handleMasterCreateError = () => {
+    const index = pickerIndex
+    if (
+      index === null ||
+      !liveRef.current.mounted ||
+      !liveRef.current.active ||
+      liveRef.current.pickerIndex !== index
+    ) {
+      onMasterSaveUnknown?.()
+    }
   }
 
   /**
@@ -140,17 +228,6 @@ export default function ReviewDetailPanel({
     if (value === 'not-listed' && item.pickFromMaster) setPickerIndex(index)
     else setChoices((prev) => ({ ...prev, [index]: value }))
   }
-
-  // 사전에 별칭으로 넣을 수 있는 경우: 조각 하나에 마스터 후보를 골랐을 때
-  const onlyIndex = item.pieces.length === 1 ? 0 : -1
-  const chosenCandidate = shownItem.pieces[onlyIndex]?.candidates?.find(
-    (c) => (c.code ?? c.label) === choices[onlyIndex],
-  )
-  // 프로젝트명은 사전에 넣지 않음 (정규화 서버 규칙). 역할 · 기술만. 빈 표기도 안 넣음
-  const aliasTarget =
-    item.type === 'project' || !item.pieces[onlyIndex]?.text.trim()
-      ? undefined
-      : chosenCandidate?.code
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()
@@ -256,7 +333,7 @@ export default function ReviewDetailPanel({
             />
           )}
 
-          {aliasTarget && (
+          {canRegisterAlias && (
             <Checkbox checked={addAlias} onChange={(e) => setAddAlias(e.target.checked)}>
               <span className="text-small text-primary">
                 &apos;{item.pieces[0]?.text}&apos;를 {aliasTarget} 별칭으로 사전에 추가
@@ -273,6 +350,8 @@ export default function ReviewDetailPanel({
             context={[item.person, item.context].filter(Boolean).join(' · ')}
             onClose={() => setPickerIndex(null)}
             onPick={pickMaster}
+            onCreated={handleMasterCreated}
+            onCreateError={handleMasterCreateError}
             onRequestChanges={requestChangesFromPicker}
             requestLabel={
               pieceMode

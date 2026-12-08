@@ -87,7 +87,7 @@ export default function MasterPage() {
             key={`${tab}-${adding}`}
             type={tab}
             active={open}
-            onCreated={(created, aliasError) => {
+            onCreated={({ created, aliasError }) => {
               setAdding(false)
               // 새 항목이 바로 보이게 코드로 검색
               master.setQuery(created.code)

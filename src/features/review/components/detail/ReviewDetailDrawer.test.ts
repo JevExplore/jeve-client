@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, createElement } from 'react'
+import { AxiosError } from 'axios'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 
+import { addDictionaryAlias } from '@/api/dictionary'
 import type * as MastersApi from '@/api/masters'
 import { createMaster, getMasters } from '@/api/masters'
+import type { CreateMasterResult } from '@/features/master'
 
 import type { ReviewItem } from '../../types'
 import ReviewDetailDrawer from './ReviewDetailDrawer'
@@ -14,79 +17,346 @@ vi.mock('@/api/masters', async (original) => ({
   getMasters: vi.fn(),
   createMaster: vi.fn(),
 }))
+vi.mock('@/api/dictionary', () => ({ addDictionaryAlias: vi.fn() }))
 
-it('카드가 목록에서 빠지면 생성 창을 닫고 다른 카드가 열려도 이전 창을 띄우지 않는다', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const dialogPrototype = HTMLDialogElement.prototype
-  const hasModalSupport = Boolean(dialogPrototype.showModal)
-  if (!hasModalSupport) {
-    dialogPrototype.showModal = function () {
-      this.open = true
-    }
-    dialogPrototype.close = function () {
-      this.open = false
-    }
-  }
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  vi.mocked(getMasters).mockResolvedValue({ entries: [], total: 0, counts: {}, page: 0, size: 50 })
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  const card: ReviewItem = {
-    rowCode: 'V0001-001',
-    taskId: 1,
-    decisionRevision: 0,
-    type: 'tech',
-    person: '인물',
-    source: '기술 이름',
-    context: '',
-    summary: { meta: '', label: '' },
-    confidence: 0,
-    raw: [],
-    pieces: [{ text: '기술 이름', candidates: [] }],
-    pickFromMaster: true,
-    approvesClient: false,
-  }
-  const render = (item: ReviewItem | null) =>
-    act(async () =>
-      root.render(
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(ReviewDetailDrawer, {
-            item,
-            onClose: vi.fn(),
-            onMove: vi.fn(),
-            onResolve: vi.fn(),
-          }),
-        ),
-      ),
-    )
-  try {
-    await render(card)
-    const notListed = container.querySelector<HTMLInputElement>('input[value="not-listed"]')!
-    await act(async () => notListed.click())
-    expect(container.querySelector('dialog')?.open).toBe(true)
-    const create = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) =>
-      b.textContent?.includes('만들기'),
-    )!
-    await act(async () => create.click())
-    expect(container.querySelector('dialog form')).not.toBeNull()
-
-    await render(null)
-    expect(container.querySelector('dialog')?.open).toBe(false)
-    expect(container.querySelector('dialog form')).toBeNull()
-    await render(card)
-    expect(container.querySelector('dialog')?.open).toBe(false)
-    expect(createMaster).not.toHaveBeenCalled()
-  } finally {
-    act(() => root.unmount())
-    container.remove()
-    client.clear()
+function withDialogPolyfill(fn: () => Promise<void>) {
+  return async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const dialogPrototype = HTMLDialogElement.prototype
+    const hasModalSupport = Boolean(dialogPrototype.showModal)
     if (!hasModalSupport) {
-      Reflect.deleteProperty(dialogPrototype, 'showModal')
-      Reflect.deleteProperty(dialogPrototype, 'close')
+      dialogPrototype.showModal = function () {
+        this.open = true
+      }
+      dialogPrototype.close = function () {
+        this.open = false
+      }
     }
-    vi.unstubAllGlobals()
+    try {
+      await fn()
+    } finally {
+      if (!hasModalSupport) {
+        Reflect.deleteProperty(dialogPrototype, 'showModal')
+        Reflect.deleteProperty(dialogPrototype, 'close')
+      }
+      vi.unstubAllGlobals()
+    }
   }
+}
+
+const setInputValue = (input: HTMLInputElement, value: string) => {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  setValue.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+const techCard = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
+  rowCode: 'V0001-001',
+  taskId: 1,
+  decisionRevision: 0,
+  type: 'tech',
+  person: '인물',
+  source: '리액트',
+  context: '',
+  summary: { meta: '', label: '' },
+  confidence: 0,
+  raw: [],
+  pieces: [{ text: '리액트', candidates: [] }],
+  pickFromMaster: true,
+  approvesClient: false,
+  ...overrides,
 })
+
+it(
+  '카드가 목록에서 빠지면 생성 창을 닫고 다른 카드가 열려도 이전 창을 띄우지 않는다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getMasters)
+      .mockReset()
+      .mockResolvedValue({ entries: [], total: 0, counts: {}, page: 0, size: 50 })
+    vi.mocked(createMaster).mockReset()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const card = techCard({ source: '기술 이름', pieces: [{ text: '기술 이름', candidates: [] }] })
+    const render = (item: ReviewItem | null) =>
+      act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(ReviewDetailDrawer, {
+              item,
+              onClose: vi.fn(),
+              onMove: vi.fn(),
+              onResolve: vi.fn(),
+            }),
+          ),
+        ),
+      )
+    try {
+      await render(card)
+      const notListed = container.querySelector<HTMLInputElement>('input[value="not-listed"]')!
+      await act(async () => notListed.click())
+      expect(container.querySelector('dialog')?.open).toBe(true)
+      const create = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) =>
+        b.textContent?.includes('만들기'),
+      )!
+      await act(async () => create.click())
+      expect(container.querySelector('dialog form')).not.toBeNull()
+
+      await render(null)
+      expect(container.querySelector('dialog')?.open).toBe(false)
+      expect(container.querySelector('dialog form')).toBeNull()
+      await render(card)
+      expect(container.querySelector('dialog')?.open).toBe(false)
+      expect(createMaster).not.toHaveBeenCalled()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+    }
+  }),
+)
+
+it(
+  '저장 중 검토 카드가 사라지고 다른 카드가 열려도 등록 코드와 첫 별칭 실패 안내는 목록에 남고 다음 카드 선택은 바뀌지 않는다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const created = {
+      type: 'tech' as const,
+      code: 'S0002',
+      name: 'React',
+      category: '프레임워크',
+      aliasCount: 0,
+      changeId: 'change-2',
+    }
+    vi.mocked(getMasters)
+      .mockReset()
+      .mockResolvedValue({
+        entries: [{ ...created, code: 'S0001', name: 'Vue' }],
+        total: 1,
+        counts: {},
+        page: 0,
+        size: 200,
+      })
+    let resolveCreate!: (value: typeof created) => void
+    vi.mocked(createMaster)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => (resolveCreate = resolve)))
+    vi.mocked(addDictionaryAlias)
+      .mockReset()
+      .mockRejectedValue(
+        Object.assign(new AxiosError('conflict'), {
+          response: {
+            status: 409,
+            data: { isSuccess: false, code: 'DICTIONARY4091', message: '이미 등록된 별칭입니다.' },
+          },
+        }),
+      )
+
+    const card1 = techCard({ taskId: 1, rowCode: 'V0001-001' })
+    const card2 = techCard({
+      taskId: 2,
+      rowCode: 'V0001-002',
+      source: '자바',
+      pieces: [
+        {
+          text: '자바',
+          candidates: [{ code: 'S0099', label: 'Java', score: 90 }],
+        },
+      ],
+    })
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    let setCurrent!: (item: ReviewItem | null) => void
+
+    function Harness() {
+      const [item, setItem] = useState<ReviewItem | null>(card1)
+      const [notice, setNotice] = useState<string | null>(null)
+      setCurrent = setItem
+      return createElement(
+        'div',
+        null,
+        notice && createElement('p', { 'data-list-notice': 'true' }, notice),
+        createElement(ReviewDetailDrawer, {
+          item,
+          onClose: vi.fn(),
+          onMove: vi.fn(),
+          onResolve,
+          onMasterSaved: (result: CreateMasterResult) =>
+            setNotice(result.aliasError ?? `${result.created.code} 추가됨`),
+        }),
+      )
+    }
+
+    try {
+      await act(async () =>
+        root.render(createElement(QueryClientProvider, { client }, createElement(Harness))),
+      )
+      await act(async () =>
+        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+      )
+      const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+        (b) => b.textContent?.includes('만들기'),
+      )!
+      await act(async () => openCreate.click())
+
+      const category = container.querySelector<HTMLSelectElement>('dialog select')!
+      await vi.waitFor(() =>
+        expect(category.querySelector('option[value="프레임워크"]')).not.toBeNull(),
+      )
+      const [nameInput, aliasInput] = [
+        ...container.querySelectorAll<HTMLInputElement>('dialog input'),
+      ]
+      act(() => {
+        setInputValue(nameInput, 'React')
+        category.value = '프레임워크'
+        category.dispatchEvent(new Event('change', { bubbles: true }))
+        setInputValue(aliasInput, '리액트')
+      })
+      const submit = container.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!
+      act(() => submit.click())
+      await vi.waitFor(() => expect(createMaster).toHaveBeenCalledOnce())
+
+      // 저장 요청이 진행 중인 상태에서 첫 카드가 빠지고 다음 카드가 열림
+      await act(async () => setCurrent(card2))
+      expect(container.querySelector('dialog form')).toBeNull()
+
+      // 서버가 마스터 생성 성공 + 첫 별칭 실패를 반환
+      await act(async () => {
+        resolveCreate(created)
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+
+      await vi.waitFor(() => {
+        const noticeText = container.querySelector('[data-list-notice]')?.textContent ?? ''
+        expect(noticeText).toContain('S0002')
+        expect(noticeText).toContain('이미 등록된 별칭입니다.')
+      })
+
+      // 다음 카드(card2)의 선택은 기존 후보 S0099 그대로 유지됨
+      const checked = container.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+      expect(checked?.value).toBe('S0099')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+    }
+  }),
+)
+
+it(
+  '첫 별칭 저장에 성공한 표기는 승인 시 중복 등록 요청을 빼고, 첫 별칭이 실패하면 승인에서 다시 등록할 수 있다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const created = {
+      type: 'tech' as const,
+      code: 'S0010',
+      name: 'React',
+      category: '프레임워크',
+      aliasCount: 0,
+      changeId: 'change-10',
+    }
+    vi.mocked(getMasters)
+      .mockReset()
+      .mockResolvedValue({
+        entries: [{ ...created, code: 'S0001', name: 'Vue' }],
+        total: 1,
+        counts: {},
+        page: 0,
+        size: 200,
+      })
+    vi.mocked(createMaster).mockReset().mockResolvedValue(created)
+    vi.mocked(addDictionaryAlias)
+      .mockReset()
+      .mockResolvedValueOnce({} as never)
+      .mockRejectedValueOnce(new AxiosError('server error'))
+
+    const runScenario = async (taskId: number) => {
+      const onResolve = vi.fn()
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      try {
+        await act(async () =>
+          root.render(
+            createElement(
+              QueryClientProvider,
+              { client },
+              createElement(ReviewDetailDrawer, {
+                item: techCard({ taskId }),
+                onClose: vi.fn(),
+                onMove: vi.fn(),
+                onResolve,
+              }),
+            ),
+          ),
+        )
+        await act(async () =>
+          container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+        )
+        const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+          (b) => b.textContent?.includes('만들기'),
+        )!
+        await act(async () => openCreate.click())
+        const category = container.querySelector<HTMLSelectElement>('dialog select')!
+        await vi.waitFor(() =>
+          expect(category.querySelector('option[value="프레임워크"]')).not.toBeNull(),
+        )
+        const [nameInput, aliasInput] = [
+          ...container.querySelectorAll<HTMLInputElement>('dialog input'),
+        ]
+        act(() => {
+          setInputValue(nameInput, 'React')
+          category.value = '프레임워크'
+          category.dispatchEvent(new Event('change', { bubbles: true }))
+          setInputValue(aliasInput, '리액트')
+        })
+        await act(async () =>
+          container.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click(),
+        )
+        await vi.waitFor(() =>
+          expect(
+            container.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value,
+          ).toBe('S0010'),
+        )
+        const hasAliasCheckbox = container.querySelector('input[type="checkbox"]') !== null
+        const approveButton = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+          (b) => b.textContent === '승인',
+        )!
+        await act(async () => approveButton.click())
+        return { hasAliasCheckbox, decision: onResolve.mock.calls[0]?.[1] }
+      } finally {
+        act(() => root.unmount())
+        container.remove()
+      }
+    }
+
+    try {
+      // 1) 첫 별칭 저장 성공 → 체크박스 숨김 & 승인 요청에 registerAlias 제외
+      const succeeded = await runScenario(10)
+      expect(succeeded.hasAliasCheckbox).toBe(false)
+      expect(succeeded.decision).toEqual({
+        decisionRevision: 0,
+        action: 'approve',
+        itemIds: ['S0010'],
+      })
+
+      // 2) 첫 별칭 저장 실패 → 체크박스 유지 & 승인 요청에서 다시 등록 가능
+      const failed = await runScenario(11)
+      expect(failed.hasAliasCheckbox).toBe(true)
+      expect(failed.decision).toEqual({
+        decisionRevision: 0,
+        action: 'approve',
+        itemIds: ['S0010'],
+        registerAlias: true,
+        aliases: [{ text: '리액트', itemId: 'S0010' }],
+      })
+    } finally {
+      client.clear()
+    }
+  }),
+)

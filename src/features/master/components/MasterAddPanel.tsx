@@ -3,16 +3,16 @@ import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { masterQueries } from '@/api/query-keys'
-import type { CreatableMasterType, MasterConflict, MasterCreated } from '@/api/masters'
+import type { CreatableMasterType, MasterConflict } from '@/api/masters'
 import { getMasterConflict } from '@/api/masters'
-import { getApiErrorMessage, isRequestTimeout } from '@/api/response'
+import { getApiErrorMessage, isWriteOutcomeUnknown } from '@/api/response'
 import { Button, Icon, SelectField, TextField } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { subjectParticle } from '@/common/utils/korean'
 
-import { useCreateMaster } from '../hooks/useCreateMaster'
+import { useCreateMaster, type CreateMasterResult } from '../hooks/useCreateMaster'
 import { HAS_ALIASES, MASTER_TYPE_LABEL } from '../types'
 
 const NAME_LIMIT: Record<CreatableMasterType, number> = {
@@ -28,7 +28,9 @@ interface MasterAddPanelProps {
   titleId?: string
   /** 처음 이름 칸 (검토에서 열면 원천 표기) */
   initialName?: string
-  onCreated: (created: MasterCreated, aliasError: string | null) => void
+  onCreated: (result: CreateMasterResult) => void
+  /** 폼이 내려간 뒤 등록 여부를 알 수 없는 오류가 났을 때 알림용 */
+  onCreateError?: (error: unknown) => void
   onClose: () => void
   /** Esc로 닫기. 대화 상자 안에서는 대화 상자가 Esc를 받아서 끔 */
   closeOnEscape?: boolean
@@ -50,6 +52,7 @@ export default function MasterAddPanel({
   titleId,
   initialName = '',
   onCreated,
+  onCreateError,
   onClose,
   closeOnEscape = true,
   onPickExisting,
@@ -138,7 +141,7 @@ export default function MasterAddPanel({
       ? `이미 ${conflict.code} ${conflict.name}${subjectParticle(conflict.name)} 있어요${
           conflict.matchedBy === 'alias' ? ' (별칭 사전에 같은 표기가 있음)' : ''
         }.`
-      : isRequestTimeout(create.error)
+      : isWriteOutcomeUnknown(create.error)
         ? '등록 여부를 확인하지 못했어요. 다시 추가하기 전에 목록에서 이름을 확인해 주세요.'
         : (getApiErrorMessage(create.error) ?? `${label} 추가에 실패했어요. 다시 시도해 주세요.`)
     : null
@@ -151,30 +154,29 @@ export default function MasterAddPanel({
     )
       return
     const optional = (value: string) => value.trim() || undefined
-    create.mutate(
-      {
-        body: {
-          type,
-          name: normalizedName,
-          ...(type === 'client' && {
-            displayName: displayName.trim(),
-            abbr: optional(abbr),
-            domainId,
-          }),
-          ...(type === 'project' && {
-            clientId,
-            domainId: selectedDomainId,
-            contractStart,
-            contractEnd,
-          }),
-          ...(type === 'tech' && { category: category.trim() }),
-          ...(type === 'program' && { clientId, programType }),
-        },
-        firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
-        sessionVersion: useAuthStore.getState().sessionVersion,
+    create.mutate({
+      body: {
+        type,
+        name: normalizedName,
+        ...(type === 'client' && {
+          displayName: displayName.trim(),
+          abbr: optional(abbr),
+          domainId,
+        }),
+        ...(type === 'project' && {
+          clientId,
+          domainId: selectedDomainId,
+          contractStart,
+          contractEnd,
+        }),
+        ...(type === 'tech' && { category: category.trim() }),
+        ...(type === 'program' && { clientId, programType }),
       },
-      { onSuccess: ({ created, aliasError }) => onCreated(created, aliasError) },
-    )
+      firstAlias: HAS_ALIASES.includes(type) ? optional(firstAlias) : undefined,
+      sessionVersion: useAuthStore.getState().sessionVersion,
+      onSaved: onCreated,
+      onSaveError: onCreateError,
+    })
   }
 
   return (

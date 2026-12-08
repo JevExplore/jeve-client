@@ -35,3 +35,10 @@ export function getApiErrorCode(error: unknown) {
 export function isRequestTimeout(error: unknown) {
   return isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
 }
+
+/** 쓰기 요청이 서버에 반영됐는지 응답만 끊겨서 알 수 없는지 확인 (시간 초과 · 연결 끊김 · 502 · 504) */
+export function isWriteOutcomeUnknown(error: unknown) {
+  if (!isAxiosError(error)) return false
+  const status = error.response?.status
+  return isRequestTimeout(error) || error.code === 'ERR_NETWORK' || status === 502 || status === 504
+}
