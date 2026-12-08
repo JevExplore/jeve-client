@@ -124,6 +124,48 @@ describe('graph feature utilities', () => {
     expect(result?.condition.period).toBeNull()
     // people 요약이 비어도 목록에 보이는 행의 사람은 다시 묻기 범위에 들어감
     expect(result?.resultPersonIds).toEqual(['V0067'])
+    // 결과 행과 그래프에 함께 있는 사람은 그래프 노드 정보로 결과 인물에 채움
+    expect(result?.people).toEqual([
+      {
+        id: 'V0067',
+        name: '김민수',
+        years: 10,
+        roles: [],
+        phases: '',
+        skills: ['Java'],
+        projectCount: 5,
+        colleagueCount: 3,
+      },
+    ])
+  })
+
+  it('fills people only from rows that are also person nodes in the graph', () => {
+    const result = toGraphSearchResult({
+      status: 'ready',
+      sessionId: 'sess-fill',
+      shape: { type: 'find' },
+      total: 2,
+      // V0099는 그래프에 없음 → 결과 인물에 안 넣고 '그래프에 없는 결과'로 남김
+      rows: [{ personId: 'V0067' }, { personId: 'V0099' }],
+      context: null,
+      people: [],
+      evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+    })
+    expect(result?.people.map(({ id }) => id)).toEqual(['V0067'])
+    expect(result?.resultPersonIds).toEqual(['V0067', 'V0099'])
+
+    // 표 결과는 채우지 않음
+    const table = toGraphSearchResult({
+      status: 'ready',
+      sessionId: 'sess-fill-table',
+      shape: { type: 'table', kind: 'person' },
+      total: 1,
+      rows: [{ personId: 'V0067' }],
+      context: null,
+      people: [],
+      evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+    })
+    expect(table?.people).toEqual([])
   })
 
   it('marks person answers (find · top_n · no shape) only, not tables', () => {
