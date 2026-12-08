@@ -125,6 +125,8 @@ export class GraphController {
   private focusScale = 1
   /** 카드 요소의 data-enlarged를 다시 맞춰야 하는지 */
   private enlargedDirty = false
+  /** 카드 요소마다 마지막으로 쓴 transform */
+  private readonly cardTransforms = new WeakMap<HTMLElement, string>()
   private lastZoomedOut: boolean | null = null
   private lastLabelSizeStep = -1
 
@@ -762,8 +764,13 @@ export class GraphController {
         const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
         // scale은 translate 뒤에 둬야 자리는 그대로 두고 카드 가운데 기준으로만 커짐
         const scale = this.enlargedIds.has(id) ? this.focusScale : 1
-        el.style.transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)${scale > 1 ? ` scale(${scale})` : ''}`
-        el.style.visibility = 'visible'
+        const transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)${scale > 1 ? ` scale(${scale})` : ''}`
+        // 자리 · 배율이 그대로인 카드는 다시 쓰지 않음 (강조 카드 하나가 바뀌어도 전부 다시 쓰지 않게)
+        if (this.cardTransforms.get(el) !== transform) {
+          el.style.transform = transform
+          this.cardTransforms.set(el, transform)
+        }
+        if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
       }
     }
     // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (화면만 끌었을 때는 그대로)
