@@ -8,7 +8,7 @@ import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
 import { countOff } from '../utils/graph-filter'
-import { summarizeAnswer, summarizePeople } from '../utils/query-history'
+import { peopleCount, summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
@@ -169,14 +169,16 @@ export default function SearchResultView({
   ]
 
   // 질문 기록: 처음 검색 (결과 인물 수 · 검색 기준) + 답을 받은 후속 질문 (그때 몇 명 · 누구)
-  // 명수는 머리 배지 · 결과 인물 버튼과 같은 people.length (서버 total은 people에 다 안 담길 수 있음)
-  const countSummary = `${people.length}명`
+  // 결과 인물(오른쪽 목록)은 근거 그래프에 든 사람만이라 서버 전체 수보다 적을 수 있음 → '58명 중 5명'
+  const total = result.total
+  const countSummary = peopleCount(people.length, total)
+  const noResult = people.length === 0 && !total
   const historyEntries = useMemo<HistoryEntry[]>(
     () => [
       {
         question,
         summary: criteria ? `${countSummary} · ${criteria}` : countSummary,
-        empty: people.length === 0,
+        empty: noResult,
         at: askedAt ? new Date(askedAt) : new Date(0),
       },
       ...explorer.history.map(({ result: answer, askedAt: at }) => ({
@@ -186,23 +188,26 @@ export default function SearchResultView({
         at,
       })),
     ],
-    [question, askedAt, people.length, countSummary, criteria, explorer.history],
+    [question, askedAt, noResult, countSummary, criteria, explorer.history],
   )
 
   // 질문 기록 상자: 검색 단계를 받으면 단계들(고르면 그 단계 탭), 아니면 처음 검색 + 관계 질의 (고르면 그때 그래프로)
-  // 지금 보는 단계 줄은 서버 total · 저장 당시 건수 대신 이 그래프의 결과 인물로 요약 (머리 배지와 같은 수)
+  // 지금 보는 단계 줄은 저장 당시 건수 대신 이 그래프 기준으로 요약 (머리 배지와 같은 '58명 중 5명')
   const currentTurnIndex = turnHistory?.current
   const turnEntries = useMemo<HistoryEntry[] | null>(
     () =>
       turnHistory?.entries.map(({ askedAt: at, ...entry }, index) => ({
         ...entry,
         ...(index === currentTurnIndex && {
-          summary: summarizePeople(people.map((person) => person.name)),
-          empty: people.length === 0,
+          summary: summarizePeople(
+            people.map((person) => person.name),
+            total,
+          ),
+          empty: noResult,
         }),
         at: at === null ? null : at ? new Date(at) : new Date(0),
       })) ?? null,
-    [turnHistory?.entries, currentTurnIndex, people],
+    [turnHistory?.entries, currentTurnIndex, people, total, noResult],
   )
   const history: FollowUpHistory =
     turnHistory && turnEntries
@@ -255,6 +260,7 @@ export default function SearchResultView({
             <ResultHeader
               title={question}
               count={people.length}
+              total={total}
               criteria={criteria}
               scope={scope || undefined}
             />
