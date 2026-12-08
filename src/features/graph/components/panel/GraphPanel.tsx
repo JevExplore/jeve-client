@@ -65,14 +65,11 @@ export default function GraphPanel({
           (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
       <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6">
         {header}
-        <div
-          className={cn(
-            'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
-            !panelButtons && '@6xl:pt-2',
-          )}
-        >
-          {panelButtons}
-        </div>
+        {panelButtons ? (
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
+            {panelButtons}
+          </div>
+        ) : null}
       </div>
       {/* 질문 기록 뒤를 흐리는 막 (Figma Backdrop Blur · blur/backdrop). 누르면 FollowUpInput이 기록을 닫음 */}
       <div
