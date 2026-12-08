@@ -1,7 +1,7 @@
 import { LAYERS, type LayerId } from './layered-layout'
 
 /** 2.5D 입장 애니메이션 길이 (ms) */
-export const INTRO_DURATION_MS = 2200
+export const INTRO_DURATION_MS = 2600
 /** 처음 시선 — 정면 수평에 가깝게 봐서 층이 위아래로 갈라지는 게 또렷하게 보이게 */
 export const INTRO_START_VIEW = { theta: Math.PI / 2, phi: 1.48, radiusRatio: 1.16 }
 
