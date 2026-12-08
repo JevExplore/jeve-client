@@ -138,8 +138,8 @@ function PersonDetailTabs({
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => selectTab(tab.id)}
-              className={`relative min-w-0 px-1 pb-2 text-left text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
-                active ? 'text-primary' : 'text-placeholder hover:text-secondary'
+              className={`relative min-w-0 px-1 pb-2 text-left text-label-nav transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
+                active ? 'font-semibold text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
               {tab.label}
@@ -171,25 +171,25 @@ function PersonDetailTabs({
         <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
           <div className="flex flex-col gap-5 px-4 py-1 sm:px-5">
             <section className="flex flex-col gap-2.5">
-              <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
+              <h3 className="text-label-strong text-primary">보유 기술 ({detail.skills.length})</h3>
               {detail.skills.length > 0 ? (
                 <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
                   {detail.skills.map((skill) => (
                     <li
                       key={skill}
-                      className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
+                      className="rounded-full bg-subtle px-3 py-1.5 text-body-medium text-secondary"
                     >
                       {skill}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
+                <p className="text-body-large text-placeholder">등록된 보유 기술이 없어요.</p>
               )}
             </section>
 
             <section className="flex flex-col gap-2.5">
-              <h3 className="text-body-medium text-primary">
+              <h3 className="text-label-strong text-primary">
                 주요 고객사 ({detail.clients.length})
               </h3>
               {detail.clients.length > 0 ? (
@@ -197,14 +197,14 @@ function PersonDetailTabs({
                   {detail.clients.map((client) => (
                     <li
                       key={client}
-                      className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
+                      className="rounded-full border border-divider px-3 py-1.5 text-body text-secondary"
                     >
                       {client}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
+                <p className="text-body-large text-placeholder">등록된 고객사 이력이 없어요.</p>
               )}
             </section>
           </div>
@@ -213,7 +213,7 @@ function PersonDetailTabs({
         <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
           <div className="flex flex-col gap-5 px-4 py-1 sm:px-5">
             <section className="flex flex-col gap-2.5">
-              <h3 className="text-body-medium text-primary">
+              <h3 className="text-label-strong text-primary">
                 자격증
                 {(detail.profileAvailable || detail.certifications.length > 0) &&
                   ` (${detail.certifications.length})`}
@@ -223,7 +223,7 @@ function PersonDetailTabs({
                   {detail.certifications.map((cert, idx) => (
                     <li
                       key={`${cert.name}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-body-large"
                     >
                       <span className="font-medium text-primary">{cert.name}</span>
                       <span className="text-placeholder">
@@ -233,7 +233,7 @@ function PersonDetailTabs({
                   ))}
                 </ul>
               ) : (
-                <p className="text-small text-placeholder">
+                <p className="text-body-large text-placeholder">
                   {detail.profileAvailable
                     ? '등록된 자격증 정보가 없어요.'
                     : '자격증 정보를 확인할 수 없어요.'}
@@ -242,13 +242,13 @@ function PersonDetailTabs({
             </section>
 
             <section className="flex flex-col gap-2.5">
-              <h3 className="text-body-medium text-primary">전문활동</h3>
+              <h3 className="text-label-strong text-primary">전문활동</h3>
               {detail.expertActivities?.trim() ? (
-                <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small wrap-anywhere whitespace-pre-wrap text-primary">
+                <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-body-large wrap-anywhere whitespace-pre-wrap text-primary">
                   {detail.expertActivities}
                 </p>
               ) : (
-                <p className="text-small text-placeholder">
+                <p className="text-body-large text-placeholder">
                   {detail.profileAvailable
                     ? '등록된 전문활동이 없어요.'
                     : '전문활동 정보를 확인할 수 없어요.'}
@@ -260,7 +260,7 @@ function PersonDetailTabs({
 
         <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
           <div className="flex flex-col gap-2.5 px-4 py-1 sm:px-5">
-            <h3 className="text-body-medium text-primary">
+            <h3 className="text-label-strong text-primary">
               포상
               {(detail.profileAvailable || detail.awards.length > 0) &&
                 ` (${detail.awards.length})`}
@@ -270,14 +270,14 @@ function PersonDetailTabs({
                 {detail.awards.map((award, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-body-large text-primary"
                   >
                     {award}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-small text-placeholder">
+              <p className="text-body-large text-placeholder">
                 {detail.profileAvailable
                   ? '등록된 포상 이력이 없어요.'
                   : '포상 정보를 확인할 수 없어요.'}
