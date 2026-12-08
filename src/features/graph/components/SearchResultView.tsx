@@ -361,7 +361,8 @@ export default function SearchResultView({
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}
             filterCount={offCount}
-            peopleCount={scopedPeople.length}
+            // 탭 숫자는 머리 배지 · 접힌 버튼과 같은 결과 인물 수. 고른 범위 인원은 목록 위 'N명 표시 중'
+            peopleCount={people.length}
             focusOnOpen={panelToggled}
             filter={
               <FilterContent
