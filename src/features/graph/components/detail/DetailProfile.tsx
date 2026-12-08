@@ -10,10 +10,7 @@ interface DetailProfileProps {
 function formatDateDots(iso: string | null | undefined): string | null {
   if (!iso) return null
   const trimmed = iso.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return trimmed.replaceAll('-', '.')
-  }
-  return trimmed
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed.replaceAll('-', '.') : null
 }
 
 /** 역량 프로필 상단 카드 — 이름 · ID · 입사일 · 경력기산일(연차) + AI 3줄 요약 (3개년 성과 제외) */
@@ -56,10 +53,13 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
             )}
             {(careerStartDate || detail.years !== null) && (
               <div className="flex items-center gap-1.5">
-                <dt className="font-semibold text-primary">경력기산일(연차)</dt>
+                <dt className="font-semibold text-primary">
+                  {careerStartDate ? '경력기산일' : '경력'}
+                </dt>
                 <dd>
-                  {careerStartDate ?? '-'}
-                  {detail.years !== null ? ` (${detail.years}년)` : ''}
+                  {careerStartDate
+                    ? `${careerStartDate}${detail.years !== null ? ` (${detail.years}년)` : ''}`
+                    : `${detail.years}년`}
                 </dd>
               </div>
             )}

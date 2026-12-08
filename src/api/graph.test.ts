@@ -216,9 +216,9 @@ describe('graph api client', () => {
         result: {
           personId: 'V0067',
           summary: 99,
-          certifications: null,
+          certifications: [null, 'SQLD', { name: '정보처리기사', issuer: '한국산업인력공단' }],
           expertActivities: null,
-          awards: ['우수상'],
+          awards: [99, '우수상'],
           history: [{ code: null, name: '기존 프로젝트', role: 'PM' }],
         },
       },
@@ -227,7 +227,8 @@ describe('graph api client', () => {
     const detail = await getPersonDetail('V0067')
     expect(detail.history.map(({ name }) => name)).toEqual(['기존 프로젝트'])
     expect(detail.summary).toBeNull()
-    expect(detail.certifications).toEqual([])
+    expect(detail.certificates).toEqual(['SQLD', '정보처리기사'])
+    expect(detail.certifications).toHaveLength(2)
     expect(detail.expertActivities).toEqual([])
     expect(detail.awards).toEqual(['우수상'])
   })
