@@ -346,7 +346,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
       className={cn(
         '-mx-1 flex min-h-0 flex-1 flex-col px-1',
         scrollWholeContent
-          ? 'mt-10 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain'
+          ? 'mt-11 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain'
           : 'overflow-hidden',
       )}
     >
@@ -394,7 +394,7 @@ export default function PersonDetailModal({
         aria-label="닫기"
         onClick={onClose}
         data-autofocus
-        className="shadow-sm absolute top-3.5 right-3.5 z-20 flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-4.5 sm:right-4.5"
+        className="shadow-sm absolute top-4.5 right-4.5 z-20 flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-5.5 sm:right-5.5"
       >
         <Icon name="x" />
       </button>
