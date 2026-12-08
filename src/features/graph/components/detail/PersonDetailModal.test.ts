@@ -71,11 +71,35 @@ it('keeps the selected project history when navigating profile tabs by keyboard'
     expect(historyPanel.hidden).toBe(true)
 
     await act(() => {
-      skills.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+      skills.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    })
+    const awards = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')[3]
+    const awardsPanel = document.getElementById(awards.getAttribute('aria-controls')!)!
+    expect(awardsPanel.textContent).toContain('포상 정보를 확인할 수 없어요.')
+    expect(awardsPanel.textContent).not.toContain('포상 (0)')
+
+    await act(() => {
+      awards.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
     })
     expect(document.activeElement).toBe(history)
     expect(historyPanel.hidden).toBe(false)
     expect(allHistory.getAttribute('aria-selected')).toBe('true')
+
+    vi.mocked(usePersonDetail).mockReturnValue({
+      status: 'ready',
+      detail: { ...detail, profileAvailable: true },
+    })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0001',
+          businessCode: 'B1',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(awardsPanel.textContent).toContain('포상 (0)')
+    expect(awardsPanel.textContent).toContain('등록된 포상 이력이 없어요.')
   } finally {
     await act(() => root.unmount())
     host.remove()

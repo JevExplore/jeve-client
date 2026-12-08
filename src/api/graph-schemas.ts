@@ -231,6 +231,7 @@ export const personDetailSchema = z.object({
   grade: z.string().optional(),
   years: z.number().int().nonnegative().nullable(),
   joined: yearMonthSchema.optional(),
+  profileAvailable: z.boolean().optional(),
   joinType: z.enum(['신입', '경력']).optional(),
   /** 경력기산일 (YYYY-MM-DD) */
   startYear: z.string().nullable().optional(),

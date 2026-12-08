@@ -169,7 +169,9 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
         <div className="flex flex-col gap-5 py-1">
           <section className="flex flex-col gap-2.5">
             <h3 className="text-body-medium text-primary">
-              자격증 ({detail.certifications.length})
+              자격증
+              {(detail.profileAvailable || detail.certifications.length > 0) &&
+                ` (${detail.certifications.length})`}
             </h3>
             {detail.certifications.length > 0 ? (
               <ul className="flex flex-col gap-2">
@@ -186,13 +188,19 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
                 ))}
               </ul>
             ) : (
-              <p className="text-small text-placeholder">등록된 자격증 정보가 없어요.</p>
+              <p className="text-small text-placeholder">
+                {detail.profileAvailable
+                  ? '등록된 자격증 정보가 없어요.'
+                  : '자격증 정보를 확인할 수 없어요.'}
+              </p>
             )}
           </section>
 
           <section className="flex flex-col gap-2.5">
             <h3 className="text-body-medium text-primary">
-              전문활동 ({detail.expertActivities.length})
+              전문활동
+              {(detail.profileAvailable || detail.expertActivities.length > 0) &&
+                ` (${detail.expertActivities.length})`}
             </h3>
             {detail.expertActivities.length > 0 ? (
               <ul className="flex flex-col gap-2">
@@ -206,7 +214,11 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
                 ))}
               </ul>
             ) : (
-              <p className="text-small text-placeholder">등록된 전문활동이 없어요.</p>
+              <p className="text-small text-placeholder">
+                {detail.profileAvailable
+                  ? '등록된 전문활동이 없어요.'
+                  : '전문활동 정보를 확인할 수 없어요.'}
+              </p>
             )}
           </section>
         </div>
@@ -214,7 +226,10 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
 
       <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
         <div className="flex flex-col gap-2.5 py-1">
-          <h3 className="text-body-medium text-primary">포상 ({detail.awards.length})</h3>
+          <h3 className="text-body-medium text-primary">
+            포상
+            {(detail.profileAvailable || detail.awards.length > 0) && ` (${detail.awards.length})`}
+          </h3>
           {detail.awards.length > 0 ? (
             <ul className="flex flex-col gap-2">
               {detail.awards.map((award, idx) => (
@@ -227,7 +242,11 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
               ))}
             </ul>
           ) : (
-            <p className="text-small text-placeholder">등록된 포상 이력이 없어요.</p>
+            <p className="text-small text-placeholder">
+              {detail.profileAvailable
+                ? '등록된 포상 이력이 없어요.'
+                : '포상 정보를 확인할 수 없어요.'}
+            </p>
           )}
         </div>
       </ProfileTabPanel>
