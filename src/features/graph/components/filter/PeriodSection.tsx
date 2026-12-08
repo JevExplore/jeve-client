@@ -1,7 +1,7 @@
 import { Icon } from '@/common/components'
 
 import type { PeriodFilter } from '../../types'
-import { hasPeriodFilter } from '../../utils/graph-filter'
+import { hasPeriodFilter, recentPeriod } from '../../utils/graph-filter'
 import ToggleChip from '../shared/ToggleChip'
 import FilterSection from './FilterSection'
 
@@ -11,12 +11,6 @@ const PRESETS = [
   { label: '최근 3년', years: 3 },
   { label: '최근 5년', years: 5 },
 ] as const
-
-/** 최근 N년 — 연 단위로 N년 전 1월 ~ 올해 12월 (직접 고르는 연도 드롭다운과 같은 기준) */
-function recentPeriod(years: number): PeriodFilter {
-  const year = new Date().getFullYear()
-  return { from: `${year - years}-01`, to: `${year}-12` }
-}
 
 interface PeriodSectionProps {
   period: PeriodFilter

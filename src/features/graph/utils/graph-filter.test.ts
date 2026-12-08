@@ -4,9 +4,12 @@ import type { GraphEdge, GraphNode } from '../types'
 import {
   applyGraphFilter,
   countOff,
+  DEFAULT_PERIOD_YEARS,
+  defaultGraphFilter,
   emptyGraphFilter,
   facetOptions,
   periodYears,
+  recentPeriod,
   sameGraphFilter,
 } from './graph-filter'
 
@@ -203,5 +206,17 @@ describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
     expect(sameGraphFilter(withPeriod, { ...empty, period: { from: '2023-01', to: null } })).toBe(
       true,
     )
+  })
+})
+
+describe('기본 필터', () => {
+  it('최근 N년은 N년 전 1월부터 올해 12월까지', () => {
+    expect(recentPeriod(5, new Date(2026, 11, 8))).toEqual({ from: '2021-01', to: '2026-12' })
+  })
+
+  it('처음엔 칩은 다 켜고 기간만 최근 5년', () => {
+    const filter = defaultGraphFilter()
+    expect(filter.off).toEqual(emptyGraphFilter().off)
+    expect(filter.period).toEqual(recentPeriod(DEFAULT_PERIOD_YEARS))
   })
 })

@@ -23,6 +23,21 @@ export const emptyGraphFilter = (): GraphFilter => ({
   period: { from: null, to: null },
 })
 
+/** 처음 열 때 · 초기화할 때 거는 기간 — 최근 몇 년 */
+export const DEFAULT_PERIOD_YEARS = 5
+
+/** 최근 N년 — 연 단위로 N년 전 1월 ~ 올해 12월 (직접 고르는 연도 드롭다운과 같은 기준) */
+export function recentPeriod(years: number, now = new Date()): PeriodFilter {
+  const year = now.getFullYear()
+  return { from: `${year - years}-01`, to: `${year}-12` }
+}
+
+/** 결과 화면 기본 필터 — 칩은 다 켜고 기간만 최근 5년 */
+export const defaultGraphFilter = (): GraphFilter => ({
+  ...emptyGraphFilter(),
+  period: recentPeriod(DEFAULT_PERIOD_YEARS),
+})
+
 /** 기간 필터가 켜져 있는지 */
 export const hasPeriodFilter = (period: PeriodFilter) => period.from !== null || period.to !== null
 
