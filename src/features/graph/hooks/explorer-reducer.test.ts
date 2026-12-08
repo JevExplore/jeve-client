@@ -45,7 +45,6 @@ describe('explorerReducer selectedCluster', () => {
     const pickedHub = explorerReducer(opened, {
       type: 'pick',
       id: 'PRJ-1',
-      repeated: true,
       filter: emptyGraphFilter(),
     })
     expect(pickedHub.selectedId).toBe('PRJ-1')

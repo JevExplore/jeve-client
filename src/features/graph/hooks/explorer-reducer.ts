@@ -128,8 +128,8 @@ type ExplorerAction =
       filter?: GraphFilter
     }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  /** repeated: 그래프에서 방금 누른 노드를 또 누름. reveal: false면 직후 expanded에서 한 번만 화면 맞춤 */
-  | { type: 'pick'; id: string; repeated?: boolean; reveal?: boolean; filter: GraphFilter }
+  /** reveal: false면 직후 expanded에서 한 번만 화면 맞춤 */
+  | { type: 'pick'; id: string; reveal?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
   /** snapshotFilter: 주면 펼치기 전 그래프를 이 필터와 함께 뒤로 가기에 남김 (선택은 건드리지 않음) */
@@ -312,16 +312,6 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       }
     }
     case 'pick':
-      // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
-      // 단, 묶음 클릭 직후 해당 허브 자체를 누른 경우는 묶음 범위를 풀고 허브 전체를 선택해야 하므로 통과시킴
-      if (
-        action.repeated &&
-        action.id === state.selectedId &&
-        state.selectedCluster === null &&
-        (state.query === null || state.pathOnly)
-      ) {
-        return { ...state, revealVersion: state.revealVersion + 1 }
-      }
       // 누른 노드와 이웃이 가운데 오게 화면을 맞춤. 앞에서 펼친 건 그대로 둠 (뒤로 가기로 되돌림)
       return {
         ...state,
