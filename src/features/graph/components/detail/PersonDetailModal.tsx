@@ -1,6 +1,15 @@
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { Dialog, Icon } from '@/common/components'
+import { cn } from '@/common/utils/cn'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
 import type { Person, PersonDetail } from '../../types'
@@ -50,7 +59,15 @@ function ProfileTabPanel({
   )
 }
 
-function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
+function PersonDetailTabs({
+  detail,
+  tabListRef,
+  stickyTabList,
+}: {
+  detail: PersonDetail
+  tabListRef: Ref<HTMLDivElement>
+  stickyTabList: boolean
+}) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
   const tabsId = useId()
   const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
@@ -82,9 +99,13 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
   return (
     <div className="flex flex-col gap-4">
       <div
+        ref={tabListRef}
         role="tablist"
         aria-label="프로필 상세정보 탭"
-        className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6"
+        className={cn(
+          'grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6',
+          stickyTabList && 'sticky top-0 z-10 bg-surface',
+        )}
       >
         {TABS.map((tab, index) => {
           const active = activeTab === tab.id
@@ -240,6 +261,61 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
   )
 }
 
+function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
+  const contentRef = useRef<HTMLDivElement>(null)
+  const profileRef = useRef<HTMLDivElement>(null)
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const [scrollWholeContent, setScrollWholeContent] = useState(false)
+
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    const profile = profileRef.current
+    const tabList = tabListRef.current
+    if (!content || !profile || !tabList) return
+
+    const measure = () => {
+      // 탭과 아래 내용이 함께 보일 공간이 부족하면 프로필 본문을 한 영역으로 스크롤합니다.
+      setScrollWholeContent(content.clientHeight - profile.offsetHeight < tabList.offsetHeight * 2)
+    }
+    measure()
+
+    const observer = new ResizeObserver(measure)
+    observer.observe(content)
+    observer.observe(profile)
+    observer.observe(tabList)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div
+      ref={contentRef}
+      className={cn(
+        '-mx-2 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col px-2',
+        scrollWholeContent ? 'overflow-y-auto overscroll-y-contain' : 'overflow-hidden',
+      )}
+    >
+      <div ref={profileRef} className="shrink-0 pb-5">
+        <DetailProfile detail={detail} nameId={nameId} />
+      </div>
+      <section
+        aria-label="프로필 상세 내용"
+        className={cn(
+          '-mx-2 px-2 pb-1',
+          scrollWholeContent
+            ? 'shrink-0'
+            : 'min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain',
+        )}
+      >
+        <PersonDetailTabs
+          detail={detail}
+          tabListRef={tabListRef}
+          stickyTabList={scrollWholeContent}
+        />
+      </section>
+    </div>
+  )
+}
+
 /**
  * 역량 프로필 모달 — 상단 프로필 카드와 스크롤 가능한 하단 탭으로 구성합니다.
  */
@@ -277,15 +353,7 @@ export default function PersonDetailModal({
       </div>
 
       {state.status === 'ready' ? (
-        <>
-          <DetailProfile detail={state.detail} nameId={nameId} />
-          <section
-            aria-label="프로필 상세 내용"
-            className="-mx-2 min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain px-2 pb-1"
-          >
-            <PersonDetailTabs key={state.detail.id} detail={state.detail} />
-          </section>
-        </>
+        <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
       ) : state.status === 'idle' ? null : (
         <p role="status" className="py-16 text-center text-body text-placeholder">
           {state.status === 'error'

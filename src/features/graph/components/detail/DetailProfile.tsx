@@ -25,7 +25,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
     .join('\n')
 
   return (
-    <div className="flex shrink-0 flex-col gap-3 rounded-xl bg-subtle/60 px-4 py-4 sm:px-6 sm:py-5">
+    <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 px-4 py-4 sm:px-6 sm:py-5">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}

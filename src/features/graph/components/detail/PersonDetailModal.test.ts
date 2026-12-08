@@ -1,6 +1,6 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import { personDetailSchema } from '@/api/graph-schemas'
 
@@ -8,6 +8,22 @@ import { usePersonDetail } from '../../hooks/usePersonDetail'
 import PersonDetailModal from './PersonDetailModal'
 
 vi.mock('../../hooks/usePersonDetail', () => ({ usePersonDetail: vi.fn() }))
+
+let measureProfile: () => void
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(measure: () => void) {
+        measureProfile = measure
+      }
+
+      observe = vi.fn()
+      disconnect = vi.fn()
+    },
+  )
+})
 
 it('shows the full history and a fixed profile card while keeping profile tabs keyboard accessible', async () => {
   const detail = personDetailSchema.parse({
@@ -150,6 +166,34 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     )!
     expect(activities.querySelector('p')?.textContent).toBe(expertActivities)
     expect(activities.querySelector('ul')).toBeNull()
+
+    const content = scrollRegion.parentElement!
+    const contentHeight = vi.spyOn(content, 'clientHeight', 'get').mockReturnValue(220)
+    const cardHeight = vi
+      .spyOn(content.firstElementChild as HTMLElement, 'offsetHeight', 'get')
+      .mockReturnValue(155)
+    const tabListHeight = vi
+      .spyOn(profile as HTMLElement, 'offsetHeight', 'get')
+      .mockReturnValue(52)
+
+    try {
+      await act(() => measureProfile())
+      expect(content.contains(summary)).toBe(true)
+      expect(content.classList.contains('overflow-y-auto')).toBe(true)
+      expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(false)
+      expect(profile.classList.contains('sticky')).toBe(true)
+      expect(certs.getAttribute('aria-selected')).toBe('true')
+
+      contentHeight.mockReturnValue(450)
+      await act(() => measureProfile())
+      expect(content.classList.contains('overflow-y-auto')).toBe(false)
+      expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(true)
+      expect(profile.classList.contains('sticky')).toBe(false)
+    } finally {
+      contentHeight.mockRestore()
+      cardHeight.mockRestore()
+      tabListHeight.mockRestore()
+    }
   } finally {
     await act(() => root.unmount())
     host.remove()
