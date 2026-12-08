@@ -60,7 +60,7 @@ export default function RailItem({
         cn(
           BASE,
           'relative',
-          emphasized && 'bg-subtle hover:bg-chip-selected',
+          emphasized && 'bg-action-primary text-on-brand hover:bg-action-primary-hover',
           !emphasized && (isActive ? 'bg-chip-selected' : 'hover:bg-subtle'),
         )
       }
@@ -69,7 +69,13 @@ export default function RailItem({
         <>
           <Icon
             name={icon}
-            className={emphasized || isActive ? 'text-icon-primary' : 'text-icon-default'}
+            className={
+              emphasized
+                ? 'text-icon-on-brand'
+                : isActive
+                  ? 'text-icon-primary'
+                  : 'text-icon-default'
+            }
           />
           {badge && (
             // 칸(40px) 안쪽 오른쪽 위. 밖으로 나가면 레일 nav(overflow-y-auto)에 가로 스크롤이 생김
