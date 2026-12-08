@@ -120,6 +120,7 @@ function SearchResultContent() {
   const waitingForLatest = refreshingLatest && reopenQuery.isFetching
   const replayData =
     reopenQuery.isError || latestResponseTooOld || waitingForLatest ? undefined : reopenQuery.data
+  const replayIsReadOnly = !useCachedLatest && replayData?.canFollowUp === false
   const savedSteps = (replayData?.steps ?? unavailableReplay?.steps)?.map((step) =>
     failedReplaySteps.has(step.step) ? { ...step, replayable: false } : step,
   )
@@ -133,6 +134,7 @@ function SearchResultContent() {
     setLatestSource(mustRefresh ? { kind: 'server', previous: cachedSession } : undefined)
     if (knownStep !== undefined) setMinimumLatestStep(knownStep)
     setRequestedStep(undefined)
+    if (requestedStep === undefined && canReopen) void reopenQuery.refetch()
   }
 
   const rememberReplayFailure = () => {
@@ -223,7 +225,7 @@ function SearchResultContent() {
     )
   }
 
-  if (resolvedSession && !refreshingLatest) {
+  if (resolvedSession && (!refreshingLatest || replayIsReadOnly)) {
     return (
       <>
         {viewingLocalFallback && (
@@ -249,7 +251,9 @@ function SearchResultContent() {
         <LiveSearchResultView
           key={`${resolvedSession.key}:${requestedStep ?? 'latest'}`}
           savedSelection={
-            requestedStep !== undefined && savedSteps && replayData?.selectedStep !== undefined
+            (requestedStep !== undefined || replayIsReadOnly) &&
+            savedSteps &&
+            replayData?.selectedStep !== undefined
               ? { steps: savedSteps, current: replayData.selectedStep }
               : undefined
           }

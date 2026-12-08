@@ -70,11 +70,18 @@ it.each([
   { latestUnavailable: true, outdatedReplica: false },
   { latestUnavailable: true, outdatedReplica: false, staleLocal: true },
   { latestUnavailable: false, outdatedReplica: true },
+  { latestUnavailable: false, outdatedReplica: false, advancedDuringReplay: true },
   { latestUnavailable: false, outdatedReplica: false, staleLocal: true },
   { latestUnavailable: false, outdatedReplica: false, staleLocal: true, latestFetchFails: true },
 ])(
-  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal, 최신 조회 재시도 $latestFetchFails)',
-  async ({ latestUnavailable, outdatedReplica, staleLocal, latestFetchFails }) => {
+  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal, 최신 조회 재시도 $latestFetchFails, 재현 중 새 단계 $advancedDuringReplay)',
+  async ({
+    latestUnavailable,
+    outdatedReplica,
+    staleLocal,
+    latestFetchFails,
+    advancedDuringReplay,
+  }) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const client = new QueryClient()
     const container = document.createElement('div')
@@ -86,7 +93,7 @@ it.each([
         initialEntries: [`/search/${id}`],
       },
     )
-    const last = staleLocal ? 4 : 3
+    const last = staleLocal || advancedDuringReplay ? 4 : 3
     const otherTabStep = {
       step: 4,
       question: '다른 탭의 네 번째 질문',
@@ -94,7 +101,7 @@ it.each([
       replayable: !latestUnavailable,
       askedAt: '2026-12-03T00:00:00Z',
     }
-    const remoteSteps = staleLocal ? [...steps, otherTabStep] : steps
+    const remoteSteps = last === 4 ? [...steps, otherTabStep] : steps
     if (staleLocal) {
       const local = ready(3).result
       client.setQueryData(historyQueries.result(getQuerySession(), id).queryKey, local)
@@ -124,6 +131,7 @@ it.each([
       })
     }
     let failNextLatestFetch = latestFetchFails
+    let advanceAfterFirstReplay = advancedDuringReplay
     let finishFirstRefresh!: () => void
     const firstRefresh = new Promise<void>((resolve) => {
       finishFirstRefresh = resolve
@@ -139,7 +147,8 @@ it.each([
       }
       if (step === undefined && latestUnavailable) throw cannotReplay()
       if (step !== undefined && outdatedReplica) return { data: ready(3) }
-      const selected = step ?? last
+      const selected = step ?? (advanceAfterFirstReplay ? 3 : last)
+      advanceAfterFirstReplay = false
       const base = ready(Math.min(selected, 3))
       return {
         data: {
@@ -174,6 +183,28 @@ it.each([
         ),
       )
       await waitForView(() => expect(select('2. 두 번째 질문')).toBeDefined())
+      if (advancedDuringReplay) {
+        await waitForView(() => {
+          expect(select('4. 다른 탭의 네 번째 질문')).toBeDefined()
+          expect(select('3. 마지막 질문').getAttribute('aria-current')).toBe('true')
+          expect(
+            container.querySelector<HTMLTextAreaElement>(
+              'textarea[aria-label="결과에서 이어서 질문하기"]',
+            )?.disabled,
+          ).toBe(true)
+        })
+        await act(async () => select('4. 다른 탭의 네 번째 질문').click())
+        await waitForView(() => {
+          expect(container.querySelector('h1')?.textContent).toBe('다른 탭의 네 번째 질문')
+          expect(
+            container.querySelector<HTMLTextAreaElement>(
+              'textarea[aria-label="결과에서 이어서 질문하기"]',
+            )?.disabled,
+          ).toBe(false)
+        })
+        expect(get).toHaveBeenCalledTimes(2)
+        return
+      }
       expect(select('1. 예전 질문').disabled).toBe(true)
       if (latestUnavailable && !staleLocal) expect(select('3. 마지막 질문').disabled).toBe(true)
       await act(async () => select('2. 두 번째 질문').click())
