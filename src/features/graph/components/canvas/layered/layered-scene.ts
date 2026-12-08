@@ -925,18 +925,16 @@ export class LayeredScene {
         this.invalidate()
         return
       }
-      // 이미 시작했으면 지금 카메라 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
-      // 시작 프레임(장면을 열 때 함께 오는 맞춤)이면 새 목표 기준 정면 자리에서 그대로 출발
-      if (this.intro.raw > 0) {
-        this.intro.from = {
-          pose: {
-            target: this.target.clone(),
-            theta: this.theta,
-            phi: this.phi,
-            radius: this.radius,
-          },
-          cam,
-        }
+      // 지금 카메라 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
+      // 첫 프레임 전이면 지금 자리는 전체 맞춤 기준 시작 자세 — 고른 노드로 맞춰도 판 전체가 보이는 데서 출발
+      this.intro.from = {
+        pose: {
+          target: this.target.clone(),
+          theta: this.theta,
+          phi: this.phi,
+          radius: this.radius,
+        },
+        cam,
       }
       this.intro.goal = goal
       this.invalidate()
