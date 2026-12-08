@@ -57,7 +57,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       },
     ],
   })
-  vi.mocked(usePersonDetail).mockReturnValue({ status: 'ready', detail })
+  vi.mocked(usePersonDetail).mockReturnValue({ status: 'loading' })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const dialogPrototype = HTMLDialogElement.prototype
   const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal')
@@ -71,16 +71,19 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
   document.body.append(host)
   const root = createRoot(host)
 
-  try {
-    await act(() =>
-      root.render(
-        createElement(PersonDetailModal, {
-          personId: 'V0001',
-          businessCode: 'B1',
-          onClose: vi.fn(),
-        }),
-      ),
+  const renderModal = () =>
+    root.render(
+      createElement(PersonDetailModal, { personId: 'V0001', businessCode: 'B1', onClose: vi.fn() }),
     )
+
+  try {
+    await act(renderModal)
+    const close = host.querySelector('button[aria-label="닫기"]')!
+    expect(document.activeElement).toBe(close)
+    vi.mocked(usePersonDetail).mockReturnValue({ status: 'ready', detail })
+    await act(renderModal)
+    expect(host.querySelector('button[aria-label="닫기"]')).toBe(close)
+    expect(document.activeElement).toBe(close)
     expect(host.querySelector('dialog')?.textContent).toContain('프로필 상세정보')
     const summaryTitle = [...host.querySelectorAll('h3')].find(
       (heading) => heading.textContent === '프로필 요약',
@@ -186,6 +189,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     try {
       await act(() => measureProfile())
       expect(content.contains(summary)).toBe(true)
+      expect(content.contains(close)).toBe(false)
       expect(content.classList.contains('overflow-y-auto')).toBe(true)
       expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(false)
       expect(profile.classList.contains('sticky')).toBe(true)

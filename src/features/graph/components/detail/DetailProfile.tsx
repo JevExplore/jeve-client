@@ -24,8 +24,8 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
     .filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 px-4 py-4 sm:px-6 sm:py-5">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
+    <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-5 sm:p-4 sm:ps-6">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pr-9">
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}
         </h2>
@@ -51,7 +51,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
 
       <section
         aria-labelledby={summaryTitleId}
-        className="flex flex-col gap-1.5 border-t border-divider pt-3"
+        className="flex flex-col gap-1.5 border-t border-divider pt-2"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <h3 id={summaryTitleId} className="text-small-strong text-primary">
