@@ -423,7 +423,8 @@ export class LayeredScene {
 
   /** 처음 열릴 때 입장 애니메이션 시작 (움직임 줄이기를 켠 사용자는 바로 최종 상태) */
   private startIntro() {
-    if (this.nodes.length === 0) return
+    // 가운데(사업 · 프로젝트) 층이 비면 처음 장면이 빈 화면이라 재생 안 함 (필터로 다 숨긴 경우)
+    if (!this.filled.includes('work')) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     this.intro = {
       start: performance.now(),
