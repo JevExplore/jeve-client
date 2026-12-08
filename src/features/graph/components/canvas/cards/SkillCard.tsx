@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react'
-import { motion } from 'motion/react'
 
 import { cn } from '@/common/utils/cn'
 
@@ -8,8 +7,6 @@ import type { CanvasNode } from '../../../utils/looks'
 /** 육각형 — 바깥은 테두리 색, 안쪽 패딩만큼 줄여 바탕색을 깔아 테두리처럼 보이게 */
 const HEXAGON =
   '[clip-path:polygon(16px_0,calc(100%-16px)_0,100%_50%,calc(100%-16px)_100%,16px_100%,0_50%)]'
-
-const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }
 
 interface SkillCardProps {
   node: CanvasNode
@@ -30,17 +27,20 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
       {...frame}
       className={cn('absolute top-0 left-0 flex items-center justify-center', hovered && 'z-50')}
     >
-      <motion.div
-        initial={false}
-        animate={{ width: hovered ? 'auto' : width, scale: hovered ? 1.08 : 1 }}
-        transition={HOVER_TRANSITION}
-        style={{ minWidth: width, height, maxWidth: 'calc(360px * var(--name-scale, 1))' }}
+      <div
+        style={{
+          width: hovered ? 'auto' : width,
+          minWidth: width,
+          height,
+          maxWidth: 'calc(360px * var(--name-scale, 1))',
+        }}
         className={cn(
-          'flex shrink-0 items-center justify-center transition-opacity',
+          'flex shrink-0 items-center justify-center transition-transform duration-150 ease-out',
           HEXAGON,
           ring ?? 'bg-graph-skill',
           ring ? 'p-0.75' : 'p-[1.5px]',
           node.look === 'dim' && 'opacity-20',
+          hovered && 'scale-[1.08]',
         )}
       >
         <span
@@ -56,7 +56,7 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
             {node.name}
           </span>
         </span>
-      </motion.div>
+      </div>
     </div>
   )
 }

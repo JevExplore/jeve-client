@@ -28,7 +28,7 @@ interface ExplorerView {
   focusIds: string[]
   fitKey: number
   resetKey: number
-  pick: (id: string, repeated?: boolean) => void
+  tap: (id: string, options?: { expand?: boolean }) => void
   select: (id: string | null) => void
   canCollapse: boolean
   collapse: () => void
@@ -44,6 +44,8 @@ interface ResultGraphCanvasProps {
   explorer: ExplorerView
   hover: HoverView
   mode: GraphLayout
+  /** 켜져 있으면 노드를 누를 때 연결을 펼침 (꺼져 있으면 선택 · 강조만) */
+  expandMode?: boolean
   /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
   tidyKey: number
   /** 2.5D 층 집중 보기 켜짐 · 꺼짐 알림 ('처음으로' 버튼 활성 기준용) */
@@ -72,6 +74,7 @@ export default function ResultGraphCanvas({
   explorer,
   hover,
   mode,
+  expandMode = false,
   tidyKey,
   onLayerFocusChange,
   people,
@@ -79,12 +82,16 @@ export default function ResultGraphCanvas({
   onOpenDetail,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
-  const [tappedId, setTappedId] = useState<string | null>(null)
+  // 누를 때의 펼치기 모드도 기억 — 끈 채로 고른 사람을 펼치기를 켜고 다시 누르면 상세 대신 펼침
+  const [tapped, setTapped] = useState<{ id: string; expandMode: boolean } | null>(null)
   // 다른 곳(카드 · 질의 목록 · 빈 곳 · 처음으로)에서 고른 것이 바뀌면 잊음 — 그리는 중에 맞춤 (effect 없이)
-  if (tappedId !== null && tappedId !== explorer.selectedId) setTappedId(null)
-  /** 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
+  if (tapped !== null && tapped.id !== explorer.selectedId) setTapped(null)
+  /** 같은 펼치기 모드로 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
   const opensDetail = (id: string) =>
-    id === tappedId && id === explorer.selectedId && people.some((p) => p.id === id)
+    tapped?.id === id &&
+    tapped.expandMode === expandMode &&
+    id === explorer.selectedId &&
+    people.some((p) => p.id === id)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
@@ -120,28 +127,26 @@ export default function ResultGraphCanvas({
     tooltipAnchorId: explorer.hoveredNodeId,
     onHover: hover.hover,
     onUnhover: hover.unhover,
-    // 처음 누르면 고르고 펼침, 그렇게 고른 결과 인물을 다시 누르면 상세
+    // 펼치기 모드가 꺼져 있으면 선택만, 켜져 있으면 연결 펼침 (고른 결과 인물을 다시 누르면 상세 모달)
     onNodeTap: (id: string) => {
       if (opensDetail(id)) {
         onOpenDetail(id)
       } else {
-        // 그래프에서 방금 누른 노드를 또 누른 건지 (목록에서 고른 사람을 그래프에서 처음 누른 것과 구분)
-        const repeated = tappedId === id
-        setTappedId(id)
-        explorer.pick(id, repeated)
+        setTapped({ id, expandMode })
+        explorer.tap(id, { expand: expandMode })
       }
     },
     onBackgroundTap: () => explorer.select(null),
-    // 고른 노드에서 펼쳐 둔 게 있으면 그 옆에 접기 (접은 뒤 같은 인물을 다시 누르면 상세 대신 바로 재펼침되게 tappedId 비움)
-    collapseId: explorer.canCollapse ? explorer.selectedId : null,
+    // 고른 노드에서 펼친 것이 화면에 있으면 아래 중앙에 '− 접기' 버튼 표시
+    collapseNodeId: explorer.canCollapse ? explorer.selectedId : null,
     onCollapse: () => {
-      setTappedId(null)
+      setTapped(null)
       explorer.collapse()
     },
     insets,
     fitKey: explorer.fitKey,
     tidyKey,
-    'aria-label': `결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결된 대상이 펼쳐지고, 고른 사람을 다시 누르면 상세를 볼 수 있어요.`,
+    'aria-label': `결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요.`,
     renderTooltip: (id: string) => {
       const person = people.find((p) => p.id === id)
       return (

@@ -84,8 +84,6 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
         'line-color': color.line,
         'curve-style': 'bezier',
         'overlay-opacity': 0,
-        'transition-property': 'opacity, line-color, width',
-        'transition-duration': 200,
       },
     },
     { selector: 'edge.dim', style: { opacity: EDGE.dimOpacity } },
@@ -113,19 +111,40 @@ const MAX_LABELED_EDGES = 30
 
 /**
  * 선마다 표시 클래스 (경로 · 고른 노드의 선 · 흐리게 · 이름)
- * 열 배치도 선을 꺾지 않고 곧게 — 직각으로 꺾으면 세로 구간을 여러 선이 같이 써서 어디로 가는지 안 보임
+ * 바뀐 선만 클래스를 갱신해 호버마다 전체 캔버스 스타일 재계산을 막고, 라벨 대상이 바뀌었는지 반환
  */
-export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]) {
+export function applyEdgeLooks(cy: Core, edges: CanvasEdge[]): boolean {
   const byId = new Map(edges.map((e) => [e.id, e]))
   const isNear = (look: CanvasEdge['look']) => look === 'near' || look === 'near-path'
   const labeledCount = edges.filter((e) => isNear(e.look) && e.label.trim().length > 0).length
   const labeled = labeledCount <= MAX_LABELED_EDGES
+  let labeledChanged = false
   cy.edges().forEach((edge) => {
     const info = byId.get(edge.id())
     const look = info?.look ?? 'normal'
     const hasLabel = (info?.label.trim().length ?? 0) > 0
-    // 고른 노드의 근거 선은 빨간 점선(path)으로 그리고 이름을 붙임
-    edge.removeClass('near path dim labeled crowded').addClass(look === 'near-path' ? 'path' : look)
-    if (isNear(look) && hasLabel && labeled) edge.addClass('labeled')
+    const wantNear = look === 'near'
+    const wantPath = look === 'path' || look === 'near-path'
+    const wantDim = look === 'dim'
+    const wantLabeled = isNear(look) && hasLabel && labeled
+
+    if (edge.hasClass('near') !== wantNear) {
+      if (wantNear) edge.addClass('near')
+      else edge.removeClass('near')
+    }
+    if (edge.hasClass('path') !== wantPath) {
+      if (wantPath) edge.addClass('path')
+      else edge.removeClass('path')
+    }
+    if (edge.hasClass('dim') !== wantDim) {
+      if (wantDim) edge.addClass('dim')
+      else edge.removeClass('dim')
+    }
+    if (edge.hasClass('labeled') !== wantLabeled) {
+      labeledChanged = true
+      if (wantLabeled) edge.addClass('labeled')
+      else edge.removeClass('labeled crowded')
+    }
   })
+  return labeledChanged
 }

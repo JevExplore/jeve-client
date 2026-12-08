@@ -122,15 +122,17 @@ type ExplorerAction =
       id: string | null
       reveal?: boolean
       openClusterHub?: string
+      /** 그래프 캔버스에서 직접 노드를 눌렀을 때(근거만 보기가 아니면 후속 질문 강조 해제) */
+      clearQuery?: boolean
       /** 묶음을 함께 열 때 뒤로 가기에 남길 지금 필터 */
       filter?: GraphFilter
     }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  /** repeated: 그래프에서 방금 누른 노드를 또 누름 */
-  | { type: 'pick'; id: string; repeated?: boolean; filter: GraphFilter }
+  | { type: 'pick'; id: string; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
-  | { type: 'expanded'; id: string; neighbors: NeighborsResult }
+  /** snapshotFilter: 주면 펼치기 전 그래프를 이 필터와 함께 뒤로 가기에 남김 (선택은 건드리지 않음) */
+  | { type: 'expanded'; id: string; neighbors: NeighborsResult; snapshotFilter?: GraphFilter }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
   | { type: 'restore'; turn: number; filter: GraphFilter }
@@ -288,6 +290,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         ...state,
         selectedId: action.id,
         selectedCluster: null,
+        query: action.clearQuery && !state.pathOnly ? null : state.query,
         openClusters,
         revealVersion:
           action.reveal || action.openClusterHub ? state.revealVersion + 1 : state.revealVersion,
@@ -308,16 +311,6 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
       }
     }
     case 'pick':
-      // 그래프에서 방금 누른 노드를 또 누르면 화면만 다시 맞춤 (뒤로 가기에 바뀐 게 없는 단계가 쌓이지 않게)
-      // 단, 묶음 클릭 직후 해당 허브 자체를 누른 경우는 묶음 범위를 풀고 허브 전체를 선택해야 하므로 통과시킴
-      if (
-        action.repeated &&
-        action.id === state.selectedId &&
-        state.selectedCluster === null &&
-        (state.query === null || state.pathOnly)
-      ) {
-        return { ...state, revealVersion: state.revealVersion + 1 }
-      }
       // 누른 노드와 이웃이 가운데 오게 화면을 맞춤. 앞에서 펼친 건 그대로 둠 (뒤로 가기로 되돌림)
       return {
         ...state,
@@ -343,14 +336,23 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         expansions.set(action.id, { nodeIds, edgeIds })
       }
       const changed = added.length > 0 || addedEdges.length > 0
-      const next = { ...state, ...merged, expansions }
+      const next = {
+        ...state,
+        ...merged,
+        expansions,
+        back: action.snapshotFilter ? pushBack(state, action.snapshotFilter) : state.back,
+      }
       // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
+      const opened = openFor(next, action.id)
+      // 이웃 응답으로 새 노드 · 선이 들어오거나 사업 단계가 새로 열리면 2.5D 등에서도 함께 보이게 다시 맞춤
+      const revealed = changed || opened.size > state.opened.size
       return {
         ...next,
-        opened: openFor(next, action.id),
-        // 이웃 응답으로 새 노드 · 선이 들어오면 2.5D 등에서도 새 이웃까지 포함해 다시 맞춤
+        opened,
         revealVersion:
-          changed && state.selectedId === action.id ? state.revealVersion + 1 : state.revealVersion,
+          revealed && state.selectedId === action.id
+            ? state.revealVersion + 1
+            : state.revealVersion,
         last: {
           type: 'expanded',
           id: action.id,

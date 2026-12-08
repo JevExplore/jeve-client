@@ -10,7 +10,7 @@ import { CARD_SIZE } from '../../constants'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
-import { placeEdgeLabels } from './edge-labels'
+import { labelSizeAt, placeEdgeLabels } from './edge-labels'
 import { applyEdgeLooks, buildGraphStyle, readLabelFont } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
@@ -86,6 +86,10 @@ export class GraphController {
   private userMoved = false
 
   private layout: Layouts | null = null
+  /** 배치 중이면 시작 시각 (끝나면 layoutstop에서 직접 맞추므로 그 사이 맞춤 요청은 건너뜀). 아니면 0 */
+  private layoutStartedAt = 0
+  /** 마지막으로 화면을 맞춘 시각 — 같은 렌더에서 sync와 fitKey가 연달아 맞추지 않게 */
+  private lastFitAt = 0
   /** 늦게 끝난 옛 배치(ELK 계산)를 버리기 위한 번호 */
   private layoutToken = 0
   /** 지금 움직이는 배치가 카드를 놓을 자리 — 움직이는 도중 돌아온 카드는 이 자리 기준으로 비켜 놓음. 다 놓이면 비움 */
@@ -93,7 +97,6 @@ export class GraphController {
   private hasColumns = false
   /** 처음 배치는 움직임 없이 바로 놓고, 그 뒤(펼치기 · 배치 바꾸기)부터 움직이며 옮김 */
   private laidOut = false
-  private zoomedOut = false
   /** 빠진 노드의 마지막 자리 (필터를 다시 켜면 그 자리로). 배치 방식이 바뀌면 맞지 않아서 비움 */
   private readonly lastPositions = new Map<string, Point>()
   private placeRaf = 0
@@ -107,6 +110,13 @@ export class GraphController {
   private readonly labelFont: string
   /** 선 이름 자리를 다시 잡아야 하는지 — 화면만 끌면 카드와 이름이 같이 움직여서 그대로 둠 */
   private labelsDirty = true
+  /** 카드 DOM 위치(transform)를 다시 써야 하는지 — 화면 이동 · 확대 중에는 viewport만 움직이므로 개별 카드를 안 건드림 */
+  private cardsDirty = true
+  private cardDomDirty = true
+  private cardElCache: { id: string; el: HTMLElement }[] = []
+  private lastNameScale = ''
+  private lastZoomedOut: boolean | null = null
+  private lastLabelSizeStep = -1
 
   /** 이동 · 확대 · 노드 이동을 구독 (말풍선처럼 노드를 따라다니는 것) */
   private readonly listeners = new Set<() => void>()
@@ -177,9 +187,12 @@ export class GraphController {
     const restored: string[] = []
     // 고른 노드에 선만 새로 붙었는지 (이미 있던 카드가 이웃이 됨 — 새 노드가 없어 배치는 안 하지만 화면은 다시 맞춤)
     let anchorGainedEdge = false
+    let labeledChanged = false
+    let topologyChanged = removed.nonempty()
     cy.batch(() => {
       for (const node of nodes) {
         if (cy.getElementById(node.id).nonempty()) continue
+        topologyChanged = true
         const remembered = this.lastPositions.get(node.id)
         cy.add({
           group: 'nodes',
@@ -193,9 +206,13 @@ export class GraphController {
         const existing = cy.getElementById(edge.id)
         if (existing.nonempty()) {
           // 묶은 선은 id는 그대로인데 이름이 바뀜 (예: 2차를 끄면 '1·2·3차' → '1·3차')
-          if (existing.data('label') !== edge.label) existing.data('label', edge.label)
+          if (existing.data('label') !== edge.label) {
+            existing.data('label', edge.label)
+            labeledChanged = true
+          }
           continue
         }
+        topologyChanged = true
         if (edge.source === this.anchorId || edge.target === this.anchorId) anchorGainedEdge = true
         cy.add({
           group: 'edges',
@@ -208,10 +225,17 @@ export class GraphController {
           },
         })
       }
-      applyEdgeLooks(cy, edges)
+      if (applyEdgeLooks(cy, edges)) labeledChanged = true
     })
     // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
-    this.labelsDirty = true
+    // 카드 요소 목록은 sync마다 다시 모음 — 노드 구성이 같아도 React가 카드를 새로 그렸을 수 있음
+    this.cardDomDirty = true
+    if (topologyChanged) {
+      this.cardsDirty = true
+      this.labelsDirty = true
+    } else if (labeledChanged) {
+      this.labelsDirty = true
+    }
     this.placeCards()
 
     const modeChanged = this.mode !== mode
@@ -276,7 +300,7 @@ export class GraphController {
         ),
       )
     }
-    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
+    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.requestFit()
   }
 
   /** 새 노드를 고른 노드 둘레에 바깥쪽 부채꼴(인원이 많으면 2겹)로 놓음 */
@@ -330,8 +354,21 @@ export class GraphController {
     cy.minZoom(Math.min(OVERVIEW_ZOOM, viewport.zoom))
     cy.stop(true)
     this.userMoved = false
+    this.lastFitAt = performance.now()
     if (animate) cy.animate(viewport, { duration: 300 })
     else cy.viewport(viewport)
+  }
+
+  /**
+   * 화면 맞춤 요청 (질의 · 펼치기 · 노드 고르기) — 배치가 진행 중이면 끝날 때 맞추므로 건너뛰고,
+   * 방금 sync에서 맞췄으면 다시 맞추지 않음 (배치 도중 한 번, 끝나고 또 한 번 카메라가 튀지 않게)
+   */
+  requestFit() {
+    const now = performance.now()
+    // 배치가 끝나지 않고 멈춘 경우(오류 등)에도 맞춤이 영영 막히지 않게 3초가 지나면 그대로 맞춤
+    if (this.layoutStartedAt > 0 && now - this.layoutStartedAt < 3000) return
+    if (now - this.lastFitAt < 50) return
+    this.fit()
   }
 
   /** 지금 보이는 노드를 처음부터 다시 배치 (끌거나 여러 번 펼쳐서 흐트러졌을 때) */
@@ -364,12 +401,12 @@ export class GraphController {
     )
   }
 
-  /** 노드의 화면 좌표 (가운데 x, 위 y) — 말풍선 자리. right · middle은 오른쪽 옆 (접기 버튼 자리) */
+  /** 노드의 화면 좌표 (가운데 x, 위 top, 아래 bottom) — 말풍선은 위, 펼치기 · 접기 버튼은 아래 중앙 */
   anchorOf(id: string) {
     const node = this.cy.getElementById(id)
     if (node.empty()) return null
     const box = node.renderedBoundingBox()
-    return { x: (box.x1 + box.x2) / 2, top: box.y1, right: box.x2, middle: (box.y1 + box.y2) / 2 }
+    return { x: (box.x1 + box.x2) / 2, top: box.y1, bottom: box.y2 }
   }
 
   /**
@@ -409,14 +446,21 @@ export class GraphController {
     const cy = this.cy
     cy.on('viewport', () => this.schedulePlace())
     cy.on('position', 'node', () => {
+      this.cardsDirty = true
       this.labelsDirty = true
       this.schedulePlace()
     })
-    // 1배 아래로 줄이면 선 이름 글자 크기를 다시 계산 (화면을 줄여도 이름이 작아지지 않게)
+    // 라벨이 켜진 선이 있을 때만, 0.5px 단위로 크기가 실제로 바뀔 때 선 이름 글자 크기를 다시 계산
     cy.on('zoom', () => {
-      this.labelsDirty = true
-      if (cy.zoom() < 1 || this.zoomedOut) {
-        this.zoomedOut = cy.zoom() < 1
+      // 라벨이 없는 동안의 배율은 기억하지 않음 (나중에 라벨이 생긴 뒤 같은 단계로 돌아와도 다시 계산되게)
+      if (cy.edges('.labeled').empty()) {
+        this.lastLabelSizeStep = -1
+        return
+      }
+      const step = Math.round(labelSizeAt(cy.zoom()) * 2)
+      if (step !== this.lastLabelSizeStep) {
+        this.lastLabelSizeStep = step
+        this.labelsDirty = true
         cy.style().update()
       }
     })
@@ -457,6 +501,7 @@ export class GraphController {
     cy.stop(true)
     const token = ++this.layoutToken
     if (cy.nodes().empty()) return
+    this.layoutStartedAt = performance.now()
 
     const animate = this.laidOut
     const run = (layout: Layouts) => {
@@ -464,6 +509,7 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (정렬 버튼이면 고른 노드가 있어도 전체를 한눈에 맞춤)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        this.layoutStartedAt = 0
         this.layoutTargets = null
         // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
         if (this.hasColumns) {
@@ -630,23 +676,48 @@ export class GraphController {
     })
   }
 
-  /** 카드 층을 화면 이동 · 확대에 맞추고, 카드마다 노드 자리로 옮긴 뒤 구독자에게 알림 */
+  /** 카드 층을 화면 이동 · 확대에 맞추고, 노드가 움직였을 때만 개별 카드 좌표를 갱신 */
   private placeCards() {
     const cy = this.cy
     const pan = cy.pan()
-    this.viewport.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${cy.zoom()})`
-    // 멀리서 보면 카드 제목을 키움 (읽을 만한 확대보다 작아진 만큼, 카드 높이를 넘지 않게)
-    const nameScale = Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / cy.zoom()))
-    this.viewport.style.setProperty('--name-scale', nameScale.toFixed(3))
+    const zoom = cy.zoom()
+    this.viewport.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
+    // 멀리서 보면 카드 제목을 키움 — 0.1 단위 반올림 후 값이 바뀔 때만 CSS 변수를 갱신해 줌 중 리플로우를 최소화
+    const nameScale = Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / zoom))
+    const nextNameScale = (Math.round(nameScale * 10) / 10).toFixed(1)
+    if (nextNameScale !== this.lastNameScale) {
+      this.lastNameScale = nextNameScale
+      this.viewport.style.setProperty('--name-scale', nextNameScale)
+    }
     // 일정 이상 축소되면 작은 보조 줄(코드 · 종류)을 숨겨 제목이 카드 높이를 꽉 채우며 커지게
-    this.viewport.toggleAttribute('data-zoomed-out', nameScale > 1.25)
-    for (const card of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
-      const node = cy.getElementById(card.getAttribute(CARD_ID_ATTR)!)
-      if (node.empty()) continue
-      const p = node.position()
-      const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
-      card.style.transform = `translate(${p.x - w / 2}px, ${p.y - h / 2}px)`
-      card.style.visibility = 'visible'
+    const zoomedOut = nameScale > 1.25
+    if (zoomedOut !== this.lastZoomedOut) {
+      this.lastZoomedOut = zoomedOut
+      this.viewport.toggleAttribute('data-zoomed-out', zoomedOut)
+    }
+    if (this.cardDomDirty) {
+      this.cardDomDirty = false
+      const previous = new Set(this.cardElCache.map((entry) => entry.el))
+      this.cardElCache = []
+      for (const el of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
+        const id = el.getAttribute(CARD_ID_ATTR)
+        if (!id) continue
+        this.cardElCache.push({ id, el })
+        // 새로 그려진 카드 요소는 아직 자리가 없으니 좌표를 다시 씀
+        if (!previous.has(el)) this.cardsDirty = true
+      }
+    }
+    if (this.cardsDirty) {
+      this.cardsDirty = false
+      for (let i = 0; i < this.cardElCache.length; i++) {
+        const { id, el } = this.cardElCache[i]!
+        const node = cy.getElementById(id)
+        if (node.empty()) continue
+        const p = node.position()
+        const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
+        el.style.transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)`
+        el.style.visibility = 'visible'
+      }
     }
     // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (화면만 끌었을 때는 그대로)
     if (this.labelsDirty) {

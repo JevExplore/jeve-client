@@ -17,6 +17,7 @@ import {
 
 /** 카드 · 층 이름표를 찾는 속성 (React가 그린 DOM에 붙임) */
 export const LAYER_NODE_ATTR = 'data-layer-node'
+export const LAYER_DEPTH_ATTR = 'data-layer-depth'
 export const LAYER_HOVER_ATTR = 'data-layer-hover'
 export const LAYER_LABEL_ATTR = 'data-layer-label'
 /** 호버 시 LayerNodeChip 내부 확대 배율 (가장자리 잘림 보정에 함께 사용) */
@@ -29,10 +30,14 @@ const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.2 }
 const FOV = 38
 const MIN_RADIUS = 220
 const MAX_RADIUS = 9000
-/** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
-const ZOOM_SCALE = { min: 0.48, max: 1.25 }
-/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 224의 절반) */
-const FIT_PAD = { x: 112, z: 32 }
+/** 당기고 밀 때 밀집 층 카드 크기가 따라 바뀌는 범위 */
+const ZOOM_SCALE = { min: 0.72, max: 1.25 }
+/** 여유 있는 층(카드 수가 적은 층)의 최소 카드 배율 — 빈 공간이 충분한데 작게 쪼그라들지 않게 */
+const SPARSE_MIN_SCALE = 0.9
+/** 이 수보다 노드가 많은 층을 밀집 층으로 보고 투영 비율 상한 · 글자 보정 적용 */
+export const DENSE_LAYER_THRESHOLD = 12
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반) */
+const FIT_PAD = { x: 88, z: 28 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
@@ -131,13 +136,16 @@ class EdgeBatch {
   update(at: (id: string) => Point3 | undefined) {
     const points: number[] = []
     const colors: number[] = []
-    this.edges.forEach((edge, i) => {
+    const src = this.colors
+    for (let i = 0; i < this.edges.length; i++) {
+      const edge = this.edges[i]!
       const a = at(edge.source)
       const b = at(edge.target)
-      if (!a || !b) return
+      if (!a || !b) continue
       points.push(a.x, a.y, a.z, b.x, b.y, b.z)
-      colors.push(...this.colors.slice(i * 6, i * 6 + 6))
-    })
+      const o = i * 6
+      colors.push(src[o]!, src[o + 1]!, src[o + 2]!, src[o + 3]!, src[o + 4]!, src[o + 5]!)
+    }
     this.mesh.visible = points.length > 0
     if (points.length === 0) return
     const segmentCount = points.length / 6
@@ -238,6 +246,30 @@ export class LayeredScene {
   private readonly raycaster = new THREE.Raycaster()
   private tooltip: { el: HTMLElement; id: string } | null = null
   private collapse: { el: HTMLElement; id: string } | null = null
+  /** overlay에 마지막으로 적용한 글자 보정 배율 — 값이 바뀔 때만 CSS 변수를 갱신해 매 프레임 텍스트 리플로우 방지 */
+  private lastTextScale = ''
+  /** 매 프레임 querySelectorAll · offsetWidth/Height 측정과 Map 생성을 피하기 위한 캐시 */
+  private domDirty = true
+  private nodeElCache: {
+    id: string
+    el: HTMLElement
+    depthEl: HTMLElement | null
+    dense: boolean
+    lift: number
+    lastOpacity: string
+    lastZIndex: string
+    lastVisible: boolean | null
+  }[] = []
+  private nodeElById = new Map<string, HTMLElement>()
+  private labelElCache: { el: HTMLElement; id: LayerId; width: number; height: number }[] = []
+  private denseById = new Map<string, boolean>()
+  private lookById = new Map<string, NodeLook>()
+  private hoveredCardWidth = 0
+  private hoveredCardId: string | null = null
+  private collapseCardHeight = 0
+  private tooltipCardHeight = 0
+  private readonly tmpV = new THREE.Vector3()
+  private readonly tmpViewPos = new THREE.Vector3()
 
   private readonly host: HTMLElement
   private readonly overlay: HTMLElement
@@ -246,8 +278,12 @@ export class LayeredScene {
     this.host = host
     this.overlay = overlay
     this.tokens = readTokens(host)
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     this.renderer.domElement.style.display = 'block'
     host.prepend(this.renderer.domElement)
     this.scene.add(this.planes)
@@ -320,10 +356,93 @@ export class LayeredScene {
       }
     }
 
+    this.rebuildNodeMeta()
+    this.domDirty = true
     this.applyEdgeStyles()
     this.updateEdges()
     if (first) this.fit([], false)
     this.invalidate()
+  }
+
+  /** 노드별 밀집 층 여부 · 강조 상태 캐시 (매 프레임 Map 재할당 방지) */
+  private rebuildNodeMeta() {
+    const layerCounts = new Map<LayerId, number>()
+    for (const node of this.nodes) {
+      const layer = layerOf(node.kind)
+      layerCounts.set(layer, (layerCounts.get(layer) ?? 0) + 1)
+    }
+    this.denseById.clear()
+    this.lookById.clear()
+    for (const node of this.nodes) {
+      this.denseById.set(
+        node.id,
+        (layerCounts.get(layerOf(node.kind)) ?? 0) > DENSE_LAYER_THRESHOLD,
+      )
+      this.lookById.set(node.id, node.look)
+    }
+  }
+
+  /** DOM 노드 · 층 이름표 · 툴팁/액션 카드 높이를 한 번만 측정해 캐시 (드래그 · 회전 중 강제 리플로우 제거) */
+  private refreshDomCache() {
+    this.domDirty = false
+    this.nodeElCache = []
+    this.nodeElById.clear()
+    this.hoveredCardId = null
+    this.hoveredCardWidth = 0
+
+    const nodeEls = this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
+    for (const el of nodeEls) {
+      const id = el.getAttribute(LAYER_NODE_ATTR)!
+      const depthEl = el.querySelector<HTMLElement>(`[${LAYER_DEPTH_ATTR}]`)
+      const dense = this.denseById.get(id) ?? false
+      const lift = LIFT[this.lookById.get(id) ?? 'normal']
+      this.nodeElById.set(id, el)
+      this.nodeElCache.push({
+        id,
+        el,
+        depthEl,
+        dense,
+        lift,
+        lastOpacity: depthEl?.style.opacity ?? '',
+        lastZIndex: el.style.zIndex,
+        lastVisible:
+          el.style.visibility === 'visible'
+            ? true
+            : el.style.visibility === 'hidden'
+              ? false
+              : null,
+      })
+      if (el.hasAttribute(LAYER_HOVER_ATTR)) {
+        this.hoveredCardId = id
+        this.hoveredCardWidth = Math.min(
+          520,
+          Math.max(el.offsetWidth, (el.querySelector<HTMLElement>('span')?.scrollWidth ?? 0) + 32),
+        )
+      }
+    }
+
+    const labelEls = this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)
+    this.labelElCache = []
+    for (const el of labelEls) {
+      this.labelElCache.push({
+        el,
+        id: el.getAttribute(LAYER_LABEL_ATTR) as LayerId,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      })
+    }
+
+    this.measureAnchorHeights()
+  }
+
+  /** 접기 버튼 · 말풍선을 붙인 카드 높이 (밀집 층은 확대하면 글자와 함께 카드도 커져서 글자 배율이 바뀔 때도 다시 잼) */
+  private measureAnchorHeights() {
+    this.collapseCardHeight = this.collapse
+      ? (this.nodeElById.get(this.collapse.id)?.offsetHeight ?? 0)
+      : 0
+    this.tooltipCardHeight = this.tooltip
+      ? (this.nodeElById.get(this.tooltip.id)?.offsetHeight ?? 0)
+      : 0
   }
 
   /** 선 색 · 진하기 갱신 (고른 노드의 연결선은 층 판 위로 또렷하게, 나머지는 옅게) */
@@ -361,6 +480,8 @@ export class LayeredScene {
   setFocusedLayer(layer: LayerId | null) {
     if (layer === this.focusedLayer) return
     this.focusedLayer = layer
+    // 집중한 층 이름표에 ×가 붙어 폭이 바뀌고, 흐려진 층 카드는 호버가 풀려서 다시 잼
+    this.domDirty = true
     this.applyPlaneOpacities()
     this.applyEdgeStyles()
     this.updateEdges()
@@ -550,12 +671,14 @@ export class LayeredScene {
   /** 말풍선을 붙일 노드 (없으면 숨김) — 매 그림마다 그 노드 위로 옮김 */
   attachTooltip(el: HTMLElement | null, id: string | null) {
     this.tooltip = el && id ? { el, id } : null
+    this.domDirty = true
     this.invalidate()
   }
 
-  /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 오른쪽으로 옮김 */
+  /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 아래 중앙으로 옮김 */
   attachCollapse(el: HTMLElement | null, id: string | null) {
     this.collapse = el && id ? { el, id } : null
+    this.domDirty = true
     this.invalidate()
   }
 
@@ -566,6 +689,7 @@ export class LayeredScene {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     for (const batch of Object.values(this.batches)) batch.material.resolution.set(w, h)
+    this.domDirty = true
     this.invalidate()
   }
 
@@ -691,7 +815,10 @@ export class LayeredScene {
   private onOverlayClick = (event: MouseEvent) => {
     if (!this.swallowClick) return
     this.swallowClick = false
-    event.stopPropagation()
+    // 접기 버튼 등 카드 바깥 버튼 클릭은 드래그 잔여 플래그로 삼키지 않음
+    if ((event.target as HTMLElement).closest(`[${LAYER_NODE_ATTR}]`)) {
+      event.stopPropagation()
+    }
   }
 
   /** 화면 점(px)이 높이 y인 층 판에 닿는 곳 (판과 나란히 볼 때는 없음) */
@@ -733,21 +860,23 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
-  /** 호버 확장 애니메이션 도중 바뀐 카드 폭을 반영해 오버레이 위치만 다시 계산 */
-  refreshOverlay = () => {
-    this.invalidate()
-  }
-
-  /** 카드 배율 — 각 카드의 실제 카메라 깊이 기준 투영 비율(px/월드)에 맞춰 겹침을 막음 */
-  private chipScale(depth: number, cameraDepth: number, hovered = false) {
+  /** 카드 배율 — 밀집 층은 격자 슬롯에 맞춰 겹침을 막고, 여유 있는 층은 읽히는 정상 크기 유지 */
+  private chipScale(depth: number, cameraDepth: number, dense: boolean, hovered = false) {
     const h = Math.max(this.host.clientHeight, 1)
     const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
-    const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
-    const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
+    const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.88 + depth * 0.18
+    if (!dense) {
+      const sparseScale = THREE.MathUtils.clamp(pxPerWorld * 1.45, SPARSE_MIN_SCALE, ZOOM_SCALE.max)
+      const base = sparseScale * depthFactor
+      return hovered ? Math.max(base, 1) : base
+    }
+    const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.24, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const base = fitScale * depthFactor
-    // 집중 보기와 비호버 일반 카드는 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 유지
-    if (this.focusedLayer || !hovered) return Math.min(base, pxPerWorld)
-    return Math.max(base, 0.94)
+    // 밀집 층의 집중 보기 · 비호버 카드는 격자 슬롯 여유(1.12배) 안으로 맞추되 최소 가독 크기 유지
+    if (this.focusedLayer || !hovered) {
+      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * 1.12))
+    }
+    return Math.max(base, 0.98)
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -879,19 +1008,21 @@ export class LayeredScene {
 
   /** 카드 · 층 이름표 · 말풍선을 화면 좌표로 옮김 (가까운 것은 크고 또렷하게) */
   private placeOverlay() {
+    if (this.domDirty) this.refreshDomCache()
     const w = this.host.clientWidth
     const h = this.host.clientHeight
-    const v = new THREE.Vector3()
-    const viewPos = new THREE.Vector3()
+    const v = this.tmpV
+    const viewPos = this.tmpViewPos
     const near = this.radius - this.half.x
     const far = this.radius + this.half.x
+    const invSpan = 1 / Math.max(far - near, 1)
     const project = (p: Point3) => {
       v.set(p.x, p.y, p.z)
       const dist = this.camera.position.distanceTo(v)
       viewPos.copy(v).applyMatrix4(this.camera.matrixWorldInverse)
       const cameraDepth = Math.max(-viewPos.z, 1)
       v.project(this.camera)
-      const depth = THREE.MathUtils.clamp((far - dist) / Math.max(far - near, 1), 0, 1)
+      const depth = THREE.MathUtils.clamp((far - dist) * invSpan, 0, 1)
       return {
         x: (v.x * 0.5 + 0.5) * w,
         y: (-v.y * 0.5 + 0.5) * h,
@@ -901,30 +1032,62 @@ export class LayeredScene {
       }
     }
 
+    // 글자 보정 배율은 현재 줌(radius) 기준으로 0.1 단위 반올림해 부모 overlay 한 곳에만 반영
+    // (회전 · 호버 중에는 값이 안 바뀌므로 100개 카드의 텍스트 리플로우가 전혀 발생하지 않음)
+    const centerPxPerWorld = h / (2 * Math.max(this.radius, 1) * Math.tan((FOV * Math.PI) / 360))
+    const approxScale = THREE.MathUtils.clamp(centerPxPerWorld * 1.12, ZOOM_SCALE.min, 1)
+    const nextTextScale = (
+      Math.round(Math.min(1.45, Math.max(1, 1 / approxScale)) * 10) / 10
+    ).toFixed(1)
+
+    if (nextTextScale !== this.lastTextScale) {
+      this.lastTextScale = nextTextScale
+      this.overlay.style.setProperty('--layer-text-scale', nextTextScale)
+      this.measureAnchorHeights()
+    }
+
+    // 접기 버튼을 붙인 카드가 호버로 넓어져 화면 안쪽으로 밀려 그려지면 버튼도 그 가운데로
+    let collapseX: number | null = null
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
-    const look = new Map(this.nodes.map((node) => [node.id, node.look]))
-    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)) {
-      const id = el.getAttribute(LAYER_NODE_ATTR)!
-      const p = this.current.get(id)
+    for (let i = 0; i < this.nodeElCache.length; i++) {
+      const entry = this.nodeElCache[i]!
+      const p = this.current.get(entry.id)
       if (!p) continue
       const s = project(p)
       if (s.behind) {
-        el.style.visibility = 'hidden'
+        if (entry.lastVisible !== false) {
+          entry.lastVisible = false
+          entry.el.style.visibility = 'hidden'
+        }
         continue
       }
-      const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
-      const scale = this.chipScale(s.depth, s.cameraDepth, isHovered)
-      // 호버로 넓어진 가장자리 카드가 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
-      const halfW = isHovered ? (el.offsetWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
+      const isHovered = entry.id === this.hoveredCardId
+      const scale = this.chipScale(s.depth, s.cameraDepth, entry.dense, isHovered)
+      // 호버로 넓어질 최종 폭(scrollWidth 기준)과 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
+      const halfW = isHovered ? (this.hoveredCardWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
       const drawX =
         isHovered && w > halfW * 2 + 24
           ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)
           : s.x
-      el.style.visibility = 'visible'
-      el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
-      const lift = Math.max(LIFT[look.get(id) ?? 'normal'], isHovered ? 2400 : 0)
-      el.style.zIndex = String(Math.round(s.depth * 1000) + lift)
-      el.style.setProperty('--layer-depth', s.depth.toFixed(2))
+      if (this.collapse && entry.id === this.collapse.id) collapseX = drawX
+      if (entry.lastVisible !== true) {
+        entry.lastVisible = true
+        entry.el.style.visibility = 'visible'
+      }
+      entry.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
+      const lift = isHovered && entry.lift < 2400 ? 2400 : entry.lift
+      const nextZ = String(Math.round(s.depth * 1000) + lift)
+      if (entry.lastZIndex !== nextZ) {
+        entry.lastZIndex = nextZ
+        entry.el.style.zIndex = nextZ
+      }
+      if (entry.depthEl) {
+        const nextOpacity = (0.8 + s.depth * 0.2).toFixed(2)
+        if (entry.lastOpacity !== nextOpacity) {
+          entry.lastOpacity = nextOpacity
+          entry.depthEl.style.opacity = nextOpacity
+        }
+      }
     }
 
     // 층 이름표 — 판 왼쪽 앞 모서리를 따라가되, 전체 맞춤 · 확대 시에도 항상 사용 가능 영역 안에 보이게 제한
@@ -937,16 +1100,14 @@ export class LayeredScene {
       minY: number
       maxY: number
     }[] = []
-    for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)) {
-      const id = el.getAttribute(LAYER_LABEL_ATTR) as LayerId
+    for (let idx = 0; idx < this.labelElCache.length; idx++) {
+      const { el, id, width, height } = this.labelElCache[idx]!
       const corners = [-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => project({ x: sx * this.half.x, y: LAYER_Y[id], z: sz * this.half.z })),
       )
       const left =
         corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0] ??
         project({ x: 0, y: LAYER_Y[id], z: 0 })
-      const width = el.offsetWidth
-      const height = el.offsetHeight
       const minX = Math.max(width + 16, this.insets.left + width + 12)
       const maxX = Math.max(minX, w - this.insets.right - 16)
       const minY = this.insets.top + height / 2 + 4
@@ -998,15 +1159,20 @@ export class LayeredScene {
 
     if (this.collapse) {
       const p = this.current.get(this.collapse.id)
-      const card = this.overlay.querySelector<HTMLElement>(
-        `[${LAYER_NODE_ATTR}="${CSS.escape(this.collapse.id)}"]`,
-      )
-      if (p && card) {
+      if (p && this.nodeElById.has(this.collapse.id)) {
         const s = project(p)
-        const scale = this.chipScale(s.depth, s.cameraDepth, card.hasAttribute(LAYER_HOVER_ATTR))
-        const left = s.x + (card.offsetWidth * scale) / 2 + 6
+        const scale = this.chipScale(
+          s.depth,
+          s.cameraDepth,
+          this.denseById.get(this.collapse.id) ?? false,
+          this.collapse.id === this.hoveredCardId,
+        )
+        // 호버 중이면 카드 안쪽 확대(CHIP_HOVER_SCALE)만큼 아래로 더 내려서 넓어진 카드와 겹치지 않게
+        const hoverScale = this.collapse.id === this.hoveredCardId ? CHIP_HOVER_SCALE : 1
+        const top = s.y + (this.collapseCardHeight * scale * hoverScale) / 2 + 8
+        const x = collapseX ?? s.x
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
-        this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`
+        this.collapse.el.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translateX(-50%)`
       } else {
         this.collapse.el.style.visibility = 'hidden'
       }
@@ -1014,12 +1180,9 @@ export class LayeredScene {
 
     if (this.tooltip) {
       const p = this.current.get(this.tooltip.id)
-      const card = this.overlay.querySelector<HTMLElement>(
-        `[${LAYER_NODE_ATTR}="${CSS.escape(this.tooltip.id)}"]`,
-      )
-      if (p && card) {
+      if (p && this.nodeElById.has(this.tooltip.id)) {
         const s = project(p)
-        const top = s.y - card.offsetHeight / 2 - 10
+        const top = s.y - this.tooltipCardHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.tooltip.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translate(-50%, -100%)`
       } else {

@@ -4,6 +4,7 @@ import {
   type GraphEdge,
   type GraphFilter,
   type GraphNode,
+  type PeriodFilter,
 } from '../types'
 
 export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'project', 'business', 'client']
@@ -19,17 +20,21 @@ export type FacetOptions = Record<FilterFacet, FacetOption[]>
 /** 아무것도 끄지 않은 필터 */
 export const emptyGraphFilter = (): GraphFilter => ({
   off: { role: [], skill: [], project: [], business: [], client: [] },
+  period: { from: null, to: null },
 })
 
+/** 기간 필터가 켜져 있는지 */
+export const hasPeriodFilter = (period: PeriodFilter) => period.from !== null || period.to !== null
+
 /**
- * 꺼 둔 값 중 지금 패널에 칩이 있는 것의 수 (필터 버튼의 숫자)
- * 처음으로 등으로 칩이 사라진 값은 끈 상태는 기억하되 (다시 펼치면 꺼진 채로) 개수에서는 뺌
+ * 적용된 필터 수 (필터 버튼의 숫자)
+ * - 꺼 둔 칩 중 지금 패널에 보이는 항목 수 + 기간 필터가 켜져 있으면 1
  */
 export const countOff = (filter: GraphFilter, facets: FacetOptions) =>
   FILTER_FACETS.reduce((sum, facet) => {
     const off = new Set(filter.off[facet])
     return sum + facets[facet].filter((option) => off.has(option.value)).length
-  }, 0)
+  }, 0) + (hasPeriodFilter(filter.period) ? 1 : 0)
 
 /** 여러 개 고르는 값이 같은지 (고른 순서는 안 봄) */
 const sameSelection = (a: readonly string[], b: readonly string[]) =>
@@ -37,7 +42,93 @@ const sameSelection = (a: readonly string[], b: readonly string[]) =>
 
 /** 두 필터가 같은지. 고칠 때마다 새 객체가 생겨서 값으로 비교함 (껐다 켠 필터도 같게) */
 export const sameGraphFilter = (a: GraphFilter, b: GraphFilter) =>
+  a.period.from === b.period.from &&
+  a.period.to === b.period.to &&
   FILTER_FACETS.every((facet) => sameSelection(a.off[facet], b.off[facet]))
+
+/** YYYY-MM 문자열에서 4자리 연도를 꺼냄 (형식이 다르면 null) */
+function yearOf(ym: string | null): number | null {
+  if (!ym || ym.length < 4) return null
+  const year = Number(ym.slice(0, 4))
+  return Number.isInteger(year) && year >= 1900 && year <= 2200 ? year : null
+}
+
+/**
+ * 지금 그래프의 프로젝트 · 사업 · 참여 이력에 등장하는 연도 범위 (최신 연도부터 내림차순)
+ * 최소 연도부터 최대 연도(또는 현재 연도)까지 빈 해 없이 채워 드롭다운에서 바로 고를 수 있게 함
+ */
+export function periodYears(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  nowYear = new Date().getFullYear(),
+): number[] {
+  let min = Infinity
+  let max = -Infinity
+  const record = (ym: string | null) => {
+    const year = yearOf(ym)
+    if (year === null) return
+    if (year < min) min = year
+    if (year > max) max = year
+  }
+  for (const node of nodes) {
+    if (node.kind === 'project' || node.kind === 'program') {
+      record(node.attrs.start)
+      record(node.attrs.end)
+    }
+  }
+  for (const edge of edges) {
+    if (edge.type === 'PARTICIPATED_IN') {
+      record(edge.attrs.start)
+      record(edge.attrs.end)
+      for (const range of edge.attrs.periods) {
+        record(range.start)
+        record(range.end)
+      }
+    } else if (edge.type === 'PRE_HIRE_SERVED') {
+      for (const range of edge.attrs.periods) {
+        record(range.start)
+        record(range.end)
+      }
+    }
+  }
+  if (!Number.isFinite(min)) return []
+  const top = Math.max(max, nowYear)
+  const years: number[] = []
+  for (let y = top; y >= min; y--) years.push(y)
+  return years
+}
+
+/** 항목 기간 [start, end]가 필터 [from, to]와 겹치는지. 날짜가 둘 다 없으면 유지(true) */
+function intervalOverlaps(
+  start: string | null,
+  end: string | null,
+  from: string | null,
+  to: string | null,
+) {
+  if (start === null && end === null) return true
+  const lo = start && end && start > end ? end : start
+  const hi = start && end && start > end ? start : end
+  if (to !== null && lo !== null && lo > to) return false
+  if (from !== null && hi !== null && hi < from) return false
+  return true
+}
+
+/** 참여 선의 기간이 필터 [from, to]와 겹치는지. 날짜 정보가 전혀 없으면 유지(true) */
+function edgeMatchesPeriod(edge: GraphEdge, from: string | null, to: string | null) {
+  if (edge.type === 'PARTICIPATED_IN') {
+    const dated = edge.attrs.periods.filter((p) => p.start !== null || p.end !== null)
+    if (dated.length > 0) {
+      return dated.some((p) => intervalOverlaps(p.start, p.end, from, to))
+    }
+    return intervalOverlaps(edge.attrs.start, edge.attrs.end, from, to)
+  }
+  if (edge.type === 'PRE_HIRE_SERVED') {
+    const dated = edge.attrs.periods.filter((p) => p.start !== null || p.end !== null)
+    if (dated.length === 0) return true
+    return dated.some((p) => intervalOverlaps(p.start, p.end, from, to))
+  }
+  return true
+}
 
 /** 많이 나온 값이 앞, 같으면 이름 순 */
 function ranked(counts: Map<string, { label: string; count: number }>): FacetOption[] {
@@ -98,7 +189,7 @@ export function applyGraphFilter(
   filter: GraphFilter,
   roots: Set<string>,
 ): AppliedFilter {
-  const { off } = filter
+  const { off, period } = filter
   const hiddenNodes = new Set([...off.skill, ...off.project, ...off.business, ...off.client])
   for (const edge of edges) {
     if (
@@ -115,10 +206,55 @@ export function applyGraphFilter(
     const roles = edgeRoles(edge)
     return roles.length > 0 && roles.every((role) => offRoles.has(role))
   }
+  // 기간을 빼고 다른 필터만 적용했을 때 선이 남아 있던 노드 — 기간 때문에만 끊긴 프로젝트 · 사업을 구분하는 데 씀
+  const facetConnectedIds = new Set(
+    edges
+      .filter(
+        (edge) =>
+          !hiddenNodes.has(edge.source) && !hiddenNodes.has(edge.target) && !rolesAllOff(edge),
+      )
+      .flatMap((edge) => [edge.source, edge.target]),
+  )
+
+  const periodActive = hasPeriodFilter(period)
+  const periodFrom = period.from && period.to && period.from > period.to ? period.to : period.from
+  const periodTo = period.from && period.to && period.from > period.to ? period.from : period.to
+
+  if (periodActive) {
+    // 1) 프로젝트 중 기간과 겹치지 않는 노드를 먼저 숨김 (날짜 없는 프로젝트는 유지)
+    for (const node of nodes) {
+      if (
+        node.kind === 'project' &&
+        !intervalOverlaps(node.attrs.start, node.attrs.end, periodFrom, periodTo)
+      ) {
+        hiddenNodes.add(node.id)
+      }
+    }
+    // 2) 사업은 기간 밖이면서 살아남은 하위 단계 프로젝트도 없을 때만 숨김
+    const activeProgramIds = new Set(
+      edges
+        .filter((edge) => edge.type === 'IN_PROGRAM' && !hiddenNodes.has(edge.source))
+        .map((edge) => edge.target),
+    )
+    for (const node of nodes) {
+      if (
+        node.kind === 'program' &&
+        !activeProgramIds.has(node.id) &&
+        !intervalOverlaps(node.attrs.start, node.attrs.end, periodFrom, periodTo)
+      ) {
+        hiddenNodes.add(node.id)
+      }
+    }
+  }
+
   const hiddenEdges = new Set(
     edges
       .filter(
-        (edge) => hiddenNodes.has(edge.source) || hiddenNodes.has(edge.target) || rolesAllOff(edge),
+        (edge) =>
+          hiddenNodes.has(edge.source) ||
+          hiddenNodes.has(edge.target) ||
+          rolesAllOff(edge) ||
+          (periodActive && !edgeMatchesPeriod(edge, periodFrom, periodTo)),
       )
       .map((edge) => edge.id),
   )
@@ -137,11 +273,18 @@ export function applyGraphFilter(
       : reached
 
   // 필터 때문에 선이 하나도 안 남은 노드 — 결과 인물은 흐리게 남기고 (결과 인물 목록과 인원이 맞게), 나머지는 뺌
+  // 기간에 맞는 프로젝트 · 사업이 참여 기간만 어긋나 선이 끊긴 경우도 흐리게 남김 (예: 2022~2025 프로젝트에 2023년까지 참여, 2025년 필터)
+  const workIds = new Set(
+    nodes
+      .filter((node) => node.kind === 'project' || node.kind === 'program')
+      .map((node) => node.id),
+  )
   const hadEdge = new Set(edges.flatMap((edge) => [edge.source, edge.target]))
   const dimmed = new Set<string>()
   for (const id of shown) {
     const isolated = hadEdge.has(id) && !neighbors.has(id)
-    if (isolated && !roots.has(id)) hiddenNodes.add(id)
+    const keepWork = periodActive && workIds.has(id) && facetConnectedIds.has(id)
+    if (isolated && !roots.has(id) && !keepWork) hiddenNodes.add(id)
     else if (isolated || (reachedBefore.has(id) && !reached.has(id))) dimmed.add(id)
   }
 

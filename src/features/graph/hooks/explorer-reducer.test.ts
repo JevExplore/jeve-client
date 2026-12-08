@@ -45,7 +45,6 @@ describe('explorerReducer selectedCluster', () => {
     const pickedHub = explorerReducer(opened, {
       type: 'pick',
       id: 'PRJ-1',
-      repeated: true,
       filter: emptyGraphFilter(),
     })
     expect(pickedHub.selectedId).toBe('PRJ-1')
@@ -106,6 +105,33 @@ describe('explorerReducer collapse', () => {
       nodeIds: ['S1', 'S3'],
       edgeIds: [],
     })
+  })
+
+  it('늦게 온 이웃 응답(expanded + snapshotFilter)은 지금 선택을 바꾸지 않고 뒤로 가기 이력만 남김', () => {
+    const initial = initialExplorerState(baseGraph)
+    const selectedOther = explorerReducer(initial, { type: 'select', id: 'S1', clearQuery: true })
+    const merged = explorerReducer(selectedOther, {
+      type: 'expanded',
+      id: 'PRJ-1',
+      neighbors: neighbors('PRJ-1', 'S1'),
+      snapshotFilter: filter,
+    })
+    expect(merged.selectedId).toBe('S1')
+    expect(merged.back).toHaveLength(1)
+    expect(merged.revealVersion).toBe(selectedOther.revealVersion)
+  })
+
+  it('캔버스 단순 선택(select + clearQuery)은 펼치기 · 뒤로가기 이력을 쌓지 않음', () => {
+    const initial = initialExplorerState(baseGraph)
+    const selected = explorerReducer(initial, {
+      type: 'select',
+      id: 'PRJ-1',
+      clearQuery: true,
+    })
+    expect(selected.selectedId).toBe('PRJ-1')
+    expect(selected.expansions.size).toBe(0)
+    expect(selected.back).toHaveLength(0)
+    expect(selected.revealVersion).toBe(initial.revealVersion)
   })
 
   it('펼친 게 없으면 그대로', () => {
@@ -259,6 +285,20 @@ describe('explorerReducer collapse — 사업 · 사람 묶음', () => {
     const collapsed = explorerReducer(picked, { type: 'collapse', id: 'B-1', filter })
     expect(collapsed.opened.has('B-1')).toBe(false)
     expect(collapsed.selectedId).toBe('B-1')
+  })
+
+  it('새 연결 없이 사업 단계만 열리는 이웃 응답도 고른 사업이면 화면을 다시 맞춤', () => {
+    const selected = explorerReducer(
+      initialExplorerState({ nodes: [...baseGraph.nodes, program], edges: [] }),
+      { type: 'select', id: 'B-1', clearQuery: true },
+    )
+    const expanded = explorerReducer(selected, {
+      type: 'expanded',
+      id: 'B-1',
+      neighbors: { nodes: [], edges: [], total: 0, truncated: false },
+    })
+    expect(expanded.opened.has('B-1')).toBe(true)
+    expect(expanded.revealVersion).toBe(selected.revealVersion + 1)
   })
 
   it('연 사람 묶음을 접으면 다시 +N으로', () => {
