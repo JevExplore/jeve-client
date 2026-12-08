@@ -498,9 +498,11 @@ export function useGraphExplorer(
             // 다른 노드에서 이미 펼쳐 둔 선이 이 노드에도 이어지면 이 노드의 펼침으로도 기록
             // (안 하면 먼저 펼친 쪽을 접을 때 이쪽에서도 펼친 선까지 사라짐). 이미 이 노드에 기록한 선은 다시 넣지 않음
             const owned = new Set(latest.state.expansions.get(id)?.edgeIds ?? [])
+            // 필터 · 근거만 보기에 가려진 선은 빼고 지금 화면에 그려진 선만 (가려진 선까지 기록하면 필터를 풀고 접어도 남음)
+            const shownEdgeIds = new Set(latest.shown.edges.map((edge) => edge.id))
             const sharedEdges = neighbors.edges.filter(
               (edge) =>
-                latest.state.visibleEdges.has(edge.id) &&
+                shownEdgeIds.has(edge.id) &&
                 !latest.state.seedEdgeIds.has(edge.id) &&
                 !owned.has(edge.id),
             )
@@ -514,7 +516,8 @@ export function useGraphExplorer(
                   nodes: neighbors.nodes.filter((n) => endpoints.has(n.id)),
                   edges: sharedEdges,
                 },
-                snapshotFilter: latest.filter,
+                // 화면이 그대로면 뒤로 가기 단계를 남기지 않음 (눌러도 아무 변화 없는 단계가 생김). 사업 단계가 열릴 때만 남김
+                snapshotFilter: opensLocalPhases ? latest.filter : undefined,
               })
               expandedSent = true
             }

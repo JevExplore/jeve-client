@@ -343,12 +343,16 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         back: action.snapshotFilter ? pushBack(state, action.snapshotFilter) : state.back,
       }
       // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
+      const opened = openFor(next, action.id)
+      // 이웃 응답으로 새 노드 · 선이 들어오거나 사업 단계가 새로 열리면 2.5D 등에서도 함께 보이게 다시 맞춤
+      const revealed = changed || opened.size > state.opened.size
       return {
         ...next,
-        opened: openFor(next, action.id),
-        // 이웃 응답으로 새 노드 · 선이 들어오면 2.5D 등에서도 새 이웃까지 포함해 다시 맞춤
+        opened,
         revealVersion:
-          changed && state.selectedId === action.id ? state.revealVersion + 1 : state.revealVersion,
+          revealed && state.selectedId === action.id
+            ? state.revealVersion + 1
+            : state.revealVersion,
         last: {
           type: 'expanded',
           id: action.id,

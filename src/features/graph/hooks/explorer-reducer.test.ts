@@ -287,6 +287,20 @@ describe('explorerReducer collapse — 사업 · 사람 묶음', () => {
     expect(collapsed.selectedId).toBe('B-1')
   })
 
+  it('새 연결 없이 사업 단계만 열리는 이웃 응답도 고른 사업이면 화면을 다시 맞춤', () => {
+    const selected = explorerReducer(
+      initialExplorerState({ nodes: [...baseGraph.nodes, program], edges: [] }),
+      { type: 'select', id: 'B-1', clearQuery: true },
+    )
+    const expanded = explorerReducer(selected, {
+      type: 'expanded',
+      id: 'B-1',
+      neighbors: { nodes: [], edges: [], total: 0, truncated: false },
+    })
+    expect(expanded.opened.has('B-1')).toBe(true)
+    expect(expanded.revealVersion).toBe(selected.revealVersion + 1)
+  })
+
   it('연 사람 묶음을 접으면 다시 +N으로', () => {
     const opened = explorerReducer(initialExplorerState(baseGraph), {
       type: 'openCluster',
