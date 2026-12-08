@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 
 import { cn } from '@/common/utils/cn'
@@ -9,7 +9,7 @@ import CollapseChip from '../CollapseChip'
 import type { Insets } from '../viewport'
 import ZoomControls from '../ZoomControls'
 import { LAYERS, layerOf, type LayerId } from './layered-layout'
-import { LAYER_LABEL_ATTR, LayeredScene } from './layered-scene'
+import { DENSE_LAYER_THRESHOLD, LAYER_LABEL_ATTR, LayeredScene } from './layered-scene'
 import LayerNodeChip from './LayerNodeChip'
 
 interface LayeredGraphCanvasProps {
@@ -37,8 +37,8 @@ interface LayeredGraphCanvasProps {
   /** 층 집중 보기 켜짐 · 꺼짐 알림 */
   onLayerFocusChange?: (focused: boolean) => void
   renderTooltip: (id: string) => ReactNode
-  /** 옆에 접기 버튼을 붙일 노드 (고른 노드에서 펼쳐 둔 게 있을 때) */
-  collapseId?: string | null
+  /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
+  collapseNodeId?: string | null
   onCollapse?: () => void
   'aria-label': string
 }
@@ -64,7 +64,7 @@ export default function LayeredGraphCanvas({
   resetKey = 0,
   onLayerFocusChange,
   renderTooltip,
-  collapseId = null,
+  collapseNodeId = null,
   onCollapse,
   'aria-label': ariaLabel,
 }: LayeredGraphCanvasProps) {
@@ -72,6 +72,14 @@ export default function LayeredGraphCanvas({
   const overlayRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const collapseRef = useRef<HTMLButtonElement>(null)
+  // 최신 콜백을 ref로 감싸 LayerNodeChip memo가 호버 · 선택마다 깨지지 않게 유지
+  const callbacksRef = useRef({ onNodeTap, onHover, onUnhover })
+  useLayoutEffect(() => {
+    callbacksRef.current = { onNodeTap, onHover, onUnhover }
+  }, [onNodeTap, onHover, onUnhover])
+  const handleNodeTap = useCallback((id: string) => callbacksRef.current.onNodeTap(id), [])
+  const handleHover = useCallback((id: string) => callbacksRef.current.onHover(id), [])
+  const handleUnhover = useCallback((id: string) => callbacksRef.current.onUnhover(id), [])
   const [scene, setScene] = useState<LayeredScene | null>(null)
   // WebGL 렌더러 초기화가 실패하면 화면을 깨뜨리지 않고 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
   const [initFailed, setInitFailed] = useState(false)
@@ -170,10 +178,10 @@ export default function LayeredGraphCanvas({
     scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
   }, [scene, tooltip, tooltipAnchor])
 
-  const showCollapse = Boolean(collapseId && onCollapse)
+  const showCollapse = Boolean(collapseNodeId && onCollapse)
   useLayoutEffect(() => {
-    scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseId)
-  }, [scene, showCollapse, collapseId])
+    scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseNodeId)
+  }, [scene, showCollapse, collapseNodeId])
 
   // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
   const focusing = Boolean(anchorId ?? hoveredId)
@@ -196,12 +204,12 @@ export default function LayeredGraphCanvas({
               style={{ visibility: 'hidden' }}
               onClick={() => setActiveLayer((prev) => (prev === id ? null : id))}
               className={cn(
-                'pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap shadow-float backdrop-blur-sm transition',
+                'pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap shadow-float transition-colors',
                 isFocused
                   ? 'border-focus bg-selected text-on-brand shadow-popover'
                   : focusedLayer
-                    ? 'border-subtle bg-surface/75 text-secondary opacity-60 hover:border-strong hover:text-primary hover:opacity-100'
-                    : 'border-subtle bg-surface/90 text-secondary hover:border-strong hover:text-primary hover:shadow-card',
+                    ? 'border-subtle bg-surface/85 text-secondary opacity-60 hover:border-strong hover:text-primary hover:opacity-100'
+                    : 'border-subtle bg-surface/95 text-secondary hover:border-strong hover:text-primary hover:shadow-card',
               )}
             >
               {kinds.map((kind) => (
@@ -223,13 +231,16 @@ export default function LayeredGraphCanvas({
         })}
 
         {nodes.map((node) => {
-          const muted = focusedLayer !== null && layerOf(node.kind) !== focusedLayer
+          const layer = layerOf(node.kind)
+          const muted = focusedLayer !== null && layer !== focusedLayer
+          const dense = (counts.get(layer) ?? 0) > DENSE_LAYER_THRESHOLD
           return (
             <LayerNodeChip
               key={node.id}
               node={node}
               hovered={!muted && node.id === tooltipAnchor}
               muted={muted}
+              dense={dense}
               showName={
                 node.card !== 'person' ||
                 focusedLayer === 'people' ||
@@ -238,9 +249,9 @@ export default function LayeredGraphCanvas({
                 node.look === 'near' ||
                 (focusing && node.look === 'normal')
               }
-              onTap={onNodeTap}
-              onHover={onHover}
-              onUnhover={onUnhover}
+              onTap={handleNodeTap}
+              onHover={handleHover}
+              onUnhover={handleUnhover}
             />
           )
         })}

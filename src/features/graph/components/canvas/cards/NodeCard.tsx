@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { motion } from 'motion/react'
 
 import { cn } from '@/common/utils/cn'
 
@@ -35,8 +34,6 @@ const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
   domain: 'rounded-md border-strong bg-surface px-3.5',
 }
 
-const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }
-
 /**
  * 그래프 노드 자리에 겹쳐 그리는 카드 (graph-lab "Cytoscape + 카드")
  * 사람은 알약, 프로젝트는 각진 카드, 사업은 둥근 카드, 고객사는 둥근 상자, 기술은 육각형
@@ -57,15 +54,20 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
   return (
     <div
       {...frame}
-      className={cn('absolute top-0 left-0 flex items-center justify-center', hovered && 'z-50')}
+      className={cn(
+        'absolute top-0 left-0 flex items-center justify-center [contain:layout_style]',
+        hovered && 'z-50',
+      )}
     >
-      <motion.div
-        initial={false}
-        animate={{ width: hovered ? 'auto' : width, scale: hovered ? 1.06 : 1 }}
-        transition={HOVER_TRANSITION}
-        style={{ minWidth: width, height, maxWidth: 'calc(440px * var(--name-scale, 1))' }}
+      <div
+        style={{
+          width: hovered ? 'auto' : width,
+          minWidth: width,
+          height,
+          maxWidth: 'calc(440px * var(--name-scale, 1))',
+        }}
         className={cn(
-          'flex shrink-0 items-center gap-2.5 overflow-hidden border-thick transition-[opacity,box-shadow,border-color]',
+          'flex shrink-0 items-center gap-2.5 overflow-hidden border-thick transition-transform duration-150 ease-out',
           SHELL[node.card],
           // 일반 카드는 이름 한 줄을 가운데에, 묶음 카드는 이름 · '+N'을 양끝에
           node.cluster
@@ -73,14 +75,32 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
             : 'justify-center',
           LOOK[node.look],
           node.look === 'near' && !node.cluster && NEAR[node.card],
-          hovered && 'shadow-popover',
+          hovered && 'scale-[1.06] shadow-popover',
         )}
       >
         <CardBody node={node} />
-      </motion.div>
+      </div>
     </div>
   )
 }
 
-/** 노드가 그대로면 (말풍선 · 마우스만 바뀔 때) 다시 그리지 않음 */
-export default memo(NodeCard)
+function areNodeCardPropsEqual(
+  prev: { node: CanvasNode; hovered?: boolean },
+  next: { node: CanvasNode; hovered?: boolean },
+) {
+  return (
+    prev.hovered === next.hovered &&
+    prev.node.id === next.node.id &&
+    prev.node.name === next.node.name &&
+    prev.node.kind === next.node.kind &&
+    prev.node.card === next.node.card &&
+    prev.node.look === next.node.look &&
+    prev.node.cluster?.hubName === next.node.cluster?.hubName &&
+    prev.node.cluster?.count === next.node.cluster?.count &&
+    prev.node.cluster?.sampleNames[0] === next.node.cluster?.sampleNames[0] &&
+    prev.node.cluster?.sampleNames[1] === next.node.cluster?.sampleNames[1]
+  )
+}
+
+/** 노드의 시각 속성이 그대로면 (호버로 새 객체가 만들어져도) 다시 그리지 않음 */
+export default memo(NodeCard, areNodeCardPropsEqual)

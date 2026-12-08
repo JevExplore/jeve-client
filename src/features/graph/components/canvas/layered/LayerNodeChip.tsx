@@ -1,12 +1,10 @@
-import { motion } from 'motion/react'
+import { memo } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
 import type { CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
-import { CHIP_HOVER_SCALE, LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
-
-const HOVER_TRANSITION = { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const }
+import { LAYER_DEPTH_ATTR, LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
 const SHELL: Record<CardKind, string> = {
@@ -50,6 +48,8 @@ interface LayerNodeChipProps {
   hovered: boolean
   /** 다른 층만 집중 보기 중일 때 흐리게 · 클릭 비활성 */
   muted: boolean
+  /** 노드가 많은 밀집 층인지 (true일 때만 축소 보정 글자 크기 적용) */
+  dense: boolean
   /** false면 점만 (다른 참여자가 많을 때 이름이 겹치지 않게) */
   showName: boolean
   onTap: (id: string) => void
@@ -61,10 +61,11 @@ interface LayerNodeChipProps {
  * 2.5D 층 위의 노드 — 자리는 LayeredScene이 화면 좌표로 옮김 (앞쪽일수록 크고 진하게)
  * 키보드로는 오른쪽 결과 인물 · 필터 패널로 같은 결과를 다룸 (2D 카드와 같음)
  */
-export default function LayerNodeChip({
+function LayerNodeChip({
   node,
   hovered,
   muted,
+  dense,
   showName,
   onTap,
   onHover,
@@ -77,16 +78,16 @@ export default function LayerNodeChip({
       aria-hidden
       style={{ visibility: 'hidden' }}
       className={cn(
-        'absolute top-0 left-0 will-change-transform',
+        'absolute top-0 left-0 will-change-transform [contain:layout_style]',
         muted ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer',
       )}
       onClick={() => onTap(node.id)}
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onUnhover(node.id)}
     >
-      {/* 뒤쪽은 옅게 — --layer-depth(0 뒤 ~ 1 앞)는 LayeredScene이 넣음
+      {/* 뒤쪽은 옅게 — LayeredScene이 GPU 합성 opacity를 직접 갱신 (CSS 변수 재계산 방지)
           흐리게는 안쪽 div에 (같은 div면 인라인 opacity가 opacity-20을 덮음) */}
-      <div style={{ opacity: 'calc(0.8 + var(--layer-depth, 1) * 0.2)' }}>
+      <div {...{ [LAYER_DEPTH_ATTR]: '' }}>
         <div
           className={cn(
             'transition-opacity',
@@ -94,21 +95,22 @@ export default function LayerNodeChip({
           )}
         >
           {showName || cluster ? (
-            <motion.div
-              initial={false}
-              animate={{ maxWidth: hovered ? 520 : 176, scale: hovered ? CHIP_HOVER_SCALE : 1 }}
-              transition={HOVER_TRANSITION}
+            <div
               className={cn(
-                'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-[box-shadow,border-color]',
+                'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
+                hovered ? 'max-w-[520px] scale-[1.08] shadow-popover' : 'max-w-[176px]',
                 SHELL[node.card],
                 cluster && 'border-brand bg-surface shadow-selected',
                 node.look !== 'dim' && LOOK[node.look],
                 node.look === 'near' && !node.cluster && NEAR[node.card],
-                hovered && 'shadow-popover',
               )}
             >
               <span
-                style={{ fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }}
+                style={
+                  dense
+                    ? { fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }
+                    : undefined
+                }
                 className={cn(
                   'truncate leading-tight',
                   TEXT[node.card],
@@ -121,16 +123,20 @@ export default function LayerNodeChip({
               </span>
               {cluster && (
                 <span
-                  style={{
-                    fontSize:
-                      'calc(var(--text-caption-strong) * min(var(--layer-text-scale, 1), 1.5))',
-                  }}
+                  style={
+                    dense
+                      ? {
+                          fontSize:
+                            'calc(var(--text-caption-strong) * min(var(--layer-text-scale, 1), 1.4))',
+                        }
+                      : undefined
+                  }
                   className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong leading-tight text-on-brand tabular-nums"
                 >
                   +{cluster.count}
                 </span>
               )}
-            </motion.div>
+            </div>
           ) : (
             // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
             <div className="flex size-4 items-center justify-center">
@@ -142,3 +148,23 @@ export default function LayerNodeChip({
     </div>
   )
 }
+
+function areChipPropsEqual(prev: LayerNodeChipProps, next: LayerNodeChipProps) {
+  return (
+    prev.hovered === next.hovered &&
+    prev.muted === next.muted &&
+    prev.dense === next.dense &&
+    prev.showName === next.showName &&
+    prev.onTap === next.onTap &&
+    prev.onHover === next.onHover &&
+    prev.onUnhover === next.onUnhover &&
+    prev.node.id === next.node.id &&
+    prev.node.name === next.node.name &&
+    prev.node.card === next.node.card &&
+    prev.node.look === next.node.look &&
+    prev.node.cluster?.hubName === next.node.cluster?.hubName &&
+    prev.node.cluster?.count === next.node.cluster?.count
+  )
+}
+
+export default memo(LayerNodeChip, areChipPropsEqual)
