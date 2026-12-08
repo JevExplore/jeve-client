@@ -39,8 +39,6 @@ export const projectMetaLabel = ({ code, period, role, inHouse }: ProjectHistory
     .filter(Boolean)
     .join(' · ')
 
-/** 프로젝트 줄 왼쪽 칸 — 사업 안에서는 단계(3차), 전체 이력에서는 시작 연도(2024) */
-export const projectBadge = (project: ProjectHistory, byPhase: boolean) =>
-  (byPhase && project.phase) ||
-  project.period?.from?.slice(0, 4) ||
-  (project.inHouse === false ? '입사전' : '이력')
+/** 전체 이력의 프로젝트 시작 연도 (2024) */
+export const projectBadge = (project: ProjectHistory) =>
+  project.period?.from?.slice(0, 4) || (project.inHouse === false ? '입사전' : '이력')

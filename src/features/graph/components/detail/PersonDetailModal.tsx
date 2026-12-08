@@ -83,8 +83,8 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
     <div className="flex flex-col gap-4">
       <div
         role="tablist"
-        aria-label="역량 프로필 상세 탭"
-        className="flex items-center gap-6 overflow-x-auto border-b border-divider"
+        aria-label="프로필 상세정보 탭"
+        className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-divider sm:flex sm:items-center sm:gap-6"
       >
         {TABS.map((tab, index) => {
           const active = activeTab === tab.id
@@ -102,7 +102,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative shrink-0 pb-2.5 text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
+              className={`relative shrink-0 pb-2.5 text-left text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
@@ -119,10 +119,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
       </div>
 
       <ProfileTabPanel tabsId={tabsId} tab="history" activeTab={activeTab}>
-        <ProjectHistorySection
-          businessProjects={detail.businessProjects}
-          history={detail.history}
-        />
+        <ProjectHistorySection history={detail.history} />
       </ProfileTabPanel>
 
       <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
@@ -273,11 +270,11 @@ export default function PersonDetailModal({
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="w-180 rounded-xl border border-modal shadow-modal"
-      bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
+      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
     >
       <div className="flex shrink-0 items-center justify-between">
         <p id={headId} className="text-body-medium text-primary">
-          역량 프로필
+          프로필 상세정보
         </p>
         <button
           type="button"
@@ -290,7 +287,7 @@ export default function PersonDetailModal({
         </button>
       </div>
 
-      <div className="-mx-2 flex min-h-0 flex-col gap-5 overflow-y-auto px-2 pb-1">
+      <div className="-mx-2 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-5 overflow-y-auto overscroll-y-contain px-2 pb-1">
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
