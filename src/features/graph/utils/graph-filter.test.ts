@@ -4,9 +4,12 @@ import type { GraphEdge, GraphNode } from '../types'
 import {
   applyGraphFilter,
   countOff,
+  DEFAULT_PERIOD_YEARS,
+  defaultGraphFilter,
   emptyGraphFilter,
   facetOptions,
   periodYears,
+  recentPeriod,
   sameGraphFilter,
   shownResultPeople,
 } from './graph-filter'
@@ -232,5 +235,32 @@ describe('지금 보이는 결과 인물 (shownResultPeople)', () => {
     // U1은 그래프에 흐리게 남지만 명수에서는 뺌
     expect(applied.dimmed.has('U1')).toBe(true)
     expect(shownResultPeople(people, applied).map(({ id }) => id)).toEqual(['U2'])
+  })
+})
+
+describe('기본 필터', () => {
+  it('최근 N년은 N년 전 1월부터 올해 12월까지', () => {
+    expect(recentPeriod(5, new Date(2026, 11, 8))).toEqual({ from: '2021-01', to: '2026-12' })
+  })
+
+  it('처음엔 칩은 다 켜고 기간만 최근 5년', () => {
+    const filter = defaultGraphFilter()
+    expect(filter.off).toEqual(emptyGraphFilter().off)
+    expect(filter.period).toEqual(recentPeriod(DEFAULT_PERIOD_YEARS))
+  })
+
+  it('질문에 기간이 있으면 최근 5년 대신 그 기간', () => {
+    expect(defaultGraphFilter({ from: '2018-01', to: '2018-12' }).period).toEqual({
+      from: '2018-01',
+      to: '2018-12',
+    })
+    // 점으로 온 연월도 그래프와 같은 YYYY-MM으로
+    expect(defaultGraphFilter({ from: '2018.06', to: '2018.09' }).period).toEqual({
+      from: '2018-06',
+      to: '2018-09',
+    })
+    expect(defaultGraphFilter({ from: null, to: null }).period).toEqual(
+      recentPeriod(DEFAULT_PERIOD_YEARS),
+    )
   })
 })

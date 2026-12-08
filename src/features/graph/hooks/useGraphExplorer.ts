@@ -416,6 +416,15 @@ export function useGraphExplorer(
     [state.pathOnly, near, dimmed],
   )
 
+  // 지금 그래프에 들어온 결과 인물 — 요약(people)이 비고 검색 행에만 있는 사람도 포함
+  const graphResultIds = useMemo(
+    () =>
+      [...new Set([...resultIds, ...(result.resultPersonIds ?? [])])].filter(
+        (id) => state.visible.has(id) && state.nodes.get(id)?.kind === 'person',
+      ),
+    [resultIds, result.resultPersonIds, state.visible, state.nodes],
+  )
+
   return {
     nodes,
     edges,
@@ -439,8 +448,13 @@ export function useGraphExplorer(
     }),
     /** 마지막 그래프 요청 실패 문구 (세션 만료 등 화면에도 표시할 오류) */
     failedMessage: state.last.type === 'failed' ? state.last.message : null,
-    /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
-    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
+    /** 후속 질문 답이 없거나(empty) 필터로 전부 가려짐(filtered) · 결과 인물이 전부 가려짐(results-filtered) — 그래프 위에 짧게 알림 */
+    queryNotice: queryNotice(
+      query,
+      // 질의 없을 땐 실제 필터 결과로 — 흐린 사람을 고르거나 근거만 보기를 켜도 필터에 가려진 건 그대로라 안내를 유지
+      { hidden: hiddenNodes, dimmed: query ? filterDimmed : dimmed },
+      graphResultIds,
+    ),
     /** 펼치기 모드에서 더 펼칠 연결이 없을 때 짧게 띄우는 안내 */
     expandNotice,
     /** 지금 강조 중인 질의 */

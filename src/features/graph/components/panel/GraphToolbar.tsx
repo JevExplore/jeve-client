@@ -62,9 +62,11 @@ export default function GraphToolbar({
           <p aria-hidden>
             {notice === 'empty'
               ? '후속 질문에 맞는 사람이 없어요'
-              : '후속 질문 답이 모두 필터에 가려졌어요'}
+              : notice === 'filtered'
+                ? '후속 질문 답이 모두 필터에 가려졌어요'
+                : '결과 인물이 모두 필터에 가려졌어요'}
           </p>
-          {notice === 'filtered' && (
+          {notice !== 'empty' && (
             <button
               type="button"
               onClick={onClearFilter}

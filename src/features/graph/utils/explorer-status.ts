@@ -53,14 +53,23 @@ export function describeLastAction(last: LastAction, context: StatusContext) {
   }
 }
 
-/** 그래프 위에 띄울 후속 질문 안내 — 답이 없음(empty) · 답은 있는데 필터로 전부 숨겨지거나 흐려짐(filtered) */
-export type QueryNotice = 'empty' | 'filtered' | null
+/**
+ * 그래프 위에 띄울 안내 — 후속 질문 답이 없음(empty) · 답은 있는데 필터로 전부 숨겨지거나 흐려짐(filtered)
+ * · 질의 없이 결과 인물이 전부 필터에 가려짐(results-filtered, 이어 묻기 새 단계 답이 기본 기간에 다 가려진 경우 등)
+ */
+export type QueryNotice = 'empty' | 'filtered' | 'results-filtered' | null
 
 export function queryNotice(
   query: ActiveQuery | null,
   filtered: Pick<StatusContext, 'hidden' | 'dimmed'>,
+  /** 결과 인물 id — 질의가 없을 때 전부 가려졌는지 봄 */
+  resultIds: readonly string[] = [],
 ): QueryNotice {
-  if (!query) return null
+  if (!query) {
+    return resultIds.length > 0 && resultIds.every((id) => concealed(id, filtered))
+      ? 'results-filtered'
+      : null
+  }
   if (query.items.length === 0) return 'empty'
   return query.items.every((item) => concealed(item.id, filtered)) ? 'filtered' : null
 }
