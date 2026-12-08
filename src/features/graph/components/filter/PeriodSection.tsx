@@ -1,10 +1,9 @@
-import { useId } from 'react'
-
 import { Icon } from '@/common/components'
 
 import type { PeriodFilter } from '../../types'
 import { hasPeriodFilter } from '../../utils/graph-filter'
 import ToggleChip from '../shared/ToggleChip'
+import FilterSection from './FilterSection'
 
 const PRESETS = [
   { label: '전체', years: null },
@@ -30,7 +29,6 @@ interface PeriodSectionProps {
  * 선택한 기간과 겹치는 프로젝트 · 사업 · 참여 이력만 남기고, 날짜 없는 이력은 유지
  */
 export default function PeriodSection({ period, years, onChange }: PeriodSectionProps) {
-  const titleId = useId()
   const active = hasPeriodFilter(period)
   const fromYear = period.from ? period.from.slice(0, 4) : ''
   const toYear = period.to ? period.to.slice(0, 4) : ''
@@ -73,65 +71,65 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
     .sort((a, b) => b - a)
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2.5">
-      <h3 id={titleId} className="flex items-center gap-2 text-body-strong text-primary">
-        <Icon name="calendar" size={14} className="shrink-0 text-secondary" />
-        기간
-      </h3>
+    <FilterSection
+      title="기간"
+      mark={<Icon name="calendar" size={14} className="shrink-0 text-secondary" />}
+    >
+      {(titleId) =>
+        optionYears.length === 0 ? (
+          <p className="text-caption text-placeholder">기간 정보가 있는 프로젝트가 보이면 생겨요</p>
+        ) : (
+          <>
+            <div
+              role="group"
+              aria-labelledby={titleId}
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {PRESETS.map((preset) => (
+                <ToggleChip
+                  key={preset.label}
+                  selected={presetMatches(preset.years)}
+                  onClick={() => pickPreset(preset.years)}
+                >
+                  {preset.label}
+                </ToggleChip>
+              ))}
+            </div>
 
-      {optionYears.length === 0 ? (
-        <p className="text-caption text-placeholder">기간 정보가 있는 프로젝트가 보이면 생겨요</p>
-      ) : (
-        <>
-          <div
-            role="group"
-            aria-labelledby={titleId}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {PRESETS.map((preset) => (
-              <ToggleChip
-                key={preset.label}
-                selected={presetMatches(preset.years)}
-                onClick={() => pickPreset(preset.years)}
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="시작 연도"
+                value={fromYear}
+                onChange={(event) => handleFromYear(event.target.value)}
+                className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
               >
-                {preset.label}
-              </ToggleChip>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label="시작 연도"
-              value={fromYear}
-              onChange={(event) => handleFromYear(event.target.value)}
-              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
-            >
-              <option value="">시작 전체</option>
-              {optionYears.map((year) => (
-                <option key={year} value={String(year)}>
-                  {year}년
-                </option>
-              ))}
-            </select>
-            <span aria-hidden className="text-small text-placeholder">
-              ~
-            </span>
-            <select
-              aria-label="종료 연도"
-              value={toYear}
-              onChange={(event) => handleToYear(event.target.value)}
-              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
-            >
-              <option value="">현재까지</option>
-              {optionYears.map((year) => (
-                <option key={year} value={String(year)}>
-                  {year}년
-                </option>
-              ))}
-            </select>
-          </div>
-        </>
-      )}
-    </section>
+                <option value="">시작 전체</option>
+                {optionYears.map((year) => (
+                  <option key={year} value={String(year)}>
+                    {year}년
+                  </option>
+                ))}
+              </select>
+              <span aria-hidden className="text-small text-placeholder">
+                ~
+              </span>
+              <select
+                aria-label="종료 연도"
+                value={toYear}
+                onChange={(event) => handleToYear(event.target.value)}
+                className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+              >
+                <option value="">현재까지</option>
+                {optionYears.map((year) => (
+                  <option key={year} value={String(year)}>
+                    {year}년
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )
+      }
+    </FilterSection>
   )
 }
