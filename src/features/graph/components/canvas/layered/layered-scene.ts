@@ -140,7 +140,8 @@ class EdgeBatch {
     })
     this.mesh = new LineSegments2(this.geometry, this.material)
     this.mesh.visible = false
-    if (onTop) this.mesh.renderOrder = 10
+    // 위에 그리는 선은 판 위로, 나머지는 판 채움(-1)보다 먼저 — 입장 중 투명 패스로 옮겨도 판과 겹친 모습이 끝난 뒤와 같게
+    this.mesh.renderOrder = onTop ? 10 : -2
   }
 
   set(edges: CanvasEdge[], colorOf: (edge: CanvasEdge) => THREE.Color) {
