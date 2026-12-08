@@ -56,15 +56,26 @@ const TAP_SLOP = 5
 /** 입장 카메라가 이만큼 진행한 뒤 들어온 맞춤은 입장이 끝난 뒤에 옮김 */
 const LATE_FIT_CAM = 0.85
 
-/** 선 굵기(px) — 고른 노드에 이어진 선(near · nearPath)은 층 판 위에서도 또렷하게 굵힘 */
-const WIDTH = { base: 1.2, path: 1.6, near: 2.8, nearPath: 3 }
-/** 바탕색에 섞는 비율 — 평소 · 흐린 선은 옅게, 고른 노드와 이어진 선은 선명하게 */
-const ALPHA = { dim: 0.06, normal: 0.2, path: 0.45, near: 0.92, nearPath: 0.96 }
+/**
+ * 선 굵기(px) — 고른 노드에 이어진 회색 선(near)은 층 판 위에서도 또렷하게 굵힘.
+ * 빨간 연결선(path · nearPath)은 자유 · 줄 보기의 화면 굵기(전체 보기 기준 약 1px)에 가깝게 가는 점선
+ */
+const WIDTH = { base: 1.2, path: 1.2, near: 2.8, nearPath: 1.2 }
+/**
+ * 바탕색에 섞는 비율 — 평소 · 흐린 선은 옅게, 고른 노드와 이어진 회색 선은 선명하게.
+ * 빨간 연결선은 (거의) 불투명 — 옅게 하면 층 판 · 카드 사이에서 묻힘 (대신 1px로 가늘게)
+ */
+const ALPHA = { dim: 0.06, normal: 0.2, path: 0.9, near: 0.92, nearPath: 1 }
 
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 /** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
 const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
+/**
+ * 고른 노드에 이어진 선(near · nearPath)만 따로 그리는 캔버스의 z-index.
+ * 카드 z-index는 깊이(0~1000) + LIFT라서, 이 높이면 흐린 · 보통 카드 위, 이어진 · 고른 카드 아래에 깔림
+ */
+const TOP_EDGE_Z = String(LIFT.near)
 
 /** 배치 입력이 바뀌었는지 판별 — 강조(look)만 바뀌면 layoutLayers를 다시 돌리지 않음 */
 function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
@@ -130,8 +141,9 @@ class EdgeBatch {
       linewidth: width,
       vertexColors: true,
       dashed,
-      dashSize: onTop ? 8 : 6,
-      gapSize: onTop ? 4 : 6,
+      // 점선 간격은 장면 좌표 단위라 전체 보기에서 화면으로 1/4~1/5 크기 — 자유 · 줄 보기 점선과 비슷하게 보이도록 크게
+      dashSize: 10,
+      gapSize: 10,
       worldUnits: false,
       // 반투명 층 판과 같은 투명 렌더링 패스에 넣어 renderOrder가 적용되도록 함
       transparent: onTop,
@@ -234,6 +246,9 @@ class EdgeBatch {
 export class LayeredScene {
   private readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
+  /** 고른 노드에 이어진 선만 카드 사이(TOP_EDGE_Z)에 그리는 두 번째 캔버스 — 흐린 카드에 가려 묻히지 않게 */
+  private readonly topRenderer: THREE.WebGLRenderer
+  private readonly topScene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 10, 30000)
   private readonly tokens: Tokens
   private readonly planes = new THREE.Group()
@@ -358,11 +373,24 @@ export class LayeredScene {
       alpha: true,
       powerPreference: 'high-performance',
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    // 레티나에서 1.5배로 그려 늘리면 가는 선이 번져 2D보다 두껍고 흐리게 보여서 2배까지 그림
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.renderer.domElement.style.display = 'block'
     host.prepend(this.renderer.domElement)
+    this.topRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    this.topRenderer.setPixelRatio(this.renderer.getPixelRatio())
+    Object.assign(this.topRenderer.domElement.style, {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      pointerEvents: 'none',
+      zIndex: TOP_EDGE_Z,
+    })
+    // 카드 overlay와 같은 쌓임 맥락에 두어야 카드 z-index 사이에 끼움 (host 바로 뒤 형제)
+    host.after(this.topRenderer.domElement)
     this.scene.add(this.planes)
-    for (const batch of Object.values(this.batches)) this.scene.add(batch.mesh)
+    this.scene.add(this.batches.base.mesh, this.batches.path.mesh)
+    this.topScene.add(this.batches.near.mesh, this.batches.nearPath.mesh)
     this.resize()
 
     host.addEventListener('pointerdown', this.onPointerDown)
@@ -655,12 +683,24 @@ export class LayeredScene {
   private applyEdgeStyles() {
     const { line, path, page } = this.tokens
     const mix = (to: THREE.Color, alpha: number) => page.clone().lerp(to, alpha)
+    // 빨간 연결선은 화면 색(sRGB) 기준으로 섞음 — 2D의 line-opacity와 같은 진하기로 보이게
+    // (three.js 색은 선형 공간이라 그대로 섞으면 같은 비율이어도 훨씬 옅은 분홍이 됨)
+    const mixOnScreen = (to: THREE.Color, alpha: number) => {
+      const from = page.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
+      const target = to.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
+      return new THREE.Color().setRGB(
+        from.r + (target.r - from.r) * alpha,
+        from.g + (target.g - from.g) * alpha,
+        from.b + (target.b - from.b) * alpha,
+        THREE.SRGBColorSpace,
+      )
+    }
     const ghost = mix(line, ALPHA.dim * 0.35)
     const dim = mix(line, ALPHA.dim)
     const normal = mix(line, ALPHA.normal)
     const nearColor = mix(this.tokens.near, ALPHA.near)
-    const pathColor = mix(path, ALPHA.path)
-    const nearPathColor = mix(path, ALPHA.nearPath)
+    const pathColor = mixOnScreen(path, ALPHA.path)
+    const nearPathColor = mixOnScreen(path, ALPHA.nearPath)
     const layerById = this.focusedLayer
       ? new Map(this.nodes.map((n) => [n.id, layerOf(n.kind)]))
       : null
@@ -900,6 +940,7 @@ export class LayeredScene {
     const w = this.host.clientWidth || 1
     const h = this.host.clientHeight || 1
     this.renderer.setSize(w, h)
+    this.topRenderer.setSize(w, h)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     for (const batch of Object.values(this.batches)) batch.material.resolution.set(w, h)
@@ -923,6 +964,8 @@ export class LayeredScene {
     this.disposePlanes()
     this.renderer.dispose()
     this.renderer.domElement.remove()
+    this.topRenderer.dispose()
+    this.topRenderer.domElement.remove()
   }
 
   private moveCamera(
@@ -1259,6 +1302,7 @@ export class LayeredScene {
 
     this.updateCamera()
     this.renderer.render(this.scene, this.camera)
+    this.topRenderer.render(this.topScene, this.camera)
     this.placeOverlay()
     if (this.view || nodesMoving || this.intro) this.scheduleFrame()
   }

@@ -72,11 +72,11 @@ export default function ResultSidePanel({
         </button>
       </div>
       {/* 필터는 내용이 길면 이 칸이 스크롤, 결과 인물은 목록이 스크롤 (고른 사람이 보이게 목록만 옮김).
-          필터는 스크롤바를 패널 안쪽 여백으로 밀어 냄 (초기화 · 칩이 스크롤바에 붙지 않게) */}
+          필터는 스크롤바를 패널 안쪽 여백으로 밀어 냄 (초기화 · 칩이 스크롤바에 붙지 않게). 스크롤바는 마우스를 올렸을 때만 보임 */}
       <div
         className={cn(
           'flex min-h-0 flex-1 flex-col overflow-y-auto',
-          tab === 'filter' && '-mr-3.5 pr-3.5',
+          tab === 'filter' && '-mr-3.5 scrollbar-on-hover pr-3.5',
         )}
       >
         {tab === 'filter' ? filter : people}
