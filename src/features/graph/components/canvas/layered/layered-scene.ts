@@ -904,7 +904,8 @@ export class LayeredScene {
       this.pan(dx, dy)
       this.host.style.cursor = 'move'
     } else {
-      this.theta -= dx * 0.005
+      // 끄는 쪽으로 판이 돌게 (오른쪽으로 끌면 판도 오른쪽으로)
+      this.theta += dx * 0.005
       this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.005, PHI_RANGE.min, PHI_RANGE.max)
       this.host.style.cursor = 'grabbing'
     }
