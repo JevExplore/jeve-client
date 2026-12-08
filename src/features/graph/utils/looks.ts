@@ -52,6 +52,17 @@ export function nodeLook(
   return near || !query ? 'normal' : 'dim'
 }
 
+/**
+ * 축소 화면에서 크게 보일 카드 — 고른 · 결과 · 이어진 카드
+ * 흐린 카드가 있으면(고르거나 올린 노드가 있으면) 흐리지 않은 카드 전부
+ */
+export function emphasizedIds(nodes: Pick<CanvasNode, 'id' | 'look'>[]) {
+  const anyDim = nodes.some((n) => n.look === 'dim')
+  return new Set(
+    nodes.filter((n) => n.look !== 'dim' && (anyDim || n.look !== 'normal')).map((n) => n.id),
+  )
+}
+
 export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: Highlight): EdgeLook {
   // 근거 선 — 후속 질문 중이면 그 답, 아니면 검색 결과
   const isEvidence = (query ?? path).edges.has(edge.id)

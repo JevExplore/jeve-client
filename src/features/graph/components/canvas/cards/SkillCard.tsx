@@ -25,7 +25,11 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
   return (
     <div
       {...frame}
-      className={cn('absolute top-0 left-0 flex items-center justify-center', hovered && 'z-50')}
+      className={cn(
+        'absolute top-0 left-0 flex items-center justify-center',
+        // 많이 축소되면 크게 보이는 강조 카드 (GraphController가 data-enlarged를 주고 키움)
+        hovered ? 'z-50' : 'data-enlarged:z-40',
+      )}
     >
       <div
         style={{

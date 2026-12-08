@@ -56,7 +56,8 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
       {...frame}
       className={cn(
         'absolute top-0 left-0 flex items-center justify-center [contain:layout_style]',
-        hovered && 'z-50',
+        // 많이 축소되면 크게 보이는 강조 카드 (GraphController가 data-enlarged를 주고 키움)
+        hovered ? 'z-50' : 'data-enlarged:z-40',
       )}
     >
       <div
