@@ -481,9 +481,10 @@ export default function LiveSearchResultView({
     <div
       className={
         // 그래프 화면은 한 화면에 맞춤: 그래프가 남는 높이를 다 쓰고 나머지 줄(탭 · 안내 · 보조 목록 · 입력창)은 제 높이만.
-        // 창이 낮아 그래프 줄 최소 400px(SearchResultView)이 안 들어갈 때만 바깥이 스크롤됨
+        // 창이 낮아 그래프 줄 최소 400px(SearchResultView)이 안 들어갈 때만 바깥이 스크롤됨.
+        // 바탕을 그래프 패널과 같은 흰색으로 둬서 테두리 없는 그래프가 화면과 이어져 보이게
         graphView
-          ? 'flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 py-3 *:shrink-0'
+          ? 'flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-surface px-6 py-3 *:shrink-0'
           : 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6'
       }
     >
