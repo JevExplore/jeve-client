@@ -365,10 +365,18 @@ export class GraphController {
       anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
     }
+    // 늘 기본 카드 크기에서 맞추기 시작 — 직전 확대 상태와 상관없이 같은 결과가 나오게
+    const previousScale = this.focusScale
+    this.setFocusScale(1)
     let viewport = fittedViewport(cy, fitOptions)
-    // 맞춘 줌에서 강조 카드가 커질 크기를 먼저 반영하고 다시 맞춤 — 첫 클릭부터 커진 카드까지 여백 안에 들어오게
+    // 패널이 비운 자리보다 작으면(높이 0 등) 맞출 수 없음
+    if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) {
+      this.setFocusScale(previousScale)
+      return
+    }
+    // 맞춘 줌에서 강조 카드가 커질 크기를 반영하고 다시 맞춤 — 첫 클릭부터 커진 카드까지 여백 안에 들어오게
     // (배율이 커지면 줌이 줄기만 해서 두세 번 안에 멈춤)
-    for (let i = 0; i < 3 && Number.isFinite(viewport.zoom) && viewport.zoom > 0; i++) {
+    for (let i = 0; i < 3; i++) {
       const scale = focusScaleAt(viewport.zoom)
       if (scale === this.focusScale) break
       this.setFocusScale(scale)
