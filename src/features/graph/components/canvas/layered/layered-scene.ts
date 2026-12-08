@@ -17,7 +17,6 @@ import {
 
 /** 카드 · 층 이름표를 찾는 속성 (React가 그린 DOM에 붙임) */
 export const LAYER_NODE_ATTR = 'data-layer-node'
-export const LAYER_DEPTH_ATTR = 'data-layer-depth'
 export const LAYER_HOVER_ATTR = 'data-layer-hover'
 export const LAYER_LABEL_ATTR = 'data-layer-label'
 /** 호버 시 LayerNodeChip 내부 확대 배율 (가장자리 잘림 보정에 함께 사용) */
@@ -253,10 +252,8 @@ export class LayeredScene {
   private nodeElCache: {
     id: string
     el: HTMLElement
-    depthEl: HTMLElement | null
     dense: boolean
     lift: number
-    lastOpacity: string
     lastZIndex: string
     lastVisible: boolean | null
   }[] = []
@@ -393,17 +390,14 @@ export class LayeredScene {
     const nodeEls = this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     for (const el of nodeEls) {
       const id = el.getAttribute(LAYER_NODE_ATTR)!
-      const depthEl = el.querySelector<HTMLElement>(`[${LAYER_DEPTH_ATTR}]`)
       const dense = this.denseById.get(id) ?? false
       const lift = LIFT[this.lookById.get(id) ?? 'normal']
       this.nodeElById.set(id, el)
       this.nodeElCache.push({
         id,
         el,
-        depthEl,
         dense,
         lift,
-        lastOpacity: depthEl?.style.opacity ?? '',
         lastZIndex: el.style.zIndex,
         lastVisible:
           el.style.visibility === 'visible'
@@ -1081,15 +1075,6 @@ export class LayeredScene {
       if (entry.lastZIndex !== nextZ) {
         entry.lastZIndex = nextZ
         entry.el.style.zIndex = nextZ
-      }
-      if (entry.depthEl) {
-        // 고른 · 결과 · 이어진 카드와 올린 카드는 뒤 카드가 비치지 않게 늘 불투명
-        const solid = isHovered || entry.lift > 0
-        const nextOpacity = solid ? '1' : (0.8 + s.depth * 0.2).toFixed(2)
-        if (entry.lastOpacity !== nextOpacity) {
-          entry.lastOpacity = nextOpacity
-          entry.depthEl.style.opacity = nextOpacity
-        }
       }
     }
 
