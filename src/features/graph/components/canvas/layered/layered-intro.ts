@@ -47,7 +47,7 @@ export function introLayer(raw: number, id: LayerId) {
   return {
     rise: dist === 0 ? 1 : easeOutBack(span(raw, unfoldAt, 0.52)),
     scale: lerp(0.8, 1, easeOutQuint(span(raw, UNFOLD_AT, 0.44))),
-    planeAlpha: easeOutCubic(span(raw, 0, 0.16)),
+    planeAlpha: easeOutCubic(span(raw, 0, 0.12)),
     // 이름표는 판이 펼쳐져 제 높이로 나설 때 나타나게 (겹쳐 있을 땐 이름표끼리 겹쳐 순서가 뒤섞여 보임)
     labelAlpha:
       dist === 0 ? easeOutCubic(span(raw, 0, 0.28)) : easeOutCubic(span(raw, unfoldAt + 0.1, 0.24)),
