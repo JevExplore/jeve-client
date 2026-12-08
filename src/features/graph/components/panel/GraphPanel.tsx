@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react'
 import { cn } from '@/common/utils/cn'
 
 import FollowUpInput, { type FollowUpHistory } from '../query/FollowUpInput'
-import GraphLegend from './GraphLegend'
 
 interface GraphPanelProps {
   /** 머리 (질문 · 결과 수 · 검색 기준) */
@@ -29,7 +28,7 @@ interface GraphPanelProps {
   className?: string
 }
 
-/** Figma Graph Panel (82:223) — 머리 · 범례 · 그래프 · 확대 버튼 · 후속 질문 */
+/** Figma Graph Panel (82:223) — 머리 · 그래프 · 확대 버튼 · 후속 질문 */
 export default function GraphPanel({
   header,
   panelButtons,
@@ -57,24 +56,20 @@ export default function GraphPanel({
     >
       {canvas}
       {/* 그래프 위에 떠 있는 머리 줄 — 빈 곳은 그래프를 끌 수 있게 통과시킴 */}
-      {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 범례가 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
+      {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 필터 버튼이 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-surface mask-b-from-60% @6xl:h-34"
       />
-      {/* 아주 넓으면(@6xl 이상) 질문 · 범례가 한 줄 양끝. 그보다 좁으면 범례가 제목과 겹쳐서
-          범례 · 필터 버튼을 제목 아래 줄로 내림 (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
+      {/* 아주 넓으면(@6xl 이상) 질문 · 필터 버튼이 한 줄 양끝. 그보다 좁으면 필터 버튼을 제목 아래 줄로 내림
+          (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
       <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6">
         {header}
-        <div
-          className={cn(
-            'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
-            !panelButtons && '@6xl:pt-2',
-          )}
-        >
-          <GraphLegend />
-          {panelButtons}
-        </div>
+        {panelButtons ? (
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
+            {panelButtons}
+          </div>
+        ) : null}
       </div>
       {/* 질문 기록 뒤를 흐리는 막 (Figma Backdrop Blur · blur/backdrop). 누르면 FollowUpInput이 기록을 닫음 */}
       <div

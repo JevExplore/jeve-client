@@ -9,11 +9,13 @@ import PersonDetailModal from './PersonDetailModal'
 
 vi.mock('../../hooks/usePersonDetail', () => ({ usePersonDetail: vi.fn() }))
 
-it('keeps the selected project history when navigating profile tabs by keyboard', async () => {
+it('shows the full history and in-card Luna summary while keeping profile tabs keyboard accessible', async () => {
   const detail = personDetailSchema.parse({
     id: 'V0001',
     name: '테스트 인물',
     years: 5,
+    startYear: '2020-01-02',
+    axStartYear: '2021-03-04',
     clients: [],
     skills: ['Java'],
     businessProjects: [
@@ -27,7 +29,17 @@ it('keeps the selected project history when navigating profile tabs by keyboard'
         sourceName: null,
       },
     ],
-    history: [],
+    history: [
+      {
+        id: 'P2',
+        code: 'P2',
+        name: '전체 이력 프로젝트',
+        period: { from: '2024-01', to: '2024-12' },
+        role: 'PM',
+        skills: ['Java'],
+        sourceName: null,
+      },
+    ],
   })
   vi.mocked(usePersonDetail).mockReturnValue({ status: 'ready', detail })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -53,12 +65,24 @@ it('keeps the selected project history when navigating profile tabs by keyboard'
         }),
       ),
     )
-    const profile = host.querySelector('[aria-label="역량 프로필 상세 탭"]')!
+    expect(host.querySelector('dialog')?.textContent).toContain('프로필 상세정보')
+    const summaryTitle = [...host.querySelectorAll('h3')].find(
+      (heading) => heading.textContent === 'Luna AI 3줄 요약',
+    )!
+    const summary = summaryTitle.closest('section')!
+    expect(summary.textContent).toContain('아직 표시할 AI 요약이 없어요.')
+    expect(summary.parentElement?.textContent).toContain('테스트 인물')
+    expect(summary.parentElement?.textContent).toContain('V0001')
+    expect(summary.parentElement?.textContent).toContain('2021.03.04')
+    expect(summary.parentElement?.textContent).toContain('2020.01.02 (5년)')
+
+    const profile = host.querySelector('[aria-label="프로필 상세정보 탭"]')!
     const [history, skills] = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    const project = host.querySelector('[aria-label="프로젝트 이력"]')!
-    const [, allHistory] = project.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    await act(() => allHistory.click())
-    expect(allHistory.getAttribute('aria-selected')).toBe('true')
+    const project = host.querySelector('[aria-label="전체 프로젝트 이력"]')!
+    expect(project.textContent).toContain('전체 이력 프로젝트')
+    expect(project.textContent).toContain('2024')
+    expect(host.textContent).not.toContain('사업 프로젝트')
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(4)
 
     await act(() => {
       history.focus()
@@ -83,11 +107,15 @@ it('keeps the selected project history when navigating profile tabs by keyboard'
     })
     expect(document.activeElement).toBe(history)
     expect(historyPanel.hidden).toBe(false)
-    expect(allHistory.getAttribute('aria-selected')).toBe('true')
+    expect(historyPanel.textContent).toContain('전체 이력 프로젝트')
 
     vi.mocked(usePersonDetail).mockReturnValue({
       status: 'ready',
-      detail: { ...detail, profileAvailable: true },
+      detail: {
+        ...detail,
+        profileAvailable: true,
+        summary: '첫 번째 요약\n두 번째 요약\n세 번째 요약',
+      },
     })
     await act(() =>
       root.render(
@@ -98,8 +126,97 @@ it('keeps the selected project history when navigating profile tabs by keyboard'
         }),
       ),
     )
+    expect(summary.querySelector('p')?.textContent?.split('\n')).toEqual([
+      '첫 번째 요약',
+      '두 번째 요약',
+      '세 번째 요약',
+    ])
     expect(awardsPanel.textContent).toContain('포상 (0)')
     expect(awardsPanel.textContent).toContain('등록된 포상 이력이 없어요.')
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    if (showModal) Object.defineProperty(dialogPrototype, 'showModal', showModal)
+    else Reflect.deleteProperty(dialogPrototype, 'showModal')
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps 입사일 and 경력기산일 labels visible even when dates are missing', async () => {
+  const base = personDetailSchema.parse({
+    id: 'V0002',
+    name: '날짜 없음 인물',
+    years: 5,
+    startYear: null,
+    axStartYear: null,
+    clients: [],
+    skills: [],
+    businessProjects: [],
+    history: [],
+  })
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const dialogPrototype = HTMLDialogElement.prototype
+  const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal')
+  Object.defineProperty(dialogPrototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+
+  const readDates = () =>
+    Object.fromEntries(
+      [...host.querySelectorAll('dl > div')].map((row) => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.textContent,
+      ]),
+    )
+
+  try {
+    vi.mocked(usePersonDetail).mockReturnValue({ status: 'ready', detail: base })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '— (5년)' })
+
+    vi.mocked(usePersonDetail).mockReturnValue({
+      status: 'ready',
+      detail: { ...base, years: null },
+    })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '—' })
+
+    vi.mocked(usePersonDetail).mockReturnValue({
+      status: 'ready',
+      detail: { ...base, startYear: '2020-01-02', years: null },
+    })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '2020.01.02' })
   } finally {
     await act(() => root.unmount())
     host.remove()

@@ -14,7 +14,7 @@ const MARK: Record<CardKind, string> = {
     'h-2.5 w-3 bg-graph-skill [clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]',
 }
 
-/** 그래프 카드 종류 표시 — 범례 · 필터 섹션 제목이 같이 씀 */
+/** 그래프 카드 종류 표시 — 필터 섹션 제목 · 2.5D 층 이름표가 같이 씀 */
 export default function KindMark({ kind, className }: { kind: CardKind; className?: string }) {
   return <span aria-hidden className={cn('shrink-0', MARK[kind], className)} />
 }

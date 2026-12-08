@@ -61,7 +61,7 @@ interface ResultGraphCanvasProps {
 const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
 /**
  * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem)
- * 범례는 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
+ * 필터 버튼은 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
  * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 64
@@ -162,7 +162,7 @@ export default function ResultGraphCanvas({
   }
 
   return (
-    // isolate: Cytoscape 층(z-index 1~3)이 GraphPanel의 머리 · 범례 · 입력창 위로 올라오지 않게 이 안에 가둠
+    // isolate: Cytoscape 층(z-index 1~3)이 GraphPanel의 머리 · 입력창 위로 올라오지 않게 이 안에 가둠
     <div ref={wrapperRef} className="absolute inset-0 isolate">
       {mode === 'layers' ? (
         <Suspense fallback={null}>

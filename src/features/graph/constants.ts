@@ -11,16 +11,6 @@ export const CRITERIA_SUMMARY: Record<Criteria, string> = {
 /** 카드 종류 — 사람은 결과에 든 사람(result)과 다른 참여자(person)로 나눠 보임 */
 export type CardKind = 'result' | NodeKind
 
-export const CARD_KIND_LABEL: Record<CardKind, string> = {
-  result: '결과 인물',
-  person: '다른 참여자',
-  project: '프로젝트',
-  program: '사업',
-  client: '고객사',
-  domain: '도메인',
-  skill: '기술',
-}
-
 /** 축소 화면에서 강조 카드를 키우는 한도 (옆 카드와 많이 겹치지 않게 — 줄 배치 라벨 틈도 이만큼 잡음) */
 export const FOCUS_SCALE_MAX = 1.15
 
