@@ -40,15 +40,10 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
             <dd>{joinDate ?? '—'}</dd>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-primary">
-              {careerStartDate || detail.years === null ? '경력기산일' : '경력'}
-            </dt>
+            <dt className="font-semibold text-primary">경력기산일</dt>
             <dd>
-              {careerStartDate
-                ? `${careerStartDate}${detail.years !== null ? ` (${detail.years}년)` : ''}`
-                : detail.years === null
-                  ? '—'
-                  : `${detail.years}년`}
+              {careerStartDate ?? '—'}
+              {detail.years !== null && ` (${detail.years}년)`}
             </dd>
           </div>
         </dl>

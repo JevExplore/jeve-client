@@ -141,3 +141,87 @@ it('shows the full history and in-card Luna summary while keeping profile tabs k
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps 입사일 and 경력기산일 labels visible even when dates are missing', async () => {
+  const base = personDetailSchema.parse({
+    id: 'V0002',
+    name: '날짜 없음 인물',
+    years: 5,
+    startYear: null,
+    axStartYear: null,
+    clients: [],
+    skills: [],
+    businessProjects: [],
+    history: [],
+  })
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const dialogPrototype = HTMLDialogElement.prototype
+  const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal')
+  Object.defineProperty(dialogPrototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+
+  const readDates = () =>
+    Object.fromEntries(
+      [...host.querySelectorAll('dl > div')].map((row) => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.textContent,
+      ]),
+    )
+
+  try {
+    vi.mocked(usePersonDetail).mockReturnValue({ status: 'ready', detail: base })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '— (5년)' })
+
+    vi.mocked(usePersonDetail).mockReturnValue({
+      status: 'ready',
+      detail: { ...base, years: null },
+    })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '—' })
+
+    vi.mocked(usePersonDetail).mockReturnValue({
+      status: 'ready',
+      detail: { ...base, startYear: '2020-01-02', years: null },
+    })
+    await act(() =>
+      root.render(
+        createElement(PersonDetailModal, {
+          personId: 'V0002',
+          businessCode: '',
+          onClose: vi.fn(),
+        }),
+      ),
+    )
+    expect(readDates()).toEqual({ 입사일: '—', 경력기산일: '2020.01.02' })
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    if (showModal) Object.defineProperty(dialogPrototype, 'showModal', showModal)
+    else Reflect.deleteProperty(dialogPrototype, 'showModal')
+    vi.unstubAllGlobals()
+  }
+})
