@@ -493,6 +493,24 @@ export function useGraphExplorer(
           const newNodes = neighbors.nodes.filter((n) => !latest.state.visible.has(n.id))
           const newEdges = neighbors.edges.filter((e) => !latest.state.visibleEdges.has(e.id))
           if (newNodes.length === 0 && newEdges.length === 0) {
+            // 다른 노드에서 이미 펼쳐 둔 선이 이 노드에도 이어지면 이 노드의 펼침으로도 기록
+            // (안 하면 먼저 펼친 쪽을 접을 때 이쪽에서도 펼친 선까지 사라짐)
+            const sharedEdges = neighbors.edges.filter(
+              (edge) =>
+                latest.state.visibleEdges.has(edge.id) && !latest.state.seedEdgeIds.has(edge.id),
+            )
+            if (sharedEdges.length > 0) {
+              const endpoints = new Set(sharedEdges.flatMap((e) => [e.source, e.target]))
+              dispatch({
+                type: 'expanded',
+                id,
+                neighbors: {
+                  ...neighbors,
+                  nodes: neighbors.nodes.filter((n) => endpoints.has(n.id)),
+                  edges: sharedEdges,
+                },
+              })
+            }
             if (!opensLocalPhases) showExpandNotice('더 펼칠 연결이 없어요')
             return
           }
