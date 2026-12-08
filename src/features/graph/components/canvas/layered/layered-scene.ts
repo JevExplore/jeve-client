@@ -1082,7 +1082,9 @@ export class LayeredScene {
         entry.el.style.zIndex = nextZ
       }
       if (entry.depthEl) {
-        const nextOpacity = (0.8 + s.depth * 0.2).toFixed(2)
+        // 고른 · 결과 · 이어진 카드와 올린 카드는 뒤 카드가 비치지 않게 늘 불투명
+        const solid = isHovered || entry.lift > 0
+        const nextOpacity = solid ? '1' : (0.8 + s.depth * 0.2).toFixed(2)
         if (entry.lastOpacity !== nextOpacity) {
           entry.lastOpacity = nextOpacity
           entry.depthEl.style.opacity = nextOpacity
