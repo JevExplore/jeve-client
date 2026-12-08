@@ -255,6 +255,52 @@ describe('edgeLabelGap', () => {
   })
 })
 
+describe('packColumns 카드 쌍별 틈', () => {
+  it("한 줄은 '협업'(36), 다른 줄은 '협업 · 3명'(108) — 묶음 틈이 다른 줄까지 벌리지 않음", () => {
+    const people = Array.from({ length: 8 }, (_, i) => `H${i}`)
+    const labels: Record<string, string> = { 'H0-H2': '협업', 'H1-H3': '협업 · 3명' }
+    const cy = cytoscape({
+      headless: true,
+      elements: [
+        ...people.map((id) => ({ data: { id, kind: 'person' } })),
+        ...Object.entries(labels).map(([key, label]) => {
+          const [source, target] = key.split('-')
+          return { data: { id: key, source, target, type: 'WORKED_WITH', label } }
+        }),
+      ],
+    })
+    const gapOf = (a: string, b: string) => {
+      const label = labels[`${a}-${b}`] ?? labels[`${b}-${a}`]
+      return label ? edgeLabelGap('WORKED_WITH', label, true) : undefined
+    }
+    const initial = new Map(people.map((id, i) => [id, { x: i * 200, y: 100 }]))
+    const packed = packColumns(
+      initial,
+      () => 'person',
+      () => [],
+      new Map<NodeKind, number>([['person', LABEL_EDGE_GAP]]),
+      gapOf,
+    )
+    const settled = separated(cy, packed, undefined, true)
+    const w = CARD_SIZE.person[0]
+    const between = (a: string, b: string) => Math.abs(settled.get(b)!.x - settled.get(a)!.x) - w
+
+    // 같은 줄 옆 자리 확인 (왼쪽 열부터 위 → 아래로 채움)
+    expect(settled.get('H0')!.y).toBe(settled.get('H2')!.y)
+    expect(settled.get('H1')!.y).toBe(settled.get('H3')!.y)
+    expect(between('H0', 'H2')).toBeCloseTo(ROW_LABEL_EDGE_GAP)
+    expect(between('H1', 'H3')).toBeCloseTo(LABEL_EDGE_GAP)
+    // 두 줄 모두 가운데 정렬 유지
+    for (const row of [
+      ['H0', 'H2', 'H4', 'H6'],
+      ['H1', 'H3', 'H5', 'H7'],
+    ]) {
+      const xs = row.map((id) => settled.get(id)!.x)
+      expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(0)
+    }
+  })
+})
+
 describe('packFreeComponents', () => {
   it('여러 연결 무리를 동심원 대신 직사각형 줄로 중앙 정렬해 배치하고 서로 겹치지 않음', () => {
     const cy = cytoscape({
