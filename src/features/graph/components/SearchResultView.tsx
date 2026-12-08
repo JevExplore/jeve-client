@@ -146,6 +146,16 @@ export default function SearchResultView({
     setDetailId(id)
   }
 
+  /** 결과 인물 목록 줄 클릭 — 이미 고른 사람이면 선택 취소, 아니면 고르고 상세 모달을 엶 */
+  const togglePeopleSelection = (id: string) => {
+    if (explorer.selectedId === id) {
+      explorer.select(null)
+      setDetailId(null)
+      return
+    }
+    openDetail(id)
+  }
+
   /** 접힌 버튼으로 그 탭을 바로 열거나, 접기 버튼으로 접음 */
   const togglePanel = (open: boolean, tab = panelTab) => {
     setPanelOpen(open)
@@ -377,7 +387,7 @@ export default function SearchResultView({
                       }
                     : null
                 }
-                onOpen={openDetail}
+                onOpen={togglePeopleSelection}
                 onHover={hovered.hover}
                 onUnhover={hovered.unhover}
               />
