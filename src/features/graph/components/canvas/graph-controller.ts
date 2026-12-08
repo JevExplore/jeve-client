@@ -169,7 +169,8 @@ export class GraphController {
   getVersion = () => this.version
 
   /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
-  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout) {
+  /** hasFocus: 고르거나 마우스를 올린 노드가 있음 (축소 화면에서 키울 카드를 정할 때 씀) */
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout, hasFocus = false) {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
@@ -235,7 +236,7 @@ export class GraphController {
       if (applyEdgeLooks(cy, edges)) labeledChanged = true
     })
     // 강조 카드가 바뀌었거나 새로 들어왔으면 그 카드 크기를 지금 배율로
-    this.enlargedIds = emphasizedIds(nodes)
+    this.enlargedIds = emphasizedIds(nodes, hasFocus)
     if (this.applyFocusScale()) {
       labeledChanged = true
       this.enlargedDirty = true

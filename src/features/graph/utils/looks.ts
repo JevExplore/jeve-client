@@ -54,12 +54,12 @@ export function nodeLook(
 
 /**
  * 축소 화면에서 크게 보일 카드 — 고른 · 결과 · 이어진 카드
- * 흐린 카드가 있으면(고르거나 올린 노드가 있으면) 흐리지 않은 카드 전부
+ * hasFocus: 고르거나 마우스를 올린 노드가 있음 — 그러면 흐리지 않은 카드 전부, 없으면 질의 답 · 고른 카드만
+ * (흐린 카드가 있는지로 짐작하면 필터만 걸어도 커지고, 다 이어진 그래프에서는 올려도 안 커짐)
  */
-export function emphasizedIds(nodes: Pick<CanvasNode, 'id' | 'look'>[]) {
-  const anyDim = nodes.some((n) => n.look === 'dim')
+export function emphasizedIds(nodes: Pick<CanvasNode, 'id' | 'look'>[], hasFocus: boolean) {
   return new Set(
-    nodes.filter((n) => n.look !== 'dim' && (anyDim || n.look !== 'normal')).map((n) => n.id),
+    nodes.filter((n) => n.look !== 'dim' && (hasFocus || n.look !== 'normal')).map((n) => n.id),
   )
 }
 
