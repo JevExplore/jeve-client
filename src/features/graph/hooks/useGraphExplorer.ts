@@ -411,11 +411,19 @@ export function useGraphExplorer(
     [state.pathOnly, near, dimmed],
   )
 
+  const countedFilter = useMemo(
+    () => ({ hiddenNodes, dimmed: state.pathOnly ? NO_IDS : dimmed }),
+    [hiddenNodes, dimmed, state.pathOnly],
+  )
+
   return {
     nodes,
     edges,
-    /** 필터에 걸린 노드 — 숨겼거나(hidden) 선이 다 끊겨 흐려진(dimmed) 것. 결과 인물은 흐리게 남으니 둘 다 '없는 사람'으로 셈 */
-    filteredOut: applied,
+    /**
+     * 필터에 걸린 노드 — 숨겼거나(hidden) 선이 다 끊겨 흐려진(dimmed) 것. 결과 인물은 흐리게 남으니 둘 다 '없는 사람'으로 셈.
+     * 근거만 보기는 끊긴 사람도 밝게 그리니 흐림으로 안 셈. 고른 노드 · 이웃만 밝게 그리는 건 잠깐이라 명수에는 반영 안 함
+     */
+    filteredOut: countedFilter,
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
     facets,
     /** 기간 필터 드롭다운에 쓸 연도 목록 (최신 순) */

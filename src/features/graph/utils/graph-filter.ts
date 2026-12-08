@@ -297,7 +297,7 @@ export function applyGraphFilter(
  */
 export function shownResultPeople<T extends { id: string }>(
   people: readonly T[],
-  { hiddenNodes, dimmed }: Pick<AppliedFilter, 'hiddenNodes' | 'dimmed'>,
+  { hiddenNodes, dimmed }: { hiddenNodes: ReadonlySet<string>; dimmed: ReadonlySet<string> },
 ) {
   return people.filter((person) => !hiddenNodes.has(person.id) && !dimmed.has(person.id))
 }
