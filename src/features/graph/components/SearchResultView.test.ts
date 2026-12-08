@@ -27,6 +27,7 @@ const sampleResult: SearchResult = {
   program: null,
   condition: { criteria: null, period: null },
   notes: [],
+  personAnswer: true,
   people: [
     {
       id: 'V0001',
