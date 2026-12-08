@@ -12,6 +12,9 @@ const PRESETS = [
   { label: '최근 5년', years: 5 },
 ] as const
 
+/** 2018-06 → 2018.06 */
+const formatMonth = (ym: string | null) => (ym === null ? null : ym.replace('-', '.'))
+
 interface PeriodSectionProps {
   period: PeriodFilter
   years: number[]
@@ -50,6 +53,11 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
     const nextFrom = nextTo && period.from && period.from > nextTo ? `${nextYear}-01` : period.from
     onChange({ from: nextFrom, to: nextTo })
   }
+
+  // 연 단위(1월 · 12월)가 아닌 경계가 있는지 — 있으면 연도 칸 아래에 실제 범위를 보임
+  const monthBounded =
+    (period.from !== null && !period.from.endsWith('-01')) ||
+    (period.to !== null && !period.to.endsWith('-12'))
 
   // 직접 연도 드롭다운에 현재 선택된 연도가 빠져 있지 않도록 보장
   const optionYears = [
@@ -119,6 +127,12 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
                 ))}
               </select>
             </div>
+            {monthBounded && (
+              // 질문에서 온 기간처럼 달까지 정해져 있으면 연도 칸만으론 안 보여서 실제 범위를 적어 둠
+              <p className="text-caption text-secondary">
+                적용 기간 {formatMonth(period.from) ?? '처음'} ~ {formatMonth(period.to) ?? '현재'}
+              </p>
+            )}
           </>
         )
       }
