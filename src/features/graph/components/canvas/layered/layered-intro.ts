@@ -30,7 +30,7 @@ export const easeOutBack = (t: number) => {
 /** raw(0~1) 중 [start, start + width] 구간의 진행도 */
 const span = (raw: number, start: number, width: number) => clamp01((raw - start) / width)
 
-/** 가운데 층(work)에서 몇 층 떨어졌는지 (0: work, 1: 고객사 · 인재, 2: 도메인 · 기술) */
+/** 가운데 층(work)에서 몇 층 떨어졌는지 (0: work, 1: 도메인 · 고객사 · 인재, 2: 기술) */
 export const layerDistance = (id: LayerId) =>
   Math.abs(LAYERS.findIndex((layer) => layer.id === id) - CENTER_INDEX)
 
@@ -39,7 +39,7 @@ export const introCamera = (raw: number) => easeInOutQuart(span(raw, 0.1, 0.86))
 
 /**
  * 층 하나의 진행도 — 판 높이 · 크기 · 진하기, 카드 퍼짐 · 진하기 (모두 0 → 1)
- * 처음엔 5개 판이 가운데 높이에 포개져 한 장으로 보이고, 가운데에 가까운 층부터 차례로 떨어져 나옴
+ * 처음엔 4개 판이 가운데 높이에 포개져 한 장으로 보이고, 가운데에 가까운 층부터 차례로 떨어져 나옴
  */
 export function introLayer(raw: number, id: LayerId) {
   const dist = layerDistance(id)
