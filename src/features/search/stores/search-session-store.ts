@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-import type { SearchReadyResponse } from '@/api/search'
+import type { ReplayStep, SearchReadyResponse } from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 export interface SearchTurn {
@@ -13,8 +13,9 @@ export interface SearchSessionEntry {
   key: string
   historyId: string | null
   turns: SearchTurn[]
-  /** 다시 연 기록에서 turns 앞에 이어 물었던 질문들 — 결과가 저장되지 않아 고를 수 없음 (jeve-server#146 전까지) */
+  /** 다시 연 기록에서 turns 앞에 이어 물었던 질문들 */
   earlierQuestions?: string[]
+  earlierSteps?: ReplayStep[]
 }
 
 interface SearchSessionState {
@@ -36,6 +37,11 @@ interface SearchSessionState {
   ) => boolean
   /** 임시 키(session-*)로 시작한 세션에 실제 historyId가 생기면 키와 historyId를 함께 승격 */
   moveSessionKey: (fromKey: string, toHistoryId: string, expectedSessionVersion?: number) => boolean
+  replaceReopenedSession: (
+    previous: SearchSessionEntry,
+    reopened: SearchSessionEntry,
+    expectedSessionVersion: number,
+  ) => void
   removeByHistoryId: (historyId: string) => SearchSessionEntry[]
   restoreAfterDeleteFailure: (historyId: string, entries: SearchSessionEntry[]) => void
   isDeleted: (historyId: string) => boolean
@@ -134,6 +140,18 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
       }
     })
     return true
+  },
+  replaceReopenedSession: (previous, reopened, expectedSessionVersion) => {
+    if (isStaleSession(expectedSessionVersion)) return
+    const { sessions, deletedHistoryIds } = get()
+    if (
+      previous.key !== reopened.key ||
+      previous.historyId !== reopened.historyId ||
+      sessions[previous.key] !== previous ||
+      (reopened.historyId !== null && deletedHistoryIds.has(reopened.historyId))
+    )
+      return
+    set({ sessions: { ...sessions, [reopened.key]: reopened } })
   },
   removeByHistoryId: (historyId) => {
     const removed: SearchSessionEntry[] = []

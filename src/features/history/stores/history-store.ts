@@ -174,8 +174,7 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
     const evictedSessions = useSearchSessionStore.getState().removeByHistoryId(id)
     if (activeQueryClient) {
       activeQueryClient.removeQueries({
-        queryKey: historyQueries.result(session, id).queryKey,
-        exact: true,
+        queryKey: historyQueries.resultKey(session, id),
       })
     }
     void deleteQuestionHistory(id)
@@ -189,8 +188,7 @@ export const useHistoryStore = create<HistoryState>()((set, get) => ({
         useSearchSessionStore.getState().removeByHistoryId(id)
         if (activeQueryClient) {
           activeQueryClient.removeQueries({
-            queryKey: historyQueries.result(session, id).queryKey,
-            exact: true,
+            queryKey: historyQueries.resultKey(session, id),
           })
         }
         syncHistoryCache(session, (records) => records.filter((r) => r.id !== id))

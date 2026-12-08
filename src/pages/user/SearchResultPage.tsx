@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useParams } from 'react-router'
 
 import { historyQueries } from '@/api/query-keys'
-import type { SearchReadyResponse } from '@/api/search'
+import { getUnavailableReplay, type SearchReadyResponse } from '@/api/search'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { SearchResultView, toGraphSearchResult } from '@/features/graph'
@@ -61,6 +61,12 @@ function GraphTurn({
 
 function SearchResultContent() {
   const { questionId } = useParams()
+  const [requestedStep, setRequestedStep] = useState<number>()
+  const [minimumLatestStep, setMinimumLatestStep] = useState<number>()
+  const [latestSource, setLatestSource] = useState<
+    { kind: 'server'; previous: SearchSessionEntry } | { kind: 'local' }
+  >()
+  const [failedReplaySteps, setFailedReplaySteps] = useState<ReadonlySet<number>>(() => new Set())
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
   const isDeleted = useSearchSessionStore(
@@ -73,35 +79,105 @@ function SearchResultContent() {
       ? state.sessions[questionId]
       : undefined,
   )
+  const replaceReopenedSession = useSearchSessionStore((state) => state.replaceReopenedSession)
   const { ask, pending: rerunPending, endState, errorMessage } = useAskQuestion()
+  const latestLocalStep = cachedSession
+    ? (cachedSession.earlierQuestions?.length ?? 0) + cachedSession.turns.length
+    : 0
+  const localTail = cachedSession?.turns.at(-1)?.response
+  const hasSavedLocalTail = localTail?.historyId === questionId
+  const refreshSource = latestSource?.kind === 'server' ? latestSource.previous : undefined
+  if (refreshSource && refreshSource !== cachedSession) {
+    setLatestSource(undefined)
+  }
+  const refreshingLatest =
+    requestedStep === undefined && refreshSource !== undefined && refreshSource === cachedSession
+  const viewingLocalFallback = requestedStep === undefined && latestSource?.kind === 'local'
+  const useCachedLatest =
+    requestedStep === undefined &&
+    cachedSession !== undefined &&
+    !refreshingLatest &&
+    (viewingLocalFallback ||
+      minimumLatestStep === undefined ||
+      latestLocalStep >= minimumLatestStep)
 
   const canReopen = Boolean(
-    questionId && !isDeleted && !cachedSession && UUID_PATTERN.test(questionId),
+    questionId && !isDeleted && !useCachedLatest && UUID_PATTERN.test(questionId),
   )
 
   const reopenQuery = useQuery({
-    ...historyQueries.result(querySession, questionId ?? ''),
+    ...historyQueries.result(querySession, questionId ?? '', requestedStep),
     enabled: canReopen,
   })
 
-  // 재조회가 실패(SEARCH4043/4091 등)하면 이전 성공 캐시 데이터를 가리지 않고 오류 안내로 전환
-  const replayData = reopenQuery.isError ? undefined : reopenQuery.data
+  const unavailableReplay = getUnavailableReplay(reopenQuery.error)
+  // 과거 단계의 응답에서 더 최신 단계를 확인하면 오래된 기본 조회 캐시도 사용하지 않는다.
+  const latestResponseTooOld =
+    requestedStep === undefined &&
+    minimumLatestStep !== undefined &&
+    reopenQuery.data != null &&
+    (reopenQuery.data.selectedStep ?? 0) < minimumLatestStep
+  const waitingForLatest = refreshingLatest && reopenQuery.isFetching
+  const replayData =
+    reopenQuery.isError || latestResponseTooOld || waitingForLatest ? undefined : reopenQuery.data
+  const replayIsReadOnly = !useCachedLatest && replayData?.canFollowUp === false
+  const savedSteps = (replayData?.steps ?? unavailableReplay?.steps)?.map((step) =>
+    failedReplaySteps.has(step.step) ? { ...step, replayable: false } : step,
+  )
+  const lastSavedStep = savedSteps?.at(-1)?.step
+
+  const showLatest = (knownStep: number | undefined) => {
+    const mustRefresh =
+      cachedSession &&
+      (viewingLocalFallback ||
+        (knownStep !== undefined && (!hasSavedLocalTail || latestLocalStep < knownStep)))
+    setLatestSource(mustRefresh ? { kind: 'server', previous: cachedSession } : undefined)
+    if (knownStep !== undefined) setMinimumLatestStep(knownStep)
+    setRequestedStep(undefined)
+    if (requestedStep === undefined && canReopen) void reopenQuery.refetch()
+  }
+
+  const rememberReplayFailure = () => {
+    if (unavailableReplay) {
+      setFailedReplaySteps((previous) => new Set([...previous, unavailableReplay.selectedStep]))
+    }
+  }
+
+  const showLocalFallback = () => {
+    rememberReplayFailure()
+    setLatestSource({ kind: 'local' })
+    setRequestedStep(undefined)
+  }
+
+  const pickSavedStep = (step: number) => {
+    rememberReplayFailure()
+    if (step === lastSavedStep) {
+      showLatest(step)
+    } else {
+      if (lastSavedStep !== undefined) setMinimumLatestStep(lastSavedStep)
+      setLatestSource(undefined)
+      setRequestedStep(step)
+    }
+  }
 
   // 결과 조회가 기록 목록보다 먼저 끝나더라도, 목록이 도착하면 첫 턴 질문·시각을 최신 기록과 결합
   const resolvedSession = useMemo<SearchSessionEntry | null>(() => {
-    // 다시 연 결과는 마지막 단계 것 — 질문 목록이 오면 마지막 질문이 이 결과의 질문이고 앞은 이어 물었던 질문
+    // questions는 선택한 단계까지의 질문이고 steps는 전체 기록이다.
     const questions = replayData?.questions?.filter((question) => question.trim()) ?? []
+    const selectedStep = replayData?.steps?.find((step) => step.step === replayData.selectedStep)
     const base: SearchSessionEntry | null =
-      cachedSession ??
+      (useCachedLatest ? cachedSession : undefined) ??
       (questionId && replayData
         ? {
             key: questionId,
             historyId: questionId,
             earlierQuestions: questions.slice(0, -1),
+            earlierSteps: replayData.steps?.slice(0, questions.length - 1),
             turns: [
               {
-                question: questions.at(-1) ?? record?.question ?? '',
+                question: selectedStep?.question ?? questions.at(-1) ?? record?.question ?? '',
                 askedAt:
+                  selectedStep?.askedAt ??
                   record?.askedAt ??
                   (reopenQuery.dataUpdatedAt > 0
                     ? new Date(reopenQuery.dataUpdatedAt).toISOString()
@@ -122,7 +198,24 @@ function SearchResultContent() {
       ...base,
       turns: [{ ...firstTurn, question: record.question, askedAt: record.askedAt }, ...laterTurns],
     }
-  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record])
+  }, [cachedSession, questionId, replayData, reopenQuery.dataUpdatedAt, record, useCachedLatest])
+
+  const readyToReplaceLatest =
+    refreshingLatest &&
+    replayData != null &&
+    replayData.historyId === questionId &&
+    replayData.canFollowUp !== false
+  useEffect(() => {
+    if (readyToReplaceLatest && refreshSource && resolvedSession) {
+      replaceReopenedSession(refreshSource, resolvedSession, querySession.version)
+    }
+  }, [
+    querySession.version,
+    readyToReplaceLatest,
+    refreshSource,
+    replaceReopenedSession,
+    resolvedSession,
+  ])
 
   if (isDeleted) {
     return (
@@ -132,14 +225,50 @@ function SearchResultContent() {
     )
   }
 
-  if (resolvedSession) {
+  if (resolvedSession && (!refreshingLatest || replayIsReadOnly)) {
     return (
-      <LiveSearchResultView
-        key={resolvedSession.key}
-        session={resolvedSession}
-        resolveGraph={resolveGraphTurnView}
-        GraphTurn={GraphTurn}
-      />
+      <>
+        {viewingLocalFallback && (
+          <button
+            type="button"
+            className="self-start px-8 pt-4 text-body-medium text-brand hover:underline"
+            onClick={() => showLatest(minimumLatestStep)}
+          >
+            저장된 최신 결과 다시 불러오기
+          </button>
+        )}
+        {requestedStep !== undefined &&
+          cachedSession &&
+          savedSteps?.at(-1)?.replayable === false && (
+            <button
+              type="button"
+              className="self-start px-8 pt-4 text-body-medium text-brand hover:underline"
+              onClick={showLocalFallback}
+            >
+              이 탭의 이전 결과 보기
+            </button>
+          )}
+        <LiveSearchResultView
+          key={`${resolvedSession.key}:${requestedStep ?? 'latest'}`}
+          savedSelection={
+            (requestedStep !== undefined || replayIsReadOnly) &&
+            savedSteps &&
+            replayData?.selectedStep !== undefined
+              ? { steps: savedSteps, current: replayData.selectedStep }
+              : undefined
+          }
+          onPickSavedStep={pickSavedStep}
+          failedReplaySteps={failedReplaySteps}
+          followUpBlocked={
+            viewingLocalFallback
+              ? '이 탭에 남은 결과예요. 이어서 물으려면 저장된 최신 결과를 불러와 주세요.'
+              : undefined
+          }
+          session={resolvedSession}
+          resolveGraph={resolveGraphTurnView}
+          GraphTurn={GraphTurn}
+        />
+      </>
     )
   }
 
@@ -159,7 +288,13 @@ function SearchResultContent() {
     )
   }
 
-  if (canReopen && reopenQuery.isPending) {
+  if (
+    canReopen &&
+    (reopenQuery.isPending ||
+      waitingForLatest ||
+      (latestResponseTooOld && reopenQuery.isFetching) ||
+      (readyToReplaceLatest && resolvedSession))
+  ) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 py-10 text-body-lead text-placeholder">
         <span
@@ -171,7 +306,10 @@ function SearchResultContent() {
     )
   }
 
-  if (canReopen && reopenQuery.isError) {
+  if (
+    canReopen &&
+    (reopenQuery.isError || latestResponseTooOld || (refreshingLatest && replayData != null))
+  ) {
     const code = getApiErrorCode(reopenQuery.error)
     if (code === 'SEARCH4043') {
       return (
@@ -183,7 +321,9 @@ function SearchResultContent() {
 
     const isUnavailableReplay = code === 'SEARCH4091'
     const fallbackNotice = isUnavailableReplay
-      ? '저장된 실행 쿼리가 없어 이전 결과를 바로 다시 열 수 없어요. 아래 버튼으로 새 검색을 실행해 주세요.'
+      ? savedSteps?.some((step) => step.replayable)
+        ? '이 단계의 결과를 다시 열 수 없어요. 열 수 있는 다른 단계를 선택할 수 있어요.'
+        : '이 단계의 결과를 다시 열 수 없어요. 아래 버튼으로 새 검색을 실행해 주세요.'
       : (getApiErrorMessage(reopenQuery.error) ?? '저장된 검색 결과를 불러오지 못했어요.')
 
     return (
@@ -199,6 +339,32 @@ function SearchResultContent() {
             )}
           </div>
           <p className="text-body-medium leading-relaxed text-secondary">{fallbackNotice}</p>
+          {unavailableReplay && (
+            <ul aria-label="저장된 검색 단계" className="flex flex-col gap-2">
+              {savedSteps?.map((step) => (
+                <li key={step.step}>
+                  <button
+                    type="button"
+                    disabled={!step.replayable || rerunPending}
+                    onClick={() => pickSavedStep(step.step)}
+                    className="w-full rounded-md border border-subtle px-3 py-2 text-left text-body-medium hover:bg-subtle disabled:text-placeholder"
+                  >
+                    {step.step}. {step.question}
+                    {!step.replayable && ' · 다시 열 수 없음'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {requestedStep !== undefined && !unavailableReplay && (
+            <button
+              type="button"
+              onClick={() => showLatest(minimumLatestStep)}
+              className="self-start text-brand"
+            >
+              마지막 단계로 돌아가기
+            </button>
+          )}
           {endState && (
             <SearchEndNotice
               question={endState.question}
@@ -215,6 +381,16 @@ function SearchResultContent() {
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2 pt-1">
+            {cachedSession && (
+              <button
+                type="button"
+                disabled={rerunPending || reopenQuery.isFetching}
+                onClick={showLocalFallback}
+                className="rounded-lg border border-subtle bg-surface px-4 py-2 text-label-strong text-secondary hover:border-strong disabled:opacity-60"
+              >
+                이 탭의 이전 결과 보기
+              </button>
+            )}
             {record && (
               <button
                 type="button"
@@ -254,5 +430,6 @@ function SearchResultContent() {
  */
 export default function SearchResultPage() {
   const { key } = useLocation()
-  return <SearchResultContent key={key} />
+  const { version } = useQuerySession()
+  return <SearchResultContent key={`${key}:${version}`} />
 }

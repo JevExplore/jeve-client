@@ -246,12 +246,15 @@ export const historyQueries = {
       },
       networkMode: 'always',
     }),
-  result: (session: QuerySession, historyId: string) =>
+  resultKey: (session: QuerySession, historyId: string) =>
+    [...historyQueries.all(session), 'result', historyId] as const,
+  result: (session: QuerySession, historyId: string, step?: number) =>
     queryOptions({
-      queryKey: [...historyQueries.all(session), 'result', historyId] as const,
+      queryKey: [...historyQueries.resultKey(session, historyId), step ?? null] as const,
       queryFn: async ({ signal }): Promise<ReopenReadyResponse | null> => {
         try {
-          return await reopenSearchHistory(historyId, signal)
+          if (!isSameSession(session)) throw new CanceledError()
+          return await reopenSearchHistory(historyId, signal, step)
         } catch (error) {
           if (signal.aborted || !isDenied(error)) throw error
           return null

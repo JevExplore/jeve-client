@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { z } from 'zod'
 
 import { apiClient } from './client'
@@ -79,9 +80,37 @@ export const searchApiResponseSchema = z.discriminatedUnion('status', [
 export type SearchApiResponse = z.infer<typeof searchApiResponseSchema>
 
 const searchEnvelopeSchema = apiResponseSchema(searchApiResponseSchema)
+const replayStepNumberSchema = z.number().int().positive()
+const replayStepSchema = z.object({
+  step: replayStepNumberSchema,
+  question: z.string(),
+  resultCount: z.number().int().nonnegative().nullish(),
+  askedAt: z.string().nullish(),
+  replayable: z.boolean(),
+})
+export type ReplayStep = z.infer<typeof replayStepSchema>
+
+const replayStepsSchema = z.object({
+  selectedStep: replayStepNumberSchema,
+  steps: z.array(replayStepSchema),
+})
+
+const replayUnavailableSchema = z.object({
+  code: z.literal('SEARCH4091'),
+  result: replayStepsSchema,
+})
+
+export function getUnavailableReplay(error: unknown) {
+  if (!isAxiosError(error) || error.response?.status !== 409) return undefined
+  const parsed = replayUnavailableSchema.safeParse(error.response.data)
+  return parsed.success ? parsed.data.result : undefined
+}
+
 /** 다시 열기 응답 — 처음 질문부터 이어 물은 질문들 (마지막이 지금 결과의 질문). 배포 전 서버는 없음 */
 export const reopenReadySchema = searchReadySchema.extend({
   questions: z.array(z.string()).nullish(),
+  ...replayStepsSchema.partial().shape,
+  canFollowUp: z.boolean().optional(),
 })
 export type ReopenReadyResponse = z.infer<typeof reopenReadySchema>
 
@@ -112,12 +141,17 @@ export async function sendSearchQuestion(
 export async function reopenSearchHistory(
   historyId: string,
   signal?: AbortSignal,
+  step?: number,
 ): Promise<ReopenReadyResponse> {
   const { data } = await apiClient.get<unknown>(
     `/search/histories/${encodeURIComponent(historyId)}/result`,
-    { signal, timeout: SEARCH_TIMEOUT_MS },
+    { signal, params: step === undefined ? undefined : { step }, timeout: SEARCH_TIMEOUT_MS },
   )
-  return reopenReadyEnvelopeSchema.parse(data).result
+  const result = reopenReadyEnvelopeSchema.parse(data).result
+  if (step !== undefined && (result.selectedStep !== step || !result.steps)) {
+    throw new Error('요청한 단계의 결과를 받지 못했어요.')
+  }
+  return result
 }
 
 export interface HighlightSegment {
