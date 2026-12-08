@@ -13,16 +13,10 @@ const PRESETS = [
   { label: '최근 5년', years: 5 },
 ] as const
 
-/** 최근 N년 — 현재 달 기준 N년 전 같은 달 ~ 현재 달 (미래에 시작하는 예정 이력은 빼게 끝도 현재 달로) */
+/** 최근 N년 — 연 단위로 N년 전 1월 ~ 올해 12월 (직접 고르는 연도 드롭다운과 같은 기준) */
 function recentPeriod(years: number): PeriodFilter {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  return { from: `${year - years}-${month}`, to: `${year}-${month}` }
-}
-
-function formatYm(ym: string) {
-  return ym.replace('-', '.')
+  const year = new Date().getFullYear()
+  return { from: `${year - years}-01`, to: `${year}-12` }
 }
 
 interface PeriodSectionProps {
@@ -110,7 +104,7 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
               aria-label="시작 연도"
               value={fromYear}
               onChange={(event) => handleFromYear(event.target.value)}
-              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-focus"
+              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <option value="">시작 전체</option>
               {optionYears.map((year) => (
@@ -126,7 +120,7 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
               aria-label="종료 연도"
               value={toYear}
               onChange={(event) => handleToYear(event.target.value)}
-              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-focus"
+              className="h-8 min-w-0 flex-1 cursor-pointer rounded-sm border border-default bg-surface px-2 text-small text-primary transition-colors hover:border-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <option value="">현재까지</option>
               {optionYears.map((year) => (
@@ -136,13 +130,6 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
               ))}
             </select>
           </div>
-
-          {active && (
-            <p className="text-caption text-placeholder">
-              {period.from ? formatYm(period.from) : '처음'} ~{' '}
-              {period.to ? formatYm(period.to) : '현재'} · 날짜 없는 이력 포함
-            </p>
-          )}
         </>
       )}
     </section>
