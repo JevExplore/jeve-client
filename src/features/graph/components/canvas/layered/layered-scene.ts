@@ -19,6 +19,8 @@ import {
 export const LAYER_NODE_ATTR = 'data-layer-node'
 export const LAYER_HOVER_ATTR = 'data-layer-hover'
 export const LAYER_LABEL_ATTR = 'data-layer-label'
+/** 호버 시 LayerNodeChip 내부 확대 배율 (가장자리 잘림 보정에 함께 사용) */
+export const CHIP_HOVER_SCALE = 1.08
 
 /** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
@@ -731,6 +733,11 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
+  /** 호버 확장 애니메이션 도중 바뀐 카드 폭을 반영해 오버레이 위치만 다시 계산 */
+  refreshOverlay = () => {
+    this.invalidate()
+  }
+
   /** 카드 배율 — 각 카드의 실제 카메라 깊이 기준 투영 비율(px/월드)에 맞춰 겹침을 막음 */
   private chipScale(depth: number, cameraDepth: number, hovered = false) {
     const h = Math.max(this.host.clientHeight, 1)
@@ -738,9 +745,9 @@ export class LayeredScene {
     const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
     const base = fitScale * depthFactor
-    // 집중 보기에서는 카드 폭이 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 유지
-    if (this.focusedLayer) return Math.min(base, pxPerWorld)
-    return hovered ? Math.max(base, 0.94) : base
+    // 집중 보기와 비호버 일반 카드는 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 유지
+    if (this.focusedLayer || !hovered) return Math.min(base, pxPerWorld)
+    return Math.max(base, 0.94)
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -907,8 +914,8 @@ export class LayeredScene {
       }
       const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
       const scale = this.chipScale(s.depth, s.cameraDepth, isHovered)
-      // 호버로 넓어진 가장자리 카드가 캔버스 좌우 밖으로 잘리지 않게 화면 안으로 살짝 당김
-      const halfW = (el.offsetWidth * scale) / 2
+      // 호버로 넓어진 가장자리 카드가 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
+      const halfW = isHovered ? (el.offsetWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
       const drawX =
         isHovered && w > halfW * 2 + 24
           ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)

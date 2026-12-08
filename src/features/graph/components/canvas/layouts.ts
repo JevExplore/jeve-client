@@ -426,7 +426,6 @@ export function packColumns(
   }
 
   const result = new Map<string, Point>()
-  const placedX = new Map<string, number>()
   let cursorY = 0
 
   for (const kind of BAND_ORDER) {
@@ -439,8 +438,8 @@ export function packColumns(
     const sortKey = new Map<string, number>()
     for (const id of ids) {
       const upperXs = neighborsOf(id)
-        .filter((other) => placedX.has(other) && COLUMN[kindOfId(other)] < COLUMN[kind])
-        .map((other) => placedX.get(other)!)
+        .filter((other) => result.has(other) && COLUMN[kindOfId(other)] < COLUMN[kind])
+        .map((other) => result.get(other)!.x)
       const key =
         upperXs.length > 0
           ? upperXs.reduce((sum, x) => sum + x, 0) / upperXs.length
@@ -474,7 +473,6 @@ export function packColumns(
     slots.sort((a, b) => a.x - b.x || a.row - b.row)
     ids.forEach((id, index) => {
       const slot = slots[index]!
-      placedX.set(id, slot.x)
       result.set(id, { x: slot.x, y: slot.y })
     })
 
