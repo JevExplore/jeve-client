@@ -5,9 +5,7 @@ export const INTRO_DURATION_MS = 2600
 /** 처음 시선 — 정면 수평에 가깝게 봐서 층이 위아래로 갈라지는 게 또렷하게 보이게 */
 export const INTRO_START_VIEW = { theta: Math.PI / 2, phi: 1.48, radiusRatio: 1.45 }
 
-/** 처음엔 5개 층 판이 이 비율의 간격으로 얇게 겹쳐 쌓여 있다가 제 높이로 펼쳐짐 */
-export const INTRO_STACK_RATIO = 0.08
-/** 겹쳐 쌓인 판을 잠깐 보여 준 뒤 펼치기 시작하는 때 (raw) */
+/** 판 한 장을 잠깐 보여 준 뒤 펼치기 시작하는 때 (raw) */
 const UNFOLD_AT = 0.14
 /** 카드 · 선이 나오기 시작하는 때 (raw) — 판이 거의 다 펼쳐진 뒤 */
 const CARDS_AT = 0.5
@@ -41,7 +39,7 @@ export const introCamera = (raw: number) => easeInOutQuart(span(raw, 0.1, 0.86))
 
 /**
  * 층 하나의 진행도 — 판 높이 · 크기 · 진하기, 카드 퍼짐 · 진하기 (모두 0 → 1)
- * 판은 처음부터 다 같이 보이게 겹쳐 쌓아 두고, 가운데에 가까운 층부터 차례로 펼침
+ * 처음엔 5개 판이 가운데 높이에 포개져 한 장으로 보이고, 가운데에 가까운 층부터 차례로 떨어져 나옴
  */
 export function introLayer(raw: number, id: LayerId) {
   const dist = layerDistance(id)
@@ -49,7 +47,9 @@ export function introLayer(raw: number, id: LayerId) {
   return {
     rise: dist === 0 ? 1 : easeOutBack(span(raw, unfoldAt, 0.42)),
     scale: lerp(0.8, 1, easeOutQuint(span(raw, UNFOLD_AT, 0.44))),
-    planeAlpha: easeOutCubic(span(raw, 0, 0.12)),
+    // 바깥 판은 떨어져 나올 때 나타나서 겹친 판이 진하게 보이지 않게 (처음엔 가운데 판 한 장만)
+    planeAlpha:
+      dist === 0 ? easeOutCubic(span(raw, 0, 0.12)) : easeOutCubic(span(raw, unfoldAt, 0.1)),
     // 이름표는 판이 펼쳐져 제 높이로 나설 때 나타나게 (겹쳐 있을 땐 이름표끼리 겹쳐 순서가 뒤섞여 보임)
     labelAlpha:
       dist === 0 ? easeOutCubic(span(raw, 0, 0.28)) : easeOutCubic(span(raw, unfoldAt + 0.1, 0.24)),

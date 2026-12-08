@@ -39,11 +39,11 @@ describe('입장 애니메이션 진행도', () => {
     expect(introCamera(1)).toBe(1)
   })
 
-  it('펼치기 전에 5개 판이 다 보이게 겹쳐 쌓여 있음', () => {
+  it('펼치기 전엔 가운데 판 한 장만 보임', () => {
     for (const { id } of LAYERS) {
       const t = introLayer(0.14, id)
-      expect(t.planeAlpha).toBe(1)
-      if (id !== 'work') expect(t.rise).toBe(0)
+      if (id === 'work') expect(t.planeAlpha).toBe(1)
+      else expect(t.planeAlpha).toBe(0)
     }
   })
 
