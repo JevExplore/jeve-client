@@ -382,8 +382,6 @@ export class GraphController {
       this.setFocusScale(scale)
       viewport = fittedViewport(cy, fitOptions)
     }
-    // 패널이 비운 자리보다 작으면(높이 0 등) 맞출 수 없음
-    if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) return
     // 전체 맞춤 배율이 기본 축소 한계보다 작으면 한계를 내려서 cytoscape가 배율을 잘라 내지 않게
     cy.minZoom(Math.min(OVERVIEW_ZOOM, viewport.zoom))
     cy.stop(true)
@@ -739,10 +737,12 @@ export class GraphController {
         const id = el.getAttribute(CARD_ID_ATTR)
         if (!id) continue
         this.cardElCache.push({ id, el })
-        // 새로 그려진 카드 요소는 아직 자리가 없으니 좌표를 다시 씀
-        if (!previous.has(el)) this.cardsDirty = true
+        // 새로 그려진 카드 요소는 아직 자리 · 확대 표시가 없으니 다시 씀 (그대로인 카드는 건드리지 않음)
+        if (!previous.has(el)) {
+          this.cardsDirty = true
+          el.toggleAttribute(ENLARGED_ATTR, this.enlargedIds.has(id) && this.focusScale > 1)
+        }
       }
-      this.enlargedDirty = true
     }
     // 크게 보일 카드만 data-enlarged (카드 CSS가 위로 올림) — 크기는 아래에서 transform 끝에 scale로
     if (this.enlargedDirty) {
