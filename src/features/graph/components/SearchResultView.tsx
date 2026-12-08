@@ -7,7 +7,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
-import { countOff } from '../utils/graph-filter'
+import { countOff, shownResultPeople } from '../utils/graph-filter'
 import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
@@ -96,10 +96,9 @@ export default function SearchResultView({
   // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
-  const { hiddenNodes, dimmed } = explorer.filteredOut
   const shownPeople = useMemo(
-    () => people.filter((person) => !hiddenNodes.has(person.id) && !dimmed.has(person.id)),
-    [people, hiddenNodes, dimmed],
+    () => shownResultPeople(people, explorer.filteredOut),
+    [people, explorer.filteredOut],
   )
   const { selectedScope } = explorer
   const scopedPeople = useMemo(
