@@ -39,6 +39,14 @@ describe('입장 애니메이션 진행도', () => {
     expect(introCamera(1)).toBe(1)
   })
 
+  it('펼치기 전에 5개 판이 다 보이게 겹쳐 쌓여 있음', () => {
+    for (const { id } of LAYERS) {
+      const t = introLayer(0.14, id)
+      expect(t.planeAlpha).toBe(1)
+      if (id !== 'work') expect(t.rise).toBe(0)
+    }
+  })
+
   it('바깥 층일수록 늦게 갈라지고 늦게 퍼짐', () => {
     const raw = 0.2
     expect(introLayer(raw, 'client').rise).toBeGreaterThan(introLayer(raw, 'domain').rise)

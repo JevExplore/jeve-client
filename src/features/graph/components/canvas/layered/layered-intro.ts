@@ -3,7 +3,12 @@ import { LAYERS, type LayerId } from './layered-layout'
 /** 2.5D 입장 애니메이션 길이 (ms) */
 export const INTRO_DURATION_MS = 2600
 /** 처음 시선 — 정면 수평에 가깝게 봐서 층이 위아래로 갈라지는 게 또렷하게 보이게 */
-export const INTRO_START_VIEW = { theta: Math.PI / 2, phi: 1.48, radiusRatio: 1.3 }
+export const INTRO_START_VIEW = { theta: Math.PI / 2, phi: 1.48, radiusRatio: 1.45 }
+
+/** 처음엔 5개 층 판이 이 비율의 간격으로 얇게 겹쳐 쌓여 있다가 제 높이로 펼쳐짐 */
+export const INTRO_STACK_RATIO = 0.08
+/** 겹쳐 쌓인 판을 잠깐 보여 준 뒤 펼치기 시작하는 때 (raw) */
+const UNFOLD_AT = 0.14
 
 const CENTER_INDEX = LAYERS.findIndex(({ id }) => id === 'work')
 
@@ -32,18 +37,20 @@ export const layerDistance = (id: LayerId) =>
 /** 카메라 진행도 — 처음 10%는 정면 시선을 유지하다가 기본 각도로 올라감 */
 export const introCamera = (raw: number) => easeInOutQuart(span(raw, 0.1, 0.86))
 
-/** 층 하나의 진행도 — 판 높이 · 크기 · 진하기, 카드 퍼짐 · 진하기 (모두 0 → 1) */
+/**
+ * 층 하나의 진행도 — 판 높이 · 크기 · 진하기, 카드 퍼짐 · 진하기 (모두 0 → 1)
+ * 판은 처음부터 다 같이 보이게 겹쳐 쌓아 두고, 가운데에 가까운 층부터 차례로 펼침
+ */
 export function introLayer(raw: number, id: LayerId) {
   const dist = layerDistance(id)
+  const unfoldAt = UNFOLD_AT + Math.max(0, dist - 1) * 0.08
   return {
-    rise: dist === 0 ? 1 : easeOutBack(span(raw, 0.08 + (dist - 1) * 0.11, 0.54)),
-    scale: lerp(dist === 0 ? 0.84 : 0.74, 1, easeOutQuint(span(raw, dist * 0.08, 0.44))),
-    planeAlpha: easeOutCubic(span(raw, dist * 0.06, 0.28)),
-    // 이름표는 판이 갈라져 제 높이로 나설 때 나타나게 (갈라지기 전엔 가운데 이름표와 겹쳐 순서가 뒤섞여 보임)
+    rise: dist === 0 ? 1 : easeOutBack(span(raw, unfoldAt, 0.52)),
+    scale: lerp(0.8, 1, easeOutQuint(span(raw, UNFOLD_AT, 0.44))),
+    planeAlpha: easeOutCubic(span(raw, 0, 0.16)),
+    // 이름표는 판이 펼쳐져 제 높이로 나설 때 나타나게 (겹쳐 있을 땐 이름표끼리 겹쳐 순서가 뒤섞여 보임)
     labelAlpha:
-      dist === 0
-        ? easeOutCubic(span(raw, 0, 0.28))
-        : easeOutCubic(span(raw, 0.08 + (dist - 1) * 0.11 + 0.1, 0.24)),
+      dist === 0 ? easeOutCubic(span(raw, 0, 0.28)) : easeOutCubic(span(raw, unfoldAt + 0.1, 0.24)),
     spread: easeOutBack(span(raw, 0.1 + dist * 0.08, 0.48)),
     nodeAlpha: easeOutCubic(span(raw, 0.06 + dist * 0.07, 0.3)),
   }

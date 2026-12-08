@@ -7,6 +7,7 @@ import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
 import type { Insets } from '../viewport'
 import {
   INTRO_DURATION_MS,
+  INTRO_STACK_RATIO,
   INTRO_START_VIEW,
   introCamera,
   introEdges,
@@ -453,7 +454,7 @@ export class LayeredScene {
     const spreadOf = new Map<LayerId, number>()
     for (const { id } of LAYERS) {
       const t = introLayer(raw, id)
-      const y = lerp(LAYER_Y.work, LAYER_Y[id], t.rise)
+      const y = lerp(LAYER_Y[id] * INTRO_STACK_RATIO, LAYER_Y[id], t.rise)
       this.introLayerY.set(id, y)
       this.introNodeAlpha.set(id, t.nodeAlpha)
       this.introLabelAlpha.set(id, t.labelAlpha)
