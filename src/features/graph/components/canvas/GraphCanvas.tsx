@@ -93,9 +93,11 @@ export default function GraphCanvas({
   }, [controller, bottomInset])
 
   // 노드 · 선이 바뀌면 맞추고 (늘거나 줄면 다시 배치) — 카드를 그린 직후, 화면에 보이기 전에
+  // 마우스를 올린 노드(tooltipAnchorId)나 고른 노드가 있으면 강조 상태 (useGraphExplorer의 highlight.focus와 같음)
+  const hasFocus = (tooltipAnchorId ?? anchorId) != null
   useLayoutEffect(() => {
-    controller?.sync(nodes, edges, mode)
-  }, [controller, nodes, edges, mode])
+    controller?.sync(nodes, edges, mode, hasFocus)
+  }, [controller, nodes, edges, mode, hasFocus])
 
   // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있어 배치 중이면 배치가 끝날 때 한 번만 맞춤)
   useLayoutEffect(() => {

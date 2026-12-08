@@ -6,8 +6,8 @@ import cytoscape, {
   type NodeSingular,
 } from 'cytoscape'
 
-import { CARD_SIZE } from '../../constants'
-import type { CanvasEdge, CanvasNode } from '../../utils/looks'
+import { CARD_SIZE, FOCUS_SCALE_MAX } from '../../constants'
+import { emphasizedIds, type CanvasEdge, type CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
 import { labelSizeAt, placeEdgeLabels } from './edge-labels'
@@ -41,6 +41,11 @@ interface GraphHandlers {
 const ZOOM_STEP = 1.25
 /** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
 const NAME_SCALE_MAX = 2
+/** 이보다 축소되면 강조 카드(고른 · 결과 · 이어진)를 키움 */
+const FOCUS_FROM_ZOOM = 0.8
+/** 이 줌에서 강조 카드를 키울 배율 — 0.1 단위, 반올림한 뒤에 한도를 걸어야 1.15가 1.2로 올라가지 않음 */
+const focusScaleAt = (zoom: number) =>
+  Math.min(FOCUS_SCALE_MAX, Math.round(Math.max(1, FOCUS_FROM_ZOOM / zoom) * 10) / 10)
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
@@ -51,6 +56,8 @@ const PUSH_GAP = 14
 const SETTLE_MS = 180
 /** 카드에 붙여 두는 노드 id — 컨트롤러가 카드를 찾을 때 씀 */
 export const CARD_ID_ATTR = 'data-node-id'
+/** 축소 화면에서 크게 보이는 카드 표시 (카드 CSS가 위로 올림) */
+const ENLARGED_ATTR = 'data-enlarged'
 
 const NOOP_HANDLERS: GraphHandlers = {
   onHover: () => {},
@@ -113,6 +120,13 @@ export class GraphController {
   private cardDomDirty = true
   private cardElCache: { id: string; el: HTMLElement }[] = []
   private lastNameScale = ''
+  /** 강조 카드 (고른 · 결과 · 이어진) — 축소됐을 때 이것만 키움 */
+  private enlargedIds = new Set<string>()
+  private focusScale = 1
+  /** 카드 요소의 data-enlarged를 다시 맞춰야 하는지 */
+  private enlargedDirty = false
+  /** 카드 요소마다 마지막으로 쓴 transform */
+  private readonly cardTransforms = new WeakMap<HTMLElement, string>()
   private lastZoomedOut: boolean | null = null
   private lastLabelSizeStep = -1
 
@@ -160,7 +174,8 @@ export class GraphController {
   getVersion = () => this.version
 
   /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
-  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout) {
+  /** hasFocus: 고르거나 마우스를 올린 노드가 있음 (축소 화면에서 키울 카드를 정할 때 씀) */
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout, hasFocus = false) {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
@@ -225,6 +240,12 @@ export class GraphController {
       }
       if (applyEdgeLooks(cy, edges)) labeledChanged = true
     })
+    // 강조 카드가 바뀌었거나 새로 들어왔으면 그 카드 크기를 지금 배율로
+    this.enlargedIds = emphasizedIds(nodes, hasFocus)
+    if (this.applyFocusScale()) {
+      labeledChanged = true
+      this.enlargedDirty = true
+    }
     // React가 방금 그린 카드도 이 자리에서 바로 위치를 잡음 (한 프레임도 (0, 0)에 보이지 않게)
     // 카드 요소 목록은 sync마다 다시 모음 — 노드 구성이 같아도 React가 카드를 새로 그렸을 수 있음
     this.cardDomDirty = true
@@ -339,15 +360,30 @@ export class GraphController {
     const cy = this.cy
     if (cy.nodes().empty()) return
     const anchorId = scope === 'all' ? null : this.anchorId
-    const viewport = fittedViewport(cy, {
+    const fitOptions = {
       insets: this.insets,
       focusIds: scope === 'all' ? [] : this.focusIds,
       centerOnFocus: anchorId !== null,
       anchorId,
       headSpace: this.hasColumns ? COLUMN_HEAD_SPACE : 0,
-    })
+    }
+    // 늘 기본 카드 크기에서 맞추기 시작 — 직전 확대 상태와 상관없이 같은 결과가 나오게
+    const previousScale = this.focusScale
+    this.setFocusScale(1)
+    let viewport = fittedViewport(cy, fitOptions)
     // 패널이 비운 자리보다 작으면(높이 0 등) 맞출 수 없음
-    if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) return
+    if (!Number.isFinite(viewport.zoom) || viewport.zoom <= 0) {
+      this.setFocusScale(previousScale)
+      return
+    }
+    // 맞춘 줌에서 강조 카드가 커질 크기를 반영하고 다시 맞춤 — 첫 클릭부터 커진 카드까지 여백 안에 들어오게
+    // (배율이 커지면 줌이 줄기만 해서 두세 번 안에 멈춤)
+    for (let i = 0; i < 3; i++) {
+      const scale = focusScaleAt(viewport.zoom)
+      if (scale === this.focusScale) break
+      this.setFocusScale(scale)
+      viewport = fittedViewport(cy, fitOptions)
+    }
     // 전체 맞춤 배율이 기본 축소 한계보다 작으면 한계를 내려서 cytoscape가 배율을 잘라 내지 않게
     cy.minZoom(Math.min(OVERVIEW_ZOOM, viewport.zoom))
     cy.stop(true)
@@ -687,6 +723,8 @@ export class GraphController {
       this.lastNameScale = nextNameScale
       this.viewport.style.setProperty('--name-scale', nextNameScale)
     }
+    // 많이 축소되면 강조 카드만 키움 — 0.1 단위로 바뀔 때만 (카드 · 누르는 자리 · 선 이름 자리 같이)
+    this.setFocusScale(focusScaleAt(zoom))
     // 일정 이상 축소되면 작은 보조 줄(코드 · 종류)을 숨겨 제목이 카드 높이를 꽉 채우며 커지게
     const zoomedOut = nameScale > 1.25
     if (zoomedOut !== this.lastZoomedOut) {
@@ -701,8 +739,19 @@ export class GraphController {
         const id = el.getAttribute(CARD_ID_ATTR)
         if (!id) continue
         this.cardElCache.push({ id, el })
-        // 새로 그려진 카드 요소는 아직 자리가 없으니 좌표를 다시 씀
-        if (!previous.has(el)) this.cardsDirty = true
+        // 새로 그려진 카드 요소는 아직 자리 · 확대 표시가 없으니 다시 씀 (그대로인 카드는 건드리지 않음)
+        if (!previous.has(el)) {
+          this.cardsDirty = true
+          el.toggleAttribute(ENLARGED_ATTR, this.enlargedIds.has(id) && this.focusScale > 1)
+        }
+      }
+    }
+    // 크게 보일 카드만 data-enlarged (카드 CSS가 위로 올림) — 크기는 아래에서 transform 끝에 scale로
+    if (this.enlargedDirty) {
+      this.enlargedDirty = false
+      this.cardsDirty = true
+      for (const { id, el } of this.cardElCache) {
+        el.toggleAttribute(ENLARGED_ATTR, this.enlargedIds.has(id) && this.focusScale > 1)
       }
     }
     if (this.cardsDirty) {
@@ -713,8 +762,15 @@ export class GraphController {
         if (node.empty()) continue
         const p = node.position()
         const [w, h] = CARD_SIZE[node.data('kind') as NodeKind]
-        el.style.transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)`
-        el.style.visibility = 'visible'
+        // scale은 translate 뒤에 둬야 자리는 그대로 두고 카드 가운데 기준으로만 커짐
+        const scale = this.enlargedIds.has(id) ? this.focusScale : 1
+        const transform = `translate3d(${p.x - w / 2}px, ${p.y - h / 2}px, 0)${scale > 1 ? ` scale(${scale})` : ''}`
+        // 자리 · 배율이 그대로인 카드는 다시 쓰지 않음 (강조 카드 하나가 바뀌어도 전부 다시 쓰지 않게)
+        if (this.cardTransforms.get(el) !== transform) {
+          el.style.transform = transform
+          this.cardTransforms.set(el, transform)
+        }
+        if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
       }
     }
     // 카드가 움직이거나 확대가 바뀌면 선 이름 자리도 다시 (화면만 끌었을 때는 그대로)
@@ -724,6 +780,30 @@ export class GraphController {
     }
     this.version++
     this.listeners.forEach((listener) => listener())
+  }
+
+  /** 강조 카드 배율을 바꾸고 노드 크기 · 카드 · 선 이름 자리를 다시 잡게 표시 */
+  private setFocusScale(scale: number) {
+    if (scale === this.focusScale) return
+    this.focusScale = scale
+    if (this.applyFocusScale()) {
+      this.labelsDirty = true
+      this.enlargedDirty = true
+    }
+  }
+
+  /** 강조 카드의 Cytoscape 노드 크기를 지금 배율로 (카드 요소는 placeCards가 scale로). 바뀐 게 있으면 true */
+  private applyFocusScale() {
+    let changed = false
+    this.cy.batch(() => {
+      this.cy.nodes().forEach((node) => {
+        const scale = this.enlargedIds.has(node.id()) ? this.focusScale : 1
+        if ((node.data('scale') ?? 1) === scale) return
+        node.data('scale', scale)
+        changed = true
+      })
+    })
+    return changed
   }
 
   /** 열 배치일 때 열마다 맨 위에 종류 이름 (자유 배치면 지움) */

@@ -55,8 +55,9 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
     <div
       {...frame}
       className={cn(
-        'absolute top-0 left-0 flex items-center justify-center [contain:layout_style]',
-        hovered && 'z-50',
+        'group/card absolute top-0 left-0 flex items-center justify-center [contain:layout_style]',
+        // 많이 축소되면 크게 보이는 강조 카드 (GraphController가 data-enlarged를 주고 키움)
+        hovered ? 'z-50' : 'data-enlarged:z-40',
       )}
     >
       <div
@@ -75,7 +76,8 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
             : 'justify-center',
           LOOK[node.look],
           node.look === 'near' && !node.cluster && NEAR[node.card],
-          hovered && 'scale-[1.06] shadow-popover',
+          // 강조로 이미 커진 카드는 호버 배율을 더하지 않음 (보이는 카드가 누르는 자리 · 옆 카드 자리를 넘지 않게)
+          hovered && 'scale-[1.06] shadow-popover group-data-enlarged/card:scale-100',
         )}
       >
         <CardBody node={node} />

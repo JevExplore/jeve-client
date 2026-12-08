@@ -49,6 +49,8 @@ function readTokens(el: HTMLElement) {
 export function buildGraphStyle(el: HTMLElement): StylesheetJson {
   const color = readTokens(el)
   const kindOf = (node: NodeSingular) => node.data('kind') as NodeKind
+  /** 카드 배율 (강조 카드만 1보다 큼) */
+  const scaleOf = (node: NodeSingular) => (node.data('scale') as number | undefined) ?? 1
   // 가운데가 아니라 선 시작에서 labelAt만큼 떨어진 자리에 (edge-labels가 카드 · 다른 이름을 피해 정함)
   const edgeLabel = (textColor: string, weight: number) => ({
     'source-label': 'data(label)',
@@ -69,8 +71,10 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
       selector: 'node',
       style: {
         shape: (node: NodeSingular) => SHAPE[kindOf(node)],
-        width: (node: NodeSingular) => CARD_SIZE[kindOf(node)][0],
-        height: (node: NodeSingular) => CARD_SIZE[kindOf(node)][1],
+        // 강조 카드를 키우면(GraphController focusScale) 누르는 자리 · 선 끝도 같이 커짐
+        width: (node: NodeSingular) => CARD_SIZE[kindOf(node)][0] * scaleOf(node),
+        height: (node: NodeSingular) => CARD_SIZE[kindOf(node)][1] * scaleOf(node),
+        'z-index': (node: NodeSingular) => (scaleOf(node) > 1 ? 10 : 0),
         'background-opacity': 0,
         'border-width': 0,
         label: '',

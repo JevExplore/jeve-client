@@ -11,6 +11,9 @@ export const CRITERIA_SUMMARY: Record<Criteria, string> = {
 /** 카드 종류 — 사람은 결과에 든 사람(result)과 다른 참여자(person)로 나눠 보임 */
 export type CardKind = 'result' | NodeKind
 
+/** 축소 화면에서 강조 카드를 키우는 한도 (옆 카드와 많이 겹치지 않게 — 줄 배치 라벨 틈도 이만큼 잡음) */
+export const FOCUS_SCALE_MAX = 1.15
+
 /** 카드 크기 [가로, 세로] px — Cytoscape 노드 · ELK 배치 · 화면 맞춤이 모두 이 값을 씀 */
 export const CARD_SIZE: Record<NodeKind, [number, number]> = {
   person: [176, 50],
