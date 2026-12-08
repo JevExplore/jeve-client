@@ -169,7 +169,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
-          <div className="flex flex-col gap-5 py-1">
+          <div className="flex flex-col gap-5 py-1 pl-2">
             <section className="flex flex-col gap-2.5">
               <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
               {detail.skills.length > 0 ? (
@@ -211,7 +211,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
-          <div className="flex flex-col gap-5 py-1">
+          <div className="flex flex-col gap-5 py-1 pl-2">
             <section className="flex flex-col gap-2.5">
               <h3 className="text-body-medium text-primary">
                 자격증
@@ -259,7 +259,7 @@ function PersonDetailTabs({
         </ProfileTabPanel>
 
         <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
-          <div className="flex flex-col gap-2.5 py-1">
+          <div className="flex flex-col gap-2.5 py-1 pl-2">
             <h3 className="text-body-medium text-primary">
               포상
               {(detail.profileAvailable || detail.awards.length > 0) &&
