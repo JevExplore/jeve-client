@@ -53,7 +53,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
         period: { from: '2024-01', to: '2024-12' },
         role: 'PM',
         skills: ['Java'],
-        sourceName: null,
+        sourceName: '원천 기업명',
       },
     ],
   })
@@ -108,6 +108,8 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     const project = host.querySelector('[aria-label="전체 프로젝트 이력"]')!
     expect(project.textContent).toContain('전체 이력 프로젝트')
     expect(project.textContent).toContain('2024')
+    expect(project.textContent).not.toContain('원천 표기')
+    expect(project.textContent).not.toContain('원천 기업명')
     expect(host.textContent).not.toContain('사업 프로젝트')
     expect(host.querySelectorAll('[role="tab"]')).toHaveLength(4)
 

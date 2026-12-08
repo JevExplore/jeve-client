@@ -7,7 +7,7 @@ interface ProjectHistoryItemProps {
   badge: string
 }
 
-/** Figma Person Detail Modal – Project (96:80): 단계 · 이름 · 코드 · 기간 · 역할 · 기술 · 원천 표기 */
+/** Figma Person Detail Modal – Project (96:80): 단계 · 이름 · 코드 · 기간 · 역할 · 기술 */
 export default function ProjectHistoryItem({ project, badge }: ProjectHistoryItemProps) {
   const meta = projectMetaLabel(project)
 
@@ -21,9 +21,6 @@ export default function ProjectHistoryItem({ project, badge }: ProjectHistoryIte
         {meta && <p className="text-small text-secondary">{meta}</p>}
         {project.skills.length > 0 && (
           <p className="text-small text-secondary">{project.skills.join(' · ')}</p>
-        )}
-        {project.sourceName && (
-          <p className="text-caption text-placeholder">원천 표기 · {project.sourceName}</p>
         )}
       </div>
     </li>
