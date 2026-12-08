@@ -300,7 +300,7 @@ export class GraphController {
         ),
       )
     }
-    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.fit()
+    if (!modeChanged && fresh.length === 0 && anchorGainedEdge) this.requestFit()
   }
 
   /** 새 노드를 고른 노드 둘레에 바깥쪽 부채꼴(인원이 많으면 2겹)로 놓음 */
