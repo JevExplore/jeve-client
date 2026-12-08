@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
 
 import { Dialog, Icon } from '@/common/components'
 
@@ -26,26 +26,83 @@ const TABS: { id: DetailTab; label: string }[] = [
   { id: 'awards', label: '포상' },
 ]
 
+function ProfileTabPanel({
+  tabsId,
+  tab,
+  activeTab,
+  children,
+}: {
+  tabsId: string
+  tab: DetailTab
+  activeTab: DetailTab
+  children: ReactNode
+}) {
+  return (
+    <div
+      id={`${tabsId}-${tab}-panel`}
+      role="tabpanel"
+      aria-labelledby={`${tabsId}-${tab}`}
+      hidden={activeTab !== tab}
+      tabIndex={0}
+    >
+      {children}
+    </div>
+  )
+}
+
 function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
+  const tabsId = useId()
+  const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
+
+  function handleTabKey(event: KeyboardEvent, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = (index + TABS.length - 1) % TABS.length
+        break
+      case 'ArrowRight':
+        nextIndex = (index + 1) % TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = TABS[nextIndex].id
+    setActiveTab(nextTab)
+    tabButtonsRef.current[nextTab]?.focus()
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <div
         role="tablist"
         aria-label="역량 프로필 상세 탭"
-        className="flex items-center gap-6 border-b border-divider"
+        className="flex items-center gap-6 overflow-x-auto border-b border-divider"
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, index) => {
           const active = activeTab === tab.id
           return (
             <button
               key={tab.id}
               type="button"
               role="tab"
+              id={`${tabsId}-${tab.id}`}
+              aria-controls={`${tabsId}-${tab.id}-panel`}
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              ref={(button) => {
+                if (button) tabButtonsRef.current[tab.id] = button
+              }}
+              onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative pb-2.5 text-body-medium transition-colors ${
+              className={`relative shrink-0 pb-2.5 text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
@@ -61,14 +118,14 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
         })}
       </div>
 
-      {activeTab === 'history' && (
+      <ProfileTabPanel tabsId={tabsId} tab="history" activeTab={activeTab}>
         <ProjectHistorySection
           businessProjects={detail.businessProjects}
           history={detail.history}
         />
-      )}
+      </ProfileTabPanel>
 
-      {activeTab === 'skills' && (
+      <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
         <div className="flex flex-col gap-5 py-1">
           <section className="flex flex-col gap-2.5">
             <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
@@ -106,9 +163,9 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
             )}
           </section>
         </div>
-      )}
+      </ProfileTabPanel>
 
-      {activeTab === 'certs' && (
+      <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
         <div className="flex flex-col gap-5 py-1">
           <section className="flex flex-col gap-2.5">
             <h3 className="text-body-medium text-primary">
@@ -165,9 +222,9 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
             )}
           </section>
         </div>
-      )}
+      </ProfileTabPanel>
 
-      {activeTab === 'awards' && (
+      <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
         <div className="flex flex-col gap-2.5 py-1">
           <h3 className="text-body-medium text-primary">
             포상
@@ -192,7 +249,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
             </p>
           )}
         </div>
-      )}
+      </ProfileTabPanel>
     </div>
   )
 }
@@ -214,7 +271,7 @@ export default function PersonDetailModal({
     <Dialog
       open={personId !== null}
       onClose={onClose}
-      aria-labelledby={`${headId} ${nameId}`}
+      aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="w-180 rounded-xl border border-modal shadow-modal"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
     >

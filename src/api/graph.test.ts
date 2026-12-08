@@ -221,10 +221,37 @@ describe('graph api client', () => {
       expect.objectContaining({ params: { programCode: 'B0012' } }),
     )
     expect(detail.name).toBe('김민수')
+    expect(detail.years).toBe(10)
     expect(detail.clients).toEqual(['SK하이닉스'])
     expect(detail.businessProjects).toHaveLength(1)
     expect(detail.history).toHaveLength(2)
     expect(detail.history[1].code).toBeNull()
     expect(detail.history[1].inHouse).toBe(false)
+  })
+
+  it('keeps graph history when optional profile fields are unavailable', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: {
+        isSuccess: true,
+        code: 'COMMON200',
+        message: '성공',
+        result: {
+          personId: 'V0067',
+          summary: 99,
+          certifications: [null, 'SQLD', { name: '정보처리기사', issuer: '한국산업인력공단' }],
+          expertActivities: null,
+          awards: [99, '우수상'],
+          history: [{ code: null, name: '기존 프로젝트', role: 'PM' }],
+        },
+      },
+    })
+
+    const detail = await getPersonDetail('V0067')
+    expect(detail.history.map(({ name }) => name)).toEqual(['기존 프로젝트'])
+    expect(detail.summary).toBeNull()
+    expect(detail.certificates).toEqual(['SQLD', '정보처리기사'])
+    expect(detail.certifications).toHaveLength(2)
+    expect(detail.expertActivities).toEqual([])
+    expect(detail.awards).toEqual(['우수상'])
   })
 })
