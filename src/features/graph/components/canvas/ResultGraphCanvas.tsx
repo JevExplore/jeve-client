@@ -82,12 +82,16 @@ export default function ResultGraphCanvas({
   onOpenDetail,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
-  const [tappedId, setTappedId] = useState<string | null>(null)
+  // 누를 때의 펼치기 모드도 기억 — 끈 채로 고른 사람을 펼치기를 켜고 다시 누르면 상세 대신 펼침
+  const [tapped, setTapped] = useState<{ id: string; expandMode: boolean } | null>(null)
   // 다른 곳(카드 · 질의 목록 · 빈 곳 · 처음으로)에서 고른 것이 바뀌면 잊음 — 그리는 중에 맞춤 (effect 없이)
-  if (tappedId !== null && tappedId !== explorer.selectedId) setTappedId(null)
-  /** 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
+  if (tapped !== null && tapped.id !== explorer.selectedId) setTapped(null)
+  /** 같은 펼치기 모드로 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
   const opensDetail = (id: string) =>
-    id === tappedId && id === explorer.selectedId && people.some((p) => p.id === id)
+    tapped?.id === id &&
+    tapped.expandMode === expandMode &&
+    id === explorer.selectedId &&
+    people.some((p) => p.id === id)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
@@ -128,7 +132,7 @@ export default function ResultGraphCanvas({
       if (opensDetail(id)) {
         onOpenDetail(id)
       } else {
-        setTappedId(id)
+        setTapped({ id, expandMode })
         explorer.tap(id, { expand: expandMode })
       }
     },
@@ -136,7 +140,7 @@ export default function ResultGraphCanvas({
     // 고른 노드에서 펼친 것이 화면에 있으면 아래 중앙에 '− 접기' 버튼 표시
     collapseNodeId: explorer.canCollapse ? explorer.selectedId : null,
     onCollapse: () => {
-      setTappedId(null)
+      setTapped(null)
       explorer.collapse()
     },
     insets,
