@@ -5,7 +5,6 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 
 import {
   dashboardQueries,
@@ -20,7 +19,7 @@ import {
   type ReviewDecision,
   type ReviewStatus,
 } from '@/api/reviews'
-import { getApiErrorCode } from '@/api/response'
+import { getApiErrorCode, isRequestTimeout } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
 
@@ -29,8 +28,7 @@ import { ROW_EXIT_MS } from './useReviewQueue'
 import type { ReviewItem } from '../types'
 
 /** 결정 요청이 제한 시간 안에 응답을 못 받음 */
-export const isDecisionTimeout = (error: unknown) =>
-  isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+export const isDecisionTimeout = isRequestTimeout
 
 /** 그 상태의 검토 카드 (키 · 조회 함수 · 권한 없음 처리는 reviewQueries.byStatus) */
 function useReviewCards<T>(status: ReviewStatus, select: (cards: ReviewCard[] | null) => T) {

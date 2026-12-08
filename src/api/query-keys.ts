@@ -19,7 +19,7 @@ import {
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
 import { getNeighbors, type NeighborsResult } from './graph'
 import { getQuestionHistories } from './histories'
-import { getMasters, type MasterList, type MasterListParams } from './masters'
+import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
 import { reopenSearchHistory, type ReopenReadyResponse } from './search'
@@ -90,28 +90,66 @@ export const reviewQueries = {
   decide: (session: QuerySession) => [...reviewQueries.all(session), 'decision'] as const,
 }
 
+/**
+ * 마스터 조회(목록 · 선택지)가 권한 거부를 받으면 같은 세션의 다른 마스터 캐시도 즉시 비움.
+ * 진행 중인 요청은 취소하고, 열려 있는 표·선택지(active)는 null로 바꿔 예전 행이 남지 않게,
+ * 비활성(inactive) 캐시는 지워서 다른 탭으로 이동해도 예전 데이터가 보이지 않게 함.
+ * 조회에서 호출하면 자신은 null을 반환하므로 제외하고, 쓰기에서 호출하면 모두 비움.
+ */
+export async function clearDeniedMasters(
+  client: QueryClient,
+  session: QuerySession,
+  queryKey?: readonly unknown[],
+) {
+  const current = queryKey ? hashKey(queryKey) : undefined
+  const otherMasters = {
+    queryKey: masterQueries.all(session),
+    predicate: (query: { queryHash: string }) => query.queryHash !== current,
+  }
+  await client.cancelQueries(otherMasters)
+  client.setQueriesData({ ...otherMasters, type: 'active' }, null)
+  client.removeQueries({ ...otherMasters, type: 'inactive' })
+}
+
 export const masterQueries = {
   all: (session: QuerySession) => ['admin', 'masters', session.accountId, session.version] as const,
+  lists: (session: QuerySession) => [...masterQueries.all(session), 'list'] as const,
+  options: (session: QuerySession, type: Extract<MasterType, 'client' | 'domain' | 'tech'>) =>
+    queryOptions({
+      queryKey: [...masterQueries.all(session), 'options', type] as const,
+      networkMode: 'always',
+      queryFn: async ({ signal, client, queryKey }) => {
+        const entries: MasterList['entries'] = []
+        const size = 200
+        try {
+          for (let page = 0; ; page++) {
+            if (!isSameSession(session)) throw new CanceledError()
+            const result = await getMasters({ type, query: '', page, size }, signal)
+            entries.push(...result.entries)
+            if (!result.entries.length || (page + 1) * size >= result.total) return entries
+          }
+        } catch (error) {
+          if (signal.aborted || !isDenied(error)) throw error
+          await clearDeniedMasters(client, session, queryKey)
+          return null
+        }
+      },
+    }),
+  /** 새 마스터 추가 요청 (저장 중이면 추가 칸을 못 닫게 어디서든 셈) */
+  create: (session: QuerySession) => [...masterQueries.all(session), 'create'] as const,
   /**
    * 마스터 목록 한 페이지 (종류 · 검색어 · 페이지).
-   * 권한이 없으면 오류 대신 null로 저장하고, 받아 둔 다른 탭 · 페이지 목록도 지움 (다른 탭으로 가도 예전 목록이 안 보이게)
+   * 권한이 없으면 오류 대신 null로 저장하고, 같은 세션의 다른 마스터 캐시(활성 · 비활성)도 모두 비움
    */
   list: (session: QuerySession, params: MasterListParams) =>
     queryOptions({
-      queryKey: [...masterQueries.all(session), 'list', params] as const,
+      queryKey: [...masterQueries.lists(session), params] as const,
       queryFn: async ({ signal, client, queryKey }): Promise<MasterList | null> => {
         try {
           return await getMasters(params, signal)
         } catch (error) {
-          if (!isDenied(error)) throw error
-          // 지금 쿼리는 빼고 지움. fetchQuery처럼 화면이 구독하지 않는 호출이면 지금 쿼리도 inactive라
-          // 같이 지워지면 null을 저장하기 전에 취소됨
-          const current = hashKey(queryKey)
-          client.removeQueries({
-            queryKey: masterQueries.all(session),
-            type: 'inactive',
-            predicate: (query) => query.queryHash !== current,
-          })
+          if (signal.aborted || !isDenied(error)) throw error
+          await clearDeniedMasters(client, session, queryKey)
           return null
         }
       },

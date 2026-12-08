@@ -3,7 +3,13 @@ import { useId, useState } from 'react'
 import { Button, Dialog, Icon, SearchField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { cn } from '@/common/utils/cn'
-import { MASTER_TYPE_LABEL, useMasterList } from '@/features/master'
+import {
+  MASTER_TYPE_LABEL,
+  MasterAddPanel,
+  useCreatingMaster,
+  useMasterList,
+  type CreateMasterResult,
+} from '@/features/master'
 
 /** 한 번에 받는 줄 수. 더 있으면 검색어로 좁히게 안내 */
 const PAGE_SIZE = 50
@@ -36,8 +42,12 @@ interface MasterPickerDialogProps {
   /** 제목 아래 회색 설명 (인물 · 고객사 · 기간 등) */
   context: string
   onClose: () => void
-  /** 고른 항목으로 승인할 값을 정함 */
+  /** 목록에서 고른 기존 마스터를 선택 */
   onPick: (master: PickedMaster) => void
+  /** 여기서 새 마스터를 만들었을 때 (저장 중 창이 닫혀도 호출됨) */
+  onCreated: (result: CreateMasterResult) => void
+  /** 저장 중 창이 닫힌 뒤 등록 여부를 알 수 없는 오류가 났을 때 */
+  onCreateError?: (error: unknown) => void
   /** 마스터에도 없음 */
   onRequestChanges: () => void
   /** 마스터에도 없음 버튼 글자 (프로젝트는 바로 보냄, 조각은 그 조각만 '목록에 없음'으로) */
@@ -47,11 +57,15 @@ interface MasterPickerDialogProps {
 /** Figma User2 / 검토 대기 – 목록에 없음 · B 모달로 고르기 (479:6378) — 마스터 전체에서 하나를 고름 */
 export default function MasterPickerDialog({ open, ...bodyProps }: MasterPickerDialogProps) {
   const titleId = useId()
+  // 새 마스터를 저장하는 동안은 Esc · 바깥 눌러도 닫지 않음 (닫으면 만든 항목이 골라지지 않음)
+  const saving = useCreatingMaster()
 
   return (
     <Dialog
       open={open}
-      onClose={bodyProps.onClose}
+      onClose={() => {
+        if (!saving) bodyProps.onClose()
+      }}
       aria-labelledby={titleId}
       className="w-170"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 p-7"
@@ -69,10 +83,14 @@ function PickerBody({
   context,
   onClose,
   onPick,
+  onCreated,
+  onCreateError,
   onRequestChanges,
   requestLabel,
 }: Omit<MasterPickerDialogProps, 'open'> & { titleId: string }) {
   const label = MASTER_TYPE_LABEL[masterType]
+  // 마스터에 없으면 여기서 새로 만들고 바로 그 항목으로 고름
+  const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebouncedValue(query.trim(), QUERY_DEBOUNCE_MS)
   const [selected, setSelected] = useState<PickedMaster | null>(null)
@@ -95,6 +113,28 @@ function PickerBody({
   else if (list.isError && !list.data) message = `마스터 ${label} 목록을 불러오지 못했어요.`
   else if (list.data === null) message = '마스터 데이터에 접근할 수 없어요.'
   else if (entries.length === 0) message = '맞는 항목이 없어요.'
+
+  if (creating && masterType !== 'role') {
+    return (
+      // 추가 칸은 자기 여백이 있어서 대화 상자 여백을 지움
+      <div className="-m-7 flex min-h-0 flex-col">
+        <MasterAddPanel
+          type={masterType}
+          titleId={titleId}
+          initialName={source}
+          closeOnEscape={false}
+          onCreated={onCreated}
+          onCreateError={onCreateError}
+          onClose={() => setCreating(false)}
+          // 이미 있으면 목록으로 돌아가 그 코드로 찾아 줌 (줄을 눌러 확인하고 고름)
+          onPickExisting={(conflict) => {
+            setCreating(false)
+            setQuery(conflict.code)
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <>
@@ -205,6 +245,15 @@ function PickerBody({
         >
           {requestLabel}
         </button>
+        {masterType !== 'role' && (
+          <Button
+            variant="secondary"
+            disabled={list.data === null}
+            onClick={() => setCreating(true)}
+          >
+            <Icon name="plus" size={16} />새 {label} 만들기
+          </Button>
+        )}
         <Button variant="secondary" className="w-28" onClick={onClose}>
           취소
         </Button>

@@ -3,7 +3,7 @@ import { Button, Icon, SearchField } from '@/common/components'
 interface MasterHeaderProps {
   query: string
   onQueryChange: (query: string) => void
-  /** 없으면 '새 항목' 버튼을 안 보여 줌 (서버에 추가 API가 아직 없음) */
+  /** 없으면 '새 항목' 버튼을 안 보여 줌 (역할 · 도메인은 조회만 가능) */
   onAdd?: () => void
 }
 
@@ -15,7 +15,6 @@ export default function MasterHeader({ query, onQueryChange, onAdd }: MasterHead
         <h1 className="text-title-page text-primary">마스터 데이터</h1>
         <span className="flex items-center gap-1 rounded-full bg-subtle py-0.75 pr-2.5 pl-2 text-small-medium text-secondary">
           <Icon name="lock" size={14} />
-          {/* 추가 API가 없어서 지금은 보기만 됨. 생기면 Figma 문구(추가만 가능)로 */}
           {onAdd ? '추가만 가능' : '읽기 전용'}
         </span>
       </div>

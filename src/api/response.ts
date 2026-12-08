@@ -30,3 +30,15 @@ export function getApiErrorCode(error: unknown) {
   const parsed = apiErrorSchema.safeParse(error.response?.data)
   return parsed.success ? parsed.data.code : undefined
 }
+
+/** 서버 응답을 기다리다 요청 제한 시간이 지났는지 확인 */
+export function isRequestTimeout(error: unknown) {
+  return isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+}
+
+/** 쓰기 요청이 서버에 반영됐는지 응답만 끊겨서 알 수 없는지 확인 (시간 초과 · 연결 끊김 · 502 · 504) */
+export function isWriteOutcomeUnknown(error: unknown) {
+  if (!isAxiosError(error)) return false
+  const status = error.response?.status
+  return isRequestTimeout(error) || error.code === 'ERR_NETWORK' || status === 502 || status === 504
+}
