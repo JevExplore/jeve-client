@@ -219,4 +219,14 @@ describe('기본 필터', () => {
     expect(filter.off).toEqual(emptyGraphFilter().off)
     expect(filter.period).toEqual(recentPeriod(DEFAULT_PERIOD_YEARS))
   })
+
+  it('질문에 기간이 있으면 최근 5년 대신 그 기간', () => {
+    expect(defaultGraphFilter({ from: '2018-01', to: '2018-12' }).period).toEqual({
+      from: '2018-01',
+      to: '2018-12',
+    })
+    expect(defaultGraphFilter({ from: null, to: null }).period).toEqual(
+      recentPeriod(DEFAULT_PERIOD_YEARS),
+    )
+  })
 })

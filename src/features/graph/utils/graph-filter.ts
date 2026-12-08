@@ -32,10 +32,16 @@ export function recentPeriod(years: number, now = new Date()): PeriodFilter {
   return { from: `${year - years}-01`, to: `${year}-12` }
 }
 
-/** 결과 화면 기본 필터 — 칩은 다 켜고 기간만 최근 5년 */
-export const defaultGraphFilter = (): GraphFilter => ({
+/**
+ * 결과 화면 기본 필터 — 칩은 다 켜고 기간만 최근 5년
+ * 질문에 기간이 있으면(예: '2018년에 Spring 쓴 사람') 그 기간으로 — 최근 5년으로 두면 답이 전부 가려짐
+ */
+export const defaultGraphFilter = (questionPeriod: PeriodFilter | null = null): GraphFilter => ({
   ...emptyGraphFilter(),
-  period: recentPeriod(DEFAULT_PERIOD_YEARS),
+  period:
+    questionPeriod && hasPeriodFilter(questionPeriod)
+      ? { from: questionPeriod.from, to: questionPeriod.to }
+      : recentPeriod(DEFAULT_PERIOD_YEARS),
 })
 
 /** 기간 필터가 켜져 있는지 */
