@@ -500,7 +500,10 @@ export class GraphController {
         if (compact) {
           const usableW = Math.max(cy.width() - this.insets.left - this.insets.right, 320)
           const usableH = Math.max(cy.height() - this.insets.top - this.insets.bottom, 240)
-          moveTo(packFreeComponents(cy, after, usableW / usableH))
+          // packFreeComponents가 무리 내부 · 사이 겹침을 이미 해소하므로 추가 separated 검사를 생략함
+          const packed = packFreeComponents(cy, after, usableW / usableH)
+          this.layoutTargets = packed
+          run(presetLayout(cy, packed, animate))
         } else {
           moveTo(after)
         }

@@ -914,35 +914,73 @@ export class LayeredScene {
       el.style.setProperty('--layer-depth', s.depth.toFixed(2))
     }
 
-    // 층 이름표 — 판 왼쪽 앞 모서리 (돌려도 판에 붙어 있게)
-    // 위에서 내려다보면 모서리가 한데 모이므로, 겹치면 위층부터 차례로 아래에 쌓음
-    const labels: { left: number; right: number; top: number; bottom: number }[] = []
+    // 층 이름표 — 판 왼쪽 앞 모서리를 따라가되, 전체 맞춤 · 확대 시에도 항상 사용 가능 영역 안에 보이게 제한
+    const placedLabels: {
+      el: HTMLElement
+      x: number
+      y: number
+      width: number
+      height: number
+      minY: number
+      maxY: number
+    }[] = []
     for (const el of this.overlay.querySelectorAll<HTMLElement>(`[${LAYER_LABEL_ATTR}]`)) {
       const id = el.getAttribute(LAYER_LABEL_ATTR) as LayerId
       const corners = [-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => project({ x: sx * this.half.x, y: LAYER_Y[id], z: sz * this.half.z })),
       )
-      // 화면에서 가장 왼쪽 모서리에 붙임
-      const left = corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0]
-      el.style.visibility = left ? 'visible' : 'hidden'
-      // 당겨 봐서 모서리가 화면 밖이면 왼쪽 끝에 붙여 둠
-      if (!left) continue
+      const left =
+        corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0] ??
+        project({ x: 0, y: LAYER_Y[id], z: 0 })
       const width = el.offsetWidth
       const height = el.offsetHeight
-      const x = Math.max(left.x, width + 16)
-      let y = left.y
-      const box = () => ({ left: x - width, right: x, top: y - height / 2, bottom: y + height / 2 })
-      for (let i = 0; i < LAYERS.length; i++) {
-        const b = box()
-        const hit = labels.find(
-          (o) =>
-            b.left < o.right && o.left < b.right && b.top < o.bottom + 4 && o.top < b.bottom + 4,
-        )
-        if (!hit) break
-        y = hit.bottom + 4 + height / 2
+      const minX = Math.max(width + 16, this.insets.left + width + 12)
+      const maxX = Math.max(minX, w - this.insets.right - 16)
+      const minY = this.insets.top + height / 2 + 4
+      const maxY = Math.max(minY, h - this.insets.bottom - height / 2 - 4)
+      const x = left.behind ? minX : THREE.MathUtils.clamp(left.x, minX, maxX)
+      const y = THREE.MathUtils.clamp(left.y, minY, maxY)
+      placedLabels.push({ el, x, y, width, height, minY, maxY })
+    }
+    const overlapsX = (a: (typeof placedLabels)[number], b: (typeof placedLabels)[number]) =>
+      a.x - a.width < b.x && b.x - b.width < a.x
+    // 위에서 아래로 겹침 해소
+    for (let i = 0; i < placedLabels.length; i++) {
+      const cur = placedLabels[i]!
+      for (let round = 0; round < placedLabels.length; round++) {
+        let pushed = false
+        for (let j = 0; j < i; j++) {
+          const prev = placedLabels[j]!
+          if (
+            overlapsX(cur, prev) &&
+            cur.y - cur.height / 2 < prev.y + prev.height / 2 + 4 &&
+            prev.y - prev.height / 2 < cur.y + cur.height / 2 + 4
+          ) {
+            cur.y = prev.y + prev.height / 2 + 4 + cur.height / 2
+            pushed = true
+          }
+        }
+        if (!pushed) break
       }
-      labels.push(box())
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-100%, -50%)`
+    }
+    // 아래 경계를 넘긴 묶음은 위로 끌어올려 모든 층 버튼이 화면 안에 들어오게 유지
+    for (let i = placedLabels.length - 1; i >= 0; i--) {
+      const cur = placedLabels[i]!
+      if (cur.y > cur.maxY) cur.y = cur.maxY
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = placedLabels[j]!
+        if (
+          overlapsX(cur, prev) &&
+          prev.y + prev.height / 2 + 4 > cur.y - cur.height / 2 &&
+          cur.y + cur.height / 2 + 4 > prev.y - prev.height / 2
+        ) {
+          prev.y = Math.max(prev.minY, cur.y - cur.height / 2 - 4 - prev.height / 2)
+        }
+      }
+    }
+    for (const item of placedLabels) {
+      item.el.style.visibility = 'visible'
+      item.el.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-100%, -50%)`
     }
 
     if (this.collapse) {
