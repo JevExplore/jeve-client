@@ -223,6 +223,6 @@ describe('graph feature utilities', () => {
     }
     expect(formatPeriod(ongoing.period)).toBe('2025.06 – 진행 중')
     expect(projectMetaLabel(preHire)).toBe('입사 전 · PL')
-    expect(projectBadge(preHire, false)).toBe('입사전')
+    expect(projectBadge(preHire)).toBe('입사전')
   })
 })
