@@ -47,11 +47,19 @@ describe('입장 애니메이션 진행도', () => {
     }
   })
 
+  it('카드는 판이 거의 다 펼쳐진 뒤에 나옴', () => {
+    for (const { id } of LAYERS) {
+      expect(introLayer(0.45, id).nodeAlpha).toBe(0)
+      expect(introLayer(0.45, id).rise).toBeGreaterThan(0.9)
+    }
+    expect(introEdges(0.45).alpha).toBe(0)
+  })
+
   it('바깥 층일수록 늦게 갈라지고 늦게 퍼짐', () => {
     const raw = 0.2
     expect(introLayer(raw, 'client').rise).toBeGreaterThan(introLayer(raw, 'domain').rise)
-    expect(introLayer(raw, 'work').spread).toBeGreaterThan(introLayer(raw, 'people').spread)
-    expect(introLayer(raw, 'people').spread).toBeGreaterThan(introLayer(raw, 'skill').spread)
+    expect(introLayer(0.6, 'work').spread).toBeGreaterThan(introLayer(0.6, 'people').spread)
+    expect(introLayer(0.6, 'people').spread).toBeGreaterThan(introLayer(0.6, 'skill').spread)
   })
 
   it('처음 10%는 정면 시선을 유지', () => {

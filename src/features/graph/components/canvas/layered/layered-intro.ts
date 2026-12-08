@@ -9,6 +9,8 @@ export const INTRO_START_VIEW = { theta: Math.PI / 2, phi: 1.48, radiusRatio: 1.
 export const INTRO_STACK_RATIO = 0.08
 /** 겹쳐 쌓인 판을 잠깐 보여 준 뒤 펼치기 시작하는 때 (raw) */
 const UNFOLD_AT = 0.14
+/** 카드 · 선이 나오기 시작하는 때 (raw) — 판이 거의 다 펼쳐진 뒤 */
+const CARDS_AT = 0.5
 
 const CENTER_INDEX = LAYERS.findIndex(({ id }) => id === 'work')
 
@@ -45,21 +47,22 @@ export function introLayer(raw: number, id: LayerId) {
   const dist = layerDistance(id)
   const unfoldAt = UNFOLD_AT + Math.max(0, dist - 1) * 0.08
   return {
-    rise: dist === 0 ? 1 : easeOutBack(span(raw, unfoldAt, 0.52)),
+    rise: dist === 0 ? 1 : easeOutBack(span(raw, unfoldAt, 0.42)),
     scale: lerp(0.8, 1, easeOutQuint(span(raw, UNFOLD_AT, 0.44))),
     planeAlpha: easeOutCubic(span(raw, 0, 0.12)),
     // 이름표는 판이 펼쳐져 제 높이로 나설 때 나타나게 (겹쳐 있을 땐 이름표끼리 겹쳐 순서가 뒤섞여 보임)
     labelAlpha:
       dist === 0 ? easeOutCubic(span(raw, 0, 0.28)) : easeOutCubic(span(raw, unfoldAt + 0.1, 0.24)),
-    spread: easeOutBack(span(raw, 0.1 + dist * 0.08, 0.48)),
-    nodeAlpha: easeOutCubic(span(raw, 0.06 + dist * 0.07, 0.3)),
+    // 카드는 판이 거의 다 펼쳐진 뒤에 가운데 층부터 나와서 퍼짐
+    spread: easeOutBack(span(raw, CARDS_AT + dist * 0.05, 0.36)),
+    nodeAlpha: easeOutCubic(span(raw, CARDS_AT - 0.02 + dist * 0.05, 0.22)),
   }
 }
 
 /** 연결선 진행도 — 뻗는 정도 · 진하기 (카드가 퍼지는 동안 함께 뻗음) */
 export function introEdges(raw: number) {
   return {
-    progress: easeInOutQuart(span(raw, 0.14, 0.58)),
-    alpha: easeOutCubic(span(raw, 0.12, 0.24)),
+    progress: easeInOutQuart(span(raw, CARDS_AT + 0.04, 0.4)),
+    alpha: easeOutCubic(span(raw, CARDS_AT, 0.18)),
   }
 }
