@@ -73,6 +73,13 @@ function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
   return `${nodePart}\x1e${edgePart}`
 }
 
+interface CameraPose {
+  target: THREE.Vector3
+  theta: number
+  phi: number
+  radius: number
+}
+
 interface Handlers {
   onBackgroundTap: () => void
 }
@@ -237,7 +244,11 @@ export class LayeredScene {
    */
   private intro: {
     start: number
-    goal: { target: THREE.Vector3; theta: number; phi: number; radius: number }
+    /** 마지막으로 그린 진행도 */
+    raw: number
+    goal: CameraPose
+    /** 도중에 맞춤이 들어왔을 때 그 순간의 카메라 · 카메라 진행도 (없으면 정면 시작 자리에서 출발) */
+    from: { pose: CameraPose; cam: number } | null
   } | null = null
   /** 입장 애니메이션 중 층별 높이 · 카드 · 이름표 진하기 (placeOverlay가 씀) */
   private introLayerY = new Map<LayerId, number>()
@@ -428,6 +439,8 @@ export class LayeredScene {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     this.intro = {
       start: performance.now(),
+      raw: 0,
+      from: null,
       goal: {
         target: this.target.clone(),
         theta: this.theta,
@@ -442,12 +455,23 @@ export class LayeredScene {
   /** 입장 애니메이션 한 장면 — raw: 0 ~ 1 */
   private applyIntro(raw: number) {
     const intro = this.intro!
+    intro.raw = raw
     const cam = introCamera(raw)
+    const { goal, from } = intro
     this.view = null
-    this.target.copy(intro.goal.target)
-    this.theta = lerp(INTRO_START_VIEW.theta, intro.goal.theta, cam)
-    this.phi = lerp(INTRO_START_VIEW.phi, intro.goal.phi, cam)
-    this.radius = lerp(intro.goal.radius * INTRO_START_VIEW.radiusRatio, intro.goal.radius, cam)
+    if (from) {
+      // 맞춤이 들어온 순간의 카메라에서 남은 구간 동안 새 목표로 (같은 이징 꼬리를 이어 씀)
+      const t = from.cam >= 1 ? 1 : Math.max(0, (cam - from.cam) / (1 - from.cam))
+      this.target.lerpVectors(from.pose.target, goal.target, t)
+      this.theta = lerp(from.pose.theta, goal.theta, t)
+      this.phi = lerp(from.pose.phi, goal.phi, t)
+      this.radius = lerp(from.pose.radius, goal.radius, t)
+    } else {
+      this.target.copy(goal.target)
+      this.theta = lerp(INTRO_START_VIEW.theta, goal.theta, cam)
+      this.phi = lerp(INTRO_START_VIEW.phi, goal.phi, cam)
+      this.radius = lerp(goal.radius * INTRO_START_VIEW.radiusRatio, goal.radius, cam)
+    }
 
     const baseFill = 0.62
     const baseBorder = 0.9
@@ -879,6 +903,19 @@ export class LayeredScene {
   ) {
     // 입장 도중 맞춤(질의 · 노드 누르기)이 들어오면 끝나는 자리만 바꿈
     if (this.intro) {
+      // 카메라가 이미 움직이기 시작했으면 지금 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
+      const cam = introCamera(this.intro.raw)
+      if (cam > 0) {
+        this.intro.from = {
+          pose: {
+            target: this.target.clone(),
+            theta: this.theta,
+            phi: this.phi,
+            radius: this.radius,
+          },
+          cam,
+        }
+      }
       this.intro.goal = { ...next, target: next.target.clone() }
       this.invalidate()
       return
