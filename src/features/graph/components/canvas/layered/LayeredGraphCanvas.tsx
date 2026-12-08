@@ -183,7 +183,13 @@ export default function LayeredGraphCanvas({
     scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
   }, [scene, tooltip, tooltipAnchor])
 
-  const showCollapse = Boolean(collapseNodeId && onCollapse)
+  // 펼친 노드가 집중 보기 밖 층(흐려진 카드)에 있으면 접기 버튼도 숨김 (다른 층 한가운데 떠 있지 않게)
+  const collapseNode = collapseNodeId ? nodes.find((node) => node.id === collapseNodeId) : undefined
+  const collapseMuted =
+    focusedLayer !== null &&
+    collapseNode !== undefined &&
+    layerOf(collapseNode.kind) !== focusedLayer
+  const showCollapse = Boolean(collapseNodeId && onCollapse && !collapseMuted)
   useLayoutEffect(() => {
     scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseNodeId)
   }, [scene, showCollapse, collapseNodeId])
