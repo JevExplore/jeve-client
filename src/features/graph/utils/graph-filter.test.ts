@@ -169,6 +169,24 @@ describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
     expect(hiddenNodes.has('P-OVERLAP')).toBe(false)
   })
 
+  it('기간에 맞는 프로젝트가 참여 기간만 어긋나 선이 끊기면 숨기지 않고 흐리게 남김', () => {
+    const filter = { ...emptyGraphFilter(), period: { from: '2025-01', to: '2025-12' } }
+    const { hiddenNodes, hiddenEdges, dimmed } = applyGraphFilter(
+      [person('U1'), project('P-LONG', '2022-01', '2025-12'), project('P-NODATE', null, null)],
+      [
+        participated('U1', 'P-LONG', '2022-01', '2023-12'),
+        participated('U1', 'P-NODATE', '2021-01', '2021-12'),
+      ],
+      filter,
+      new Set(['U1']),
+    )
+    expect(hiddenEdges.has('U1-P-LONG')).toBe(true)
+    expect(hiddenNodes.has('P-LONG')).toBe(false)
+    expect(dimmed.has('P-LONG')).toBe(true)
+    expect(hiddenNodes.has('P-NODATE')).toBe(false)
+    expect(dimmed.has('P-NODATE')).toBe(true)
+  })
+
   it('periodYears가 그래프의 최소 연도부터 최신 연도까지 내림차순 목록을 만들고 countOff · sameGraphFilter가 기간을 반영함', () => {
     expect(periodYears(nodes, edges, 2026)).toEqual([
       2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018,

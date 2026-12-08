@@ -200,6 +200,22 @@ export function applyGraphFilter(
     }
   }
 
+  const offRoles = new Set(off.role)
+  // 역할이 여럿인 참여 선은 그 역할을 다 껐을 때만 뺌 (PM · PL 중 PM만 꺼도 PL로 남음)
+  const rolesAllOff = (edge: GraphEdge) => {
+    const roles = edgeRoles(edge)
+    return roles.length > 0 && roles.every((role) => offRoles.has(role))
+  }
+  // 기간을 빼고 다른 필터만 적용했을 때 선이 남아 있던 노드 — 기간 때문에만 끊긴 프로젝트 · 사업을 구분하는 데 씀
+  const facetConnectedIds = new Set(
+    edges
+      .filter(
+        (edge) =>
+          !hiddenNodes.has(edge.source) && !hiddenNodes.has(edge.target) && !rolesAllOff(edge),
+      )
+      .flatMap((edge) => [edge.source, edge.target]),
+  )
+
   const periodActive = hasPeriodFilter(period)
   const periodFrom = period.from && period.to && period.from > period.to ? period.to : period.from
   const periodTo = period.from && period.to && period.from > period.to ? period.from : period.to
@@ -231,12 +247,6 @@ export function applyGraphFilter(
     }
   }
 
-  const offRoles = new Set(off.role)
-  // 역할이 여럿인 참여 선은 그 역할을 다 껐을 때만 뺌 (PM · PL 중 PM만 꺼도 PL로 남음)
-  const rolesAllOff = (edge: GraphEdge) => {
-    const roles = edgeRoles(edge)
-    return roles.length > 0 && roles.every((role) => offRoles.has(role))
-  }
   const hiddenEdges = new Set(
     edges
       .filter(
@@ -263,11 +273,18 @@ export function applyGraphFilter(
       : reached
 
   // 필터 때문에 선이 하나도 안 남은 노드 — 결과 인물은 흐리게 남기고 (결과 인물 목록과 인원이 맞게), 나머지는 뺌
+  // 기간에 맞는 프로젝트 · 사업이 참여 기간만 어긋나 선이 끊긴 경우도 흐리게 남김 (예: 2022~2025 프로젝트에 2023년까지 참여, 2025년 필터)
+  const workIds = new Set(
+    nodes
+      .filter((node) => node.kind === 'project' || node.kind === 'program')
+      .map((node) => node.id),
+  )
   const hadEdge = new Set(edges.flatMap((edge) => [edge.source, edge.target]))
   const dimmed = new Set<string>()
   for (const id of shown) {
     const isolated = hadEdge.has(id) && !neighbors.has(id)
-    if (isolated && !roots.has(id)) hiddenNodes.add(id)
+    const keepWork = periodActive && workIds.has(id) && facetConnectedIds.has(id)
+    if (isolated && !roots.has(id) && !keepWork) hiddenNodes.add(id)
     else if (isolated || (reachedBefore.has(id) && !reached.has(id))) dimmed.add(id)
   }
 
