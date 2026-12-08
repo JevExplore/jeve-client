@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
 import { SearchField } from '@/common/components'
 
@@ -6,6 +6,7 @@ import type { CardKind } from '../../constants'
 import type { FacetOption } from '../../utils/graph-filter'
 import KindMark from '../shared/KindMark'
 import ToggleChip from '../shared/ToggleChip'
+import FilterSection from './FilterSection'
 
 /** 접혀 있을 때 보이는 칩 수 */
 const SHOWN = 5
@@ -36,7 +37,6 @@ export default function FacetSection({
   onChange,
   emptyHint,
 }: FacetSectionProps) {
-  const titleId = useId()
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState('')
 
@@ -52,54 +52,52 @@ export default function FacetSection({
     onChange(off.includes(value) ? off.filter((v) => v !== value) : [...off, value])
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2.5">
-      <h3 id={titleId} className="flex items-center gap-2 text-body-strong text-primary">
-        <KindMark kind={kind} />
-        {title}
-      </h3>
-      {options.length === 0 ? (
-        <p className="text-caption text-placeholder">{emptyHint}</p>
-      ) : (
-        <>
-          {searchable && (
-            <SearchField
-              aria-label={`${title} 찾기`}
-              placeholder={`${title} 찾기`}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-9 w-full"
-            />
-          )}
-          <div
-            role="group"
-            aria-labelledby={titleId}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {shown.map((option) => (
-              <ToggleChip
-                key={option.value}
-                selected={!off.includes(option.value)}
-                onClick={() => toggle(option.value)}
-              >
-                {option.label}
-              </ToggleChip>
-            ))}
-            {!keyword && (hiddenCount > 0 || expanded) && (
-              <button
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => setExpanded((open) => !open)}
-                className="rounded-xs px-1 text-small-medium text-secondary transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
-              >
-                {expanded ? '접기' : `+${hiddenCount}개 더`}
-              </button>
+    <FilterSection title={title} mark={<KindMark kind={kind} />}>
+      {(titleId) =>
+        options.length === 0 ? (
+          <p className="text-caption text-placeholder">{emptyHint}</p>
+        ) : (
+          <>
+            {searchable && (
+              <SearchField
+                aria-label={`${title} 찾기`}
+                placeholder={`${title} 찾기`}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-9 w-full"
+              />
             )}
-            {keyword && matched.length === 0 && (
-              <p className="text-caption text-placeholder">맞는 항목이 없어요</p>
-            )}
-          </div>
-        </>
-      )}
-    </section>
+            <div
+              role="group"
+              aria-labelledby={titleId}
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {shown.map((option) => (
+                <ToggleChip
+                  key={option.value}
+                  selected={!off.includes(option.value)}
+                  onClick={() => toggle(option.value)}
+                >
+                  {option.label}
+                </ToggleChip>
+              ))}
+              {!keyword && (hiddenCount > 0 || expanded) && (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((open) => !open)}
+                  className="rounded-xs px-1 text-small-medium text-secondary transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  {expanded ? '접기' : `+${hiddenCount}개 더`}
+                </button>
+              )}
+              {keyword && matched.length === 0 && (
+                <p className="text-caption text-placeholder">맞는 항목이 없어요</p>
+              )}
+            </div>
+          </>
+        )
+      }
+    </FilterSection>
   )
 }
