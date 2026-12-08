@@ -194,22 +194,11 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
           </section>
 
           <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              전문활동
-              {(detail.profileAvailable || detail.expertActivities.length > 0) &&
-                ` (${detail.expertActivities.length})`}
-            </h3>
-            {detail.expertActivities.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {detail.expertActivities.map((item, idx) => (
-                  <li
-                    key={idx}
-                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
-                  >
-                    {item}
-                  </li>
-                ))}
-              </ul>
+            <h3 className="text-body-medium text-primary">전문활동</h3>
+            {detail.expertActivities?.trim() ? (
+              <p className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small wrap-anywhere whitespace-pre-wrap text-primary">
+                {detail.expertActivities}
+              </p>
             ) : (
               <p className="text-small text-placeholder">
                 {detail.profileAvailable
@@ -252,7 +241,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
 }
 
 /**
- * 역량 프로필 모달 — 상단 프로필·AI 3줄 요약 + 하단 4개 탭(경력 및 이력 · 보유 역량 및 기술 · 자격 및 전문활동 · 포상)
+ * 역량 프로필 모달 — 상단 프로필 카드와 스크롤 가능한 하단 탭으로 구성합니다.
  */
 export default function PersonDetailModal({
   personId,
@@ -269,8 +258,8 @@ export default function PersonDetailModal({
       open={personId !== null}
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
-      className="w-180 rounded-xl border border-modal shadow-modal"
-      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
+      className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
+      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col gap-5 px-4 pb-5 sm:px-8 sm:pb-7"
     >
       <div className="flex shrink-0 items-center justify-between">
         <p id={headId} className="text-body-medium text-primary">
@@ -287,20 +276,23 @@ export default function PersonDetailModal({
         </button>
       </div>
 
-      <div className="-mx-2 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-5 overflow-y-auto overscroll-y-contain px-2 pb-1">
-        {state.status === 'ready' ? (
-          <>
-            <DetailProfile detail={state.detail} nameId={nameId} />
+      {state.status === 'ready' ? (
+        <>
+          <DetailProfile detail={state.detail} nameId={nameId} />
+          <section
+            aria-label="프로필 상세 내용"
+            className="-mx-2 min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-y-contain px-2 pb-1"
+          >
             <PersonDetailTabs key={state.detail.id} detail={state.detail} />
-          </>
-        ) : state.status === 'idle' ? null : (
-          <p role="status" className="py-16 text-center text-body text-placeholder">
-            {state.status === 'error'
-              ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
-              : '인물 정보를 불러오는 중이에요.'}
-          </p>
-        )}
-      </div>
+          </section>
+        </>
+      ) : state.status === 'idle' ? null : (
+        <p role="status" className="py-16 text-center text-body text-placeholder">
+          {state.status === 'error'
+            ? '인물 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'
+            : '인물 정보를 불러오는 중이에요.'}
+        </p>
+      )}
     </Dialog>
   )
 }

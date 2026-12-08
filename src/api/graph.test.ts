@@ -251,7 +251,35 @@ describe('graph api client', () => {
     expect(detail.summary).toBeNull()
     expect(detail.certificates).toEqual(['SQLD', '정보처리기사'])
     expect(detail.certifications).toHaveLength(2)
-    expect(detail.expertActivities).toEqual([])
+    expect(detail.expertActivities).toBeNull()
     expect(detail.awards).toEqual(['우수상'])
   })
+
+  it.each([
+    {
+      raw: '  **전문활동 제목**\r\n\r\n- 현업 사례 공유  ',
+      expected: '  **전문활동 제목**\r\n\r\n- 현업 사례 공유  ',
+    },
+    { raw: undefined, expected: '**전문활동 제목**\n현업 사례 공유' },
+    { raw: null, expected: null },
+  ])(
+    'prefers the original expert activities when the API includes the field ($raw)',
+    async ({ raw, expected }) => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          isSuccess: true,
+          code: 'COMMON200',
+          message: '성공',
+          result: {
+            personId: 'V0067',
+            expertActivitiesRaw: raw,
+            expertActivities: ['**전문활동 제목**', '현업 사례 공유'],
+          },
+        },
+      })
+
+      const detail = await getPersonDetail('V0067')
+      expect(detail.expertActivities).toBe(expected)
+    },
+  )
 })

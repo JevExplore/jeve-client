@@ -9,7 +9,7 @@ import PersonDetailModal from './PersonDetailModal'
 
 vi.mock('../../hooks/usePersonDetail', () => ({ usePersonDetail: vi.fn() }))
 
-it('shows the full history and in-card Luna summary while keeping profile tabs keyboard accessible', async () => {
+it('shows the full history and a fixed profile card while keeping profile tabs keyboard accessible', async () => {
   const detail = personDetailSchema.parse({
     id: 'V0001',
     name: '테스트 인물',
@@ -67,9 +67,11 @@ it('shows the full history and in-card Luna summary while keeping profile tabs k
     )
     expect(host.querySelector('dialog')?.textContent).toContain('프로필 상세정보')
     const summaryTitle = [...host.querySelectorAll('h3')].find(
-      (heading) => heading.textContent === 'Luna AI 3줄 요약',
+      (heading) => heading.textContent === '프로필 요약',
     )!
     const summary = summaryTitle.closest('section')!
+    expect(summaryTitle.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(summary.textContent).toContain('(AI가 자동으로 생성한 요약입니다)')
     expect(summary.textContent).toContain('아직 표시할 AI 요약이 없어요.')
     expect(summary.parentElement?.textContent).toContain('테스트 인물')
     expect(summary.parentElement?.textContent).toContain('V0001')
@@ -77,7 +79,12 @@ it('shows the full history and in-card Luna summary while keeping profile tabs k
     expect(summary.parentElement?.textContent).toContain('2020.01.02 (5년)')
 
     const profile = host.querySelector('[aria-label="프로필 상세정보 탭"]')!
-    const [history, skills] = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    const scrollRegion = host.querySelector('[aria-label="프로필 상세 내용"]')!
+    expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(true)
+    expect(scrollRegion.contains(summary)).toBe(false)
+    expect(scrollRegion.contains(profile)).toBe(true)
+
+    const [history, skills, certs] = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')
     const project = host.querySelector('[aria-label="전체 프로젝트 이력"]')!
     expect(project.textContent).toContain('전체 이력 프로젝트')
     expect(project.textContent).toContain('2024')
@@ -109,10 +116,12 @@ it('shows the full history and in-card Luna summary while keeping profile tabs k
     expect(historyPanel.hidden).toBe(false)
     expect(historyPanel.textContent).toContain('전체 이력 프로젝트')
 
+    const expertActivities = '  **전문활동 제목**\n\n- 현업 사례 공유  '
     vi.mocked(usePersonDetail).mockReturnValue({
       status: 'ready',
       detail: {
         ...detail,
+        expertActivities,
         profileAvailable: true,
         summary: '첫 번째 요약\n두 번째 요약\n세 번째 요약',
       },
@@ -133,6 +142,14 @@ it('shows the full history and in-card Luna summary while keeping profile tabs k
     ])
     expect(awardsPanel.textContent).toContain('포상 (0)')
     expect(awardsPanel.textContent).toContain('등록된 포상 이력이 없어요.')
+
+    await act(() => certs.click())
+    const certsPanel = document.getElementById(certs.getAttribute('aria-controls')!)!
+    const activities = [...certsPanel.querySelectorAll('section')].find(
+      (section) => section.querySelector('h3')?.textContent === '전문활동',
+    )!
+    expect(activities.querySelector('p')?.textContent).toBe(expertActivities)
+    expect(activities.querySelector('ul')).toBeNull()
   } finally {
     await act(() => root.unmount())
     host.remove()

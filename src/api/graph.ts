@@ -83,6 +83,7 @@ const personProjectsApiSchema = z.object({
   summaryGeneratedAt: z.string().nullable().optional().catch(null),
   certifications: optionalProfileItems(certificationApiSchema),
   expertActivities: optionalProfileItems(z.string()),
+  expertActivitiesRaw: z.string().nullish().catch(undefined),
   awards: optionalProfileItems(z.string()),
   clients: z
     .array(
@@ -210,7 +211,10 @@ export async function getPersonDetail(
     clients,
     certificates: parsed.certifications.map((c) => c.name),
     certifications: parsed.certifications,
-    expertActivities: parsed.expertActivities,
+    expertActivities:
+      parsed.expertActivitiesRaw === undefined
+        ? parsed.expertActivities.join('\n') || null
+        : parsed.expertActivitiesRaw,
     awards: parsed.awards,
     skills: parsed.skills,
     businessProjects: parsed.programProjects.map((item, i) => toProjectHistory(item, 'prog', i)),

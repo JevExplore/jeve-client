@@ -237,13 +237,13 @@ export const personDetailSchema = z.object({
   startYear: z.string().nullable().optional(),
   /** 입사일 (YYYY-MM-DD) */
   axStartYear: z.string().nullable().optional(),
-  /** Luna AI 3줄 요약 */
+  /** AI가 자동으로 생성한 프로필 요약 */
   summary: z.string().nullable().optional(),
   summaryGeneratedAt: z.string().nullable().optional(),
   clients: z.array(z.string()),
   certificates: z.array(z.string()).default([]),
   certifications: z.array(certificationItemSchema).default([]),
-  expertActivities: z.array(z.string()).default([]),
+  expertActivities: z.string().nullable().default(null),
   awards: z.array(z.string()).default([]),
   skills: z.array(z.string()),
   /** 검색한 사업에서 한 프로젝트 (최근 순) */
