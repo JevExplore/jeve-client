@@ -254,7 +254,6 @@ export class LayeredScene {
     id: string
     el: HTMLElement
     depthEl: HTMLElement | null
-    spanEl: HTMLElement | null
     dense: boolean
     lift: number
     lastOpacity: string
@@ -395,7 +394,6 @@ export class LayeredScene {
     for (const el of nodeEls) {
       const id = el.getAttribute(LAYER_NODE_ATTR)!
       const depthEl = el.querySelector<HTMLElement>(`[${LAYER_DEPTH_ATTR}]`)
-      const spanEl = el.querySelector<HTMLElement>('span')
       const dense = this.denseById.get(id) ?? false
       const lift = LIFT[this.lookById.get(id) ?? 'normal']
       this.nodeElById.set(id, el)
@@ -403,7 +401,6 @@ export class LayeredScene {
         id,
         el,
         depthEl,
-        spanEl,
         dense,
         lift,
         lastOpacity: depthEl?.style.opacity ?? '',
@@ -419,7 +416,7 @@ export class LayeredScene {
         this.hoveredCardId = id
         this.hoveredCardWidth = Math.min(
           520,
-          Math.max(el.offsetWidth, (spanEl?.scrollWidth ?? 0) + 32),
+          Math.max(el.offsetWidth, (el.querySelector<HTMLElement>('span')?.scrollWidth ?? 0) + 32),
         )
       }
     }
@@ -435,6 +432,11 @@ export class LayeredScene {
       })
     }
 
+    this.measureAnchorHeights()
+  }
+
+  /** 접기 버튼 · 말풍선을 붙인 카드 높이 (밀집 층은 확대하면 글자와 함께 카드도 커져서 글자 배율이 바뀔 때도 다시 잼) */
+  private measureAnchorHeights() {
     this.collapseCardHeight = this.collapse
       ? (this.nodeElById.get(this.collapse.id)?.offsetHeight ?? 0)
       : 0
@@ -1039,8 +1041,11 @@ export class LayeredScene {
     if (nextTextScale !== this.lastTextScale) {
       this.lastTextScale = nextTextScale
       this.overlay.style.setProperty('--layer-text-scale', nextTextScale)
+      this.measureAnchorHeights()
     }
 
+    // 접기 버튼을 붙인 카드가 호버로 넓어져 화면 안쪽으로 밀려 그려지면 버튼도 그 가운데로
+    let collapseX: number | null = null
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
     for (let i = 0; i < this.nodeElCache.length; i++) {
       const entry = this.nodeElCache[i]!
@@ -1062,6 +1067,7 @@ export class LayeredScene {
         isHovered && w > halfW * 2 + 24
           ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)
           : s.x
+      if (this.collapse && entry.id === this.collapse.id) collapseX = drawX
       if (entry.lastVisible !== true) {
         entry.lastVisible = true
         entry.el.style.visibility = 'visible'
@@ -1159,9 +1165,12 @@ export class LayeredScene {
           this.denseById.get(this.collapse.id) ?? false,
           this.collapse.id === this.hoveredCardId,
         )
-        const top = s.y + (this.collapseCardHeight * scale) / 2 + 8
+        // 호버 중이면 카드 안쪽 확대(CHIP_HOVER_SCALE)만큼 아래로 더 내려서 넓어진 카드와 겹치지 않게
+        const hoverScale = this.collapse.id === this.hoveredCardId ? CHIP_HOVER_SCALE : 1
+        const top = s.y + (this.collapseCardHeight * scale * hoverScale) / 2 + 8
+        const x = collapseX ?? s.x
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
-        this.collapse.el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translateX(-50%)`
+        this.collapse.el.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translateX(-50%)`
       } else {
         this.collapse.el.style.visibility = 'hidden'
       }
