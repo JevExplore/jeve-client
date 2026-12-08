@@ -3,7 +3,12 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 
-import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
+import {
+  emphasizedIds,
+  type CanvasEdge,
+  type CanvasNode,
+  type NodeLook,
+} from '../../../utils/looks'
 import type { Insets } from '../viewport'
 import {
   LAYER_Y,
@@ -21,6 +26,8 @@ export const LAYER_HOVER_ATTR = 'data-layer-hover'
 export const LAYER_LABEL_ATTR = 'data-layer-label'
 /** 호버 시 LayerNodeChip 내부 확대 배율 (가장자리 잘림 보정에 함께 사용) */
 export const CHIP_HOVER_SCALE = 1.08
+/** 작아진 강조 카드를 키우는 배율 (1배를 넘지 않음) */
+const FOCUS_CHIP_BOOST = 1.3
 
 /** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
@@ -261,6 +268,8 @@ export class LayeredScene {
   private labelElCache: { el: HTMLElement; id: LayerId; width: number; height: number }[] = []
   private denseById = new Map<string, boolean>()
   private lookById = new Map<string, NodeLook>()
+  /** 작아졌을 때 키울 강조 카드 (고른 · 결과 · 이어진) */
+  private emphasized = new Set<string>()
   private hoveredCardWidth = 0
   private hoveredCardId: string | null = null
   private collapseCardHeight = 0
@@ -377,6 +386,7 @@ export class LayeredScene {
       )
       this.lookById.set(node.id, node.look)
     }
+    this.emphasized = emphasizedIds(this.nodes)
   }
 
   /** DOM 노드 · 층 이름표 · 툴팁/액션 카드 높이를 한 번만 측정해 캐시 (드래그 · 회전 중 강제 리플로우 제거) */
@@ -854,8 +864,21 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
-  /** 카드 배율 — 밀집 층은 격자 슬롯에 맞춰 겹침을 막고, 여유 있는 층은 읽히는 정상 크기 유지 */
-  private chipScale(depth: number, cameraDepth: number, dense: boolean, hovered = false) {
+  /** 카드 배율 — 강조 카드(고른 · 결과 · 이어진)는 작아졌을 때 읽히는 크기 쪽으로 키움 */
+  private chipScale(
+    depth: number,
+    cameraDepth: number,
+    dense: boolean,
+    hovered = false,
+    focused = false,
+  ) {
+    const base = this.baseChipScale(depth, cameraDepth, dense, hovered)
+    if (!focused || hovered || base >= 1) return base
+    return Math.min(1, base * FOCUS_CHIP_BOOST)
+  }
+
+  /** 밀집 층은 격자 슬롯에 맞춰 겹침을 막고, 여유 있는 층은 읽히는 정상 크기 유지 */
+  private baseChipScale(depth: number, cameraDepth: number, dense: boolean, hovered: boolean) {
     const h = Math.max(this.host.clientHeight, 1)
     const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.88 + depth * 0.18
@@ -1057,7 +1080,13 @@ export class LayeredScene {
         continue
       }
       const isHovered = entry.id === this.hoveredCardId
-      const scale = this.chipScale(s.depth, s.cameraDepth, entry.dense, isHovered)
+      const scale = this.chipScale(
+        s.depth,
+        s.cameraDepth,
+        entry.dense,
+        isHovered,
+        this.emphasized.has(entry.id),
+      )
       // 호버로 넓어질 최종 폭(scrollWidth 기준)과 내부 확대(CHIP_HOVER_SCALE)까지 포함해 캔버스 좌우 밖으로 잘리지 않게 보정
       const halfW = isHovered ? (this.hoveredCardWidth * scale * CHIP_HOVER_SCALE) / 2 : 0
       const drawX =
@@ -1154,6 +1183,7 @@ export class LayeredScene {
           s.cameraDepth,
           this.denseById.get(this.collapse.id) ?? false,
           this.collapse.id === this.hoveredCardId,
+          this.emphasized.has(this.collapse.id),
         )
         // 호버 중이면 카드 안쪽 확대(CHIP_HOVER_SCALE)만큼 아래로 더 내려서 넓어진 카드와 겹치지 않게
         const hoverScale = this.collapse.id === this.hoveredCardId ? CHIP_HOVER_SCALE : 1
