@@ -11,16 +11,6 @@ export const CRITERIA_SUMMARY: Record<Criteria, string> = {
 /** 카드 종류 — 사람은 결과에 든 사람(result)과 다른 참여자(person)로 나눠 보임 */
 export type CardKind = 'result' | NodeKind
 
-export const CARD_KIND_LABEL: Record<CardKind, string> = {
-  result: '결과 인물',
-  person: '다른 참여자',
-  project: '프로젝트',
-  program: '사업',
-  client: '고객사',
-  domain: '도메인',
-  skill: '기술',
-}
-
 /** 카드 크기 [가로, 세로] px — Cytoscape 노드 · ELK 배치 · 화면 맞춤이 모두 이 값을 씀 */
 export const CARD_SIZE: Record<NodeKind, [number, number]> = {
   person: [176, 50],
