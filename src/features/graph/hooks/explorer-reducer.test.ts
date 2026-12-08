@@ -128,6 +128,20 @@ describe('explorerReducer collapse', () => {
     expect(withNew.revealVersion).toBe(initial.revealVersion + 1)
   })
 
+  it('늦게 온 이웃 응답(expanded + snapshotFilter)은 지금 선택을 바꾸지 않고 뒤로 가기 이력만 남김', () => {
+    const initial = initialExplorerState(baseGraph)
+    const selectedOther = explorerReducer(initial, { type: 'select', id: 'S1', clearQuery: true })
+    const merged = explorerReducer(selectedOther, {
+      type: 'expanded',
+      id: 'PRJ-1',
+      neighbors: neighbors('PRJ-1', 'S1'),
+      snapshotFilter: filter,
+    })
+    expect(merged.selectedId).toBe('S1')
+    expect(merged.back).toHaveLength(1)
+    expect(merged.revealVersion).toBe(selectedOther.revealVersion)
+  })
+
   it('캔버스 단순 선택(select + clearQuery)은 펼치기 · 뒤로가기 이력을 쌓지 않음', () => {
     const initial = initialExplorerState(baseGraph)
     const selected = explorerReducer(initial, {

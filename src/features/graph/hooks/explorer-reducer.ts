@@ -132,7 +132,8 @@ type ExplorerAction =
   | { type: 'pick'; id: string; repeated?: boolean; reveal?: boolean; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
-  | { type: 'expanded'; id: string; neighbors: NeighborsResult }
+  /** snapshotFilter: 주면 펼치기 전 그래프를 이 필터와 함께 뒤로 가기에 남김 (선택은 건드리지 않음) */
+  | { type: 'expanded'; id: string; neighbors: NeighborsResult; snapshotFilter?: GraphFilter }
   | { type: 'queried'; result: QueryResult; askedAt: Date; filter: GraphFilter }
   /** 질문 기록에서 그 후속 질문의 답으로 돌아감 (turn은 1부터) */
   | { type: 'restore'; turn: number; filter: GraphFilter }
@@ -346,7 +347,12 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         expansions.set(action.id, { nodeIds, edgeIds })
       }
       const changed = added.length > 0 || addedEdges.length > 0
-      const next = { ...state, ...merged, expansions }
+      const next = {
+        ...state,
+        ...merged,
+        expansions,
+        back: action.snapshotFilter ? pushBack(state, action.snapshotFilter) : state.back,
+      }
       // 누를 때는 프로젝트의 사업을 몰랐을 수 있어서, 이웃을 받은 뒤 다시 엶 (안 그러면 누른 프로젝트가 사업 안으로 사라짐)
       return {
         ...next,

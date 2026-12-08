@@ -496,6 +496,11 @@ export function useGraphExplorer(
             if (!opensLocalPhases) showExpandNotice('더 펼칠 연결이 없어요')
             return
           }
+          // 근거만 보기에서는 근거 밖 이웃이 화면에 나오지 않으므로 펼치지 않고 안내만 표시
+          if (latest.state.pathOnly) {
+            if (!opensLocalPhases) showExpandNotice('근거만 보기에서는 펼칠 새 연결이 없어요')
+            return
+          }
           // 현재 필터(기간 · 역할 등)에 전부 가려져 화면에 하나도 안 나올 연결이면 펼치지 않고 안내만 표시
           const mergedNodes = [...latest.expanded.nodes, ...newNodes]
           const mergedEdges = [...latest.expanded.edges, ...newEdges]
@@ -517,10 +522,13 @@ export function useGraphExplorer(
             if (!opensLocalPhases) showExpandNotice('현재 필터에 맞는 새 연결이 없어요')
             return
           }
-          if (!opensLocalPhases) {
-            dispatch({ type: 'pick', id, filter: latest.filter, reveal: false })
-          }
-          dispatch({ type: 'expanded', id, neighbors })
+          // 응답이 늦게 와도 그 사이 고른 다른 노드 · 후속 질문 강조를 되돌리지 않게 선택은 건드리지 않고 이력만 남김
+          dispatch({
+            type: 'expanded',
+            id,
+            neighbors,
+            snapshotFilter: opensLocalPhases ? undefined : latest.filter,
+          })
           expandedSent = true
         },
         `${name}의 연결을 불러오지 못했어요.`,
