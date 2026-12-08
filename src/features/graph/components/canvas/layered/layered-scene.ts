@@ -43,8 +43,8 @@ const ZOOM_SCALE = { min: 0.72, max: 1.25 }
 const SPARSE_MIN_SCALE = 0.9
 /** 이 수보다 노드가 많은 층을 밀집 층으로 보고 투영 비율 상한 · 글자 보정 적용 */
 export const DENSE_LAYER_THRESHOLD = 12
-/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반) */
-const FIT_PAD = { x: 88, z: 28 }
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반, y는 맨 위 · 아래 층 카드가 반쯤 잘리지 않게) */
+const FIT_PAD = { x: 88, y: 48, z: 28 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
@@ -755,10 +755,12 @@ export class LayeredScene {
     }
     if (samples.length > 0) {
       for (const p of samples) {
-        measure(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z)
-        measure(p.x + FIT_PAD.x, p.y, p.z - FIT_PAD.z)
-        measure(p.x - FIT_PAD.x, p.y, p.z + FIT_PAD.z)
-        measure(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z)
+        for (const py of [p.y - FIT_PAD.y, p.y + FIT_PAD.y]) {
+          measure(p.x - FIT_PAD.x, py, p.z - FIT_PAD.z)
+          measure(p.x + FIT_PAD.x, py, p.z - FIT_PAD.z)
+          measure(p.x - FIT_PAD.x, py, p.z + FIT_PAD.z)
+          measure(p.x + FIT_PAD.x, py, p.z + FIT_PAD.z)
+        }
       }
     } else {
       for (const sx of [box.min.x, box.max.x])
