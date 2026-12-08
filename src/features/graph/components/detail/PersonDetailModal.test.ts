@@ -107,10 +107,12 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(host.textContent).not.toContain('사업 프로젝트')
     expect(host.querySelectorAll('[role="tab"]')).toHaveLength(4)
 
+    scrollRegion.scrollTop = 180
     await act(() => {
       history.focus()
       history.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
+    expect(scrollRegion.scrollTop).toBe(0)
     expect(document.activeElement).toBe(skills)
     expect(skills.getAttribute('aria-selected')).toBe('true')
     expect(history.getAttribute('aria-controls')).not.toBe(skills.getAttribute('aria-controls'))
@@ -175,6 +177,9 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     const tabListHeight = vi
       .spyOn(profile as HTMLElement, 'offsetHeight', 'get')
       .mockReturnValue(52)
+    const tabsRegionBounds = vi
+      .spyOn(scrollRegion, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 155 - content.scrollTop))
 
     try {
       await act(() => measureProfile())
@@ -183,6 +188,26 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       expect(scrollRegion.classList.contains('overflow-y-auto')).toBe(false)
       expect(profile.classList.contains('sticky')).toBe(true)
       expect(certs.getAttribute('aria-selected')).toBe('true')
+
+      content.scrollTop = 600
+      await act(() => history.click())
+      expect(content.scrollTop).toBe(155)
+      expect(history.getAttribute('aria-selected')).toBe('true')
+
+      content.scrollTop = 500
+      await act(() => {
+        history.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      })
+      expect(content.scrollTop).toBe(155)
+      expect(document.activeElement).toBe(skills)
+
+      content.scrollTop = 300
+      await act(() => skills.click())
+      expect(content.scrollTop).toBe(300)
+
+      content.scrollTop = 50
+      await act(() => certs.click())
+      expect(content.scrollTop).toBe(50)
 
       contentHeight.mockReturnValue(450)
       await act(() => measureProfile())
@@ -193,6 +218,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       contentHeight.mockRestore()
       cardHeight.mockRestore()
       tabListHeight.mockRestore()
+      tabsRegionBounds.mockRestore()
     }
   } finally {
     await act(() => root.unmount())

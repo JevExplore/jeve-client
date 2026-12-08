@@ -63,14 +63,22 @@ function PersonDetailTabs({
   detail,
   tabListRef,
   stickyTabList,
+  onTabChange,
 }: {
   detail: PersonDetail
   tabListRef: Ref<HTMLDivElement>
   stickyTabList: boolean
+  onTabChange: () => void
 }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
   const tabsId = useId()
   const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
+
+  function selectTab(tab: DetailTab) {
+    if (tab === activeTab) return
+    onTabChange()
+    setActiveTab(tab)
+  }
 
   function handleTabKey(event: KeyboardEvent, index: number) {
     let nextIndex: number
@@ -92,8 +100,8 @@ function PersonDetailTabs({
     }
     event.preventDefault()
     const nextTab = TABS[nextIndex].id
-    setActiveTab(nextTab)
-    tabButtonsRef.current[nextTab]?.focus()
+    selectTab(nextTab)
+    tabButtonsRef.current[nextTab]?.focus({ preventScroll: true })
   }
 
   return (
@@ -122,7 +130,7 @@ function PersonDetailTabs({
                 if (button) tabButtonsRef.current[tab.id] = button
               }}
               onKeyDown={(event) => handleTabKey(event, index)}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={`relative shrink-0 pb-2.5 text-left text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
@@ -264,6 +272,7 @@ function PersonDetailTabs({
 function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
+  const tabsRegionRef = useRef<HTMLElement>(null)
   const tabListRef = useRef<HTMLDivElement>(null)
   const [scrollWholeContent, setScrollWholeContent] = useState(false)
 
@@ -286,6 +295,21 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
     return () => observer.disconnect()
   }, [])
 
+  function showTabStart() {
+    const content = contentRef.current
+    const tabsRegion = tabsRegionRef.current
+    if (!content || !tabsRegion) return
+
+    if (scrollWholeContent) {
+      // 고정된 탭 바 대신 탭 영역의 원래 위치를 기준으로 되돌아갑니다.
+      const aboveViewport =
+        content.getBoundingClientRect().top - tabsRegion.getBoundingClientRect().top
+      if (aboveViewport > 0) content.scrollTop -= aboveViewport
+    } else {
+      tabsRegion.scrollTop = 0
+    }
+  }
+
   return (
     <div
       ref={contentRef}
@@ -298,6 +322,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
         <DetailProfile detail={detail} nameId={nameId} />
       </div>
       <section
+        ref={tabsRegionRef}
         aria-label="프로필 상세 내용"
         className={cn(
           '-mx-2 px-2 pb-1',
@@ -310,6 +335,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
           detail={detail}
           tabListRef={tabListRef}
           stickyTabList={scrollWholeContent}
+          onTabChange={showTabStart}
         />
       </section>
     </div>
