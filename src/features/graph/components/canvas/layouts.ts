@@ -342,12 +342,20 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
       layoutOptions: { 'elk.partitioning.partition': String(COLUMN[kind]) },
     }
   })
-  // 사람 열을 프로젝트별로 모아 쌓을 때 쓸 이웃 (계산하는 사이 빠진 노드가 있어도 되게 미리 모음)
+  // 사람 열을 위층 연결 순으로 모을 때 쓸 이웃 · 같은 종류끼리 라벨 선이 있는 층(예: 사람 간 협업)을 미리 수집
   const neighbors = new Map<string, string[]>()
+  const kindsWithLabeledEdges = new Set<NodeKind>()
   cy.edges().forEach((e) => {
     const [a, b] = [e.source().id(), e.target().id()]
     neighbors.set(a, [...(neighbors.get(a) ?? []), b])
     neighbors.set(b, [...(neighbors.get(b) ?? []), a])
+    const kindA = kindOf(cy, a)
+    const kindB = kindOf(cy, b)
+    const type = e.data('type') as string | undefined
+    const label = String(e.data('label') ?? '').trim()
+    if (kindA === kindB && type !== 'HAS_SKILL' && label.length > 0) {
+      kindsWithLabeledEdges.add(kindA)
+    }
   })
   // 선은 위 줄 → 아래 줄 방향으로 (줄 순서를 거스르지 않게)
   const edges = cy.edges().map((e) => {
@@ -380,7 +388,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     ]),
   )
   const kindOfId = (id: string) => kinds.get(id)!
-  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [])
+  return packColumns(positions, kindOfId, (id) => neighbors.get(id) ?? [], kindsWithLabeledEdges)
 }
 
 /** 줄 배치 한 줄 최대 카드 수 — 7개 초과 시 2줄 이상으로 균형 있게 줄바꿈 */
@@ -394,12 +402,14 @@ const BAND_ORDER: NodeKind[] = ['domain', 'client', 'program', 'project', 'perso
  * - 한 줄에 7개가 넘어가면 균형 있게 2줄 이상으로 접음 (예: 8개 → 4+4, 10개 → 5+5)
  * - 각 줄과 모든 층을 x=0 기준으로 중앙 정렬
  * - 위층 연결 평균 위치와 ELK 가로 순서를 왼쪽→오른쪽 열 순으로 유지해 선 꼬임을 줄임
+ * - 같은 종류끼리 라벨 선(예: WORKED_WITH 협업)이 있는 층은 LABEL_EDGE_GAP으로 벌려 후처리(separated)에서 줄이 깨지지 않게 함
  * @returns 노드 가운데 좌표
  */
 export function packColumns(
   positions: Map<string, Point>,
   kindOfId: (id: string) => NodeKind,
   neighborsOf: (id: string) => string[],
+  kindsWithLabeledEdges: ReadonlySet<NodeKind> = new Set(),
 ): Map<string, Point> {
   if (positions.size === 0) return new Map()
   const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
@@ -415,6 +425,7 @@ export function packColumns(
     const ids = byKind.get(kind)!
     if (ids.length === 0) continue
     const [w, h] = CARD_SIZE[kind]
+    const gap = kindsWithLabeledEdges.has(kind) ? LABEL_EDGE_GAP : CARD_GAP
 
     // 위층에서 이어진 노드들의 평균 x로 1차 정렬하고, 동률이면 ELK 가로 순서로 정렬
     const sortKey = new Map<string, number>()
@@ -441,11 +452,11 @@ export function packColumns(
     const slots: { x: number; y: number; row: number }[] = []
     for (let row = 0; row < rowCount; row++) {
       const cols = base + (row < extra ? 1 : 0)
-      const rowWidth = cols * w + (cols - 1) * CARD_GAP
-      const y = cursorY + h / 2 + row * (h + CARD_GAP)
+      const rowWidth = cols * w + (cols - 1) * gap
+      const y = cursorY + h / 2 + row * (h + gap)
       for (let col = 0; col < cols; col++) {
         slots.push({
-          x: -rowWidth / 2 + col * (w + CARD_GAP) + w / 2,
+          x: -rowWidth / 2 + col * (w + gap) + w / 2,
           y,
           row,
         })
@@ -459,7 +470,7 @@ export function packColumns(
       result.set(id, { x: slot.x, y: slot.y })
     })
 
-    cursorY += rowCount * h + (rowCount - 1) * CARD_GAP + BAND_GAP
+    cursorY += rowCount * h + (rowCount - 1) * gap + BAND_GAP
   }
 
   return result

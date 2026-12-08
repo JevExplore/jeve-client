@@ -176,6 +176,46 @@ describe('packColumns', () => {
     expect(personTop - projectBottom).toBeGreaterThanOrEqual(116 - 1e-6)
     expect(skillTop - personBottom).toBeGreaterThanOrEqual(116 - 1e-6)
   })
+
+  it('같은 종류끼리 협업(WORKED_WITH) 라벨이 있어도 separated 후처리 뒤 2줄 중앙 정렬이 유지됨', () => {
+    const people = Array.from({ length: 8 }, (_, i) => `H${i}`)
+    const cy = cytoscape({
+      headless: true,
+      elements: [
+        ...people.map((id) => ({ data: { id, kind: 'person' } })),
+        {
+          data: {
+            id: 'E-CO',
+            source: 'H0',
+            target: 'H1',
+            type: 'WORKED_WITH',
+            label: '협업',
+          },
+        },
+      ],
+    })
+    const initial = new Map(people.map((id, i) => [id, { x: i * 200, y: 100 }]))
+    const packed = packColumns(
+      initial,
+      () => 'person',
+      () => [],
+      new Set<NodeKind>(['person']),
+    )
+    const settled = separated(cy, packed, undefined, true)
+
+    // separated 후에도 2줄 그대로 유지되고 각 줄 중심이 x=0
+    const byY = new Map<number, number[]>()
+    for (const id of people) {
+      const p = settled.get(id)!
+      const key = Math.round(p.y)
+      byY.set(key, [...(byY.get(key) ?? []), p.x])
+    }
+    const rows = [...byY.values()]
+    expect(rows.map((r) => r.length)).toEqual([4, 4])
+    for (const row of rows) {
+      expect((Math.min(...row) + Math.max(...row)) / 2).toBeCloseTo(0)
+    }
+  })
 })
 
 describe('packFreeComponents', () => {

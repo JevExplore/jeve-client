@@ -23,16 +23,14 @@ export const LAYER_LABEL_ATTR = 'data-layer-label'
 /** 처음 보는 각도 — 앞에서 조금 내려다봄 (theta: 수평, phi: 위에서부터) */
 const VIEW = { theta: Math.PI / 2 - 0.3, phi: 1.1 }
 /** 한 층만 집중 보기 각도 — 거의 정면 위에서 내려다봐 그 층 카드가 앞뒤로 겹치지 않게 */
-const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.2, minRadius: 560 }
+const LAYER_VIEW = { theta: Math.PI / 2, phi: 0.2 }
 const FOV = 38
 const MIN_RADIUS = 220
 const MAX_RADIUS = 9000
 /** 당기고 밀 때 카드 크기가 따라 바뀌는 범위 */
 const ZOOM_SCALE = { min: 0.48, max: 1.25 }
-/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표) */
-const FIT_PAD = { x: 64, z: 24 }
-/** 전체 2.5D 맞춤 · 정렬 시 카메라를 조금 더 가깝게 당기는 배율 */
-const WHOLE_FIT_SCALE = 0.84
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 224의 절반) */
+const FIT_PAD = { x: 112, z: 32 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
@@ -109,6 +107,8 @@ class EdgeBatch {
       dashSize: onTop ? 8 : 6,
       gapSize: onTop ? 4 : 6,
       worldUnits: false,
+      // 반투명 층 판과 같은 투명 렌더링 패스에 넣어 renderOrder가 적용되도록 함
+      transparent: onTop,
       depthTest: !onTop,
       depthWrite: !onTop,
     })
@@ -390,7 +390,7 @@ export class LayeredScene {
     this.moveCamera(
       {
         target: framed.target,
-        radius: Math.max(framed.radius, LAYER_VIEW.minRadius),
+        radius: framed.radius,
         theta: LAYER_VIEW.theta,
         phi: LAYER_VIEW.phi,
       },
@@ -486,7 +486,6 @@ export class LayeredScene {
         for (const sy of [box.min.y, box.max.y])
           for (const sz of [box.min.z, box.max.z]) measure(sx, sy, sz)
     }
-    if (whole) radius = Math.max(MIN_RADIUS, radius * WHOLE_FIT_SCALE)
     radius = Math.min(radius, MAX_RADIUS)
     // 쓸 수 있는 칸의 가운데로 옮김 (위가 더 막혔으면 내용을 아래로)
     const shiftY = ((inset.top - inset.bottom) / 2 / h) * 2 * radius * tanV
@@ -732,14 +731,16 @@ export class LayeredScene {
   /** 오른쪽 끌기로 옮길 때 메뉴가 뜨지 않게 */
   private onContextMenu = (event: MouseEvent) => event.preventDefault()
 
-  /** 카드 배율 — 현재 카메라 투영 비율(px/월드)에 맞춰 축소해 큰 그래프에서도 카드끼리 안 겹치게 */
-  private chipScale(depth: number, hovered = false) {
+  /** 카드 배율 — 각 카드의 실제 카메라 깊이 기준 투영 비율(px/월드)에 맞춰 겹침을 막음 */
+  private chipScale(depth: number, cameraDepth: number, hovered = false) {
     const h = Math.max(this.host.clientHeight, 1)
-    const pxPerWorld = h / (2 * this.radius * Math.tan((FOV * Math.PI) / 360))
+    const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
     const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.28, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.86 + depth * 0.2
     const base = fitScale * depthFactor
-    return hovered ? Math.max(base, 0.94) : base
+    // 집중 보기에서는 카드 폭이 투영된 격자 슬롯을 넘지 않도록 실제 px/월드 비율 이하로 제한
+    const scale = this.focusedLayer ? Math.min(base, pxPerWorld) : base
+    return hovered ? Math.max(scale, 0.94) : scale
   }
 
   /** 화면에서 dx · dy(px)만큼 끈 대로 보는 곳을 옮김 (보는 곳 거리에서 1px이 월드 몇인지로 환산) */
@@ -874,14 +875,23 @@ export class LayeredScene {
     const w = this.host.clientWidth
     const h = this.host.clientHeight
     const v = new THREE.Vector3()
+    const viewPos = new THREE.Vector3()
     const near = this.radius - this.half.x
     const far = this.radius + this.half.x
     const project = (p: Point3) => {
       v.set(p.x, p.y, p.z)
       const dist = this.camera.position.distanceTo(v)
+      viewPos.copy(v).applyMatrix4(this.camera.matrixWorldInverse)
+      const cameraDepth = Math.max(-viewPos.z, 1)
       v.project(this.camera)
       const depth = THREE.MathUtils.clamp((far - dist) / Math.max(far - near, 1), 0, 1)
-      return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1, depth }
+      return {
+        x: (v.x * 0.5 + 0.5) * w,
+        y: (-v.y * 0.5 + 0.5) * h,
+        behind: v.z > 1,
+        depth,
+        cameraDepth,
+      }
     }
 
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
@@ -896,7 +906,7 @@ export class LayeredScene {
         continue
       }
       const isHovered = el.hasAttribute(LAYER_HOVER_ATTR)
-      const scale = this.chipScale(s.depth, isHovered)
+      const scale = this.chipScale(s.depth, s.cameraDepth, isHovered)
       el.style.visibility = 'visible'
       el.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
       const lift = Math.max(LIFT[look.get(id) ?? 'normal'], isHovered ? 2400 : 0)
@@ -942,7 +952,7 @@ export class LayeredScene {
       )
       if (p && card) {
         const s = project(p)
-        const scale = this.chipScale(s.depth, card.hasAttribute(LAYER_HOVER_ATTR))
+        const scale = this.chipScale(s.depth, s.cameraDepth, card.hasAttribute(LAYER_HOVER_ATTR))
         const left = s.x + (card.offsetWidth * scale) / 2 + 6
         this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
         this.collapse.el.style.transform = `translate3d(${left.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translateY(-50%)`

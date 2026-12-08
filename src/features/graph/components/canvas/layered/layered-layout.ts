@@ -324,12 +324,14 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   })
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)
+  // 사업 · 프로젝트 층은 위에서 이미 GAP_X · WORK_GAP_Z 무겹침 격자로 배치해 중복 검사를 생략함
   // 기술은 인재 층 배치(해바라기 펼침 · 밀어내기)가 끝난 뒤 실제 인재 좌표 아래에 놓음
   for (const { id } of LAYERS) {
+    if (id === 'work') continue
     if (id === 'skill') placeUnder('skill', ['people'])
     const list = byLayer(id).sort((a, b) => a.id.localeCompare(b.id))
     const points = list.map((node) => ({ ...positions.get(node.id)!, width: labelWidth(node) }))
-    relax(points, id === 'work' ? WORK_GAP_Z : GAP_Z)
+    relax(points, GAP_Z)
     list.forEach((node, i) => {
       const { x, y, z } = points[i]!
       positions.set(node.id, { x, y, z })
