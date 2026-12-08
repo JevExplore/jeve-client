@@ -201,3 +201,13 @@ describe('layoutLayers 도메인 · 고객사 통합 층', () => {
     }
   })
 })
+
+describe('labelWidth', () => {
+  it('기술 이름표는 이름이 길어도 잘리지 않게 상한 없이, 다른 종류는 176에서 멈춤', () => {
+    const name = 'Amazon Elastic Kubernetes Service'
+    const skill: GraphNode = { id: 'S', name, kind: 'skill', attrs: { category: null } }
+    const domain: GraphNode = { id: 'D', name, kind: 'domain', attrs: {} }
+    expect(labelWidth(skill)).toBeGreaterThan(176)
+    expect(labelWidth(domain)).toBe(176)
+  })
+})

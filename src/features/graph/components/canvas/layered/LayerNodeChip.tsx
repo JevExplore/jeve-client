@@ -93,7 +93,13 @@ function LayerNodeChip({
           <div
             className={cn(
               'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
-              hovered ? 'max-w-[520px] scale-[1.08] shadow-popover' : 'max-w-[176px]',
+              // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
+              hovered && 'scale-[1.08] shadow-popover',
+              node.card === 'skill' && !cluster
+                ? 'max-w-none'
+                : hovered
+                  ? 'max-w-[520px]'
+                  : 'max-w-[176px]',
               SHELL[node.card],
               cluster && 'border-brand bg-surface shadow-selected',
               node.look !== 'dim' && LOOK[node.look],
@@ -107,7 +113,8 @@ function LayerNodeChip({
                   : undefined
               }
               className={cn(
-                'truncate leading-tight',
+                'leading-tight',
+                (node.card !== 'skill' || cluster) && 'truncate',
                 TEXT[node.card],
                 node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
                 // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함

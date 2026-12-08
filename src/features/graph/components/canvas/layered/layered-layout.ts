@@ -55,10 +55,11 @@ const GAP_X = 14
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
 
-/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 */
+/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 (기술은 이름 전체를 보여서 상한 없음) */
 export function labelWidth(node: LayoutNode) {
   const text = node.cluster?.hubName ?? node.name
-  return Math.min(176, text.length * 11 + 36 + (node.cluster ? 28 : 0))
+  const width = text.length * 11 + 36 + (node.cluster ? 28 : 0)
+  return node.kind === 'skill' && !node.cluster ? width : Math.min(176, width)
 }
 
 /** 고객사 무리 격자 사이 가로 · 앞뒤 여백 */
