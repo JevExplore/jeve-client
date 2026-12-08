@@ -37,19 +37,17 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
     onChange(presetYears === null ? { from: null, to: null } : recentPeriod(presetYears))
   }
 
-  // 연도를 직접 고르면 양쪽 경계를 연 단위(1월 · 12월)로 맞춤 — 최근 N년 프리셋의 달이 남아 한 달만 조회되지 않게
-  const fromBound = fromYear ? `${fromYear}-01` : null
-  const toBound = toYear ? `${toYear}-12` : null
-
+  // 직접 고른 쪽만 연 단위(1월 · 12월)로 맞추고, 반대편은 그대로 둠 — 질문에서 온 기간(예: 2018-06 ~ 2018-09)의 달이
+  // 한쪽 연도만 바꿔도 바뀌지 않게. 범위가 뒤집힐 때만 반대편을 같은 해로 맞춤
   const handleFromYear = (nextYear: string) => {
     const nextFrom = nextYear ? `${nextYear}-01` : null
-    const nextTo = nextFrom && toBound && nextFrom > toBound ? `${nextYear}-12` : toBound
+    const nextTo = nextFrom && period.to && nextFrom > period.to ? `${nextYear}-12` : period.to
     onChange({ from: nextFrom, to: nextTo })
   }
 
   const handleToYear = (nextYear: string) => {
     const nextTo = nextYear ? `${nextYear}-12` : null
-    const nextFrom = nextTo && fromBound && fromBound > nextTo ? `${nextYear}-01` : fromBound
+    const nextFrom = nextTo && period.from && period.from > nextTo ? `${nextYear}-01` : period.from
     onChange({ from: nextFrom, to: nextTo })
   }
 
