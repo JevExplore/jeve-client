@@ -102,10 +102,6 @@ export function useGraphExplorer(
   )
   const { hiddenNodes, hiddenEdges, dimmed } = applied
   // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
-  const latestRef = useRef({ state, expanded, filter, resultIds })
-  useLayoutEffect(() => {
-    latestRef.current = { state, expanded, filter, resultIds }
-  })
 
   // 필터, 그리고 검색 근거만 보기(질의 중이면 그 답)까지 거친 노드 · 선
   const shown = useMemo(() => {
@@ -123,6 +119,11 @@ export function useGraphExplorer(
     )
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
+  // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
+  const latestRef = useRef({ state, expanded, shown, filter, resultIds })
+  useLayoutEffect(() => {
+    latestRef.current = { state, expanded, shown, filter, resultIds }
+  })
   // 필터로 끈 역할 — 역할이 여럿인 참여 선 이름에서 뺌 (선은 남은 역할로 그대로 둠)
   const offRoles = useMemo(() => new Set(filter.off.role), [filter.off.role])
   // 같은 사업의 단계 프로젝트는 사업 하나로 묶어서 그림 (사업을 누르면 펼침). 강조할 것도 묶은 id로
@@ -467,11 +468,16 @@ export function useGraphExplorer(
       }
       queryTicketRef.current++
       queryGate.cancel()
-      // 접혀 있는 사업 단계가 로컬에 있는지 — 응답 뒤 한 번에 열어 화면 맞춤도 한 번만 (누를 때 열면 배치 · 응답에서 두 번 맞춤)
-      const opensLocalPhases =
-        state.nodes.get(id)?.kind === 'program' &&
-        !state.opened.has(id) &&
-        shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === id)
+      // 접혀 있는 사업 단계가 지금 화면에 있는지 — 응답 뒤 한 번에 열어 화면 맞춤도 한 번만 (누를 때 열면 배치 · 응답에서 두 번 맞춤)
+      // 기다리는 동안 기간 등 필터가 바뀔 수 있어 응답 시점의 최신 값으로 판단
+      const hasLocalPhases = () => {
+        const latest = latestRef.current
+        return (
+          latest.state.nodes.get(id)?.kind === 'program' &&
+          !latest.state.opened.has(id) &&
+          latest.shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === id)
+        )
+      }
       dispatch({ type: 'select', id, clearQuery: true })
       const pending = pendingNeighborsRef.current
       if (pending.has(id)) return
@@ -485,6 +491,7 @@ export function useGraphExplorer(
         queryClient.fetchQuery(graphQueries.neighbors(querySession, id)),
         (neighbors) => {
           const latest = latestRef.current
+          const opensLocalPhases = hasLocalPhases()
           const newNodes = neighbors.nodes.filter((n) => !latest.state.visible.has(n.id))
           const newEdges = neighbors.edges.filter((e) => !latest.state.visibleEdges.has(e.id))
           if (newNodes.length === 0 && newEdges.length === 0) {
@@ -507,7 +514,9 @@ export function useGraphExplorer(
                   nodes: neighbors.nodes.filter((n) => endpoints.has(n.id)),
                   edges: sharedEdges,
                 },
+                snapshotFilter: latest.filter,
               })
+              expandedSent = true
             }
             if (!opensLocalPhases) showExpandNotice('더 펼칠 연결이 없어요')
             return
@@ -549,7 +558,7 @@ export function useGraphExplorer(
         if (!isCurrent()) return
         pending.delete(id)
         const latest = latestRef.current
-        if (opensLocalPhases && !expandedSent && latest.state.selectedId === id) {
+        if (!expandedSent && latest.state.selectedId === id && hasLocalPhases()) {
           dispatch({ type: 'pick', id, filter: latest.filter })
         }
       })
