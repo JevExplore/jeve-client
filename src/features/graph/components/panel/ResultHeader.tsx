@@ -1,6 +1,6 @@
 interface ResultHeaderProps {
   title: string
-  /** 결과 인물 수 (오른쪽 결과 인물 버튼과 같은 값) */
+  /** 결과 인물 수 (오른쪽 결과 인물 버튼과 같은 값). 서버 전체 건수가 아니라 '결과 인물'로 표기 */
   count: number
   /** 검색 기준 요약 (예: 같은 사업 (모든 단계)). 조건이 없으면 생략 */
   criteria?: string
@@ -18,7 +18,7 @@ export default function ResultHeader({ title, count, criteria, scope }: ResultHe
       </h1>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="max-w-44 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
-          결과 {count}명
+          결과 인물 {count}명
         </span>
         {criteria && (
           <span className="max-w-80 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-nav text-secondary">
