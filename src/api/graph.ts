@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { apiClient } from './client'
 import {
+  certificationItemSchema,
   graphEdgeSchema,
   graphNodeSchema,
   personDetailSchema,
@@ -54,8 +55,35 @@ const projectItemApiSchema = z.object({
   sourceName: z.string().nullable().optional(),
 })
 
+const certificationApiSchema = z.union([
+  z.string().transform((name) => ({ name, issuer: null, acquiredDate: null })),
+  certificationItemSchema,
+])
+
+function optionalProfileItems<T>(schema: z.ZodType<T>) {
+  return z
+    .array(z.unknown())
+    .transform((items) =>
+      items.flatMap((item) => {
+        const parsed = schema.safeParse(item)
+        return parsed.success ? [parsed.data] : []
+      }),
+    )
+    .catch([])
+}
+
 const personProjectsApiSchema = z.object({
   personId: z.string(),
+  personName: z.string().nullable().optional(),
+  profileAvailable: z.boolean().optional().catch(false),
+  careerYears: z.number().int().nonnegative().nullable().optional().catch(null),
+  startYear: z.string().nullable().optional().catch(null),
+  axStartYear: z.string().nullable().optional().catch(null),
+  summary: z.string().nullable().optional().catch(null),
+  summaryGeneratedAt: z.string().nullable().optional().catch(null),
+  certifications: optionalProfileItems(certificationApiSchema),
+  expertActivities: optionalProfileItems(z.string()),
+  awards: optionalProfileItems(z.string()),
   clients: z
     .array(
       z.union([z.string(), z.object({ code: z.string().optional(), name: z.string().nullable() })]),
@@ -172,10 +200,18 @@ export async function getPersonDetail(
 
   return personDetailSchema.parse({
     id: parsed.personId,
-    name: options.person?.name ?? parsed.personId,
-    years: options.person?.years ?? null,
+    name: parsed.personName ?? options.person?.name ?? parsed.personId,
+    years: parsed.careerYears === undefined ? (options.person?.years ?? null) : parsed.careerYears,
+    profileAvailable: parsed.profileAvailable,
+    startYear: parsed.startYear ?? null,
+    axStartYear: parsed.axStartYear ?? null,
+    summary: parsed.summary ?? null,
+    summaryGeneratedAt: parsed.summaryGeneratedAt ?? null,
     clients,
-    certificates: [],
+    certificates: parsed.certifications.map((c) => c.name),
+    certifications: parsed.certifications,
+    expertActivities: parsed.expertActivities,
+    awards: parsed.awards,
     skills: parsed.skills,
     businessProjects: parsed.programProjects.map((item, i) => toProjectHistory(item, 'prog', i)),
     history: parsed.history.map((item, i) => toProjectHistory(item, 'hist', i)),

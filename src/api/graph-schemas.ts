@@ -211,7 +211,15 @@ export const projectHistorySchema = z.object({
 })
 export type ProjectHistory = z.infer<typeof projectHistorySchema>
 
-/** 인물 상세 (Figma Person Detail Modal 96:31). 인사 RDB 연동 전 필드는 선택 */
+/** 자격증 한 건 (RDS final.person_profile.certifications) */
+export const certificationItemSchema = z.object({
+  name: z.string(),
+  issuer: z.string().nullable().optional(),
+  acquiredDate: z.string().nullable().optional(),
+})
+export type CertificationItem = z.infer<typeof certificationItemSchema>
+
+/** 인물 상세 (Figma Person Detail Modal 96:31 + RDS final.person_profile) */
 export const personDetailSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -223,9 +231,20 @@ export const personDetailSchema = z.object({
   grade: z.string().optional(),
   years: z.number().int().nonnegative().nullable(),
   joined: yearMonthSchema.optional(),
+  profileAvailable: z.boolean().optional(),
   joinType: z.enum(['신입', '경력']).optional(),
+  /** 경력기산일 (YYYY-MM-DD) */
+  startYear: z.string().nullable().optional(),
+  /** 입사일 (YYYY-MM-DD) */
+  axStartYear: z.string().nullable().optional(),
+  /** Luna AI 3줄 요약 */
+  summary: z.string().nullable().optional(),
+  summaryGeneratedAt: z.string().nullable().optional(),
   clients: z.array(z.string()),
   certificates: z.array(z.string()).default([]),
+  certifications: z.array(certificationItemSchema).default([]),
+  expertActivities: z.array(z.string()).default([]),
+  awards: z.array(z.string()).default([]),
   skills: z.array(z.string()),
   /** 검색한 사업에서 한 프로젝트 (최근 순) */
   businessProjects: z.array(projectHistorySchema),

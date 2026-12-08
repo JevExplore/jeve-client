@@ -1,9 +1,9 @@
-import { useId } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
 
 import { Dialog, Icon } from '@/common/components'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
-import type { Person } from '../../types'
+import type { Person, PersonDetail } from '../../types'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 
@@ -17,10 +17,245 @@ interface PersonDetailModalProps {
   onClose: () => void
 }
 
+type DetailTab = 'history' | 'skills' | 'certs' | 'awards'
+
+const TABS: { id: DetailTab; label: string }[] = [
+  { id: 'history', label: '경력 및 이력' },
+  { id: 'skills', label: '보유 역량 및 기술' },
+  { id: 'certs', label: '자격 및 전문활동' },
+  { id: 'awards', label: '포상' },
+]
+
+function ProfileTabPanel({
+  tabsId,
+  tab,
+  activeTab,
+  children,
+}: {
+  tabsId: string
+  tab: DetailTab
+  activeTab: DetailTab
+  children: ReactNode
+}) {
+  return (
+    <div
+      id={`${tabsId}-${tab}-panel`}
+      role="tabpanel"
+      aria-labelledby={`${tabsId}-${tab}`}
+      hidden={activeTab !== tab}
+      tabIndex={0}
+    >
+      {children}
+    </div>
+  )
+}
+
+function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
+  const [activeTab, setActiveTab] = useState<DetailTab>('history')
+  const tabsId = useId()
+  const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
+
+  function handleTabKey(event: KeyboardEvent, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = (index + TABS.length - 1) % TABS.length
+        break
+      case 'ArrowRight':
+        nextIndex = (index + 1) % TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = TABS[nextIndex].id
+    setActiveTab(nextTab)
+    tabButtonsRef.current[nextTab]?.focus()
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        role="tablist"
+        aria-label="역량 프로필 상세 탭"
+        className="flex items-center gap-6 overflow-x-auto border-b border-divider"
+      >
+        {TABS.map((tab, index) => {
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`${tabsId}-${tab.id}`}
+              aria-controls={`${tabsId}-${tab.id}-panel`}
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              ref={(button) => {
+                if (button) tabButtonsRef.current[tab.id] = button
+              }}
+              onKeyDown={(event) => handleTabKey(event, index)}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative shrink-0 pb-2.5 text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
+                active ? 'text-primary' : 'text-placeholder hover:text-secondary'
+              }`}
+            >
+              {tab.label}
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-brand"
+                />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      <ProfileTabPanel tabsId={tabsId} tab="history" activeTab={activeTab}>
+        <ProjectHistorySection
+          businessProjects={detail.businessProjects}
+          history={detail.history}
+        />
+      </ProfileTabPanel>
+
+      <ProfileTabPanel tabsId={tabsId} tab="skills" activeTab={activeTab}>
+        <div className="flex flex-col gap-5 py-1">
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
+            {detail.skills.length > 0 ? (
+              <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
+                {detail.skills.map((skill) => (
+                  <li
+                    key={skill}
+                    className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
+                  >
+                    {skill}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">주요 고객사 ({detail.clients.length})</h3>
+            {detail.clients.length > 0 ? (
+              <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
+                {detail.clients.map((client) => (
+                  <li
+                    key={client}
+                    className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
+                  >
+                    {client}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
+            )}
+          </section>
+        </div>
+      </ProfileTabPanel>
+
+      <ProfileTabPanel tabsId={tabsId} tab="certs" activeTab={activeTab}>
+        <div className="flex flex-col gap-5 py-1">
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              자격증
+              {(detail.profileAvailable || detail.certifications.length > 0) &&
+                ` (${detail.certifications.length})`}
+            </h3>
+            {detail.certifications.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {detail.certifications.map((cert, idx) => (
+                  <li
+                    key={`${cert.name}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                  >
+                    <span className="font-medium text-primary">{cert.name}</span>
+                    <span className="text-placeholder">
+                      {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">
+                {detail.profileAvailable
+                  ? '등록된 자격증 정보가 없어요.'
+                  : '자격증 정보를 확인할 수 없어요.'}
+              </p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-body-medium text-primary">
+              전문활동
+              {(detail.profileAvailable || detail.expertActivities.length > 0) &&
+                ` (${detail.expertActivities.length})`}
+            </h3>
+            {detail.expertActivities.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {detail.expertActivities.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-small text-placeholder">
+                {detail.profileAvailable
+                  ? '등록된 전문활동이 없어요.'
+                  : '전문활동 정보를 확인할 수 없어요.'}
+              </p>
+            )}
+          </section>
+        </div>
+      </ProfileTabPanel>
+
+      <ProfileTabPanel tabsId={tabsId} tab="awards" activeTab={activeTab}>
+        <div className="flex flex-col gap-2.5 py-1">
+          <h3 className="text-body-medium text-primary">
+            포상
+            {(detail.profileAvailable || detail.awards.length > 0) && ` (${detail.awards.length})`}
+          </h3>
+          {detail.awards.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {detail.awards.map((award, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                >
+                  {award}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-small text-placeholder">
+              {detail.profileAvailable
+                ? '등록된 포상 이력이 없어요.'
+                : '포상 정보를 확인할 수 없어요.'}
+            </p>
+          )}
+        </div>
+      </ProfileTabPanel>
+    </div>
+  )
+}
+
 /**
- * Figma User1 / Main – 인물 상세 모달 (96:812 · Person Detail Modal 96:31)
- * 아래 인물 카드를 누르거나, 그래프에서 고른 사람을 한 번 더 누르면 열림
- * 머리(닫기)는 고정하고 본문만 스크롤 — 화면이 낮아도 닫기 버튼이 늘 보임
+ * 역량 프로필 모달 — 상단 프로필·AI 3줄 요약 + 하단 4개 탭(경력 및 이력 · 보유 역량 및 기술 · 자격 및 전문활동 · 포상)
  */
 export default function PersonDetailModal({
   personId,
@@ -36,13 +271,13 @@ export default function PersonDetailModal({
     <Dialog
       open={personId !== null}
       onClose={onClose}
-      aria-labelledby={`${headId} ${nameId}`}
+      aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="w-180 rounded-xl border border-modal shadow-modal"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
     >
       <div className="flex shrink-0 items-center justify-between">
-        <p id={headId} className="text-body-medium text-placeholder">
-          인물 상세
+        <p id={headId} className="text-body-medium text-primary">
+          역량 프로필
         </p>
         <button
           type="button"
@@ -59,11 +294,7 @@ export default function PersonDetailModal({
         {state.status === 'ready' ? (
           <>
             <DetailProfile detail={state.detail} nameId={nameId} />
-            <ProjectHistorySection
-              key={state.detail.id}
-              businessProjects={state.detail.businessProjects}
-              history={state.detail.history}
-            />
+            <PersonDetailTabs key={state.detail.id} detail={state.detail} />
           </>
         ) : state.status === 'idle' ? null : (
           <p role="status" className="py-16 text-center text-body text-placeholder">
