@@ -36,6 +36,8 @@ interface LayeredGraphCanvasProps {
   resetKey?: number
   /** 층 집중 보기 켜짐 · 꺼짐 알림 */
   onLayerFocusChange?: (focused: boolean) => void
+  /** 입장 애니메이션을 재생해도 되는지 (같은 결과에서 한 번만) — 없으면 장면을 열 때마다 */
+  claimIntro?: () => boolean
   renderTooltip: (id: string) => ReactNode
   /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
   collapseNodeId?: string | null
@@ -63,6 +65,7 @@ export default function LayeredGraphCanvas({
   tidyKey,
   resetKey = 0,
   onLayerFocusChange,
+  claimIntro,
   renderTooltip,
   collapseNodeId = null,
   onCollapse,
@@ -126,8 +129,9 @@ export default function LayeredGraphCanvas({
         },
       },
       insets,
+      claimIntro,
     })
-  }, [scene, anchorId, activeLayer, onBackgroundTap, insets])
+  }, [scene, anchorId, activeLayer, onBackgroundTap, insets, claimIntro])
 
   useLayoutEffect(() => {
     scene?.sync(nodes, edges)

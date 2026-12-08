@@ -6,6 +6,14 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import type { CanvasEdge, CanvasNode, NodeLook } from '../../../utils/looks'
 import type { Insets } from '../viewport'
 import {
+  INTRO_DURATION_MS,
+  INTRO_START_VIEW,
+  introCamera,
+  introEdges,
+  introLayer,
+  lerp,
+} from './layered-intro'
+import {
   LAYER_Y,
   LAYERS,
   layerOf,
@@ -35,8 +43,8 @@ const ZOOM_SCALE = { min: 0.72, max: 1.25 }
 const SPARSE_MIN_SCALE = 0.9
 /** 이 수보다 노드가 많은 층을 밀집 층으로 보고 투영 비율 상한 · 글자 보정 적용 */
 export const DENSE_LAYER_THRESHOLD = 12
-/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반) */
-const FIT_PAD = { x: 88, z: 28 }
+/** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반, y는 맨 위 · 아래 층 카드가 반쯤 잘리지 않게) */
+const FIT_PAD = { x: 88, y: 48, z: 28 }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
@@ -45,6 +53,8 @@ const FOCUS_MIN_RADIUS = 720
 const SETTLE = 0.05
 /** 누른 뒤 이만큼(px) 안 움직였으면 끌기가 아니라 누르기 */
 const TAP_SLOP = 5
+/** 입장 카메라가 이만큼 진행한 뒤 들어온 맞춤은 입장이 끝난 뒤에 옮김 */
+const LATE_FIT_CAM = 0.85
 
 /** 선 굵기(px) — 고른 노드에 이어진 선(near · nearPath)은 층 판 위에서도 또렷하게 굵힘 */
 const WIDTH = { base: 1.2, path: 1.6, near: 2.8, nearPath: 3 }
@@ -63,6 +73,13 @@ function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
     .join('\n')
   const edgePart = edges.map((e) => `${e.id}\0${e.source}\0${e.target}`).join('\n')
   return `${nodePart}\x1e${edgePart}`
+}
+
+interface CameraPose {
+  target: THREE.Vector3
+  theta: number
+  phi: number
+  radius: number
 }
 
 interface Handlers {
@@ -105,7 +122,10 @@ class EdgeBatch {
   edges: CanvasEdge[] = []
   colors: number[] = []
 
+  private readonly onTop: boolean
+
   constructor(width: number, dashed: boolean, onTop = false) {
+    this.onTop = onTop
     this.material = new LineMaterial({
       linewidth: width,
       vertexColors: true,
@@ -120,7 +140,8 @@ class EdgeBatch {
     })
     this.mesh = new LineSegments2(this.geometry, this.material)
     this.mesh.visible = false
-    if (onTop) this.mesh.renderOrder = 10
+    // 위에 그리는 선은 판 위로, 나머지는 판 채움(-1)보다 먼저 — 입장 중 투명 패스로 옮겨도 판과 겹친 모습이 끝난 뒤와 같게
+    this.mesh.renderOrder = onTop ? 10 : -2
   }
 
   set(edges: CanvasEdge[], colorOf: (edge: CanvasEdge) => THREE.Color) {
@@ -131,8 +152,16 @@ class EdgeBatch {
     })
   }
 
-  /** 끝점이 움직이거나 색이 바뀌면 반영 (선분 수가 같으면 기존 버퍼를 재사용해 할당을 줄임) */
-  update(at: (id: string) => Point3 | undefined) {
+  /**
+   * 끝점이 움직이거나 색이 바뀌면 반영 (선분 수가 같으면 기존 버퍼를 재사용해 할당을 줄임)
+   * progress가 1보다 작으면 가운데 층에 가까운 끝에서 바깥 끝 쪽으로 그만큼만 그림 (입장 애니메이션)
+   */
+  update(at: (id: string) => Point3 | undefined, progress = 1) {
+    // 아직 뻗기 전이면 버퍼를 채우지 않고 숨기기만 함
+    if (progress <= 0) {
+      this.mesh.visible = false
+      return
+    }
     const points: number[] = []
     const colors: number[] = []
     const src = this.colors
@@ -141,7 +170,20 @@ class EdgeBatch {
       const a = at(edge.source)
       const b = at(edge.target)
       if (!a || !b) continue
-      points.push(a.x, a.y, a.z, b.x, b.y, b.z)
+      if (progress < 1) {
+        const [from, to] =
+          Math.abs(a.y - LAYER_Y.work) <= Math.abs(b.y - LAYER_Y.work) ? [a, b] : [b, a]
+        points.push(
+          from.x,
+          from.y,
+          from.z,
+          lerp(from.x, to.x, progress),
+          lerp(from.y, to.y, progress),
+          lerp(from.z, to.z, progress),
+        )
+      } else {
+        points.push(a.x, a.y, a.z, b.x, b.y, b.z)
+      }
       const o = i * 6
       colors.push(src[o]!, src[o + 1]!, src[o + 2]!, src[o + 3]!, src[o + 4]!, src[o + 5]!)
     }
@@ -169,6 +211,16 @@ class EdgeBatch {
     if (this.material.dashed) this.mesh.computeLineDistances()
   }
 
+  /** 입장 애니메이션 동안만 선 전체 진하기를 조절 (끝나면 원래 렌더링 패스로 되돌림) */
+  fade(alpha: number | null) {
+    const transparent = alpha !== null || this.onTop
+    if (this.material.transparent !== transparent) {
+      this.material.transparent = transparent
+      this.material.needsUpdate = true
+    }
+    this.material.opacity = alpha ?? 1
+  }
+
   dispose() {
     this.geometry.dispose()
     this.material.dispose()
@@ -189,6 +241,30 @@ export class LayeredScene {
     LayerId,
     { fill: THREE.MeshBasicMaterial; border: THREE.LineBasicMaterial }
   >()
+  /** 층 판 메시 — 입장 애니메이션 때 높이 · 크기를 직접 옮김 */
+  private readonly planeMeshes = new Map<
+    LayerId,
+    { fill: THREE.Mesh; border: THREE.LineSegments }
+  >()
+  /**
+   * 입장 애니메이션 — 처음 열릴 때 한 번, 가운데 층에서 위아래 층이 갈라지고 카드 · 선이 퍼짐
+   * goal은 끝났을 때 카메라 자리 (도중에 fit이 들어오면 여기만 바꿈)
+   */
+  private intro: {
+    start: number
+    /** 마지막으로 그린 진행도 */
+    raw: number
+    goal: CameraPose
+    /** 도중에 맞춤이 들어왔을 때 그 순간의 카메라 · 카메라 진행도 (없으면 정면 시작 자리에서 출발) */
+    from: { pose: CameraPose; cam: number } | null
+    /** 거의 다 끝났을 때 들어온 맞춤 — 남은 구간이 짧아 튀므로 입장이 끝난 뒤 평소처럼 옮김 */
+    fitAfter: CameraPose | null
+  } | null = null
+  /** 입장 애니메이션 중 층별 높이 · 카드 · 이름표 진하기 (placeOverlay가 씀) */
+  private introLayerY = new Map<LayerId, number>()
+  private introHandled = false
+  private introNodeAlpha = new Map<LayerId, number>()
+  private introLabelAlpha = new Map<LayerId, number>()
   private readonly batches = {
     base: new EdgeBatch(WIDTH.base, false, false),
     path: new EdgeBatch(WIDTH.path, true, false),
@@ -197,6 +273,7 @@ export class LayeredScene {
   }
 
   private handlers: Handlers = { onBackgroundTap: () => {} }
+  private claimIntro: () => boolean = () => true
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
 
   /** 지금 자리(그리는 자리) · 가야 할 자리 — 펼치면 새 자리로 미끄러지듯 옮김 */
@@ -261,6 +338,7 @@ export class LayeredScene {
   private labelElCache: { el: HTMLElement; id: LayerId; width: number; height: number }[] = []
   private denseById = new Map<string, boolean>()
   private lookById = new Map<string, NodeLook>()
+  private layerById = new Map<string, LayerId>()
   private hoveredCardWidth = 0
   private hoveredCardId: string | null = null
   private collapseCardHeight = 0
@@ -301,9 +379,19 @@ export class LayeredScene {
     this.invalidate()
   }
 
-  configure({ handlers, insets }: { handlers: Handlers; insets: Insets }) {
+  configure({
+    handlers,
+    insets,
+    claimIntro,
+  }: {
+    handlers: Handlers
+    insets: Insets
+    /** 입장을 재생해도 되는지 — 같은 검색 결과에서 이미 재생했으면 false (보기를 바꿔 장면이 새로 생겨도 한 번만) */
+    claimIntro?: () => boolean
+  }) {
     this.handlers = handlers
     this.insets = insets
+    this.claimIntro = claimIntro ?? (() => true)
   }
 
   /** 노드 · 선이 바뀌면 필요할 때만 다시 배치하고, 선 색 · 강조는 매번 갱신 */
@@ -314,6 +402,8 @@ export class LayeredScene {
 
     const nextKey = layoutSignature(nodes, edges)
     if (first || nextKey !== this.layoutKey) {
+      // 입장 도중 결과가 바뀌면 애니메이션은 끝내고 평소처럼 새 자리로 옮김
+      if (!first) this.finishIntro()
       this.layoutKey = nextKey
       const layout = layoutLayers(nodes, edges)
       this.laidOut = layout.positions
@@ -358,6 +448,126 @@ export class LayeredScene {
     this.applyEdgeStyles()
     this.updateEdges()
     if (first) this.fit([], false)
+    // 입장은 이 장면이 처음 노드를 받았을 때 한 번만 (빈 결과에서 돌아와도 다시 안 함)
+    if (!this.introHandled && nodes.length > 0) {
+      this.introHandled = true
+      this.startIntro()
+    }
+    this.invalidate()
+  }
+
+  /** 처음 열릴 때 입장 애니메이션 시작 (움직임 줄이기를 켠 사용자는 바로 최종 상태) */
+  private startIntro() {
+    // 가운데(사업 · 프로젝트) 층이 비면 처음 장면이 빈 화면이라 재생 안 함 (필터로 다 숨긴 경우)
+    if (!this.filled.includes('work')) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!this.claimIntro()) return
+    this.intro = {
+      start: performance.now(),
+      raw: 0,
+      from: null,
+      fitAfter: null,
+      goal: {
+        target: this.target.clone(),
+        theta: this.theta,
+        phi: this.phi,
+        radius: this.radius,
+      },
+    }
+    // 첫 그림부터 시작 상태로 (최종 상태가 한 번 번쩍이지 않게)
+    this.applyIntro(0)
+  }
+
+  /** 입장 애니메이션 한 장면 — raw: 0 ~ 1 */
+  private applyIntro(raw: number) {
+    const intro = this.intro!
+    intro.raw = raw
+    const cam = introCamera(raw)
+    const { goal, from } = intro
+    this.view = null
+    if (from) {
+      // 맞춤이 들어온 순간의 카메라에서 남은 구간 동안 새 목표로 (같은 이징 꼬리를 이어 씀)
+      const t = from.cam >= 1 ? 1 : Math.max(0, (cam - from.cam) / (1 - from.cam))
+      this.target.lerpVectors(from.pose.target, goal.target, t)
+      this.theta = lerp(from.pose.theta, goal.theta, t)
+      this.phi = lerp(from.pose.phi, goal.phi, t)
+      this.radius = lerp(from.pose.radius, goal.radius, t)
+    } else {
+      this.target.copy(goal.target)
+      this.theta = lerp(INTRO_START_VIEW.theta, goal.theta, cam)
+      this.phi = lerp(INTRO_START_VIEW.phi, goal.phi, cam)
+      this.radius = lerp(goal.radius * INTRO_START_VIEW.radiusRatio, goal.radius, cam)
+    }
+
+    const baseFill = 0.62
+    const baseBorder = 0.9
+    const spreadOf = new Map<LayerId, number>()
+    for (const { id } of LAYERS) {
+      const t = introLayer(raw, id)
+      const y = lerp(LAYER_Y.work, LAYER_Y[id], t.rise)
+      this.introLayerY.set(id, y)
+      this.introNodeAlpha.set(id, t.nodeAlpha)
+      this.introLabelAlpha.set(id, t.labelAlpha)
+      spreadOf.set(id, t.spread)
+      const mesh = this.planeMeshes.get(id)
+      const mats = this.planeMaterials.get(id)
+      if (!mesh || !mats) continue
+      for (const part of [mesh.fill, mesh.border]) {
+        part.position.y = y - 1
+        part.scale.set(t.scale, t.scale, 1)
+      }
+      mats.fill.opacity = baseFill * t.planeAlpha
+      mats.border.opacity = baseBorder * t.planeAlpha
+    }
+
+    for (const [id, p] of this.current) {
+      const g = this.goal.get(id)
+      const layer = this.layerById.get(id)
+      if (!g || !layer) continue
+      const spread = spreadOf.get(layer) ?? 1
+      p.x = g.x * spread
+      p.y = this.introLayerY.get(layer) ?? g.y
+      p.z = g.z * spread
+    }
+
+    const edges = introEdges(raw)
+    for (const batch of Object.values(this.batches)) batch.fade(edges.alpha)
+    this.updateEdges(edges.progress)
+    this.dirty = true
+  }
+
+  /** 입장 애니메이션을 끝내고 판 · 카드 · 선 · 카메라를 정확히 최종 상태로 */
+  /** smooth: 끝까지 재생돼 끝난 경우 — 마지막에 들어온 맞춤으로 부드럽게 옮김 (끊었으면 바로 맞춤) */
+  private finishIntro(smooth = false) {
+    const intro = this.intro
+    if (!intro) return
+    this.intro = null
+    this.introLayerY.clear()
+    this.introNodeAlpha.clear()
+    this.introLabelAlpha.clear()
+    for (const [id, { fill, border }] of this.planeMeshes) {
+      for (const part of [fill, border]) {
+        part.position.y = LAYER_Y[id] - 1
+        part.scale.set(1, 1, 1)
+      }
+    }
+    this.applyPlaneOpacities()
+    for (const id of this.current.keys()) {
+      const g = this.goal.get(id)
+      if (g) this.current.set(id, { ...g })
+    }
+    for (const batch of Object.values(this.batches)) batch.fade(null)
+    this.updateEdges()
+    this.target.copy(intro.goal.target)
+    this.theta = intro.goal.theta
+    this.phi = intro.goal.phi
+    this.radius = intro.goal.radius
+    // 카드 · 이름표에 넣은 진하기를 지워 원래 흐림(dim · muted) 스타일이 그대로 먹게 (끝날 때 한 번만 찾음)
+    const faded = this.overlay.querySelectorAll<HTMLElement>(
+      `[${LAYER_NODE_ATTR}], [${LAYER_LABEL_ATTR}]`,
+    )
+    for (const el of faded) el.style.opacity = ''
+    if (intro.fitAfter) this.moveCamera(intro.fitAfter, smooth)
     this.invalidate()
   }
 
@@ -370,7 +580,9 @@ export class LayeredScene {
     }
     this.denseById.clear()
     this.lookById.clear()
+    this.layerById.clear()
     for (const node of this.nodes) {
+      this.layerById.set(node.id, layerOf(node.kind))
       this.denseById.set(
         node.id,
         (layerCounts.get(layerOf(node.kind)) ?? 0) > DENSE_LAYER_THRESHOLD,
@@ -473,6 +685,7 @@ export class LayeredScene {
   /** 특정 층만 집중 보기 (null이면 전체 2.5D로 복귀) */
   setFocusedLayer(layer: LayerId | null) {
     if (layer === this.focusedLayer) return
+    this.finishIntro()
     this.focusedLayer = layer
     // 집중한 층 이름표에 ×가 붙어 폭이 바뀌고, 흐려진 층 카드는 호버가 풀려서 다시 잼
     this.domDirty = true
@@ -557,8 +770,10 @@ export class LayeredScene {
         new THREE.Vector3(this.half.x - PLANE_GROW.x, Math.max(...ys), this.half.z - PLANE_GROW.z),
       )
     }
-    const theta = whole ? VIEW.theta : (this.view?.theta ?? this.theta)
-    const phi = whole ? VIEW.phi : (this.view?.phi ?? this.phi)
+    // 입장 도중이면 지금 각도 말고 끝날 때 각도 기준으로
+    const settled = this.intro?.goal ?? this.view
+    const theta = whole ? VIEW.theta : (settled?.theta ?? this.theta)
+    const phi = whole ? VIEW.phi : (settled?.phi ?? this.phi)
     const framed = this.framing(points, box, theta, phi, whole)
     this.moveCamera({ ...framed, theta, phi }, animate)
   }
@@ -593,10 +808,12 @@ export class LayeredScene {
     }
     if (samples.length > 0) {
       for (const p of samples) {
-        measure(p.x - FIT_PAD.x, p.y, p.z - FIT_PAD.z)
-        measure(p.x + FIT_PAD.x, p.y, p.z - FIT_PAD.z)
-        measure(p.x - FIT_PAD.x, p.y, p.z + FIT_PAD.z)
-        measure(p.x + FIT_PAD.x, p.y, p.z + FIT_PAD.z)
+        for (const py of [p.y - FIT_PAD.y, p.y + FIT_PAD.y]) {
+          measure(p.x - FIT_PAD.x, py, p.z - FIT_PAD.z)
+          measure(p.x + FIT_PAD.x, py, p.z - FIT_PAD.z)
+          measure(p.x - FIT_PAD.x, py, p.z + FIT_PAD.z)
+          measure(p.x + FIT_PAD.x, py, p.z + FIT_PAD.z)
+        }
       }
     } else {
       for (const sx of [box.min.x, box.max.x])
@@ -624,6 +841,7 @@ export class LayeredScene {
 
   /** 정렬 — 끌어 옮긴 자리를 버리고 배치대로 돌린 뒤 전체를 맞춤 */
   tidy() {
+    this.finishIntro()
     this.pinned.clear()
     this.goal = this.withPins()
     this.resetView()
@@ -631,6 +849,7 @@ export class LayeredScene {
 
   /** 처음 보는 각도로 돌리고 전체를 맞춤 (층 집중 보기도 함께 해제) */
   resetView() {
+    this.finishIntro()
     if (this.focusedLayer !== null) {
       this.focusedLayer = null
       this.applyPlaneOpacities()
@@ -641,6 +860,7 @@ export class LayeredScene {
   }
 
   zoomBy(direction: 1 | -1) {
+    this.finishIntro()
     const base = this.view ?? {
       target: this.target,
       theta: this.theta,
@@ -709,6 +929,30 @@ export class LayeredScene {
     next: { target: THREE.Vector3; theta: number; phi: number; radius: number },
     animate: boolean,
   ) {
+    // 입장 도중 맞춤(질의 · 노드 누르기)이 들어오면 끝나는 자리만 바꿈
+    if (this.intro) {
+      const goal = { ...next, target: next.target.clone() }
+      const cam = introCamera(this.intro.raw)
+      if (cam >= LATE_FIT_CAM) {
+        this.intro.fitAfter = goal
+        this.invalidate()
+        return
+      }
+      // 지금 카메라 자리에서 새 목표로 이어 가게 (한 프레임에 튀지 않게)
+      // 첫 프레임 전이면 지금 자리는 전체 맞춤 기준 시작 자세 — 고른 노드로 맞춰도 판 전체가 보이는 데서 출발
+      this.intro.from = {
+        pose: {
+          target: this.target.clone(),
+          theta: this.theta,
+          phi: this.phi,
+          radius: this.radius,
+        },
+        cam,
+      }
+      this.intro.goal = goal
+      this.invalidate()
+      return
+    }
     if (animate) {
       // 여러 바퀴 돌린 뒤 초기화해도 가장 가까운 방향으로만 돌아오게
       const deltaTheta = Math.atan2(
@@ -728,6 +972,7 @@ export class LayeredScene {
 
   private disposePlanes() {
     this.planeMaterials.clear()
+    this.planeMeshes.clear()
     for (const child of [...this.planes.children]) {
       this.planes.remove(child)
       if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
@@ -764,18 +1009,20 @@ export class LayeredScene {
       border.position.y = LAYER_Y[id] - 1
       this.planes.add(border)
       this.planeMaterials.set(id, { fill: fillMaterial, border: borderMaterial })
+      this.planeMeshes.set(id, { fill, border })
     }
     this.applyPlaneOpacities()
     geometry.dispose()
   }
 
-  private updateEdges() {
+  private updateEdges(progress = 1) {
     const at = (id: string) => this.current.get(id)
-    for (const batch of Object.values(this.batches)) batch.update(at)
+    for (const batch of Object.values(this.batches)) batch.update(at, progress)
   }
 
   private onPointerDown = (event: PointerEvent) => {
     if (event.button > 2) return
+    this.finishIntro()
     const mode = event.button === 0 && !event.shiftKey ? 'rotate' : 'pan'
     this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId, mode }
     this.view = null
@@ -786,22 +1033,36 @@ export class LayeredScene {
     this.swallowClick = false
     const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     const id = el?.getAttribute(LAYER_NODE_ATTR)
-    const point = id ? this.current.get(id) : undefined
-    if (!id || !point) return
+    if (!el || !id || !this.current.has(id)) return
+    const interrupted = this.intro !== null
+    if (this.intro) {
+      // 입장 중에 눌렀으면 카드가 최종 자리로 옮겨 가도 뗄 때 click이 이 카드로 오게 포인터를 잡아 둠
+      if (event.button === 0) el.setPointerCapture(event.pointerId)
+      this.finishIntro()
+      // 끌기 시작점을 최종 카메라 기준으로 재야 첫 이동에서 카드가 튀지 않음
+      this.updateCamera()
+    }
     // 카드 위에서도 오른쪽 · 가운데 · Shift+왼쪽 끌기는 화면 이동으로 처리
     if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
       this.onPointerDown(event)
       return
     }
     if (event.button !== 0) return
+    const point = this.current.get(id)!
     const start = this.hitLayer(event.clientX, event.clientY, point.y)
+    // 입장을 끊고 잡았으면 카드가 이미 최종 자리로 옮겨 가서, 끌기 시작부터 카드 가운데를 포인터에 맞춤
+    const grab = interrupted
+      ? { x: 0, z: 0 }
+      : start
+        ? { x: point.x - start.x, z: point.z - start.z }
+        : null
     this.nodeDrag = {
       id,
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       moved: 0,
-      grab: start ? { x: point.x - start.x, z: point.z - start.z } : null,
+      grab,
     }
     this.view = null
   }
@@ -928,6 +1189,7 @@ export class LayeredScene {
 
   private onWheel = (event: WheelEvent) => {
     event.preventDefault()
+    this.finishIntro()
     this.view = null
     this.radius = THREE.MathUtils.clamp(
       this.radius * Math.exp(event.deltaY * 0.0012),
@@ -952,6 +1214,12 @@ export class LayeredScene {
     let cameraMoving = false
     let nodesMoving = false
 
+    if (this.intro) {
+      const raw = Math.min(1, (performance.now() - this.intro.start) / INTRO_DURATION_MS)
+      if (raw >= 1) this.finishIntro(true)
+      else this.applyIntro(raw)
+    }
+
     if (this.view) {
       const v = this.view
       this.target.lerp(v.target, 0.14)
@@ -973,7 +1241,7 @@ export class LayeredScene {
       }
     }
 
-    for (const [id, p] of this.current) {
+    for (const [id, p] of this.intro ? [] : this.current) {
       const g = this.goal.get(id)
       if (!g) continue
       const dx = g.x - p.x
@@ -989,6 +1257,14 @@ export class LayeredScene {
     if (!cameraMoving && !nodesMoving && !this.dirty) return
     this.dirty = false
 
+    this.updateCamera()
+    this.renderer.render(this.scene, this.camera)
+    this.placeOverlay()
+    if (this.view || nodesMoving || this.intro) this.scheduleFrame()
+  }
+
+  /** 카메라를 지금 target · theta · phi · radius 자리로 옮김 */
+  private updateCamera() {
     this.camera.position.set(
       this.target.x + this.radius * Math.sin(this.phi) * Math.cos(this.theta),
       this.target.y + this.radius * Math.cos(this.phi),
@@ -996,9 +1272,6 @@ export class LayeredScene {
     )
     this.camera.lookAt(this.target)
     this.camera.updateMatrixWorld()
-    this.renderer.render(this.scene, this.camera)
-    this.placeOverlay()
-    if (this.view || nodesMoving) this.scheduleFrame()
   }
 
   /** 카드 · 층 이름표 · 말풍선을 화면 좌표로 옮김 (가까운 것은 크고 또렷하게) */
@@ -1048,8 +1321,11 @@ export class LayeredScene {
       const entry = this.nodeElCache[i]!
       const p = this.current.get(entry.id)
       if (!p) continue
+      const layer = this.intro ? this.layerById.get(entry.id) : undefined
+      const introAlpha = this.intro ? ((layer && this.introNodeAlpha.get(layer)) ?? 1) : 1
       const s = project(p)
-      if (s.behind) {
+      // 입장 중 아직 안 보이는 카드는 숨겨서 빈 곳을 눌렀을 때 카드가 눌리지 않게
+      if (s.behind || introAlpha < 0.01) {
         if (entry.lastVisible !== false) {
           entry.lastVisible = false
           entry.el.style.visibility = 'hidden'
@@ -1070,6 +1346,7 @@ export class LayeredScene {
         entry.el.style.visibility = 'visible'
       }
       entry.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
+      if (this.intro) entry.el.style.opacity = introAlpha.toFixed(2)
       const lift = isHovered && entry.lift < 2400 ? 2400 : entry.lift
       const nextZ = String(Math.round(s.depth * 1000) + lift)
       if (entry.lastZIndex !== nextZ) {
@@ -1090,12 +1367,27 @@ export class LayeredScene {
     }[] = []
     for (let idx = 0; idx < this.labelElCache.length; idx++) {
       const { el, id, width, height } = this.labelElCache[idx]!
+      // 입장 도중에는 갈라지는 판 높이 · 크기를 따라가고 판과 함께 나타남
+      const layerY = this.introLayerY.get(id) ?? LAYER_Y[id]
+      const mesh = this.intro ? this.planeMeshes.get(id) : undefined
+      const grow = mesh?.fill.scale.x ?? 1
+      if (this.intro) {
+        const alpha = this.introLabelAlpha.get(id) ?? 1
+        // 아직 안 보이는 이름표는 숨기고 겹침 보정에서도 빼서 먼저 나온 이름표를 밀지 않게
+        if (alpha < 0.01) {
+          el.style.visibility = 'hidden'
+          continue
+        }
+        el.style.opacity = alpha.toFixed(2)
+      }
       const corners = [-1, 1].flatMap((sx) =>
-        [-1, 1].map((sz) => project({ x: sx * this.half.x, y: LAYER_Y[id], z: sz * this.half.z })),
+        [-1, 1].map((sz) =>
+          project({ x: sx * this.half.x * grow, y: layerY, z: sz * this.half.z * grow }),
+        ),
       )
       const left =
         corners.filter((c) => !c.behind).sort((a, b) => a.x - b.x)[0] ??
-        project({ x: 0, y: LAYER_Y[id], z: 0 })
+        project({ x: 0, y: layerY, z: 0 })
       const minX = Math.max(width + 16, this.insets.left + width + 12)
       const maxX = Math.max(minX, w - this.insets.right - 16)
       const minY = this.insets.top + height / 2 + 4
@@ -1147,7 +1439,8 @@ export class LayeredScene {
 
     if (this.collapse) {
       const p = this.current.get(this.collapse.id)
-      if (p && this.nodeElById.has(this.collapse.id)) {
+      // 붙은 카드가 아직 안 보이면(입장 중) 같이 숨김
+      if (p && this.nodeElById.get(this.collapse.id)?.style.visibility === 'visible') {
         const s = project(p)
         const scale = this.chipScale(
           s.depth,
@@ -1168,7 +1461,7 @@ export class LayeredScene {
 
     if (this.tooltip) {
       const p = this.current.get(this.tooltip.id)
-      if (p && this.nodeElById.has(this.tooltip.id)) {
+      if (p && this.nodeElById.get(this.tooltip.id)?.style.visibility === 'visible') {
         const s = project(p)
         const top = s.y - this.tooltipCardHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
