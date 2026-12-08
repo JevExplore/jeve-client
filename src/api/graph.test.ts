@@ -229,6 +229,29 @@ describe('graph api client', () => {
     expect(detail.history[1].inHouse).toBe(false)
   })
 
+  it('keeps the RDS usage order separate from the full skill list', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: {
+        isSuccess: true,
+        code: 'COMMON200',
+        message: '성공',
+        result: {
+          personId: 'V0067',
+          currentTeam: '플랫폼개발팀',
+          topUsedSkills: ['React', 'Kafka', 'Vue.js', 'Elasticsearch', 'GitLab', 'Redis'],
+          primaryDomain: { name: '유통/물류/서비스', projectCount: 10 },
+          skills: ['Java', 'React'],
+        },
+      },
+    })
+
+    const detail = await getPersonDetail('V0067')
+    expect(detail.team).toBe('플랫폼개발팀')
+    expect(detail.topUsedSkills).toEqual(['React', 'Kafka', 'Vue.js', 'Elasticsearch', 'GitLab'])
+    expect(detail.primaryDomain).toEqual({ name: '유통/물류/서비스', projectCount: 10 })
+    expect(detail.skills).toEqual(['Java', 'React'])
+  })
+
   it('keeps graph history when optional profile fields are unavailable', async () => {
     mockGet.mockResolvedValueOnce({
       data: {
@@ -249,6 +272,9 @@ describe('graph api client', () => {
     const detail = await getPersonDetail('V0067')
     expect(detail.history.map(({ name }) => name)).toEqual(['기존 프로젝트'])
     expect(detail.summary).toBeNull()
+    expect(detail.team).toBeUndefined()
+    expect(detail.topUsedSkills).toEqual([])
+    expect(detail.primaryDomain).toBeNull()
     expect(detail.certificates).toEqual(['SQLD', '정보처리기사'])
     expect(detail.certifications).toHaveLength(2)
     expect(detail.expertActivities).toBeNull()
