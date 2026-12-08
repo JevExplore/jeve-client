@@ -126,7 +126,7 @@ describe('graph feature utilities', () => {
     expect(result?.resultPersonIds).toEqual(['V0067'])
   })
 
-  it('marks person answers (find · top_n) only, not tables', () => {
+  it('marks person answers (find · top_n · no shape) only, not tables', () => {
     const base = {
       status: 'ready' as const,
       sessionId: 'sess-shape',
@@ -137,6 +137,8 @@ describe('graph feature utilities', () => {
     }
     expect(toGraphSearchResult({ ...base, shape: { type: 'find' } })?.personAnswer).toBe(true)
     expect(toGraphSearchResult({ ...base, shape: { type: 'top_n' } })?.personAnswer).toBe(true)
+    // shape가 없으면 find로 봄
+    expect(toGraphSearchResult(base)?.personAnswer).toBe(true)
     // 표 결과는 질문 기록 요약을 결과 인물 수로 덮지 않음
     expect(
       toGraphSearchResult({ ...base, shape: { type: 'table', kind: 'project' } })?.personAnswer,

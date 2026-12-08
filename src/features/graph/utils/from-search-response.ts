@@ -98,7 +98,8 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     notes: response.notes ?? [],
     people,
     resultPersonIds,
-    personAnswer: shapeType === 'find' || shapeType === 'top_n',
+    // shape가 없으면 find로 봄 (LiveSearchResultView 요약과 같은 규칙)
+    personAnswer: shapeType === undefined || shapeType === 'find' || shapeType === 'top_n',
     graph: parsedGraph.data,
   })
   return parsedResult.success ? parsedResult.data : null
