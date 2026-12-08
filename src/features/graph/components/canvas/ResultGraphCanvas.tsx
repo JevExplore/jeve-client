@@ -50,8 +50,10 @@ interface ResultGraphCanvasProps {
   tidyKey: number
   /** 2.5D 층 집중 보기 켜짐 · 꺼짐 알림 ('처음으로' 버튼 활성 기준용) */
   onLayerFocusChange?: (focused: boolean) => void
-  /** 필터에 맞는 결과 인물 (말풍선 내용) */
+  /** 결과 인물 (말풍선 내용 · 상세를 열 수 있는 사람) */
   people: Person[]
+  /** 필터로 숨긴 사람을 뺀 결과 인물 수 (머리 배지와 같은 값, 그래프 설명 문구에 씀) */
+  shownCount: number
   businessName: string
   /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
@@ -78,6 +80,7 @@ export default function ResultGraphCanvas({
   tidyKey,
   onLayerFocusChange,
   people,
+  shownCount,
   businessName,
   onOpenDetail,
 }: ResultGraphCanvasProps) {
@@ -153,7 +156,7 @@ export default function ResultGraphCanvas({
     insets,
     fitKey: explorer.fitKey,
     tidyKey,
-    'aria-label': `결과 인물 ${people.length}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요.`,
+    'aria-label': `결과 인물 ${shownCount}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요.`,
     renderTooltip: (id: string) => {
       const person = people.find((p) => p.id === id)
       return (

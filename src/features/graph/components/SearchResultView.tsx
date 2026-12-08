@@ -297,6 +297,7 @@ export default function SearchResultView({
               tidyKey={tidyKey}
               onLayerFocusChange={setLayerFocused}
               people={people}
+              shownCount={shownPeople.length}
               businessName={businessName}
               onOpenDetail={openDetail}
             />
