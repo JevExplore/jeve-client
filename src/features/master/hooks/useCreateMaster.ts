@@ -2,8 +2,14 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 
 import { addDictionaryAlias } from '@/api/dictionary'
 import { createMaster, type MasterCreateBody, type MasterCreated } from '@/api/masters'
-import { dashboardQueries, dictionaryQueries, masterQueries } from '@/api/query-keys'
-import { getApiErrorMessage } from '@/api/response'
+import {
+  clearDeniedMasters,
+  dashboardQueries,
+  dictionaryQueries,
+  isDenied,
+  masterQueries,
+} from '@/api/query-keys'
+import { getApiErrorMessage, isRequestTimeout } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useAuthStore } from '@/common/stores/auth-store'
 
@@ -54,15 +60,28 @@ export function useCreateMaster() {
           try {
             await addDictionaryAlias({ type: body.type, code: created.code, alias: firstAlias })
           } catch (error) {
-            aliasError = `${created.code}는 만들었는데 첫 별칭은 넣지 못했어요. ${
-              getApiErrorMessage(error) ?? '별칭 사전에서 다시 넣어 주세요.'
-            }`
+            if (isCurrentSession(sessionVersion) && isDenied(error)) {
+              await clearDeniedMasters(queryClient, session)
+            }
+            aliasError = isRequestTimeout(error)
+              ? `${created.code}를 추가했어요. 첫 별칭의 등록 여부는 별칭 사전에서 확인해 주세요.`
+              : `${created.code}는 만들었는데 첫 별칭은 넣지 못했어요. ${
+                  getApiErrorMessage(error) ?? '별칭 사전에서 다시 넣어 주세요.'
+                }`
           }
         }
       }
       return { created, aliasError }
     },
-    onSuccess: async (_, { body }) => {
+    onError: (error, { sessionVersion }) => {
+      if (!isCurrentSession(sessionVersion)) return
+      if (isDenied(error)) return clearDeniedMasters(queryClient, session)
+      if (isRequestTimeout(error)) {
+        void queryClient.invalidateQueries({ queryKey: masterQueries.all(session) })
+      }
+    },
+    onSuccess: async (_, { body, sessionVersion }) => {
+      if (!isCurrentSession(sessionVersion)) return
       // 생성 전부터 진행 중이던 선택지 조회 결과가 새 항목을 빠뜨린 채 캐시에 남지 않게 한다.
       if (body.type === 'client' || body.type === 'tech') {
         const selection = {

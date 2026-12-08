@@ -94,14 +94,14 @@ export const reviewQueries = {
  * 마스터 조회(목록 · 선택지)가 권한 거부를 받으면 같은 세션의 다른 마스터 캐시도 즉시 비움.
  * 진행 중인 요청은 취소하고, 열려 있는 표·선택지(active)는 null로 바꿔 예전 행이 남지 않게,
  * 비활성(inactive) 캐시는 지워서 다른 탭으로 이동해도 예전 데이터가 보이지 않게 함.
- * 지금 쿼리는 return null로 저장해야 해서 제외함.
+ * 조회에서 호출하면 자신은 null을 반환하므로 제외하고, 쓰기에서 호출하면 모두 비움.
  */
-async function clearDeniedMasters(
+export async function clearDeniedMasters(
   client: QueryClient,
   session: QuerySession,
-  queryKey: readonly unknown[],
+  queryKey?: readonly unknown[],
 ) {
-  const current = hashKey(queryKey)
+  const current = queryKey ? hashKey(queryKey) : undefined
   const otherMasters = {
     queryKey: masterQueries.all(session),
     predicate: (query: { queryHash: string }) => query.queryHash !== current,

@@ -246,7 +246,11 @@ function PickerBody({
           {requestLabel}
         </button>
         {masterType !== 'role' && (
-          <Button variant="secondary" onClick={() => setCreating(true)}>
+          <Button
+            variant="secondary"
+            disabled={list.data === null}
+            onClick={() => setCreating(true)}
+          >
             <Icon name="plus" size={16} />새 {label} 만들기
           </Button>
         )}

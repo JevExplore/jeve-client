@@ -39,7 +39,7 @@ export default function MasterPage() {
         query={master.query}
         onQueryChange={master.setQuery}
         onAdd={
-          isCreatable(tab)
+          isCreatable(tab) && !master.isDenied
             ? () => {
                 setNotice(null)
                 setAdding(true)

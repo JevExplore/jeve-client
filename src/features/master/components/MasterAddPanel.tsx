@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { masterQueries } from '@/api/query-keys'
 import type { CreatableMasterType, MasterConflict, MasterCreated } from '@/api/masters'
 import { getMasterConflict } from '@/api/masters'
-import { getApiErrorMessage } from '@/api/response'
+import { getApiErrorMessage, isRequestTimeout } from '@/api/response'
 import { Button, Icon, SelectField, TextField } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
@@ -15,6 +15,12 @@ import { subjectParticle } from '@/common/utils/korean'
 import { useCreateMaster } from '../hooks/useCreateMaster'
 import { HAS_ALIASES, MASTER_TYPE_LABEL } from '../types'
 
+const NAME_LIMIT: Record<CreatableMasterType, number> = {
+  client: 200,
+  project: 300,
+  tech: 100,
+  program: 300,
+}
 const PROGRAM_TYPES = ['단계형', '일반', '연도별 운영', '연도별 용역', '대형']
 
 interface MasterAddPanelProps {
@@ -51,6 +57,7 @@ export default function MasterAddPanel({
 }: MasterAddPanelProps) {
   const label = MASTER_TYPE_LABEL[type]
   const create = useCreateMaster()
+  const queryClient = useQueryClient()
 
   const [name, setName] = useState(initialName)
   const [displayName, setDisplayName] = useState(initialName)
@@ -103,9 +110,12 @@ export default function MasterAddPanel({
     setDomainId('')
   }
 
+  const normalizedName = name.trim().normalize('NFC')
+  const nameLimit = NAME_LIMIT[type]
+  const nameTooLong = [...normalizedName].length > nameLimit
   const periodInvalid = Boolean(contractStart && contractEnd && contractStart > contractEnd)
   const filled = (() => {
-    if (!name.trim()) return false
+    if (!normalizedName || nameTooLong) return false
     if (needsClient && !clients.some((entry) => entry.code === clientId)) return false
     if (needsDomain && !domains.some((entry) => entry.code === selectedDomainId)) return false
     switch (type) {
@@ -128,18 +138,24 @@ export default function MasterAddPanel({
       ? `이미 ${conflict.code} ${conflict.name}${subjectParticle(conflict.name)} 있어요${
           conflict.matchedBy === 'alias' ? ' (별칭 사전에 같은 표기가 있음)' : ''
         }.`
-      : (getApiErrorMessage(create.error) ?? `${label} 추가에 실패했어요. 다시 시도해 주세요.`)
+      : isRequestTimeout(create.error)
+        ? '등록 여부를 확인하지 못했어요. 다시 추가하기 전에 목록에서 이름을 확인해 주세요.'
+        : (getApiErrorMessage(create.error) ?? `${label} 추가에 실패했어요. 다시 시도해 주세요.`)
     : null
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!filled || create.isPending) return
+    if (
+      !filled ||
+      queryClient.isMutating({ mutationKey: masterQueries.create(session), exact: true })
+    )
+      return
     const optional = (value: string) => value.trim() || undefined
     create.mutate(
       {
         body: {
           type,
-          name: name.trim(),
+          name: normalizedName,
           ...(type === 'client' && {
             displayName: displayName.trim(),
             abbr: optional(abbr),
@@ -206,7 +222,7 @@ export default function MasterAddPanel({
           label={type === 'client' ? '정식 이름' : '이름'}
           leadingIcon="pencil"
           placeholder={type === 'client' ? '공시된 회사 이름' : `${label} 이름을 입력하세요`}
-          maxLength={type === 'client' ? 200 : type === 'tech' ? 100 : 300}
+          errorText={nameTooLong ? `이름을 ${nameLimit}자 이내로 줄여 주세요.` : undefined}
           value={name}
           onChange={(event) => setName(event.target.value)}
           data-autofocus

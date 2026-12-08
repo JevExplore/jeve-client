@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError } from 'axios'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -115,6 +116,98 @@ it('고객사 목록 실패 후 재시도해 다음 페이지 고객사로 사�
     })
     expect(addDictionaryAlias).not.toHaveBeenCalled()
     expect(getMasters).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+    client.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('원천 표기 길이를 검사하고, 중복 제출을 막으며, 시간 초과는 등록 여부 미확인으로 안내한다', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const created = {
+    type: 'tech' as const,
+    code: 'S0002',
+    name: '유효한 이름',
+    category: '언어',
+    aliasCount: 0,
+    changeId: 'change-2',
+  }
+  vi.mocked(createMaster)
+    .mockReset()
+    .mockRejectedValueOnce(new AxiosError('timeout', 'ECONNABORTED'))
+    .mockResolvedValue(created)
+  vi.mocked(getMasters)
+    .mockReset()
+    .mockResolvedValue({
+      entries: [{ ...created, code: 'S0001', name: '기존 기술' }],
+      total: 1,
+      counts: {},
+      page: 0,
+      size: 200,
+    })
+  const onCreated = vi.fn()
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(MasterAddPanel, {
+            type: 'tech',
+            initialName: '가'.repeat(101),
+            onClose: vi.fn(),
+            onCreated,
+          }),
+        ),
+      ),
+    )
+    const name = container.querySelector<HTMLInputElement>('input[data-autofocus]')!
+    const category = container.querySelector('select')!
+    await vi.waitFor(() => expect(category.querySelector('option[value="언어"]')).not.toBeNull())
+    act(() => {
+      category.value = '언어'
+      category.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const submit = container.querySelector<HTMLButtonElement>('button[type=submit]')!
+    expect(submit.disabled).toBe(true)
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    expect(container.textContent).toContain('이름을 100자 이내로 줄여 주세요.')
+    await act(async () => name.form!.requestSubmit())
+    expect(createMaster).not.toHaveBeenCalled()
+
+    // 서버의 이름 한도는 코드 포인트 기준. UTF-16에서 두 칸인 글자도 한 글자로 셈.
+    const validName = '🙂'.repeat(100)
+    act(() => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setValue.call(name, validName)
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(name.hasAttribute('aria-invalid')).toBe(false)
+    expect(submit.disabled).toBe(false)
+    await act(async () => {
+      name.form!.requestSubmit()
+      name.form!.requestSubmit()
+    })
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain('등록 여부를 확인하지 못했어요.'),
+    )
+    expect(createMaster).toHaveBeenCalledOnce()
+    expect(onCreated).not.toHaveBeenCalled()
+
+    await act(async () => submit.click())
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(created, null))
+    expect(createMaster).toHaveBeenCalledTimes(2)
+    expect(createMaster).toHaveBeenLastCalledWith({
+      type: 'tech',
+      name: validName,
+      category: '언어',
+    })
   } finally {
     act(() => root.unmount())
     container.remove()

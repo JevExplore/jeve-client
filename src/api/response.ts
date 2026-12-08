@@ -30,3 +30,8 @@ export function getApiErrorCode(error: unknown) {
   const parsed = apiErrorSchema.safeParse(error.response?.data)
   return parsed.success ? parsed.data.code : undefined
 }
+
+/** 서버 응답을 기다리다 요청 제한 시간이 지났는지 확인 */
+export function isRequestTimeout(error: unknown) {
+  return isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+}

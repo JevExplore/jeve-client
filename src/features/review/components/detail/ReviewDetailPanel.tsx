@@ -72,6 +72,7 @@ export default function ReviewDetailPanel({
   const [picked, setPicked] = useState<Record<number, PickedMaster>>({})
   /** 마스터 고르기를 연 조각 번호 */
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
+  if (!active && pickerIndex !== null) setPickerIndex(null)
   /** 고르기 창에서 새 마스터를 만들었는데 첫 별칭을 못 넣었을 때 안내 (창이 닫혀도 남게) */
   const [pickNotices, setPickNotices] = useState<Record<string, string>>({})
   const shownItem = withPicked(item, picked)
@@ -109,7 +110,7 @@ export default function ReviewDetailPanel({
 
   /** 마스터 고르기에서 고름. Jev 후보에 이미 있는 코드면 그 후보를 고른 것으로 */
   const pickMaster = (master: PickedMaster, aliasError?: string | null) => {
-    if (pickerIndex === null) return
+    if (!active || pickerIndex === null) return
     const index = pickerIndex
     setPickerIndex(null)
     if (aliasError) setPickNotices((previous) => ({ ...previous, [master.code]: aliasError }))
@@ -125,7 +126,7 @@ export default function ReviewDetailPanel({
    * 역할·기술은 다른 조각도 골라야 해서 그 조각만 '목록에 없음'으로 (제출 버튼이 수정 요청으로 바뀜)
    */
   const requestChangesFromPicker = () => {
-    if (pickerIndex === null) return
+    if (!active || pickerIndex === null) return
     const index = pickerIndex
     setPickerIndex(null)
     dropPicked(index)
@@ -266,7 +267,7 @@ export default function ReviewDetailPanel({
 
         {item.pickFromMaster && (
           <MasterPickerDialog
-            open={pickerIndex !== null}
+            open={active && pickerIndex !== null}
             masterType={PICKER_TYPE[item.type]}
             source={pieceMode ? (item.pieces[pickerIndex ?? 0]?.text ?? '') : item.source}
             context={[item.person, item.context].filter(Boolean).join(' · ')}
