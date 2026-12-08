@@ -97,9 +97,9 @@ export default function GraphCanvas({
     controller?.sync(nodes, edges, mode)
   }, [controller, nodes, edges, mode])
 
-  // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있으면 배치가 끝난 뒤에 한 번 더 맞춤)
+  // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있어 배치 중이면 배치가 끝날 때 한 번만 맞춤)
   useLayoutEffect(() => {
-    if (fitKey > 0) controller?.fit()
+    if (fitKey > 0) controller?.requestFit()
   }, [controller, fitKey])
 
   // 정렬 버튼 — 지금 보이는 노드를 처음부터 다시 배치

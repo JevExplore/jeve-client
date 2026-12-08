@@ -86,6 +86,10 @@ export class GraphController {
   private userMoved = false
 
   private layout: Layouts | null = null
+  /** 배치 중이면 시작 시각 (끝나면 layoutstop에서 직접 맞추므로 그 사이 맞춤 요청은 건너뜀). 아니면 0 */
+  private layoutStartedAt = 0
+  /** 마지막으로 화면을 맞춘 시각 — 같은 렌더에서 sync와 fitKey가 연달아 맞추지 않게 */
+  private lastFitAt = 0
   /** 늦게 끝난 옛 배치(ELK 계산)를 버리기 위한 번호 */
   private layoutToken = 0
   /** 지금 움직이는 배치가 카드를 놓을 자리 — 움직이는 도중 돌아온 카드는 이 자리 기준으로 비켜 놓음. 다 놓이면 비움 */
@@ -350,8 +354,21 @@ export class GraphController {
     cy.minZoom(Math.min(OVERVIEW_ZOOM, viewport.zoom))
     cy.stop(true)
     this.userMoved = false
+    this.lastFitAt = performance.now()
     if (animate) cy.animate(viewport, { duration: 300 })
     else cy.viewport(viewport)
+  }
+
+  /**
+   * 화면 맞춤 요청 (질의 · 펼치기 · 노드 고르기) — 배치가 진행 중이면 끝날 때 맞추므로 건너뛰고,
+   * 방금 sync에서 맞췄으면 다시 맞추지 않음 (배치 도중 한 번, 끝나고 또 한 번 카메라가 튀지 않게)
+   */
+  requestFit() {
+    const now = performance.now()
+    // 배치가 끝나지 않고 멈춘 경우(오류 등)에도 맞춤이 영영 막히지 않게 3초가 지나면 그대로 맞춤
+    if (this.layoutStartedAt > 0 && now - this.layoutStartedAt < 3000) return
+    if (now - this.lastFitAt < 50) return
+    this.fit()
   }
 
   /** 지금 보이는 노드를 처음부터 다시 배치 (끌거나 여러 번 펼쳐서 흐트러졌을 때) */
@@ -484,6 +501,7 @@ export class GraphController {
     cy.stop(true)
     const token = ++this.layoutToken
     if (cy.nodes().empty()) return
+    this.layoutStartedAt = performance.now()
 
     const animate = this.laidOut
     const run = (layout: Layouts) => {
@@ -491,6 +509,7 @@ export class GraphController {
       // 배치가 끝나면 직접 화면을 맞춤 (정렬 버튼이면 고른 노드가 있어도 전체를 한눈에 맞춤)
       layout.one('layoutstop', () => {
         if (this.layout !== layout) return
+        this.layoutStartedAt = 0
         this.layoutTargets = null
         // 움직이는 도중 필터로 카드가 빠지면 열 제목을 그때 좌표로 맞췄을 수 있어서, 다 놓인 자리로 한 번 더
         if (this.hasColumns) {
