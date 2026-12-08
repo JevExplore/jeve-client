@@ -71,9 +71,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
       {activeTab === 'skills' && (
         <div className="flex flex-col gap-5 py-1">
           <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              보유 기술 ({detail.skills.length})
-            </h3>
+            <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
             {detail.skills.length > 0 ? (
               <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
                 {detail.skills.map((skill) => (
@@ -91,9 +89,7 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
           </section>
 
           <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              주요 고객사 ({detail.clients.length})
-            </h3>
+            <h3 className="text-body-medium text-primary">주요 고객사 ({detail.clients.length})</h3>
             {detail.clients.length > 0 ? (
               <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
                 {detail.clients.map((client) => (
