@@ -1232,8 +1232,11 @@ export class LayeredScene {
       const entry = this.nodeElCache[i]!
       const p = this.current.get(entry.id)
       if (!p) continue
+      const layer = this.intro ? this.layerById.get(entry.id) : undefined
+      const introAlpha = this.intro ? ((layer && this.introNodeAlpha.get(layer)) ?? 1) : 1
       const s = project(p)
-      if (s.behind) {
+      // 입장 중 아직 안 보이는 카드는 숨겨서 빈 곳을 눌렀을 때 카드가 눌리지 않게
+      if (s.behind || introAlpha < 0.01) {
         if (entry.lastVisible !== false) {
           entry.lastVisible = false
           entry.el.style.visibility = 'hidden'
@@ -1254,11 +1257,7 @@ export class LayeredScene {
         entry.el.style.visibility = 'visible'
       }
       entry.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
-      if (this.intro) {
-        const layer = this.layerById.get(entry.id)
-        const alpha = (layer && this.introNodeAlpha.get(layer)) ?? 1
-        entry.el.style.opacity = alpha.toFixed(2)
-      }
+      if (this.intro) entry.el.style.opacity = introAlpha.toFixed(2)
       const lift = isHovered && entry.lift < 2400 ? 2400 : entry.lift
       const nextZ = String(Math.round(s.depth * 1000) + lift)
       if (entry.lastZIndex !== nextZ) {
@@ -1283,7 +1282,15 @@ export class LayeredScene {
       const layerY = this.introLayerY.get(id) ?? LAYER_Y[id]
       const mesh = this.intro ? this.planeMeshes.get(id) : undefined
       const grow = mesh?.fill.scale.x ?? 1
-      if (this.intro) el.style.opacity = (this.introLabelAlpha.get(id) ?? 1).toFixed(2)
+      if (this.intro) {
+        const alpha = this.introLabelAlpha.get(id) ?? 1
+        // 아직 안 보이는 이름표는 숨기고 겹침 보정에서도 빼서 먼저 나온 이름표를 밀지 않게
+        if (alpha < 0.01) {
+          el.style.visibility = 'hidden'
+          continue
+        }
+        el.style.opacity = alpha.toFixed(2)
+      }
       const corners = [-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) =>
           project({ x: sx * this.half.x * grow, y: layerY, z: sz * this.half.z * grow }),
