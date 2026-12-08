@@ -964,6 +964,7 @@ export class LayeredScene {
     const el = (event.target as HTMLElement).closest<HTMLElement>(`[${LAYER_NODE_ATTR}]`)
     const id = el?.getAttribute(LAYER_NODE_ATTR)
     if (!el || !id || !this.current.has(id)) return
+    const interrupted = this.intro !== null
     if (this.intro) {
       // 입장 중에 눌렀으면 카드가 최종 자리로 옮겨 가도 뗄 때 click이 이 카드로 오게 포인터를 잡아 둠
       if (event.button === 0) el.setPointerCapture(event.pointerId)
@@ -979,13 +980,19 @@ export class LayeredScene {
     if (event.button !== 0) return
     const point = this.current.get(id)!
     const start = this.hitLayer(event.clientX, event.clientY, point.y)
+    // 입장을 끊고 잡았으면 카드가 이미 최종 자리로 옮겨 가서, 끌기 시작부터 카드 가운데를 포인터에 맞춤
+    const grab = interrupted
+      ? { x: 0, z: 0 }
+      : start
+        ? { x: point.x - start.x, z: point.z - start.z }
+        : null
     this.nodeDrag = {
       id,
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       moved: 0,
-      grab: start ? { x: point.x - start.x, z: point.z - start.z } : null,
+      grab,
     }
     this.view = null
   }
