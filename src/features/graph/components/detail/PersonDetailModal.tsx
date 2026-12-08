@@ -383,20 +383,22 @@ export default function PersonDetailModal({
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
-      bodyClassName="relative flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col px-4 pt-5 pb-5 sm:px-7 sm:pt-6 sm:pb-6"
+      bodyClassName="flex h-[min(44rem,calc(100dvh-2rem-2px))] flex-col px-4 pt-3 pb-5 sm:px-7 sm:pt-3.5 sm:pb-6"
     >
-      <p id={headId} className="sr-only">
-        프로필 상세정보
-      </p>
-      <button
-        type="button"
-        aria-label="닫기"
-        onClick={onClose}
-        data-autofocus
-        className="shadow-sm absolute top-3.5 right-3.5 z-20 flex size-9 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-4 sm:right-4"
-      >
-        <Icon name="x" />
-      </button>
+      <div className="flex shrink-0 items-center justify-end pb-2">
+        <p id={headId} className="sr-only">
+          프로필 상세정보
+        </p>
+        <button
+          type="button"
+          aria-label="닫기"
+          onClick={onClose}
+          data-autofocus
+          className="shadow-sm flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Icon name="x" />
+        </button>
+      </div>
 
       {state.status === 'ready' ? (
         <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
