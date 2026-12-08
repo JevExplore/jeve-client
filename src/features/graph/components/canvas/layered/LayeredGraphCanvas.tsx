@@ -302,11 +302,6 @@ export default function LayeredGraphCanvas({
             )}
           </AnimatePresence>
 
-          <p className="pointer-events-none absolute right-6 bottom-40 text-right text-caption text-placeholder select-none">
-            끌기 돌리기 · 오른쪽 끌기(Shift+끌기) 화면 옮기기 · 카드 끌기 자리 옮기기 · 층 누르기 그
-            층만 보기 · 휠 당기기
-          </p>
-
           <ZoomControls
             onZoomIn={() => scene.zoomBy(1)}
             onZoomOut={() => scene.zoomBy(-1)}
