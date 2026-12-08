@@ -429,8 +429,8 @@ export function useGraphExplorer(
     }),
     /** 마지막 그래프 요청 실패 문구 (세션 만료 등 화면에도 표시할 오류) */
     failedMessage: state.last.type === 'failed' ? state.last.message : null,
-    /** 후속 질문 답이 없거나(empty) 있는데 필터로 전부 가려짐(filtered) — 그래프 위에 짧게 알림 */
-    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }),
+    /** 후속 질문 답이 없거나(empty) 필터로 전부 가려짐(filtered) · 결과 인물이 전부 가려짐(results-filtered) — 그래프 위에 짧게 알림 */
+    queryNotice: queryNotice(query, { hidden: hiddenNodes, dimmed: filterDimmed }, [...resultIds]),
     /** 펼치기 모드에서 더 펼칠 연결이 없을 때 짧게 띄우는 안내 */
     expandNotice,
     /** 지금 강조 중인 질의 */
