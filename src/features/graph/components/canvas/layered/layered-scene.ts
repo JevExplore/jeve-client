@@ -480,6 +480,8 @@ export class LayeredScene {
   setFocusedLayer(layer: LayerId | null) {
     if (layer === this.focusedLayer) return
     this.focusedLayer = layer
+    // 집중한 층 이름표에 ×가 붙어 폭이 바뀌고, 흐려진 층 카드는 호버가 풀려서 다시 잼
+    this.domDirty = true
     this.applyPlaneOpacities()
     this.applyEdgeStyles()
     this.updateEdges()
