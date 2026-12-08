@@ -1406,7 +1406,8 @@ export class LayeredScene {
 
     if (this.collapse) {
       const p = this.current.get(this.collapse.id)
-      if (p && this.nodeElById.has(this.collapse.id)) {
+      // 붙은 카드가 아직 안 보이면(입장 중) 같이 숨김
+      if (p && this.nodeElById.get(this.collapse.id)?.style.visibility === 'visible') {
         const s = project(p)
         const scale = this.chipScale(
           s.depth,
@@ -1427,7 +1428,7 @@ export class LayeredScene {
 
     if (this.tooltip) {
       const p = this.current.get(this.tooltip.id)
-      if (p && this.nodeElById.has(this.tooltip.id)) {
+      if (p && this.nodeElById.get(this.tooltip.id)?.style.visibility === 'visible') {
         const s = project(p)
         const top = s.y - this.tooltipCardHeight / 2 - 10
         this.tooltip.el.style.visibility = s.behind ? 'hidden' : 'visible'
