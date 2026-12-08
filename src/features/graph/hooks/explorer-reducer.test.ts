@@ -107,26 +107,6 @@ describe('explorerReducer collapse', () => {
     })
   })
 
-  it('pick(reveal: false)는 뒤로가기 이력만 쌓고 revealVersion을 중복 증가시키지 않음', () => {
-    const initial = initialExplorerState(baseGraph)
-    const picked = explorerReducer(initial, {
-      type: 'pick',
-      id: 'PRJ-1',
-      reveal: false,
-      filter,
-    })
-    expect(picked.selectedId).toBe('PRJ-1')
-    expect(picked.back).toHaveLength(1)
-    expect(picked.revealVersion).toBe(initial.revealVersion)
-
-    const withNew = explorerReducer(picked, {
-      type: 'expanded',
-      id: 'PRJ-1',
-      neighbors: neighbors('PRJ-1', 'S1'),
-    })
-    expect(withNew.revealVersion).toBe(initial.revealVersion + 1)
-  })
-
   it('늦게 온 이웃 응답(expanded + snapshotFilter)은 지금 선택을 바꾸지 않고 뒤로 가기 이력만 남김', () => {
     const initial = initialExplorerState(baseGraph)
     const selectedOther = explorerReducer(initial, { type: 'select', id: 'S1', clearQuery: true })

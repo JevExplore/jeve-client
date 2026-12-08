@@ -467,24 +467,19 @@ export function useGraphExplorer(
       }
       queryTicketRef.current++
       queryGate.cancel()
-      // 접혀 있는 사업 단계가 로컬에 있으면 바로 펼침
+      // 접혀 있는 사업 단계가 로컬에 있는지 — 응답 뒤 한 번에 열어 화면 맞춤도 한 번만 (누를 때 열면 배치 · 응답에서 두 번 맞춤)
       const opensLocalPhases =
         state.nodes.get(id)?.kind === 'program' &&
         !state.opened.has(id) &&
         shown.edges.some((edge) => edge.type === 'IN_PROGRAM' && edge.target === id)
-      // 화면 맞춤은 응답 뒤 한 번만 (바로 맞추고 expanded에서 또 맞추면 2D 배치 애니메이션 중에 카메라가 튐)
-      if (opensLocalPhases) {
-        dispatch({ type: 'pick', id, filter, reveal: false })
-      } else {
-        dispatch({ type: 'select', id, clearQuery: true })
-      }
+      dispatch({ type: 'select', id, clearQuery: true })
       const pending = pendingNeighborsRef.current
       if (pending.has(id)) return
       const token = Symbol()
       pending.set(id, token)
       const isCurrent = () => pending.get(id) === token
       const name = state.nodes.get(id)?.name ?? ''
-      // 응답으로 expanded를 보내지 않았으면, 로컬로 연 사업 단계가 보이게 직접 한 번 맞춤
+      // 새 이웃으로 펼쳤는지 — 아니면(새 연결 없음 · 필터에 가려짐 · 실패) 로컬 사업 단계만 엶
       let expandedSent = false
       void request(
         queryClient.fetchQuery(graphQueries.neighbors(querySession, id)),
@@ -494,10 +489,13 @@ export function useGraphExplorer(
           const newEdges = neighbors.edges.filter((e) => !latest.state.visibleEdges.has(e.id))
           if (newNodes.length === 0 && newEdges.length === 0) {
             // 다른 노드에서 이미 펼쳐 둔 선이 이 노드에도 이어지면 이 노드의 펼침으로도 기록
-            // (안 하면 먼저 펼친 쪽을 접을 때 이쪽에서도 펼친 선까지 사라짐)
+            // (안 하면 먼저 펼친 쪽을 접을 때 이쪽에서도 펼친 선까지 사라짐). 이미 이 노드에 기록한 선은 다시 넣지 않음
+            const owned = new Set(latest.state.expansions.get(id)?.edgeIds ?? [])
             const sharedEdges = neighbors.edges.filter(
               (edge) =>
-                latest.state.visibleEdges.has(edge.id) && !latest.state.seedEdgeIds.has(edge.id),
+                latest.state.visibleEdges.has(edge.id) &&
+                !latest.state.seedEdgeIds.has(edge.id) &&
+                !owned.has(edge.id),
             )
             if (sharedEdges.length > 0) {
               const endpoints = new Set(sharedEdges.flatMap((e) => [e.source, e.target]))
@@ -541,12 +539,8 @@ export function useGraphExplorer(
             return
           }
           // 응답이 늦게 와도 그 사이 고른 다른 노드 · 후속 질문 강조를 되돌리지 않게 선택은 건드리지 않고 이력만 남김
-          dispatch({
-            type: 'expanded',
-            id,
-            neighbors,
-            snapshotFilter: opensLocalPhases ? undefined : latest.filter,
-          })
+          // (사업이면 expanded가 단계도 함께 엶)
+          dispatch({ type: 'expanded', id, neighbors, snapshotFilter: latest.filter })
           expandedSent = true
         },
         `${name}의 연결을 불러오지 못했어요.`,
@@ -554,8 +548,9 @@ export function useGraphExplorer(
       ).finally(() => {
         if (!isCurrent()) return
         pending.delete(id)
-        if (opensLocalPhases && !expandedSent && latestRef.current.state.selectedId === id) {
-          dispatch({ type: 'select', id, reveal: true })
+        const latest = latestRef.current
+        if (opensLocalPhases && !expandedSent && latest.state.selectedId === id) {
+          dispatch({ type: 'pick', id, filter: latest.filter })
         }
       })
     },

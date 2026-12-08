@@ -128,8 +128,7 @@ type ExplorerAction =
       filter?: GraphFilter
     }
   /** 그래프에서 노드를 누름 — 질의 강조를 끝내고 탐색으로 */
-  /** reveal: false면 직후 expanded에서 한 번만 화면 맞춤 */
-  | { type: 'pick'; id: string; reveal?: boolean; filter: GraphFilter }
+  | { type: 'pick'; id: string; filter: GraphFilter }
   /** 사람 묶음 카드를 눌러 펼침 */
   | { type: 'openCluster'; cluster: SelectedCluster; filter: GraphFilter }
   /** snapshotFilter: 주면 펼치기 전 그래프를 이 필터와 함께 뒤로 가기에 남김 (선택은 건드리지 않음) */
@@ -319,7 +318,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         selectedCluster: null,
         // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
         query: state.pathOnly ? state.query : null,
-        revealVersion: action.reveal === false ? state.revealVersion : state.revealVersion + 1,
+        revealVersion: state.revealVersion + 1,
         opened: openFor(state, action.id),
         back: pushBack(state, action.filter),
       }
