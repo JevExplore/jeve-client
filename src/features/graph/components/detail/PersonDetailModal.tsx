@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { type KeyboardEvent, useId, useRef, useState } from 'react'
 
 import { Dialog, Icon } from '@/common/components'
 
@@ -28,24 +28,58 @@ const TABS: { id: DetailTab; label: string }[] = [
 
 function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('history')
+  const tabsId = useId()
+  const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
+  const panelId = `${tabsId}-panel`
+
+  function handleTabKey(event: KeyboardEvent, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = (index + TABS.length - 1) % TABS.length
+        break
+      case 'ArrowRight':
+        nextIndex = (index + 1) % TABS.length
+        break
+      case 'Home':
+        nextIndex = 0
+        break
+      case 'End':
+        nextIndex = TABS.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const nextTab = TABS[nextIndex].id
+    setActiveTab(nextTab)
+    tabButtonsRef.current[nextTab]?.focus()
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <div
         role="tablist"
         aria-label="역량 프로필 상세 탭"
-        className="flex items-center gap-6 border-b border-divider"
+        className="flex items-center gap-6 overflow-x-auto border-b border-divider"
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, index) => {
           const active = activeTab === tab.id
           return (
             <button
               key={tab.id}
               type="button"
               role="tab"
+              id={`${tabsId}-${tab.id}`}
+              aria-controls={panelId}
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              ref={(button) => {
+                if (button) tabButtonsRef.current[tab.id] = button
+              }}
+              onKeyDown={(event) => handleTabKey(event, index)}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative pb-2.5 text-body-medium transition-colors ${
+              className={`relative shrink-0 pb-2.5 text-body-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${
                 active ? 'text-primary' : 'text-placeholder hover:text-secondary'
               }`}
             >
@@ -61,123 +95,123 @@ function PersonDetailTabs({ detail }: { detail: PersonDetail }) {
         })}
       </div>
 
-      {activeTab === 'history' && (
-        <ProjectHistorySection
-          businessProjects={detail.businessProjects}
-          history={detail.history}
-        />
-      )}
+      <div id={panelId} role="tabpanel" aria-labelledby={`${tabsId}-${activeTab}`} tabIndex={0}>
+        {activeTab === 'history' && (
+          <ProjectHistorySection
+            businessProjects={detail.businessProjects}
+            history={detail.history}
+          />
+        )}
 
-      {activeTab === 'skills' && (
-        <div className="flex flex-col gap-5 py-1">
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              보유 기술 ({detail.skills.length})
-            </h3>
-            {detail.skills.length > 0 ? (
-              <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
-                {detail.skills.map((skill) => (
-                  <li
-                    key={skill}
-                    className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
-                  >
-                    {skill}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
-            )}
-          </section>
+        {activeTab === 'skills' && (
+          <div className="flex flex-col gap-5 py-1">
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">보유 기술 ({detail.skills.length})</h3>
+              {detail.skills.length > 0 ? (
+                <ul aria-label="보유 기술" className="flex flex-wrap gap-2">
+                  {detail.skills.map((skill) => (
+                    <li
+                      key={skill}
+                      className="rounded-full bg-subtle px-3 py-1 text-small-medium text-secondary"
+                    >
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 보유 기술이 없어요.</p>
+              )}
+            </section>
 
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              주요 고객사 ({detail.clients.length})
-            </h3>
-            {detail.clients.length > 0 ? (
-              <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
-                {detail.clients.map((client) => (
-                  <li
-                    key={client}
-                    className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
-                  >
-                    {client}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
-            )}
-          </section>
-        </div>
-      )}
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">
+                주요 고객사 ({detail.clients.length})
+              </h3>
+              {detail.clients.length > 0 ? (
+                <ul aria-label="주요 고객사" className="flex flex-wrap gap-2">
+                  {detail.clients.map((client) => (
+                    <li
+                      key={client}
+                      className="rounded-full border border-divider px-3 py-1 text-small text-secondary"
+                    >
+                      {client}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 고객사 이력이 없어요.</p>
+              )}
+            </section>
+          </div>
+        )}
 
-      {activeTab === 'certs' && (
-        <div className="flex flex-col gap-5 py-1">
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              자격증 ({detail.certifications.length})
-            </h3>
-            {detail.certifications.length > 0 ? (
+        {activeTab === 'certs' && (
+          <div className="flex flex-col gap-5 py-1">
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">
+                자격증 ({detail.certifications.length})
+              </h3>
+              {detail.certifications.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {detail.certifications.map((cert, idx) => (
+                    <li
+                      key={`${cert.name}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
+                    >
+                      <span className="font-medium text-primary">{cert.name}</span>
+                      <span className="text-placeholder">
+                        {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 자격증 정보가 없어요.</p>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-2.5">
+              <h3 className="text-body-medium text-primary">
+                전문활동 ({detail.expertActivities.length})
+              </h3>
+              {detail.expertActivities.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {detail.expertActivities.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-small text-placeholder">등록된 전문활동이 없어요.</p>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'awards' && (
+          <div className="flex flex-col gap-2.5 py-1">
+            <h3 className="text-body-medium text-primary">포상 ({detail.awards.length})</h3>
+            {detail.awards.length > 0 ? (
               <ul className="flex flex-col gap-2">
-                {detail.certifications.map((cert, idx) => (
-                  <li
-                    key={`${cert.name}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider px-4 py-2.5 text-small"
-                  >
-                    <span className="font-medium text-primary">{cert.name}</span>
-                    <span className="text-placeholder">
-                      {[cert.issuer, cert.acquiredDate].filter(Boolean).join(' · ') || '-'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-small text-placeholder">등록된 자격증 정보가 없어요.</p>
-            )}
-          </section>
-
-          <section className="flex flex-col gap-2.5">
-            <h3 className="text-body-medium text-primary">
-              전문활동 ({detail.expertActivities.length})
-            </h3>
-            {detail.expertActivities.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {detail.expertActivities.map((item, idx) => (
+                {detail.awards.map((award, idx) => (
                   <li
                     key={idx}
                     className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
                   >
-                    {item}
+                    {award}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-small text-placeholder">등록된 전문활동이 없어요.</p>
+              <p className="text-small text-placeholder">등록된 포상 이력이 없어요.</p>
             )}
-          </section>
-        </div>
-      )}
-
-      {activeTab === 'awards' && (
-        <div className="flex flex-col gap-2.5 py-1">
-          <h3 className="text-body-medium text-primary">포상 ({detail.awards.length})</h3>
-          {detail.awards.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {detail.awards.map((award, idx) => (
-                <li
-                  key={idx}
-                  className="rounded-lg bg-subtle/60 px-4 py-2.5 text-small text-primary"
-                >
-                  {award}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-small text-placeholder">등록된 포상 이력이 없어요.</p>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -199,7 +233,7 @@ export default function PersonDetailModal({
     <Dialog
       open={personId !== null}
       onClose={onClose}
-      aria-labelledby={`${headId} ${nameId}`}
+      aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
       className="w-180 rounded-xl border border-modal shadow-modal"
       bodyClassName="flex max-h-[calc(100dvh-4rem)] flex-col gap-5 px-8 pb-7"
     >

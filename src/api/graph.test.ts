@@ -206,4 +206,29 @@ describe('graph api client', () => {
     expect(detail.history[1].code).toBeNull()
     expect(detail.history[1].inHouse).toBe(false)
   })
+
+  it('keeps graph history when optional profile fields are unavailable', async () => {
+    mockGet.mockResolvedValueOnce({
+      data: {
+        isSuccess: true,
+        code: 'COMMON200',
+        message: '성공',
+        result: {
+          personId: 'V0067',
+          summary: 99,
+          certifications: null,
+          expertActivities: null,
+          awards: ['우수상'],
+          history: [{ code: null, name: '기존 프로젝트', role: 'PM' }],
+        },
+      },
+    })
+
+    const detail = await getPersonDetail('V0067')
+    expect(detail.history.map(({ name }) => name)).toEqual(['기존 프로젝트'])
+    expect(detail.summary).toBeNull()
+    expect(detail.certifications).toEqual([])
+    expect(detail.expertActivities).toEqual([])
+    expect(detail.awards).toEqual(['우수상'])
+  })
 })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { apiClient } from './client'
 import {
+  certificationItemSchema,
   graphEdgeSchema,
   graphNodeSchema,
   personDetailSchema,
@@ -56,23 +57,19 @@ const projectItemApiSchema = z.object({
 
 const certificationApiSchema = z.union([
   z.string().transform((name) => ({ name, issuer: null, acquiredDate: null })),
-  z.object({
-    name: z.string(),
-    issuer: z.string().nullable().optional(),
-    acquiredDate: z.string().nullable().optional(),
-  }),
+  certificationItemSchema,
 ])
 
 const personProjectsApiSchema = z.object({
   personId: z.string(),
   personName: z.string().nullable().optional(),
-  startYear: z.string().nullable().optional(),
-  axStartYear: z.string().nullable().optional(),
-  summary: z.string().nullable().optional(),
-  summaryGeneratedAt: z.string().nullable().optional(),
-  certifications: z.array(certificationApiSchema).optional().default([]),
-  expertActivities: z.array(z.string()).optional().default([]),
-  awards: z.array(z.string()).optional().default([]),
+  startYear: z.string().nullable().optional().catch(null),
+  axStartYear: z.string().nullable().optional().catch(null),
+  summary: z.string().nullable().optional().catch(null),
+  summaryGeneratedAt: z.string().nullable().optional().catch(null),
+  certifications: z.array(certificationApiSchema).optional().default([]).catch([]),
+  expertActivities: z.array(z.string()).optional().default([]).catch([]),
+  awards: z.array(z.string()).optional().default([]).catch([]),
   clients: z
     .array(
       z.union([z.string(), z.object({ code: z.string().optional(), name: z.string().nullable() })]),
