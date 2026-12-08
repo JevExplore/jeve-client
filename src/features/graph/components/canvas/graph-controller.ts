@@ -6,7 +6,7 @@ import cytoscape, {
   type NodeSingular,
 } from 'cytoscape'
 
-import { CARD_SIZE } from '../../constants'
+import { CARD_SIZE, FOCUS_SCALE_MAX } from '../../constants'
 import { emphasizedIds, type CanvasEdge, type CanvasNode } from '../../utils/looks'
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
@@ -43,8 +43,6 @@ const ZOOM_STEP = 1.25
 const NAME_SCALE_MAX = 2
 /** 이보다 축소되면 강조 카드(고른 · 결과 · 이어진)를 키움 */
 const FOCUS_FROM_ZOOM = 0.8
-/** 강조 카드를 키우는 한도 (옆 카드와 많이 겹치지 않게) */
-const FOCUS_SCALE_MAX = 1.15
 /** 새로 펼친 노드를 이웃 근처에 흩어 놓는 폭 (배치가 이어서 다듬음) */
 const SPAWN_SPREAD = 120
 /** 고른 노드 둘레에 새 이웃을 놓는 거리 (카드 폭 + 역할 라벨 여유 틈 확보) */
@@ -705,8 +703,11 @@ export class GraphController {
       this.viewport.style.setProperty('--name-scale', nextNameScale)
     }
     // 많이 축소되면 강조 카드만 키움 — 0.1 단위로 바뀔 때만 (카드 · 누르는 자리 · 선 이름 자리 같이)
-    const focusScale =
-      Math.round(Math.min(FOCUS_SCALE_MAX, Math.max(1, FOCUS_FROM_ZOOM / zoom)) * 10) / 10
+    // 반올림한 뒤에 한도를 걸어야 1.15가 1.2로 올라가지 않음
+    const focusScale = Math.min(
+      FOCUS_SCALE_MAX,
+      Math.round(Math.max(1, FOCUS_FROM_ZOOM / zoom) * 10) / 10,
+    )
     if (focusScale !== this.focusScale) {
       this.focusScale = focusScale
       if (this.applyFocusScale()) {
