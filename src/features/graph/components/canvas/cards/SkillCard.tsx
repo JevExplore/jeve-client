@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
-import { SKILL_CARD_PAD, SKILL_NAME_SCALE_MAX, skillTextWidth } from '../../../constants'
+import { SKILL_NAME_SCALE_MAX } from '../../../constants'
 import type { CanvasNode } from '../../../utils/looks'
 
 /** 육각형 — 바깥은 테두리 색, 안쪽 패딩만큼 줄여 바탕색을 깔아 테두리처럼 보이게 */
@@ -20,11 +20,6 @@ interface SkillCardProps {
 
 /** 기술 카드 — 육각형이라 테두리 · 링 대신 바깥 색을 바꾸고 패딩을 키워 굵게 보임 */
 export default function SkillCard({ node, frame, width, height, hovered }: SkillCardProps) {
-  // 멀리서 볼 때 이름을 키우되 카드 폭(누르는 자리 · 옆 카드 틈)을 넘지 않을 만큼만
-  const nameScaleMax = Math.min(
-    SKILL_NAME_SCALE_MAX,
-    Math.max(1, Math.floor(((width - SKILL_CARD_PAD) / skillTextWidth(node.name)) * 100) / 100),
-  )
   const ring =
     node.look === 'sel' ? 'bg-graph-selected' : node.look === 'hit' ? 'bg-graph-person' : null
 
@@ -68,8 +63,9 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
             )}
           >
             <span
+              // 멀리서 볼 때 이름을 키움 — 카드 폭은 cardSizeOf가 2배 이름까지 들어가게 잡아 둠
               style={{
-                fontSize: `calc(var(--text-title-panel) * min(var(--name-scale, 1), ${nameScaleMax}))`,
+                fontSize: `calc(var(--text-title-panel) * min(var(--name-scale, 1), ${SKILL_NAME_SCALE_MAX}))`,
               }}
               className="text-title-panel leading-none whitespace-nowrap text-primary"
             >
