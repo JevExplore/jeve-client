@@ -301,16 +301,18 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   // (바깥 원에 두면 판 가장자리 곳곳에 흩어져 한쪽으로 쏠려 보임)
   const placeLoose = (layer: 'people' | 'skill', loose: string[]) => {
     if (loose.length === 0) return
-    const placed = [...positions.values()]
-    const frontZ = placed.length > 0 ? Math.max(...placed.map((p) => p.z)) : 0
+    // 같은 층에 놓인 것 기준 (다른 층까지 보면 판만 앞뒤로 길어짐). 같은 층이 비었으면 가운데
+    const sameLayer = [...positions.values()].filter((p) => p.y === LAYER_Y[layer])
     const rows = Math.ceil(
       loose.length / Math.min(CROWD_MAX_COLS, Math.ceil(Math.sqrt(loose.length * CROWD_ASPECT))),
     )
-    placeGrid(loose.sort(), {
-      x: 0,
-      y: LAYER_Y[layer],
-      z: frontZ + GAP_Z * 2 + ((rows - 1) / 2) * GAP_Z * CROWD_ROOM.z,
-    })
+    const z =
+      sameLayer.length > 0
+        ? Math.max(...sameLayer.map((p) => p.z)) +
+          GAP_Z * 2 +
+          ((rows - 1) / 2) * GAP_Z * CROWD_ROOM.z
+        : 0
+    placeGrid(loose.sort(), { x: 0, y: LAYER_Y[layer], z })
   }
   const loosePeople = placeUnder('people', ['work', 'org'])
 
@@ -369,11 +371,10 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
 
   // 6) 이름표까지 감싼 상자의 가운데로 옮기고 판 크기를 잡음 (평균으로 옮기면 한쪽이 비어 판이 커짐)
-  const widthOf = new Map(nodes.map((node) => [node.id, labelWidth(node)]))
   const entries = [...positions]
   const edgesX = entries.flatMap(([id, p]) => [
-    p.x - (widthOf.get(id) ?? 0) / 2,
-    p.x + (widthOf.get(id) ?? 0) / 2,
+    p.x - (widthById.get(id) ?? 0) / 2,
+    p.x + (widthById.get(id) ?? 0) / 2,
   ])
   const zs = entries.map(([, p]) => p.z)
   const cx = entries.length > 0 ? (Math.min(...edgesX) + Math.max(...edgesX)) / 2 : 0
@@ -385,7 +386,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   // 판은 카드보다 적당히 넉넉하게 — 겹친 카드를 비켜 놓아도 판 안에 있어 보이되 과하게 멀어지지 않게
   const halfX = Math.max(
     360,
-    ...entries.map(([id, p]) => Math.abs(p.x) + (widthOf.get(id) ?? 0) / 2 + PLANE_PAD.x),
+    ...entries.map(([id, p]) => Math.abs(p.x) + (widthById.get(id) ?? 0) / 2 + PLANE_PAD.x),
   )
   const halfZ = Math.max(240, ...entries.map(([, p]) => Math.abs(p.z) + PLANE_PAD.z))
   return { positions, halfX, halfZ }
