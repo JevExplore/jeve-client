@@ -15,7 +15,7 @@ export default function HomeHeader({ adminName }: HomeHeaderProps) {
   return (
     <header className="flex items-end justify-between gap-4">
       <h1 className="min-w-0 truncate text-title-page text-primary">
-        안녕하세요, {adminName} 관리자님
+        안녕하세요, {adminName}님
       </h1>
 
       {/* 날짜만 진행률 카드 쪽으로 8px 내리고 오른쪽 끝에서 8px 안으로 (제목 줄 간격은 그대로) */}
