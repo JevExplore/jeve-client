@@ -93,7 +93,7 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
       },
     },
     { selector: 'edge.dim', style: { opacity: EDGE.dimOpacity } },
-    // 고르거나 올린 노드가 있으면 선 캔버스가 카드 위로 올라가므로, 상관없는 선은 숨겨 흐린 카드 위로 지나가지 않게
+    // 고른 노드가 있으면 선 캔버스가 카드 위로 올라가므로, 상관없는 선은 숨겨 흐린 카드 위로 지나가지 않게
     { selector: 'edge.off', style: { opacity: 0 } },
     { selector: 'edge.near', style: { 'line-color': color.near, width: EDGE.near } },
     {

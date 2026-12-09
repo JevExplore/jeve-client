@@ -104,9 +104,11 @@ export default function GraphCanvas({
   // 노드 · 선이 바뀌면 맞추고 (늘거나 줄면 다시 배치) — 카드를 그린 직후, 화면에 보이기 전에
   // 마우스를 올린 노드(tooltipAnchorId)나 고른 노드가 있으면 강조 상태 (useGraphExplorer의 highlight.focus와 같음)
   const hasFocus = (tooltipAnchorId ?? anchorId) != null
+  // 선을 카드 위로 올리는 건 노드를 골랐을 때만 — 마우스만 올려도 내리면 옆으로 펼쳐진 카드 제목 위로 선이 지나가고 옅은 선이 깜빡임
+  const liftEdges = anchorId != null
   useLayoutEffect(() => {
-    controller?.sync(nodes, edges, mode, hasFocus)
-  }, [controller, nodes, edges, mode, hasFocus])
+    controller?.sync(nodes, edges, mode, hasFocus, liftEdges)
+  }, [controller, nodes, edges, mode, hasFocus, liftEdges])
 
   // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있어 배치 중이면 배치가 끝날 때 한 번만 맞춤)
   useLayoutEffect(() => {
@@ -137,10 +139,10 @@ export default function GraphCanvas({
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
 
       {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴
-          고르거나 올린 노드가 있으면 선 캔버스 밑으로 내려 강조된 선 · 관계 이름이 흐린 카드 위로 지나가게 (상관없는 선은 숨김) */}
+          고른 노드가 있으면 선 캔버스 밑으로 내려 강조된 선 · 관계 이름이 흐린 카드 위로 지나가게 (상관없는 선은 숨김) */}
       <div
         aria-hidden
-        className={cn('pointer-events-none absolute inset-0 overflow-hidden', hasFocus && '-z-10')}
+        className={cn('pointer-events-none absolute inset-0 overflow-hidden', liftEdges && '-z-10')}
       >
         <div ref={viewportRef} className="absolute top-0 left-0 origin-top-left">
           {columns.map((column) => (
