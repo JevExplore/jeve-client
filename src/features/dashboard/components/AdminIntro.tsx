@@ -63,7 +63,7 @@ export default function AdminIntro({ adminName, onDone }: AdminIntroProps) {
           role="status"
           className="flex animate-fade-up flex-col items-center gap-3.5 motion-reduce:animate-none"
         >
-          <p className="text-title-display text-primary">안녕하십니까, {adminName} 관리자님</p>
+          <p className="text-title-display text-primary">안녕하십니까, {adminName}님</p>
           <p className="text-title-panel font-normal text-secondary">오늘도 좋은 하루입니다.</p>
         </div>
       </div>
