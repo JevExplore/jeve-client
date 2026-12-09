@@ -25,12 +25,12 @@ export const CARD_SIZE: Record<NodeKind, [number, number]> = {
 }
 
 /** 기술 카드 좌우 안쪽 여백 + 육각형 모서리 몫 (px) */
-export const SKILL_CARD_PAD = 52
+const SKILL_CARD_PAD = 52
 /** 멀리서 볼 때 이름 글자를 키우는 한도 — 인물 이름과 같음. 기술 카드는 이만큼 커져도 이름 전체가 들어가게 폭을 잡음 */
 export const SKILL_NAME_SCALE_MAX = 2
 
 /** 기술 이름 글자 폭 어림 (인물 이름과 같은 18px 기준, 실제보다 조금 넉넉하게) */
-export function skillTextWidth(name: string) {
+function skillTextWidth(name: string) {
   let width = 0
   for (const ch of name) {
     if (ch.charCodeAt(0) > 127) width += 18.5
