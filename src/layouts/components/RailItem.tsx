@@ -60,7 +60,7 @@ export default function RailItem({
         cn(
           BASE,
           'relative',
-          emphasized && 'bg-action-primary text-on-brand hover:bg-action-primary-hover',
+          emphasized && 'bg-subtle hover:bg-chip-selected',
           !emphasized && (isActive ? 'bg-chip-selected' : 'hover:bg-subtle'),
         )
       }
@@ -70,11 +70,7 @@ export default function RailItem({
           <Icon
             name={icon}
             className={
-              emphasized
-                ? 'text-icon-on-brand'
-                : isActive
-                  ? 'text-icon-primary'
-                  : 'text-icon-default'
+              emphasized ? 'text-icon-brand' : isActive ? 'text-icon-primary' : 'text-icon-default'
             }
           />
           {badge && (
