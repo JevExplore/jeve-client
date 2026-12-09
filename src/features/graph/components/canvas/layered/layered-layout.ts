@@ -114,12 +114,11 @@ function snapToCells(
   neighbors: Map<string, string[]>,
 ) {
   if (list.length === 0) return
+  // 칸 폭은 보통 이름표 기준 — 묶음 카드만 남았으면 그 폭으로 (없으면 칸이 GAP_X만 남아 세로 한 줄로 쌓임)
   const plain = list.filter((node) => !node.cluster).map((node) => widthById.get(node.id) ?? 0)
-  const cellX = Math.max(...(plain.length > 0 ? plain : [0])) * CROWD_ROOM.x + GAP_X
+  const widths = plain.length > 0 ? plain : list.map((node) => widthById.get(node.id) ?? 0)
+  const cellX = Math.max(...widths) * CROWD_ROOM.x + GAP_X
   const cellZ = GAP_Z * CROWD_ROOM.z
-  const placed = list.map((node) => positions.get(node.id)).filter((p): p is Point3 => !!p)
-  const frontZ = placed.length > 0 ? Math.max(...placed.map((p) => p.z)) : -cellZ * 2
-  const looseAt = { x: 0, z: frontZ + cellZ * 2 }
   const taken = new Set<string>()
   const key = (ix: number, iz: number) => `${ix}:${iz}`
   const fits = (ix: number, iz: number, span: number) => {
@@ -135,18 +134,29 @@ function snapToCells(
     const fz = at.z / cellZ
     const cx = Math.round(fx)
     const cz = Math.round(fz)
-    let best: { ix: number; iz: number; d: number } | null = null
+    const found: { best: { ix: number; iz: number; d: number } | null } = { best: null }
+    const visit = (ix: number, iz: number) => {
+      if (!fits(ix, iz, span)) return
+      const d = (ix - fx) ** 2 + (iz - fz) ** 2
+      if (!found.best || d < found.best.d) found.best = { ix, iz, d }
+    }
+    // 바퀴 둘레 칸만 봄 (위 · 아래 변, 왼 · 오른 변)
     for (let r = 0; r < 200; r++) {
-      if (best && r - 1 > Math.sqrt(best.d)) break
+      if (found.best && r - 1 > Math.sqrt(found.best.d)) break
+      if (r === 0) {
+        visit(cx, cz)
+        continue
+      }
       for (let ix = cx - r; ix <= cx + r; ix++) {
-        for (let iz = cz - r; iz <= cz + r; iz++) {
-          if (Math.max(Math.abs(ix - cx), Math.abs(iz - cz)) !== r) continue
-          if (!fits(ix, iz, span)) continue
-          const d = (ix - fx) ** 2 + (iz - fz) ** 2
-          if (!best || d < best.d) best = { ix, iz, d }
-        }
+        visit(ix, cz - r)
+        visit(ix, cz + r)
+      }
+      for (let iz = cz - r + 1; iz <= cz + r - 1; iz++) {
+        visit(cx - r, iz)
+        visit(cx + r, iz)
       }
     }
+    const best = found.best
     if (!best) return
     for (let k = 0; k < span; k++) taken.add(key(best.ix + k, best.iz))
     snapped.add(id)
@@ -171,7 +181,11 @@ function snapToCells(
       return false
     })
   }
-  for (const id of pending) place(id, looseAt)
+  // 아무 데도 안 이어진 노드 — 다 놓인 뒤의 맨 앞 줄 기준 (펼친 무리가 앞으로 늘어나도 그 뒤에)
+  if (pending.length === 0) return
+  const snappedZs = [...snapped].map((id) => positions.get(id)!.z)
+  const frontZ = snappedZs.length > 0 ? Math.max(...snappedZs) : -cellZ * 2
+  for (const id of pending) place(id, { x: 0, z: frontZ + cellZ * 2 })
 }
 
 /** 같은 층 이름표가 겹치지 않게 밀어냄 (위치는 결정적 — 같은 입력이면 같은 자리) */
