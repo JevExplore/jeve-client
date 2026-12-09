@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -209,9 +208,6 @@ export default function LiveSearchResultView({
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
-  // 그래프 화면에서 그래프에 안 뜬 결과 인물은 접어 두고 버튼으로 펼침 (한 화면에 그래프가 크게 보이게)
-  const [rowsOpen, setRowsOpen] = useState(false)
-  const supplementId = useId()
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -283,19 +279,9 @@ export default function LiveSearchResultView({
     () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
     [resolveGraph, GraphTurn, currentTurn],
   )
-  const displayedRows =
-    graphView && shapeType === 'find'
-      ? rows.filter((row) => !graphView.personIds.has(resolvePersonId(row)))
-      : rows
-  // 그래프 화면: 아래에는 그래프에 안 뜬 결과 인물만 버튼으로. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
-  // 그래프 화면: 순위 값(top_n)·표 값은 답 자체라 바로 보이고, 그래프에 안 뜬 결과 인물(find)만 버튼으로 접음
-  const showSupplementalRows = !graphView || displayedRows.length > 0
+  // 그래프 화면은 그래프만 — 아래에 표 · 목록을 붙이지 않음. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
   const showFollowUpForm = !graphView
   const showFollowUps = showFollowUpForm && !followUpHint && followUps.length > 0
-  const supplementToggle =
-    graphView && shapeType === 'find' && displayedRows.length > 0
-      ? `그래프에 없는 결과 ${displayedRows.length}명 보기`
-      : null
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     if (pending || followUpHint) return
@@ -568,52 +554,16 @@ export default function LiveSearchResultView({
         </div>
       )}
 
-      {/* 결과 본문 (비그래프 응답이거나 top_n 순위 값 · 표 · 그래프에 누락된 행 등 보조 데이터가 있을 때 표시) */}
-      {/* 그래프 화면: 보조 목록 펼치기 버튼을 목록 앞에 둬서, 펼친 뒤 Tab으로 바로 목록에 들어감 */}
-      {supplementToggle && (
-        <button
-          type="button"
-          aria-expanded={rowsOpen}
-          aria-controls={supplementId}
-          onClick={() => setRowsOpen((open) => !open)}
-          className="self-start rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary"
-        >
-          {rowsOpen ? '접기' : supplementToggle}
-        </button>
-      )}
-
-      {showSupplementalRows && (
-        // 그래프 아래 보조 목록은 펼쳤을 때도 높이를 묶고 안에서 스크롤 (그래프를 밀어내지 않게).
-        // 안에 누를 것이 없어서 키보드로도 스크롤하게 탭 순서에 넣음
-        <section
-          id={supplementId}
-          hidden={Boolean(supplementToggle) && !rowsOpen}
-          tabIndex={graphView ? 0 : undefined}
-          aria-label={
-            graphView
-              ? (supplementToggle ?? (shapeType === 'top_n' ? '상위 순위 기준 값' : '표 결과'))
-              : undefined
-          }
-          className={
-            // 자식이 줄어들면 안쪽 표 래퍼가 세로 스크롤을 맡아 포커스(section)와 어긋남 — 세로 스크롤은 section이
-            graphView
-              ? 'flex max-h-44 flex-col gap-3 overflow-auto *:shrink-0'
-              : 'flex flex-col gap-3'
-          }
-        >
-          {graphView && shapeType === 'top_n' && (
-            <h2 className="text-label-strong text-secondary">상위 순위 기준 값</h2>
-          )}
-          {graphView && shapeType === 'find' && displayedRows.length > 0 && (
-            <h2 className="text-label-strong text-secondary">그래프에 표시되지 않은 결과</h2>
-          )}
-          {displayedRows.length === 0 ? (
+      {/* 결과 본문 — 근거 그래프가 없는 답만 (그래프가 있으면 그래프만 보여 줌). 표로는 안 보여 줌 */}
+      {!graphView && (
+        <section className="flex flex-col gap-3">
+          {rows.length === 0 ? (
             <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
               조건에 맞는 결과가 없어요.
             </div>
           ) : shapeType === 'find' || shapeType === 'top_n' ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {displayedRows.map((row, idx) => {
+              {rows.map((row, idx) => {
                 const personId = resolvePersonId(row)
                 const personName = resolvePersonName(row)
                 const metricValue = shapeType === 'top_n' ? row.value : undefined
@@ -640,36 +590,13 @@ export default function LiveSearchResultView({
               {columns.map((col) => (
                 <div key={col} className="flex flex-col gap-1">
                   <span className="text-label-nav text-placeholder">{col}</span>
-                  <span className="text-title-page text-primary">
-                    {formatCell(displayedRows[0][col])}
-                  </span>
+                  <span className="text-title-page text-primary">{formatCell(rows[0][col])}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-subtle bg-surface">
-              <table className="w-full border-collapse text-left text-body-medium">
-                <thead>
-                  <tr className="border-b border-subtle bg-subtle text-label-strong text-secondary">
-                    {columns.map((col) => (
-                      <th key={col} className="px-4 py-2.5 whitespace-nowrap">
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayedRows.map((row, rowIdx) => (
-                    <tr key={rowIdx} className="border-b border-subtle last:border-b-0">
-                      {columns.map((col) => (
-                        <td key={col} className="px-4 py-2.5 text-primary">
-                          {formatCell(row[col])}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
+              그래프로 보여 줄 근거가 없는 결과예요.
             </div>
           )}
         </section>
