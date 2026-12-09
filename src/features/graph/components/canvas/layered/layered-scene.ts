@@ -78,9 +78,15 @@ const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
 /**
  * 고른 노드에 이어진 선(near · nearPath)만 따로 그리는 캔버스의 z-index.
- * 카드 z-index는 깊이(0~1000) + LIFT라서, 이 높이면 흐린 · 보통 카드 위, 이어진 · 고른 카드 아래에 깔림
+ * 카드 z-index는 깊이(0~1000) + LIFT라서, 이 높이면 흐린 카드(LIFT 0) 위에 깔림
  */
 const TOP_EDGE_Z = String(LIFT.near)
+/**
+ * 흐리지 않은 카드는 전부 선 캔버스 위로 — 고른 노드가 있으면 흐리지 않은 카드는 그 노드와 이어진 카드뿐인데,
+ * 인물이 아닌 이웃(프로젝트 · 고객사)은 look이 normal(LIFT 0)이라 그대로 두면 선이 카드 위로 지나감.
+ * 깊이 0이어도 캔버스보다 높게 +1. 흐린 카드는 여러 장 겹치면 선을 덮어서 선 아래에 그대로 둠
+ */
+const LIFT_OVER_EDGE = LIFT.near + 1
 
 /** 배치 입력이 바뀌었는지 판별 — 강조(look)만 바뀌면 layoutLayers를 다시 돌리지 않음 */
 function layoutSignature(nodes: CanvasNode[], edges: CanvasEdge[]) {
@@ -637,7 +643,8 @@ export class LayeredScene {
     for (const el of nodeEls) {
       const id = el.getAttribute(LAYER_NODE_ATTR)!
       const dense = this.denseById.get(id) ?? false
-      const lift = LIFT[this.lookById.get(id) ?? 'normal']
+      const look = this.lookById.get(id) ?? 'normal'
+      const lift = look === 'dim' ? LIFT.dim : Math.max(LIFT[look], LIFT_OVER_EDGE)
       this.nodeElById.set(id, el)
       this.nodeElCache.push({
         id,
