@@ -21,20 +21,22 @@ export const CARD_SIZE: Record<NodeKind, [number, number]> = {
   program: [216, 52],
   client: [172, 48],
   domain: [152, 44],
-  skill: [140, 38],
+  skill: [160, 48],
 }
 
 /** 기술 카드 좌우 안쪽 여백 + 육각형 모서리 몫 (px) */
-export const SKILL_CARD_PAD = 52
+const SKILL_CARD_PAD = 52
+/** 멀리서 볼 때 이름 글자를 키우는 한도 — 인물 이름과 같음. 기술 카드는 이만큼 커져도 이름 전체가 들어가게 폭을 잡음 */
+export const SKILL_NAME_SCALE_MAX = 2
 
-/** 기술 이름 글자 폭 어림 (카드 제목 16px 기준, 실제보다 조금 넉넉하게) */
-export function skillTextWidth(name: string) {
+/** 기술 이름 글자 폭 어림 (인물 이름과 같은 18px 기준, 실제보다 조금 넉넉하게) */
+function skillTextWidth(name: string) {
   let width = 0
   for (const ch of name) {
-    if (ch.charCodeAt(0) > 127) width += 16.5
-    else if (/[A-Z0-9]/.test(ch)) width += 11.5
-    else if (ch === ' ') width += 5.5
-    else width += 9.5
+    if (ch.charCodeAt(0) > 127) width += 18.5
+    else if (/[A-Z0-9]/.test(ch)) width += 13
+    else if (ch === ' ') width += 6
+    else width += 10.5
   }
   return width
 }
@@ -46,7 +48,10 @@ export function skillTextWidth(name: string) {
 export function cardSizeOf(kind: NodeKind, name?: string): [number, number] {
   const base = CARD_SIZE[kind]
   if (kind !== 'skill' || !name) return base
-  return [Math.max(base[0], Math.ceil(skillTextWidth(name)) + SKILL_CARD_PAD), base[1]]
+  return [
+    Math.max(base[0], Math.ceil(skillTextWidth(name) * SKILL_NAME_SCALE_MAX) + SKILL_CARD_PAD),
+    base[1],
+  ]
 }
 
 /** 열 배치(ELK)에서 위부터 놓는 줄 순서 (2.5D 층과 같은 순서) */

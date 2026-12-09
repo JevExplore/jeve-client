@@ -7,14 +7,25 @@ import type { CanvasNode, NodeLook } from '../../../utils/looks'
 import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
+/** 칩 모서리 — 흐린 칩 밑에 까는 바탕도 같은 모양 */
+const ROUND: Record<CardKind, string> = {
+  result: 'rounded-full',
+  person: 'rounded-full',
+  project: 'rounded-xs',
+  program: 'rounded-md',
+  client: 'rounded-lg',
+  domain: 'rounded-md',
+  skill: 'rounded-full',
+}
+
 const SHELL: Record<CardKind, string> = {
-  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle',
-  person: 'rounded-full border-strong bg-surface',
-  project: 'rounded-xs border-graph-project bg-graph-project-subtle',
-  program: 'rounded-md border-graph-business bg-graph-business-subtle',
-  client: 'rounded-lg border-graph-client bg-graph-client-subtle',
-  domain: 'rounded-md border-strong bg-surface',
-  skill: 'rounded-full border-graph-skill/40 bg-graph-skill-subtle',
+  result: 'border-graph-person/60 bg-graph-person-subtle',
+  person: 'border-strong bg-surface',
+  project: 'border-graph-project bg-graph-project-subtle',
+  program: 'border-graph-business bg-graph-business-subtle',
+  client: 'border-graph-client bg-graph-client-subtle',
+  domain: 'border-strong bg-surface',
+  skill: 'border-graph-skill/40 bg-graph-skill-subtle',
 }
 
 const LOOK: Record<NodeLook, string> = {
@@ -85,66 +96,81 @@ function LayerNodeChip({
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onUnhover(node.id)}
     >
-      {/* 카드는 깊이와 상관없이 불투명 (뒤 카드가 비쳐 보이지 않게). 멀고 가까움은 크기로만 */}
+      {/* 카드는 깊이와 상관없이 불투명 (뒤 카드가 비쳐 보이지 않게). 멀고 가까움은 크기로만
+          흐린 카드도 뒤 선이 비치지 않게 흰 바탕을 한 겹 깔고 그 위에서만 흐리게 (모서리는 카드 모양 그대로)
+          한 층 집중 보기의 다른 층 카드(muted)는 바탕 없이 — 앞쪽 층의 흰 상자가 집중한 층을 가리지 않게 */}
       <div
-        className={cn('transition-opacity', muted ? 'opacity-10' : node.look === 'dim' && LOOK.dim)}
+        className={cn(
+          (showName || cluster) &&
+            !muted &&
+            node.look === 'dim' &&
+            cn('bg-surface', ROUND[node.card]),
+        )}
       >
-        {showName || cluster ? (
-          <div
-            className={cn(
-              'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
-              // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
-              hovered && 'scale-[1.08] shadow-popover',
-              node.card === 'skill' && !cluster
-                ? 'max-w-none'
-                : hovered
-                  ? 'max-w-[520px]'
-                  : 'max-w-[176px]',
-              SHELL[node.card],
-              cluster && 'border-brand bg-surface shadow-selected',
-              node.look !== 'dim' && LOOK[node.look],
-              node.look === 'near' && !node.cluster && NEAR[node.card],
-            )}
-          >
-            <span
-              style={
-                dense
-                  ? { fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }
-                  : undefined
-              }
+        <div
+          className={cn(
+            'transition-opacity',
+            muted ? 'opacity-10' : node.look === 'dim' && LOOK.dim,
+          )}
+        >
+          {showName || cluster ? (
+            <div
               className={cn(
-                'leading-tight',
-                (node.card !== 'skill' || cluster) && 'truncate',
-                TEXT[node.card],
-                node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
-                // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
-                cluster && 'text-small-strong text-primary',
+                'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
+                // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
+                hovered && 'scale-[1.08] shadow-popover',
+                node.card === 'skill' && !cluster
+                  ? 'max-w-none'
+                  : hovered
+                    ? 'max-w-[520px]'
+                    : 'max-w-[176px]',
+                ROUND[node.card],
+                SHELL[node.card],
+                cluster && 'border-brand bg-surface shadow-selected',
+                node.look !== 'dim' && LOOK[node.look],
+                node.look === 'near' && !node.cluster && NEAR[node.card],
               )}
             >
-              {cluster ? cluster.hubName : node.name}
-            </span>
-            {cluster && (
               <span
                 style={
                   dense
-                    ? {
-                        fontSize:
-                          'calc(var(--text-caption-strong) * min(var(--layer-text-scale, 1), 1.4))',
-                      }
+                    ? { fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }
                     : undefined
                 }
-                className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong leading-tight text-on-brand tabular-nums"
+                className={cn(
+                  'leading-tight',
+                  (node.card !== 'skill' || cluster) && 'truncate',
+                  TEXT[node.card],
+                  node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
+                  // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
+                  cluster && 'text-small-strong text-primary',
+                )}
               >
-                +{cluster.count}
+                {cluster ? cluster.hubName : node.name}
               </span>
-            )}
-          </div>
-        ) : (
-          // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
-          <div className="flex size-4 items-center justify-center">
-            <span className="size-2.5 rounded-full border-2 border-on-brand bg-graph-participant shadow-float" />
-          </div>
-        )}
+              {cluster && (
+                <span
+                  style={
+                    dense
+                      ? {
+                          fontSize:
+                            'calc(var(--text-caption-strong) * min(var(--layer-text-scale, 1), 1.4))',
+                        }
+                      : undefined
+                  }
+                  className="shrink-0 rounded-full bg-brand px-1.5 text-caption-strong leading-tight text-on-brand tabular-nums"
+                >
+                  +{cluster.count}
+                </span>
+              )}
+            </div>
+          ) : (
+            // 이름 없이 점만 — 올리면 showName이 켜져 이름 카드로 바뀜
+            <div className="flex size-4 items-center justify-center">
+              <span className="size-2.5 rounded-full border-2 border-on-brand bg-graph-participant shadow-float" />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -38,7 +38,6 @@ interface GraphHandlers {
   onColumns: (heads: ColumnHead[]) => void
 }
 
-const ZOOM_STEP = 1.25
 /** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
 const NAME_SCALE_MAX = 2
 /** 이보다 축소되면 강조 카드(고른 · 결과 · 이어진)를 키움 */
@@ -414,20 +413,16 @@ export class GraphController {
     if (this.cy.nodes().nonempty()) this.runLayout(Infinity, undefined, true)
   }
 
-  zoomBy(direction: 1 | -1) {
+  /** 배율을 바꿈 (1 = 카드 원래 크기, 100%) */
+  zoomTo(level: number) {
     const cy = this.cy
-    const current = cy.zoom()
     const { left, right, top, bottom } = this.insets
     cy.stop(true)
     this.userMoved = true
     cy.animate(
       {
         zoom: {
-          // 큰 결과를 전체 맞춤해 글자가 안 읽힐 만큼 작으면 첫 확대는 바로 읽히는 크기로 (1.25배씩이면 여러 번 눌러야 함)
-          level:
-            direction === 1 && current <= OVERVIEW_ZOOM
-              ? READABLE_ZOOM
-              : current * ZOOM_STEP ** direction,
+          level,
           // 머리 · 입력창 · 확대 버튼을 뺀 실제 그래프 자리 가운데를 기준으로
           renderedPosition: {
             x: (cy.width() + left - right) / 2,
@@ -437,6 +432,17 @@ export class GraphController {
       },
       { duration: 150 },
     )
+  }
+
+  /** 지금 배율을 바로 한 번, 그 뒤로 바뀔 때마다 부름 — 해제 함수를 돌려줌
+   *  (첫 배치를 바로 맞추는 '자유'는 구독 전에 맞춤이 끝나 zoom 이벤트를 놓치므로 지금 값부터 알림) */
+  onZoom(listener: (zoom: number) => void) {
+    const handler = () => listener(this.cy.zoom())
+    this.cy.on('zoom', handler)
+    handler()
+    return () => {
+      if (!this.cy.destroyed()) this.cy.off('zoom', handler)
+    }
   }
 
   /** 노드의 화면 좌표 (가운데 x, 위 top, 아래 bottom) — 말풍선은 위, 펼치기 · 접기 버튼은 아래 중앙 */

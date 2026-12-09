@@ -51,10 +51,7 @@ export default function ProfileMenu({ name, role, compact = false }: ProfileMenu
           anchorRef={buttonRef}
           aria-label="계정 메뉴"
           onClose={() => setOpen(false)}
-          items={[
-            { label: '설정', icon: 'sliders', disabled: true, hint: '준비 중', onSelect: () => {} },
-            { label: '로그아웃', icon: 'log-out', separated: true, onSelect: handleLogout },
-          ]}
+          items={[{ label: '로그아웃', icon: 'log-out', onSelect: handleLogout }]}
         />
       )}
     </>

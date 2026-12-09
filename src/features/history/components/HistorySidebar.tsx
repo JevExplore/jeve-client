@@ -62,7 +62,7 @@ export default function HistorySidebar() {
       <nav
         ref={navRef}
         aria-label="질문 기록"
-        className="mt-7 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+        className="mt-7 -mr-3 flex min-h-0 flex-1 scrollbar-on-hover flex-col gap-4 overflow-y-auto pr-3"
       >
         {pinned.length > 0 && (
           <HistorySection

@@ -66,6 +66,14 @@ export default function GraphCanvas({
   const viewportRef = useRef<HTMLDivElement>(null)
   const [controller, setController] = useState<GraphController | null>(null)
   const [columns, setColumns] = useState<ColumnHead[]>([])
+  const [zoomPercent, setZoomPercent] = useState(100)
+
+  // 확대 · 축소 버튼 사이 배율 (%) — 정수가 바뀔 때만 다시 그림
+  useEffect(() => {
+    if (!controller) return
+    // 첫 화면도 맞춤(fit)이 배율을 바꾸면서 zoom 이벤트로 들어옴
+    return controller.onZoom((zoom) => setZoomPercent(Math.round(zoom * 100)))
+  }, [controller])
 
   // 한 번만 만듦 (그리기 전에 만들어야 첫 화면부터 카드 자리가 맞음)
   useLayoutEffect(() => {
@@ -156,9 +164,9 @@ export default function GraphCanvas({
       )}
 
       <ZoomControls
-        onZoomIn={() => controller?.zoomBy(1)}
-        onZoomOut={() => controller?.zoomBy(-1)}
         onFit={() => controller?.fit(true, 'all')}
+        zoomPercent={zoomPercent}
+        onZoomTo={(level) => controller?.zoomTo(level)}
         className="absolute right-6 bottom-5"
       />
     </div>

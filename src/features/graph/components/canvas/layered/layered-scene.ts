@@ -315,6 +315,8 @@ export class LayeredScene {
   private theta = VIEW.theta
   private phi = VIEW.phi
   private radius = 1400
+  private zoomListener: ((percent: number) => void) | null = null
+  private lastZoomPercent = -1
   private view: { target: THREE.Vector3; theta: number; phi: number; radius: number } | null = null
 
   private frame = 0
@@ -923,7 +925,11 @@ export class LayeredScene {
     this.fit([], true)
   }
 
-  zoomBy(direction: 1 | -1) {
+  /**
+   * 배율을 바꿈 — 1이면 보고 있는 곳(target)에서 월드 1 = 화면 1px (100%).
+   * 2D와 같은 기준이라 층 위 카드가 이름표 어림 폭 그대로 보이는 거리
+   */
+  zoomTo(level: number) {
     this.finishIntro()
     const base = this.view ?? {
       target: this.target,
@@ -931,19 +937,26 @@ export class LayeredScene {
       phi: this.phi,
       radius: this.radius,
     }
+    const radius = this.host.clientHeight / (2 * level * Math.tan((FOV * Math.PI) / 360))
     this.moveCamera(
       {
         target: base.target.clone(),
         theta: base.theta,
         phi: base.phi,
-        radius: THREE.MathUtils.clamp(
-          base.radius * (direction > 0 ? 0.78 : 1.28),
-          MIN_RADIUS,
-          MAX_RADIUS,
-        ),
+        radius: THREE.MathUtils.clamp(radius, MIN_RADIUS, MAX_RADIUS),
       },
       true,
     )
+  }
+
+  /** 배율(%)이 바뀔 때마다 부름 — 해제 함수를 돌려줌 */
+  onZoom(listener: (percent: number) => void) {
+    this.zoomListener = listener
+    this.lastZoomPercent = -1
+    this.invalidate()
+    return () => {
+      if (this.zoomListener === listener) this.zoomListener = null
+    }
   }
 
   /** 말풍선을 붙일 노드 (없으면 숨김) — 매 그림마다 그 노드 위로 옮김 */
@@ -1371,6 +1384,11 @@ export class LayeredScene {
     // 글자 보정 배율은 현재 줌(radius) 기준으로 0.1 단위 반올림해 부모 overlay 한 곳에만 반영
     // (회전 · 호버 중에는 값이 안 바뀌므로 100개 카드의 텍스트 리플로우가 전혀 발생하지 않음)
     const centerPxPerWorld = h / (2 * Math.max(this.radius, 1) * Math.tan((FOV * Math.PI) / 360))
+    const zoomPercent = Math.round(centerPxPerWorld * 100)
+    if (this.zoomListener && zoomPercent !== this.lastZoomPercent) {
+      this.lastZoomPercent = zoomPercent
+      this.zoomListener(zoomPercent)
+    }
     const approxScale = THREE.MathUtils.clamp(centerPxPerWorld * 1.12, ZOOM_SCALE.min, 1)
     const nextTextScale = (
       Math.round(Math.min(1.45, Math.max(1, 1 / approxScale)) * 10) / 10
