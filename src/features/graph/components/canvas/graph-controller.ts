@@ -242,6 +242,10 @@ export class GraphController {
         })
       }
       if (applyEdgeLooks(cy, edges)) labeledChanged = true
+      cy.edges().forEach((edge) => {
+        const off = hasFocus && edge.hasClass('dim')
+        if (edge.hasClass('off') !== off) edge.toggleClass('off', off)
+      })
     })
     // 강조 카드가 바뀌었거나 새로 들어왔으면 그 카드 크기를 지금 배율로
     this.enlargedIds = emphasizedIds(nodes, hasFocus)

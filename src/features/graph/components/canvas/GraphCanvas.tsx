@@ -1,4 +1,5 @@
 import type { FlatGraphLayout } from '@/common/stores/layout-store'
+import { cn } from '@/common/utils/cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -129,14 +130,18 @@ export default function GraphCanvas({
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
   const anchorNodeId = tooltipAnchorId ?? hoveredId
 
-  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게
+  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게 · isolate: 카드 층을 선 캔버스 밑으로 내릴 때 패널 바탕 밑으로는 안 가게
   return (
-    <div className="absolute inset-0 select-none">
+    <div className="absolute inset-0 isolate select-none">
       {/* Cytoscape가 컨테이너를 position: relative로 바꾸므로 크기는 부모를 꽉 채워서 정함 */}
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
 
-      {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴 */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴
+          고르거나 올린 노드가 있으면 선 캔버스 밑으로 내려 강조된 선 · 관계 이름이 흐린 카드 위로 지나가게 (상관없는 선은 숨김) */}
+      <div
+        aria-hidden
+        className={cn('pointer-events-none absolute inset-0 overflow-hidden', hasFocus && '-z-10')}
+      >
         <div ref={viewportRef} className="absolute top-0 left-0 origin-top-left">
           {columns.map((column) => (
             <span
