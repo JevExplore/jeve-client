@@ -306,7 +306,12 @@ export default function SearchResultView({
           canvas={
             <ResultGraphCanvas
               explorer={explorer}
-              hover={hovered}
+              // 그래프 노드는 머물 때만 강조 · 말풍선 (결과 인물 줄은 바로)
+              hover={{
+                hoveredId: hovered.hoveredId,
+                hover: hovered.hoverSoon,
+                unhover: hovered.unhoverSoon,
+              }}
               mode={mode}
               expandMode={expandMode}
               tidyKey={tidyKey}
