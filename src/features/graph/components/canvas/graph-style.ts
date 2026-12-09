@@ -32,6 +32,13 @@ const SHAPE: Record<NodeKind, 'round-rectangle' | 'rectangle' | 'hexagon'> = {
 export const readLabelFont = (el: HTMLElement) =>
   getComputedStyle(el).getPropertyValue('--font-sans').trim().replaceAll(/['"]/g, '')
 
+/** 밑 캔버스(base-edges)에 그릴 보통 · 흐린 선 모양 — Cytoscape 선과 같은 값 */
+export const readBaseEdgeLook = (el: HTMLElement) => ({
+  color: getComputedStyle(el).getPropertyValue('--border-color-default').trim(),
+  width: EDGE.normal,
+  dimOpacity: EDGE.dimOpacity,
+})
+
 /** CSS 토큰 값을 읽음 (Cytoscape는 캔버스에 그려서 CSS 변수를 직접 못 씀) */
 function readTokens(el: HTMLElement) {
   const css = getComputedStyle(el)
@@ -90,16 +97,16 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
         'line-color': color.line,
         'curve-style': 'bezier',
         'overlay-opacity': 0,
+        // 보통 · 흐린 선은 카드 층 밑 캔버스(base-edges)가 그림 — 이 캔버스는 활성 선만 (흐린 카드 위 · 활성 카드 밑)
+        opacity: 0,
       },
     },
-    { selector: 'edge.dim', style: { opacity: EDGE.dimOpacity } },
-    // 고른 노드가 있으면 선 캔버스가 카드 위로 올라가므로, 상관없는 선은 숨겨 흐린 카드 위로 지나가지 않게
-    { selector: 'edge.off', style: { opacity: 0 } },
-    { selector: 'edge.near', style: { 'line-color': color.near, width: EDGE.near } },
+    { selector: 'edge.near', style: { 'line-color': color.near, width: EDGE.near, opacity: 1 } },
     {
       selector: 'edge.path',
       style: {
         'line-color': color.path,
+        opacity: 1,
         'line-opacity': EDGE.pathOpacity,
         width: EDGE.path,
         'line-style': 'dashed',

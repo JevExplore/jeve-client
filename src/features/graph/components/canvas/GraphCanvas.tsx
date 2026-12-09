@@ -1,5 +1,4 @@
 import type { FlatGraphLayout } from '@/common/stores/layout-store'
-import { cn } from '@/common/utils/cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
@@ -7,6 +6,15 @@ import AnchoredTooltip, { AnchoredCollapse } from './AnchoredTooltip'
 import { GraphController, type ColumnHead, type Insets } from './graph-controller'
 import NodeCard from './cards/NodeCard'
 import ZoomControls from './ZoomControls'
+
+/**
+ * 활성 카드 — 고르거나 올린 노드가 있으면 흐리지 않은 카드 전부(그 노드와 이웃 · 질의에 맞은 것),
+ * 없으면 고름 · 질의에 맞음만. 나머지(보통 · 흐림)는 선 캔버스 밑
+ */
+const isActive = (node: CanvasNode, hasFocus: boolean) =>
+  hasFocus
+    ? node.look !== 'dim'
+    : node.look === 'sel' || node.look === 'hit' || node.look === 'near'
 
 interface GraphCanvasProps {
   nodes: CanvasNode[]
@@ -65,6 +73,8 @@ export default function GraphCanvas({
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const activeViewportRef = useRef<HTMLDivElement>(null)
+  const baseEdgesRef = useRef<HTMLCanvasElement>(null)
   const [controller, setController] = useState<GraphController | null>(null)
   const [columns, setColumns] = useState<ColumnHead[]>([])
   const [zoomPercent, setZoomPercent] = useState(100)
@@ -78,8 +88,12 @@ export default function GraphCanvas({
 
   // 한 번만 만듦 (그리기 전에 만들어야 첫 화면부터 카드 자리가 맞음)
   useLayoutEffect(() => {
-    if (!containerRef.current || !viewportRef.current) return
-    const instance = new GraphController(containerRef.current, viewportRef.current)
+    const container = containerRef.current
+    const viewport = viewportRef.current
+    const activeViewport = activeViewportRef.current
+    const baseEdges = baseEdgesRef.current
+    if (!container || !viewport || !activeViewport || !baseEdges) return
+    const instance = new GraphController(container, [viewport, activeViewport], baseEdges)
     setController(instance)
     return () => instance.destroy()
   }, [])
@@ -104,11 +118,9 @@ export default function GraphCanvas({
   // 노드 · 선이 바뀌면 맞추고 (늘거나 줄면 다시 배치) — 카드를 그린 직후, 화면에 보이기 전에
   // 마우스를 올린 노드(tooltipAnchorId)나 고른 노드가 있으면 강조 상태 (useGraphExplorer의 highlight.focus와 같음)
   const hasFocus = (tooltipAnchorId ?? anchorId) != null
-  // 선을 카드 위로 올리는 건 노드를 골랐을 때만 — 마우스만 올려도 내리면 옆으로 펼쳐진 카드 제목 위로 선이 지나가고 옅은 선이 깜빡임
-  const liftEdges = anchorId != null
   useLayoutEffect(() => {
-    controller?.sync(nodes, edges, mode, hasFocus, liftEdges)
-  }, [controller, nodes, edges, mode, hasFocus, liftEdges])
+    controller?.sync(nodes, edges, mode, hasFocus)
+  }, [controller, nodes, edges, mode, hasFocus])
 
   // 질의하면 답이 보이게 다시 맞춤 (답에 새 노드가 있어 배치 중이면 배치가 끝날 때 한 번만 맞춤)
   useLayoutEffect(() => {
@@ -131,19 +143,26 @@ export default function GraphCanvas({
 
   const tooltip = hoveredId ? renderTooltip(hoveredId) : null
   const anchorNodeId = tooltipAnchorId ?? hoveredId
+  const cardOf = (node: CanvasNode) => (
+    <NodeCard key={node.id} node={node} hovered={node.id === anchorNodeId} />
+  )
 
-  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게 · isolate: 카드 층을 선 캔버스 밑으로 내릴 때 패널 바탕 밑으로는 안 가게
+  // 겹침 순서 — 활성 카드 > 활성 선(Cytoscape) > 흐린 · 보통 카드 > 흐린 · 보통 선(밑 캔버스)
+  // 활성은 고르거나 올린 노드와 이어진 것 · 질의에 맞은 것, 그 선은 빨간 선 · 경로 선
+  // select-none: 끌어서 옮길 때 카드 글자가 잡히지 않게 · isolate: 밑 층(-z)이 패널 바탕 밑으로는 안 가게
   return (
     <div className="absolute inset-0 isolate select-none">
+      <canvas
+        ref={baseEdgesRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-20 size-full"
+      />
+
       {/* Cytoscape가 컨테이너를 position: relative로 바꾸므로 크기는 부모를 꽉 채워서 정함 */}
       <div ref={containerRef} role="img" aria-label={ariaLabel} className="size-full" />
 
-      {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴
-          고른 노드가 있으면 선 캔버스 밑으로 내려 강조된 선 · 관계 이름이 흐린 카드 위로 지나가게 (상관없는 선은 숨김) */}
-      <div
-        aria-hidden
-        className={cn('pointer-events-none absolute inset-0 overflow-hidden', liftEdges && '-z-10')}
-      >
+      {/* 카드 층 — 누르기 · 끌기는 아래 Cytoscape가 받도록 통과시킴. 흐린 · 보통 카드는 선 캔버스 밑 */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div ref={viewportRef} className="absolute top-0 left-0 origin-top-left">
           {columns.map((column) => (
             <span
@@ -154,9 +173,14 @@ export default function GraphCanvas({
               {column.label}
             </span>
           ))}
-          {nodes.map((node) => (
-            <NodeCard key={node.id} node={node} hovered={node.id === anchorNodeId} />
-          ))}
+          {nodes.filter((node) => !isActive(node, hasFocus)).map(cardOf)}
+        </div>
+      </div>
+
+      {/* 활성 카드는 선 캔버스 위 */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div ref={activeViewportRef} className="absolute top-0 left-0 origin-top-left">
+          {nodes.filter((node) => isActive(node, hasFocus)).map(cardOf)}
         </div>
       </div>
 
