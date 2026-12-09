@@ -98,13 +98,17 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(summary.textContent).toContain('AI가 자동으로 생성한 요약입니다')
     expect(summary.textContent).not.toContain('(AI가 자동으로 생성한 요약입니다)')
     expect(summary.textContent).toContain('아직 표시할 AI 요약이 없어요.')
-    expect(summary.parentElement?.textContent).toContain('테스트 인물')
-    expect(summary.parentElement?.textContent).toContain('V0001')
-    expect(summary.parentElement?.textContent).toContain('2021.03.04 (총 경력 5년)')
-    expect(summary.parentElement?.textContent).toContain('현재 부서플랫폼개발팀')
-    expect(summary.parentElement?.textContent?.match(/플랫폼개발팀/g)).toHaveLength(1)
-    expect(summary.parentElement?.textContent).toContain('개발자, 직무등급 Master')
-    expect(summary.parentElement?.textContent).not.toContain('경력기산일')
+    const callout = summary.parentElement!
+    const identity = callout.previousElementSibling!
+    expect(identity.textContent).toContain('테스트 인물')
+    expect(identity.textContent).toContain('V0001')
+    expect(identity.textContent).toContain('2021.03.04 (총 경력 5년)')
+    expect(identity.textContent).toContain('현재 부서플랫폼개발팀')
+    expect(identity.textContent?.match(/플랫폼개발팀/g)).toHaveLength(1)
+    expect(identity.textContent).toContain('개발자, 직무등급 Master')
+    expect(identity.textContent).not.toContain('경력기산일')
+    expect(callout.textContent).not.toContain('테스트 인물')
+    expect(callout.textContent?.trim().startsWith('주요 기술')).toBe(true)
     expect(summary.previousElementSibling?.textContent).toContain('유통/물류/서비스 10건')
     expect(
       [...summary.previousElementSibling!.querySelectorAll('[aria-label="주요 기술"] li')].map(
