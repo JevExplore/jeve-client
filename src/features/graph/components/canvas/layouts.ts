@@ -4,6 +4,7 @@ import type { ELK } from 'elkjs/lib/elk.bundled.js'
 
 import {
   CARD_SIZE,
+  cardSizeOf,
   COLUMN,
   COLUMN_LABEL,
   FOCUS_SCALE_MAX,
@@ -19,6 +20,11 @@ export interface Point {
 }
 
 const kindOf = (cy: Core, id: string) => cy.getElementById(id).data('kind') as NodeKind
+/** 노드 실제 크기 (기술 카드는 이름 길이에 맞춰 가로가 넓어짐) */
+const sizeOf = (cy: Core, id: string): [number, number] => {
+  const node = cy.getElementById(id)
+  return cardSizeOf(node.data('kind') as NodeKind, node.data('name') as string | undefined)
+}
 
 /**
  * 자유 배치 (fcose) — 한꺼번에 많이 늘면 처음부터, 조금 늘면 지금 자리에서 이어서 배치
@@ -111,7 +117,7 @@ export function packFreeComponents(
     let minY = Infinity
     let maxY = -Infinity
     for (const [id, p] of map) {
-      const [w, h] = CARD_SIZE[kindOf(cy, id)]
+      const [w, h] = sizeOf(cy, id)
       minX = Math.min(minX, p.x - w / 2)
       maxX = Math.max(maxX, p.x + w / 2)
       minY = Math.min(minY, p.y - h / 2)
@@ -266,7 +272,7 @@ export function separated(
 ): Map<string, Point> {
   const cards = [...positions].map(([id, p]) => {
     const kind = kindOf(cy, id)
-    const [w, h] = CARD_SIZE[kind]
+    const [w, h] = sizeOf(cy, id)
     return { id, kind, x: p.x, y: p.y, w, h, move: !movable || movable.has(id) }
   })
   type Card = (typeof cards)[number]
@@ -361,12 +367,14 @@ const loadElk = () =>
  */
 export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
   const elk = await loadElk()
-  // 계산하는 사이 필터로 빠진 노드는 cy에서 종류를 못 찾으니 넘길 때 기억해 둠
+  // 계산하는 사이 필터로 빠진 노드는 cy에서 종류 · 너비를 못 찾으니 넘길 때 기억해 둠
   const kinds = new Map<string, NodeKind>()
+  const widths = new Map<string, number>()
   const children = cy.nodes().map((n) => {
     const kind = kindOf(cy, n.id())
     kinds.set(n.id(), kind)
-    const [width, height] = CARD_SIZE[kind]
+    const [width, height] = sizeOf(cy, n.id())
+    widths.set(n.id(), width)
     return {
       id: n.id(),
       width,
@@ -424,6 +432,7 @@ export async function elkPositions(cy: Core): Promise<Map<string, Point>> {
     (id) => neighbors.get(id) ?? [],
     labelGapByKind,
     (a, b) => pairGaps.get(a)?.get(b),
+    (id) => widths.get(id) ?? CARD_SIZE[kindOfId(id)][0],
   )
 }
 
@@ -449,6 +458,7 @@ export function packColumns(
   neighborsOf: (id: string) => string[],
   labelGapByKind: ReadonlyMap<NodeKind, number> = new Map(),
   pairGapOf?: (a: string, b: string) => number | undefined,
+  widthOfId?: (id: string) => number,
 ): Map<string, Point> {
   if (positions.size === 0) return new Map()
   const byKind = new Map<NodeKind, string[]>(BAND_ORDER.map((kind) => [kind, []]))
@@ -517,14 +527,15 @@ export function packColumns(
     })
     for (const row of rows) {
       row.sort((a, b) => a.x - b.x)
-      if (pairGapOf) {
-        // 옆 카드와 선 이름 틈이 더 필요하면 그 쌍만 벌리고 줄을 다시 가운데로
-        const xs = [0]
+      if (row.length > 0 && (pairGapOf || widthOfId)) {
+        // 카드별 실제 너비(긴 기술명 등)와 옆 카드 선 이름 틈을 반영해 줄을 다시 가운데 정렬
+        const rowWidths = row.map((cell) => widthOfId?.(cell.id) ?? w)
+        const xs = [rowWidths[0]! / 2]
         for (let i = 1; i < row.length; i++) {
-          const pairGap = pairGapOf(row[i - 1]!.id, row[i]!.id) ?? 0
-          xs.push(xs[i - 1]! + w + Math.max(gap, pairGap))
+          const pairGap = pairGapOf?.(row[i - 1]!.id, row[i]!.id) ?? 0
+          xs.push(xs[i - 1]! + (rowWidths[i - 1]! + rowWidths[i]!) / 2 + Math.max(gap, pairGap))
         }
-        const center = xs.at(-1)! / 2
+        const center = (xs.at(-1)! + rowWidths.at(-1)! / 2) / 2
         row.forEach((cell, i) => (cell.x = xs[i]! - center))
       }
       for (const { id, x, y } of row) result.set(id, { x, y })
@@ -561,7 +572,7 @@ export function columnHeads(cy: Core, positions: Map<string, Point>): ColumnHead
   const corners = new Map<NodeKind, Point>()
   for (const [id, p] of positions) {
     const kind = kindOf(cy, id)
-    const [w, h] = CARD_SIZE[kind]
+    const [w, h] = sizeOf(cy, id)
     const prev = corners.get(kind)
     const corner = { x: p.x - w / 2, y: p.y - h / 2 }
     if (!prev || corner.y < prev.y || (corner.y === prev.y && corner.x < prev.x)) {

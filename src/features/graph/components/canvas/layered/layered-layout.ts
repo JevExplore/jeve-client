@@ -1,11 +1,10 @@
 import type { GraphEdge, GraphNode, NodeKind } from '../../../types'
 
-/** 2.5D 층 — 위에서부터 도메인 / 고객사 / 사업 · 프로젝트 / 인재 / 기술 */
-export type LayerId = 'domain' | 'client' | 'work' | 'people' | 'skill'
+/** 2.5D 층 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 */
+export type LayerId = 'org' | 'work' | 'people' | 'skill'
 
 export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
-  { id: 'domain', label: '도메인', kinds: ['domain'] },
-  { id: 'client', label: '고객사', kinds: ['client'] },
+  { id: 'org', label: '도메인 · 고객사', kinds: ['domain', 'client'] },
   { id: 'work', label: '사업 · 프로젝트', kinds: ['program', 'project'] },
   { id: 'people', label: '인재', kinds: ['person'] },
   { id: 'skill', label: '기술', kinds: ['skill'] },
@@ -13,19 +12,17 @@ export const LAYERS: { id: LayerId; label: string; kinds: NodeKind[] }[] = [
 
 /**
  * 층 높이 (월드 좌표 y) — 층 사이 간격을 넉넉히 둬 비스듬히 볼 때도 위아래 층 칩이 겹치지 않게
- * 도메인은 카드가 몇 개 없어서 고객사 층에 조금 더 붙임
  */
 export const LAYER_Y: Record<LayerId, number> = {
-  domain: 380,
-  client: 240,
+  org: 240,
   work: 0,
   people: -240,
   skill: -480,
 }
 
 const LAYER_OF: Record<NodeKind, LayerId> = {
-  domain: 'domain',
-  client: 'client',
+  domain: 'org',
+  client: 'org',
   program: 'work',
   project: 'work',
   person: 'people',
@@ -58,10 +55,11 @@ const GAP_X = 14
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
 
-/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 */
+/** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 (기술은 이름 전체를 보여서 상한 없음) */
 export function labelWidth(node: LayoutNode) {
   const text = node.cluster?.hubName ?? node.name
-  return Math.min(176, text.length * 11 + 36 + (node.cluster ? 28 : 0))
+  const width = text.length * 11 + 36 + (node.cluster ? 28 : 0)
+  return node.kind === 'skill' && !node.cluster ? width : Math.min(176, width)
 }
 
 /** 고객사 무리 격자 사이 가로 · 앞뒤 여백 */
@@ -263,10 +261,11 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     }),
   )
 
-  // 2) 고객사 — 제 사업 · 프로젝트 무리 격자의 정가운데 위
-  for (const node of byLayer('client')) {
+  // 2) 고객사 — 제 사업 · 프로젝트 무리 격자의 정가운데 위 (도메인 · 고객사 층)
+  for (const node of nodes) {
+    if (node.kind !== 'client') continue
     const anchor = anchors.get(node.id) ?? { x: 0, z: 0 }
-    positions.set(node.id, { x: anchor.x, y: LAYER_Y.client, z: anchor.z })
+    positions.set(node.id, { x: anchor.x, y: LAYER_Y.org, z: anchor.z })
   }
 
   // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없으면 바깥 원
@@ -289,7 +288,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       })
     })
   }
-  placeUnder('people', ['work', 'client'])
+  placeUnder('people', ['work', 'org'])
 
   // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
   // 그 자리를 가운데로 해바라기처럼 둥글게 펼쳐 놓고 밀어냄 (이름표가 가로로 길어서 옆으로 더 넓게)
@@ -313,26 +312,27 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     })
   }
 
-  // 4-1) 도메인 — 그 도메인의 고객사 · 프로젝트 가운데 위. 고른 적 없어 선이 없으면 속성의 도메인으로 찾음
-  const domains = byLayer('domain')
+  // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 · 프로젝트 뒤쪽에 놓아 겹치지 않고 가까이 모임
+  const domains = nodes.filter((node) => node.kind === 'domain')
   domains.forEach((domain, i) => {
-    const below = nodes
+    const related = nodes
       .filter(
         (node) =>
-          (neighbors.get(domain.id) ?? []).includes(node.id) ||
-          ((node.kind === 'client' || node.kind === 'project') &&
-            node.attrs.domain?.id === domain.id),
+          node.id !== domain.id &&
+          ((neighbors.get(domain.id) ?? []).includes(node.id) ||
+            ((node.kind === 'client' || node.kind === 'project') &&
+              node.attrs.domain?.id === domain.id)),
       )
       .map((node) => positions.get(node.id))
-      .filter((p): p is Point3 => p !== undefined && p.y !== LAYER_Y.domain)
-    if (below.length > 0) {
-      const { x, z } = mean(below)
-      positions.set(domain.id, { x, y: LAYER_Y.domain, z })
+      .filter((p): p is Point3 => p !== undefined)
+    if (related.length > 0) {
+      const { x, z } = mean(related)
+      positions.set(domain.id, { x, y: LAYER_Y.org, z: z - GAP_Z })
       return
     }
     const angle = (i / domains.length) * Math.PI * 2
     const r = domains.length > 1 ? 90 : 0
-    positions.set(domain.id, { x: Math.cos(angle) * r, y: LAYER_Y.domain, z: Math.sin(angle) * r })
+    positions.set(domain.id, { x: Math.cos(angle) * r, y: LAYER_Y.org, z: Math.sin(angle) * r })
   })
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)

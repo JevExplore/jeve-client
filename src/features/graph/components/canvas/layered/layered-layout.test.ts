@@ -86,7 +86,7 @@ describe('layoutLayers', () => {
 
   it('종류마다 제 층 높이에 놓음', () => {
     const { positions } = layoutLayers(nodes, edges)
-    expect(positions.get('C1')!.y).toBe(LAYER_Y.client)
+    expect(positions.get('C1')!.y).toBe(LAYER_Y.org)
     expect(positions.get('P1')!.y).toBe(LAYER_Y.work)
     expect(positions.get('A')!.y).toBe(LAYER_Y.people)
     expect(positions.get('S1')!.y).toBe(LAYER_Y.skill)
@@ -140,8 +140,8 @@ describe('layoutLayers', () => {
   })
 })
 
-describe('layoutLayers 도메인 층', () => {
-  it('도메인은 제 층에, 그 도메인 고객사 위쪽에 놓음 (선이 없어도 고객사 속성으로)', () => {
+describe('layoutLayers 도메인 · 고객사 통합 층', () => {
+  it('도메인과 고객사는 같은 층(org)에 겹치지 않게 놓이고, 그 도메인 고객사 가까이에 모임', () => {
     const domain: GraphNode = { id: 'D1', name: 'D1', kind: 'domain', attrs: {} }
     const c1: GraphNode = {
       id: 'C1',
@@ -154,8 +154,15 @@ describe('layoutLayers 도메인 층', () => {
       [],
     )
     const d = positions.get('D1')!
-    expect(d.y).toBe(LAYER_Y.domain)
-    expect(dist(d, positions.get('C1')!)).toBeLessThan(dist(d, positions.get('C2')!))
+    const c1Pos = positions.get('C1')!
+    expect(d.y).toBe(LAYER_Y.org)
+    expect(c1Pos.y).toBe(LAYER_Y.org)
+    expect(dist(d, c1Pos)).toBeLessThan(dist(d, positions.get('C2')!))
+    // 같은 층에서 도메인 · 고객사 카드가 겹치지 않음
+    const minX = (labelWidth(domain) + labelWidth(c1)) / 2
+    expect(Math.abs(d.x - c1Pos.x) >= minX - 1e-6 || Math.abs(d.z - c1Pos.z) >= 62 - 1e-6).toBe(
+      true,
+    )
   })
 
   it('같은 프로젝트의 두 인물이 서로 다른 기술을 보유하면 각 기술은 보유한 인물 아래에 놓음', () => {
@@ -192,5 +199,15 @@ describe('layoutLayers 도메인 층', () => {
         expect(apart).toBe(true)
       }
     }
+  })
+})
+
+describe('labelWidth', () => {
+  it('기술 이름표는 이름이 길어도 잘리지 않게 상한 없이, 다른 종류는 176에서 멈춤', () => {
+    const name = 'Amazon Elastic Kubernetes Service'
+    const skill: GraphNode = { id: 'S', name, kind: 'skill', attrs: { category: null } }
+    const domain: GraphNode = { id: 'D', name, kind: 'domain', attrs: {} }
+    expect(labelWidth(skill)).toBeGreaterThan(176)
+    expect(labelWidth(domain)).toBe(176)
   })
 })

@@ -1,7 +1,7 @@
 import cytoscape from 'cytoscape'
 import { describe, expect, it } from 'vitest'
 
-import { CARD_SIZE } from '../../constants'
+import { CARD_SIZE, cardSizeOf } from '../../constants'
 import type { NodeKind } from '../../types'
 import {
   COLUMN_HEAD_SPACE,
@@ -349,5 +349,38 @@ describe('packFreeComponents', () => {
     const xs = [...packed.values()].map((p) => p.x)
     const ys = [...packed.values()].map((p) => p.y)
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(Math.max(...ys) - Math.min(...ys))
+  })
+})
+
+describe('cardSizeOf — 긴 기술명 노드 너비', () => {
+  it('기술 노드는 이름이 길어질수록 가로 폭이 늘어나고, 줄 · 자유 배치에서 겹치지 않음', () => {
+    const shortName = 'Go'
+    const longName = 'Amazon Elastic Kubernetes Service'
+    const [shortW] = cardSizeOf('skill', shortName)
+    const [longW] = cardSizeOf('skill', longName)
+    expect(shortW).toBe(CARD_SIZE.skill[0])
+    expect(longW).toBeGreaterThan(CARD_SIZE.skill[0] * 2)
+
+    const cy = cytoscape({
+      headless: true,
+      elements: [
+        { data: { id: 'S1', kind: 'skill', name: longName } },
+        { data: { id: 'S2', kind: 'skill', name: shortName } },
+      ],
+    })
+    const packed = packColumns(
+      new Map([
+        ['S1', { x: 0, y: 0 }],
+        ['S2', { x: 100, y: 0 }],
+      ]),
+      () => 'skill',
+      () => [],
+      new Map(),
+      undefined,
+      (id) => (id === 'S1' ? longW : shortW),
+    )
+    const settled = separated(cy, packed, undefined, true)
+    const gap = Math.abs(settled.get('S2')!.x - settled.get('S1')!.x) - (longW + shortW) / 2
+    expect(gap).toBeGreaterThanOrEqual(16 - 1e-6)
   })
 })

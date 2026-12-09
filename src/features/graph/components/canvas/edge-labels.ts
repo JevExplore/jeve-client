@@ -1,6 +1,6 @@
 import type { Core, EdgeSingular } from 'cytoscape'
 
-import { CARD_SIZE } from '../../constants'
+import { cardSizeOf } from '../../constants'
 import type { NodeKind } from '../../types'
 
 /** 선 이름 글자 크기 px (화면 1배 기준) · 바탕 여백 px — 카드 제목(13px)보다 한 단계 작게 유지 */
@@ -85,8 +85,14 @@ function overlaps(a: Quad, b: Quad) {
 }
 
 /** 중심에서 (ux, uy) 방향으로 나갈 때 카드 테두리까지 거리 */
-function exitDistance(kind: NodeKind, scale: number, ux: number, uy: number) {
-  const [w, h] = CARD_SIZE[kind].map((v) => v * scale) as [number, number]
+function exitDistance(
+  kind: NodeKind,
+  name: string | undefined,
+  scale: number,
+  ux: number,
+  uy: number,
+) {
+  const [w, h] = cardSizeOf(kind, name).map((v) => v * scale) as [number, number]
   const tx = Math.abs(ux) > 1e-6 ? w / 2 / Math.abs(ux) : Infinity
   const ty = Math.abs(uy) > 1e-6 ? h / 2 / Math.abs(uy) : Infinity
   return Math.min(tx, ty)
@@ -114,10 +120,10 @@ export function placeEdgeLabels(cy: Core, font: string) {
   const height = size + EDGE_LABEL.pad * 2
   const cards = cy.nodes().map((node) => {
     const scale = (node.data('scale') as number | undefined) ?? 1
-    const [w, h] = CARD_SIZE[node.data('kind') as NodeKind].map((v) => v * scale) as [
-      number,
-      number,
-    ]
+    const [w, h] = cardSizeOf(
+      node.data('kind') as NodeKind,
+      node.data('name') as string | undefined,
+    ).map((v) => v * scale) as [number, number]
     const p = node.position()
     return {
       id: node.id(),
@@ -151,9 +157,22 @@ export function placeEdgeLabels(cy: Core, font: string) {
       const ux = length ? dx / length : 1
       const uy = length ? dy / length : 0
       // 카드 테두리 사이 구간에서만 (cytoscape source-text-offset도 시작 카드 테두리부터 잼)
-      const start = exitDistance(source.data('kind') as NodeKind, source.data('scale') ?? 1, ux, uy)
+      const start = exitDistance(
+        source.data('kind') as NodeKind,
+        source.data('name') as string | undefined,
+        source.data('scale') ?? 1,
+        ux,
+        uy,
+      )
       const end =
-        length - exitDistance(target.data('kind') as NodeKind, target.data('scale') ?? 1, -ux, -uy)
+        length -
+        exitDistance(
+          target.data('kind') as NodeKind,
+          target.data('name') as string | undefined,
+          target.data('scale') ?? 1,
+          -ux,
+          -uy,
+        )
       const span = end - start
 
       const prefer = (focus === targetId ? 1 - PREFER_AT : PREFER_AT) * span

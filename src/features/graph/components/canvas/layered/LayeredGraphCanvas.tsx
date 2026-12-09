@@ -104,6 +104,7 @@ export default function LayeredGraphCanvas({
     const layer = layerOf(node.kind)
     counts.set(layer, (counts.get(layer) ?? 0) + 1)
   }
+  const filledLayers = LAYERS.filter(({ id }) => (counts.get(id) ?? 0) > 0)
   const focusedLayer = activeLayer && (counts.get(activeLayer) ?? 0) > 0 ? activeLayer : null
   const focusedLayerLabel = focusedLayer
     ? (LAYERS.find((layer) => layer.id === focusedLayer)?.label ?? null)
@@ -182,7 +183,13 @@ export default function LayeredGraphCanvas({
     scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
   }, [scene, tooltip, tooltipAnchor])
 
-  const showCollapse = Boolean(collapseNodeId && onCollapse)
+  // 펼친 노드가 집중 보기 밖 층(흐려진 카드)에 있으면 접기 버튼도 숨김 (다른 층 한가운데 떠 있지 않게)
+  const collapseNode = collapseNodeId ? nodes.find((node) => node.id === collapseNodeId) : undefined
+  const collapseMuted =
+    focusedLayer !== null &&
+    collapseNode !== undefined &&
+    layerOf(collapseNode.kind) !== focusedLayer
+  const showCollapse = Boolean(collapseNodeId && onCollapse && !collapseMuted)
   useLayoutEffect(() => {
     scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseNodeId)
   }, [scene, showCollapse, collapseNodeId])
@@ -196,43 +203,25 @@ export default function LayeredGraphCanvas({
       <div ref={hostRef} role="img" aria-label={ariaLabel} className="size-full cursor-grab" />
 
       <div ref={overlayRef} className="pointer-events-none absolute inset-0">
-        {/* 빈 층은 이름표도 뺌 (판도 안 그림). 누르면 그 층만 위에서 내려다보며 집중 보기 */}
-        {LAYERS.filter(({ id }) => (counts.get(id) ?? 0) > 0).map(({ id, label, kinds }) => {
-          const isFocused = focusedLayer === id
-          return (
+        {/* 전체 2.5D 보기에서는 판 왼쪽 모서리에 층 이름표를 띄움 (한 층 집중 보기에선 왼쪽 고정 메뉴로 전환) */}
+        {focusedLayer === null &&
+          filledLayers.map(({ id, label, kinds }) => (
             <button
               key={id}
               type="button"
               {...{ [LAYER_LABEL_ATTR]: id }}
-              aria-pressed={isFocused}
+              aria-pressed={false}
               style={{ visibility: 'hidden' }}
-              onClick={() => setActiveLayer((prev) => (prev === id ? null : id))}
-              className={cn(
-                'pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap shadow-float transition-colors',
-                isFocused
-                  ? 'border-focus bg-selected text-on-brand shadow-popover'
-                  : focusedLayer
-                    ? 'border-subtle bg-surface/85 text-secondary opacity-60 hover:border-strong hover:text-primary hover:opacity-100'
-                    : 'border-subtle bg-surface/95 text-secondary hover:border-strong hover:text-primary hover:shadow-card',
-              )}
+              onClick={() => setActiveLayer(id)}
+              className="pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border border-subtle bg-surface/95 py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap text-secondary shadow-float transition-colors hover:border-strong hover:text-primary hover:shadow-card"
             >
               {kinds.map((kind) => (
                 <KindMark key={kind} kind={kind} />
               ))}
               <span>{label}</span>
-              <span
-                className={cn('tabular-nums', isFocused ? 'text-on-brand/80' : 'text-placeholder')}
-              >
-                {counts.get(id)}
-              </span>
-              {isFocused && (
-                <span aria-hidden className="ml-0.5 text-on-brand/80">
-                  ×
-                </span>
-              )}
+              <span className="text-placeholder tabular-nums">{counts.get(id)}</span>
             </button>
-          )
-        })}
+          ))}
 
         {nodes.map((node) => {
           const layer = layerOf(node.kind)
@@ -286,6 +275,57 @@ export default function LayeredGraphCanvas({
 
       {scene && (
         <>
+          {/* 한 층 집중 보기일 때 왼쪽에 층 이동 메뉴를 고정해 다른 층으로 한 번에 전환 */}
+          <AnimatePresence>
+            {focusedLayer !== null && (
+              <motion.nav
+                aria-label="층 이동"
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                onPointerDown={(event) => event.stopPropagation()}
+                className="pointer-events-auto absolute top-1/2 left-6 z-[3600] flex -translate-y-1/2 flex-col items-start gap-2"
+              >
+                {filledLayers.map(({ id, label, kinds }) => {
+                  const isFocused = focusedLayer === id
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={isFocused}
+                      onClick={() => setActiveLayer((prev) => (prev === id ? null : id))}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-1.5 rounded-full border py-1.5 pr-3 pl-2.5 text-caption-strong whitespace-nowrap shadow-float transition-colors',
+                        isFocused
+                          ? 'border-focus bg-selected text-on-brand shadow-popover'
+                          : 'border-subtle bg-surface/95 text-secondary hover:border-strong hover:text-primary hover:shadow-card',
+                      )}
+                    >
+                      {kinds.map((kind) => (
+                        <KindMark key={kind} kind={kind} />
+                      ))}
+                      <span>{label}</span>
+                      <span
+                        className={cn(
+                          'tabular-nums',
+                          isFocused ? 'text-on-brand/80' : 'text-placeholder',
+                        )}
+                      >
+                        {counts.get(id)}
+                      </span>
+                      {isFocused && (
+                        <span aria-hidden className="ml-0.5 text-on-brand/80">
+                          ×
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </motion.nav>
+            )}
+          </AnimatePresence>
+
           <AnimatePresence>
             {focusedLayerLabel && (
               <motion.button

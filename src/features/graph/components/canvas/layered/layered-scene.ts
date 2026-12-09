@@ -16,6 +16,7 @@ import {
 import {
   LAYER_Y,
   LAYERS,
+  labelWidth,
   layerOf,
   layoutLayers,
   PLANE_GROW,
@@ -45,8 +46,12 @@ const SPARSE_MIN_SCALE = 0.9
 export const DENSE_LAYER_THRESHOLD = 12
 /** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반, y는 맨 위 · 아래 층 카드가 반쯤 잘리지 않게) */
 const FIT_PAD = { x: 88, y: 48, z: 28 }
+/** 화면 맞춤에 쓰는 노드 자리 + 좌우 여유 */
+type FitSample = Point3 & { halfX: number }
 /** 전체 맞춤 때 판 왼쪽에 붙는 층 이름표 자리 (px) */
 const LABEL_ROOM = 72
+/** 한 층 집중 보기 때 왼쪽 고정 층 이동 메뉴가 차지하는 여백 (px) */
+const FOCUS_RAIL_ROOM = 160
 /** 고른 노드에 맞출 때 이보다 가까이는 안 당김 (이웃이 적으면 카드 몇 개만 화면을 꽉 채움) */
 const FOCUS_MIN_RADIUS = 720
 /** 움직임이 이 값보다 작으면 멈춘 것으로 봄 (그리기를 쉼) */
@@ -116,8 +121,7 @@ function readTokens(el: HTMLElement): Tokens {
     page: color('--background-color-page'),
     border: color('--border-color-default'),
     plane: {
-      domain: color('--background-color-subtle'),
-      client: color('--color-graph-client-subtle'),
+      org: color('--color-graph-client-subtle'),
       work: color('--color-graph-project-subtle'),
       people: color('--background-color-surface'),
       skill: color('--color-graph-skill-subtle'),
@@ -741,14 +745,12 @@ export class LayeredScene {
 
   /** 집중 보기 중인 층의 노드들을 정면 위 각도로 맞춤 */
   private fitFocusedLayer(layer: LayerId, animate = true) {
-    const points = this.nodes
-      .filter((node) => layerOf(node.kind) === layer)
-      .map((node) => this.goal.get(node.id))
-      .filter((p): p is Point3 => p !== undefined)
+    const points = this.fitSamples(
+      this.nodes.filter((node) => layerOf(node.kind) === layer).map((node) => node.id),
+    )
     const box = new THREE.Box3()
     if (points.length > 0) {
-      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
-      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+      this.expandBySamples(box, points)
     } else {
       const y = LAYER_Y[layer]
       box.set(
@@ -789,17 +791,14 @@ export class LayeredScene {
       this.fitFocusedLayer(this.focusedLayer, animate)
       return
     }
-    const points = (ids.length > 0 ? ids : [...this.goal.keys()])
-      .map((id) => this.goal.get(id))
-      .filter((p): p is Point3 => p !== undefined)
+    const points = this.fitSamples(ids.length > 0 ? ids : [...this.goal.keys()])
     const whole = points.length === 0 || ids.length === 0
     const ys = (this.filled.length > 0 ? this.filled : LAYERS.map(({ id }) => id)).map(
       (id) => LAYER_Y[id],
     )
     const box = new THREE.Box3()
     if (points.length > 0) {
-      for (const p of points) box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z))
-      box.expandByVector(new THREE.Vector3(FIT_PAD.x, 0, FIT_PAD.z))
+      this.expandBySamples(box, points)
     } else {
       box.set(
         new THREE.Vector3(
@@ -818,13 +817,38 @@ export class LayeredScene {
     this.moveCamera({ ...framed, theta, phi }, animate)
   }
 
+  /** 맞출 노드 자리 + 좌우 여유 (긴 기술 칩은 이름표 폭의 절반만큼, 나머지는 FIT_PAD.x) */
+  private fitSamples(ids: string[]): FitSample[] {
+    const halfXById = new Map(
+      this.nodes.map((node) => [node.id, Math.max(FIT_PAD.x, labelWidth(node) / 2)]),
+    )
+    return ids.flatMap((id) => {
+      const p = this.goal.get(id)
+      return p ? [{ ...p, halfX: halfXById.get(id) ?? FIT_PAD.x }] : []
+    })
+  }
+
+  private expandBySamples(box: THREE.Box3, samples: FitSample[]) {
+    for (const p of samples) {
+      box.expandByPoint(new THREE.Vector3(p.x - p.halfX, p.y, p.z - FIT_PAD.z))
+      box.expandByPoint(new THREE.Vector3(p.x + p.halfX, p.y, p.z + FIT_PAD.z))
+    }
+  }
+
   /**
    * 실제 노드 좌표들(없으면 상자 꼭짓점 8개)이 화면 안에 들어오는 가장 가까운 거리
    * 위층은 좁고 아래층은 넓은 구조에서 허공 모서리 때문에 카메라가 과하게 뒤로 물러나지 않게 노드 단위로 잼
    */
-  private framing(samples: Point3[], box: THREE.Box3, theta: number, phi: number, whole: boolean) {
+  private framing(
+    samples: FitSample[],
+    box: THREE.Box3,
+    theta: number,
+    phi: number,
+    whole: boolean,
+  ) {
     const { clientWidth: w, clientHeight: h } = this.host
-    const inset = { ...this.insets, left: this.insets.left + (whole ? LABEL_ROOM : 0) }
+    const extraLeft = this.focusedLayer !== null ? FOCUS_RAIL_ROOM : whole ? LABEL_ROOM : 0
+    const inset = { ...this.insets, left: this.insets.left + extraLeft }
     const usableW = Math.max(w - inset.left - inset.right, w * 0.4)
     const usableH = Math.max(h - inset.top - inset.bottom, h * 0.4)
     const tanV = Math.tan((FOV * Math.PI) / 360)
@@ -849,10 +873,10 @@ export class LayeredScene {
     if (samples.length > 0) {
       for (const p of samples) {
         for (const py of [p.y - FIT_PAD.y, p.y + FIT_PAD.y]) {
-          measure(p.x - FIT_PAD.x, py, p.z - FIT_PAD.z)
-          measure(p.x + FIT_PAD.x, py, p.z - FIT_PAD.z)
-          measure(p.x - FIT_PAD.x, py, p.z + FIT_PAD.z)
-          measure(p.x + FIT_PAD.x, py, p.z + FIT_PAD.z)
+          measure(p.x - p.halfX, py, p.z - FIT_PAD.z)
+          measure(p.x + p.halfX, py, p.z - FIT_PAD.z)
+          measure(p.x - p.halfX, py, p.z + FIT_PAD.z)
+          measure(p.x + p.halfX, py, p.z + FIT_PAD.z)
         }
       }
     } else {

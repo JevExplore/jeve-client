@@ -24,6 +24,31 @@ export const CARD_SIZE: Record<NodeKind, [number, number]> = {
   skill: [140, 38],
 }
 
+/** 기술 카드 좌우 안쪽 여백 + 육각형 모서리 몫 (px) */
+export const SKILL_CARD_PAD = 52
+
+/** 기술 이름 글자 폭 어림 (카드 제목 16px 기준, 실제보다 조금 넉넉하게) */
+export function skillTextWidth(name: string) {
+  let width = 0
+  for (const ch of name) {
+    if (ch.charCodeAt(0) > 127) width += 16.5
+    else if (/[A-Z0-9]/.test(ch)) width += 11.5
+    else if (ch === ' ') width += 5.5
+    else width += 9.5
+  }
+  return width
+}
+
+/**
+ * 노드 실제 카드 크기 [가로, 세로] px
+ * 기술(skill) 노드는 이름이 길어도 잘리지 않고 전체가 보이도록 이름 길이에 맞춰 가로 폭을 늘림
+ */
+export function cardSizeOf(kind: NodeKind, name?: string): [number, number] {
+  const base = CARD_SIZE[kind]
+  if (kind !== 'skill' || !name) return base
+  return [Math.max(base[0], Math.ceil(skillTextWidth(name)) + SKILL_CARD_PAD), base[1]]
+}
+
 /** 열 배치(ELK)에서 위부터 놓는 줄 순서 (2.5D 층과 같은 순서) */
 export const COLUMN: Record<NodeKind, number> = {
   domain: 0,
