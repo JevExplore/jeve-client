@@ -99,6 +99,95 @@ function clientKeys(nodes: GraphNode[], edges: GraphEdge[]) {
   return keyOf
 }
 
+/**
+ * 한 층 노드를 같은 크기 칸에 맞춰 놓음 — 각자 지금 자리(이어진 위층 가운데)에서 가장 가까운 빈 칸으로
+ * 칸 폭은 보통 이름표 기준, 묶음처럼 넓은 이름표는 옆 칸까지 차지함
+ * 위층에 안 이어진 노드(loose)는 그다음에 — 같은 층 노드(사람을 펼친 동료 · 협업 묶음)에 이어졌으면 그 노드들 가운데 둘레에,
+ * 아무 데도 안 이어졌으면 맨 앞 줄 뒤 가운데에. 순서는 id 순이라 같은 입력이면 같은 결과
+ */
+function snapToCells(
+  list: LayoutNode[],
+  loose: string[],
+  positions: Map<string, Point3>,
+  widthById: Map<string, number>,
+  y: number,
+  neighbors: Map<string, string[]>,
+) {
+  if (list.length === 0) return
+  // 칸 폭은 보통 이름표 기준 — 묶음 카드만 남았으면 그 폭으로 (없으면 칸이 GAP_X만 남아 세로 한 줄로 쌓임)
+  const plain = list.filter((node) => !node.cluster).map((node) => widthById.get(node.id) ?? 0)
+  const widths = plain.length > 0 ? plain : list.map((node) => widthById.get(node.id) ?? 0)
+  const cellX = Math.max(...widths) * CROWD_ROOM.x + GAP_X
+  const cellZ = GAP_Z * CROWD_ROOM.z
+  const taken = new Set<string>()
+  const key = (ix: number, iz: number) => `${ix}:${iz}`
+  const fits = (ix: number, iz: number, span: number) => {
+    for (let k = 0; k < span; k++) if (taken.has(key(ix + k, iz))) return false
+    return true
+  }
+  const looseSet = new Set(loose)
+  const snapped = new Set<string>()
+  const place = (id: string, at: { x: number; z: number }) => {
+    const span = Math.max(1, Math.ceil(((widthById.get(id) ?? 0) + GAP_X) / cellX))
+    // 칸 단위 거리로 가까운 순 — 바퀴를 넓혀 가며 찾고, 이번 바퀴가 지금 찾은 것보다 멀면 멈춤
+    const fx = at.x / cellX - (span - 1) / 2
+    const fz = at.z / cellZ
+    const cx = Math.round(fx)
+    const cz = Math.round(fz)
+    const found: { best: { ix: number; iz: number; d: number } | null } = { best: null }
+    const visit = (ix: number, iz: number) => {
+      if (!fits(ix, iz, span)) return
+      const d = (ix - fx) ** 2 + (iz - fz) ** 2
+      if (!found.best || d < found.best.d) found.best = { ix, iz, d }
+    }
+    // 바퀴 둘레 칸만 봄 (위 · 아래 변, 왼 · 오른 변)
+    for (let r = 0; r < 200; r++) {
+      if (found.best && r - 1 > Math.sqrt(found.best.d)) break
+      if (r === 0) {
+        visit(cx, cz)
+        continue
+      }
+      for (let ix = cx - r; ix <= cx + r; ix++) {
+        visit(ix, cz - r)
+        visit(ix, cz + r)
+      }
+      for (let iz = cz - r + 1; iz <= cz + r - 1; iz++) {
+        visit(cx - r, iz)
+        visit(cx + r, iz)
+      }
+    }
+    const best = found.best
+    if (!best) return
+    for (let k = 0; k < span; k++) taken.add(key(best.ix + k, best.iz))
+    snapped.add(id)
+    positions.set(id, { x: (best.ix + (span - 1) / 2) * cellX, y, z: best.iz * cellZ })
+  }
+  const ids = list.map((node) => node.id).sort((a, b) => a.localeCompare(b))
+  for (const id of ids) {
+    const at = positions.get(id)
+    if (!looseSet.has(id) && at) place(id, at)
+  }
+  // 같은 층 노드에만 이어진 노드 — 이어진 노드가 먼저 놓여야 하니 더 놓을 게 없을 때까지 돌림 (동료의 동료도)
+  let pending = ids.filter((id) => looseSet.has(id))
+  for (let progress = true; progress && pending.length > 0;) {
+    progress = false
+    pending = pending.filter((id) => {
+      const linked = (neighbors.get(id) ?? [])
+        .filter((n) => snapped.has(n))
+        .map((n) => positions.get(n)!)
+      if (linked.length === 0) return true
+      place(id, mean(linked))
+      progress = true
+      return false
+    })
+  }
+  // 아무 데도 안 이어진 노드 — 다 놓인 뒤의 맨 앞 줄 기준 (펼친 무리가 앞으로 늘어나도 그 뒤에)
+  if (pending.length === 0) return
+  const snappedZs = [...snapped].map((id) => positions.get(id)!.z)
+  const frontZ = snappedZs.length > 0 ? Math.max(...snappedZs) : -cellZ * 2
+  for (const id of pending) place(id, { x: 0, z: frontZ + cellZ * 2 })
+}
+
 /** 같은 층 이름표가 겹치지 않게 밀어냄 (위치는 결정적 — 같은 입력이면 같은 자리) */
 function relax(points: (Point3 & { width: number })[], gapZ: number, rounds = 200) {
   for (let round = 0; round < rounds; round++) {
@@ -316,21 +405,11 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
   const loosePeople = placeUnder('people', ['work', 'org'])
 
-  // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자 · 펼친 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
-  // 그 자리를 가운데로 줄 맞춘 격자로 놓음 (가로로 넓게, 마지막 줄도 가운데). 위 프로젝트 층 격자와 결이 맞게
-  const crowds = new Map<string, string[]>()
-  for (const node of byLayer('people').sort((a, b) => a.id.localeCompare(b.id))) {
-    const p = positions.get(node.id)
-    if (!p) continue
-    const key = `${Math.round(p.x)}:${Math.round(p.z)}`
-    crowds.set(key, [...(crowds.get(key) ?? []), node.id])
-  }
-  for (const ids of crowds.values()) {
-    if (ids.length < 2) continue
-    placeGrid(ids, positions.get(ids[0]!)!)
-  }
-  // 안 이어진 인재는 무리 격자까지 놓은 뒤에 — 맨 앞 프로젝트 밑 무리가 앞으로 길게 늘어나도 안 겹치게
-  placeLoose('people', loosePeople)
+  // 4-0) 인재 층 칸 맞춤 — 사람마다 이어진 프로젝트 가운데가 다 달라 밀어내기만 하면 흩어져 보이니
+  // 층 전체를 같은 칸으로 나누고, 각자 제 자리에서 가장 가까운 빈 칸에 넣음 (프로젝트 밑 근처에 있으면서 줄이 맞음)
+  // 한 자리에 몰린 사람(한 프로젝트 참여자 · 펼친 참여자)은 그 자리 둘레 칸으로 퍼짐. 사람을 펼쳐 나온 동료는 그 사람 둘레에,
+  // 아무 데도 안 이어진 인재는 맨 앞 줄 뒤 가운데에
+  snapToCells(byLayer('people'), loosePeople, positions, widthById, LAYER_Y.people, neighbors)
 
   // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 · 프로젝트 뒤쪽에 놓아 겹치지 않고 가까이 모임
   const domains = nodes.filter((node) => node.kind === 'domain')
