@@ -140,7 +140,7 @@ export default function SidebarLayout({
               아이콘 간격은 펼친 메뉴(gap-0.5)와 같게 → 접고 펼치며 겹쳐 보일 때 아이콘이 위아래로 안 어긋남 */}
           <nav
             aria-label="사이드바 바로가기"
-            className="mt-1.5 flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto"
+            className="mt-1.5 flex min-h-0 flex-1 scrollbar-on-hover flex-col items-center gap-0.5 overflow-y-auto"
           >
             {rail(expandFromRail)}
           </nav>

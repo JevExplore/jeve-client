@@ -106,7 +106,7 @@ export default function PeopleList({
       <ul
         ref={listRef}
         aria-label="결과 인물"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+        className="flex min-h-0 flex-1 scrollbar-on-hover flex-col gap-1 overflow-y-auto"
       >
         {people.map((person) => (
           <li key={person.id} data-matched={matchedIds?.has(person.id) || undefined}>
