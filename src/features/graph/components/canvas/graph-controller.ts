@@ -11,7 +11,8 @@ import { emphasizedIds, type CanvasEdge, type CanvasNode } from '../../utils/loo
 import type { NodeKind } from '../../types'
 import { isPersonClusterId } from '../../utils/collapse-people'
 import { labelSizeAt, placeEdgeLabels } from './edge-labels'
-import { applyEdgeLooks, buildGraphStyle, readLabelFont } from './graph-style'
+import { drawBaseEdges, type BaseEdgeLook } from './base-edges'
+import { applyEdgeLooks, buildGraphStyle, readBaseEdgeLook, readLabelFont } from './graph-style'
 import {
   COLUMN_HEAD_SPACE,
   columnHeads,
@@ -74,8 +75,11 @@ const NOOP_HANDLERS: GraphHandlers = {
 export class GraphController {
   readonly cy: Core
   private readonly container: HTMLElement
-  /** 카드를 담은 층 — 이동 · 확대를 그대로 따라감 */
-  private readonly viewport: HTMLElement
+  /** 카드를 담은 층들 (흐린 카드 · 활성 카드) — 이동 · 확대를 그대로 따라감 */
+  private readonly viewports: HTMLElement[]
+  /** 보통 · 흐린 선을 그리는 카드 층 밑 캔버스 */
+  private readonly baseEdges: HTMLCanvasElement
+  private readonly baseEdgeLook: BaseEdgeLook
 
   private handlers = NOOP_HANDLERS
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -134,9 +138,11 @@ export class GraphController {
   /** 바뀔 때마다 늘어나는 번호 (useSyncExternalStore 스냅샷) */
   private version = 0
 
-  constructor(container: HTMLElement, viewport: HTMLElement) {
+  constructor(container: HTMLElement, viewports: HTMLElement[], baseEdges: HTMLCanvasElement) {
     this.container = container
-    this.viewport = viewport
+    this.viewports = viewports
+    this.baseEdges = baseEdges
+    this.baseEdgeLook = readBaseEdgeLook(container)
     this.labelFont = readLabelFont(container)
     this.cy = cytoscape({
       container,
@@ -173,17 +179,8 @@ export class GraphController {
   getVersion = () => this.version
 
   /** 보이는 노드 · 선을 맞추고, 늘거나 줄었으면 (또는 배치 방식이 바뀌면) 다시 배치 */
-  /**
-   * hasFocus: 고르거나 마우스를 올린 노드가 있음 (축소 화면에서 키울 카드를 정할 때 씀)
-   * liftEdges: 고른 노드가 있어 선 캔버스가 카드 위로 올라감 — 상관없는 선은 숨김
-   */
-  sync(
-    nodes: CanvasNode[],
-    edges: CanvasEdge[],
-    mode: FlatGraphLayout,
-    hasFocus = false,
-    liftEdges = false,
-  ) {
+  /** hasFocus: 고르거나 마우스를 올린 노드가 있음 (축소 화면에서 키울 카드를 정할 때 씀) */
+  sync(nodes: CanvasNode[], edges: CanvasEdge[], mode: FlatGraphLayout, hasFocus = false) {
     const cy = this.cy
     const want = new Set([...nodes.map((n) => n.id), ...edges.map((e) => e.id)])
     const removed = cy.elements().filter((el) => !want.has(el.id()))
@@ -251,10 +248,6 @@ export class GraphController {
         })
       }
       if (applyEdgeLooks(cy, edges)) labeledChanged = true
-      cy.edges().forEach((edge) => {
-        const off = liftEdges && edge.hasClass('dim')
-        if (edge.hasClass('off') !== off) edge.toggleClass('off', off)
-      })
     })
     // 강조 카드가 바뀌었거나 새로 들어왔으면 그 카드 크기를 지금 배율로
     this.enlargedIds = emphasizedIds(nodes, hasFocus)
@@ -477,6 +470,8 @@ export class GraphController {
       if (this.cy.destroyed()) return
       this.cy.resize()
       if (!this.userMoved) this.fit(false)
+      // 화면을 옮긴 뒤면 맞춤을 안 해서 viewport 이벤트가 안 옴 — 밑 선 캔버스 크기 · 선을 다시 그리게
+      this.schedulePlace()
     })
   }
 
@@ -744,13 +739,15 @@ export class GraphController {
     const cy = this.cy
     const pan = cy.pan()
     const zoom = cy.zoom()
-    this.viewport.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
+    for (const viewport of this.viewports)
+      viewport.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
     // 멀리서 보면 카드 제목을 키움 — 0.1 단위 반올림 후 값이 바뀔 때만 CSS 변수를 갱신해 줌 중 리플로우를 최소화
     const nameScale = Math.min(NAME_SCALE_MAX, Math.max(1, READABLE_ZOOM / zoom))
     const nextNameScale = (Math.round(nameScale * 10) / 10).toFixed(1)
     if (nextNameScale !== this.lastNameScale) {
       this.lastNameScale = nextNameScale
-      this.viewport.style.setProperty('--name-scale', nextNameScale)
+      for (const viewport of this.viewports)
+        viewport.style.setProperty('--name-scale', nextNameScale)
     }
     // 많이 축소되면 강조 카드만 키움 — 0.1 단위로 바뀔 때만 (카드 · 누르는 자리 · 선 이름 자리 같이)
     this.setFocusScale(focusScaleAt(zoom))
@@ -758,13 +755,16 @@ export class GraphController {
     const zoomedOut = nameScale > 1.25
     if (zoomedOut !== this.lastZoomedOut) {
       this.lastZoomedOut = zoomedOut
-      this.viewport.toggleAttribute('data-zoomed-out', zoomedOut)
+      for (const viewport of this.viewports) viewport.toggleAttribute('data-zoomed-out', zoomedOut)
     }
     if (this.cardDomDirty) {
       this.cardDomDirty = false
       const previous = new Set(this.cardElCache.map((entry) => entry.el))
       this.cardElCache = []
-      for (const el of this.viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`)) {
+      const cards = this.viewports.flatMap((viewport) => [
+        ...viewport.querySelectorAll<HTMLElement>(`[${CARD_ID_ATTR}]`),
+      ])
+      for (const el of cards) {
         const id = el.getAttribute(CARD_ID_ATTR)
         if (!id) continue
         this.cardElCache.push({ id, el })
@@ -810,6 +810,8 @@ export class GraphController {
       this.labelsDirty = false
       placeEdgeLabels(cy, this.labelFont)
     }
+    // 보통 · 흐린 선은 화면이 움직이거나 노드 · 강조가 바뀔 때마다 밑 캔버스에 다시 그림
+    drawBaseEdges(this.baseEdges, cy, this.baseEdgeLook)
     this.version++
     this.listeners.forEach((listener) => listener())
   }
