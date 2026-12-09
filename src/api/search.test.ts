@@ -5,6 +5,7 @@ import type * as HistoriesApi from '@/api/histories'
 import {
   buildNotFoundSegments,
   searchApiResponseSchema,
+  visibleNotes,
   type SearchReadyResponse,
 } from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -39,6 +40,13 @@ describe('searchApiResponseSchema', () => {
       expect(parsed.total).toBe(64)
       expect(parsed.historyId).toBe('60000d8f-ad08-4ced-9c6b-966cfad2c889')
     }
+  })
+
+  it('drops the truncated-graph note and keeps other notes', () => {
+    expect(
+      visibleNotes(['조건을 적용했어요', '결과가 많아 관계 그래프는 일부만 보여 드려요.']),
+    ).toEqual(['조건을 적용했어요'])
+    expect(visibleNotes(null)).toEqual([])
   })
 
   it('parses end response with guide and notFound spans', () => {

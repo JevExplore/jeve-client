@@ -15,7 +15,7 @@ import {
   type Subgraph,
 } from './graph-schemas'
 import { apiResponseSchema } from './response'
-import { SEARCH_TIMEOUT_MS } from './search'
+import { SEARCH_TIMEOUT_MS, visibleNotes } from './search'
 
 const neighborsApiSchema = z.object({
   nodes: z.array(graphNodeSchema),
@@ -27,7 +27,7 @@ const neighborsEnvelopeSchema = apiResponseSchema(neighborsApiSchema)
 
 const graphQueryApiSchema = z.object({
   scope: queryScopeSchema,
-  notes: z.array(z.string()).optional().default([]),
+  notes: z.array(z.string()).optional().default([]).transform(visibleNotes),
   items: z.array(
     z.object({
       personId: z.string(),

@@ -44,6 +44,16 @@ const searchContextSchema = z
   })
   .catchall(z.unknown())
 
+/**
+ * 에이전트 안내(notes) 중 화면에 안 띄우는 것
+ * - 근거 그래프가 잘렸다는 안내 (graphdb agent/result.py TRUNCATED) — 화면에서 노드를 펼쳐 더 볼 수 있어서 필요 없음
+ */
+const HIDDEN_NOTES = new Set(['결과가 많아 관계 그래프는 일부만 보여 드려요.'])
+
+/** 화면에 띄울 안내만 남김 */
+export const visibleNotes = (notes?: readonly string[] | null) =>
+  (notes ?? []).filter((note) => !HIDDEN_NOTES.has(note.trim()))
+
 export const searchReadySchema = z.object({
   status: z.literal('ready'),
   sessionId: z.string(),
