@@ -281,8 +281,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     })
   }
 
-  // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없으면 판 앞쪽에 격자로 모음
-  // (바깥 원에 두면 판 가장자리 곳곳에 흩어져 한쪽으로 쏠려 보임)
+  // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없는 노드는 돌려줘서 따로 모음
   const placeUnder = (layer: 'people' | 'skill', from: LayerId[]) => {
     const loose: string[] = []
     for (const node of byLayer(layer)) {
@@ -296,6 +295,11 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       const { x, z } = mean(linked)
       positions.set(node.id, { x, y: LAYER_Y[layer], z })
     }
+    return loose
+  }
+  // 이어진 게 없는 노드 — 지금까지 놓인 것보다 앞쪽 가운데에 격자로 모음
+  // (바깥 원에 두면 판 가장자리 곳곳에 흩어져 한쪽으로 쏠려 보임)
+  const placeLoose = (layer: 'people' | 'skill', loose: string[]) => {
     if (loose.length === 0) return
     const placed = [...positions.values()]
     const frontZ = placed.length > 0 ? Math.max(...placed.map((p) => p.z)) : 0
@@ -308,13 +312,14 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       z: frontZ + GAP_Z * 2 + ((rows - 1) / 2) * GAP_Z * CROWD_ROOM.z,
     })
   }
-  placeUnder('people', ['work', 'org'])
+  const loosePeople = placeUnder('people', ['work', 'org'])
 
   // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자 · 펼친 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
   // 그 자리를 가운데로 줄 맞춘 격자로 놓음 (가로로 넓게, 마지막 줄도 가운데). 위 프로젝트 층 격자와 결이 맞게
   const crowds = new Map<string, string[]>()
   for (const node of byLayer('people').sort((a, b) => a.id.localeCompare(b.id))) {
-    const p = positions.get(node.id)!
+    const p = positions.get(node.id)
+    if (!p) continue
     const key = `${Math.round(p.x)}:${Math.round(p.z)}`
     crowds.set(key, [...(crowds.get(key) ?? []), node.id])
   }
@@ -322,6 +327,8 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     if (ids.length < 2) continue
     placeGrid(ids, positions.get(ids[0]!)!)
   }
+  // 안 이어진 인재는 무리 격자까지 놓은 뒤에 — 맨 앞 프로젝트 밑 무리가 앞으로 길게 늘어나도 안 겹치게
+  placeLoose('people', loosePeople)
 
   // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 · 프로젝트 뒤쪽에 놓아 겹치지 않고 가까이 모임
   const domains = nodes.filter((node) => node.kind === 'domain')
@@ -348,10 +355,10 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
 
   // 5) 층마다 겹친 이름표를 밀어냄 (id 순으로 돌려 매번 같은 결과)
   // 사업 · 프로젝트 층은 위에서 이미 GAP_X · WORK_GAP_Z 무겹침 격자로 배치해 중복 검사를 생략함
-  // 기술은 인재 층 배치(해바라기 펼침 · 밀어내기)가 끝난 뒤 실제 인재 좌표 아래에 놓음
+  // 기술은 인재 층 배치(격자 · 밀어내기)가 끝난 뒤 실제 인재 좌표 아래에 놓음
   for (const { id } of LAYERS) {
     if (id === 'work') continue
-    if (id === 'skill') placeUnder('skill', ['people'])
+    if (id === 'skill') placeLoose('skill', placeUnder('skill', ['people']))
     const list = byLayer(id).sort((a, b) => a.id.localeCompare(b.id))
     const points = list.map((node) => ({ ...positions.get(node.id)!, width: labelWidth(node) }))
     relax(points, GAP_Z)
