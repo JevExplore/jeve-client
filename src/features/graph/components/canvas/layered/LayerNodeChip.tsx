@@ -7,14 +7,25 @@ import type { CanvasNode, NodeLook } from '../../../utils/looks'
 import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
+/** 칩 모서리 — 흐린 칩 밑에 까는 바탕도 같은 모양 */
+const ROUND: Record<CardKind, string> = {
+  result: 'rounded-full',
+  person: 'rounded-full',
+  project: 'rounded-xs',
+  program: 'rounded-md',
+  client: 'rounded-lg',
+  domain: 'rounded-md',
+  skill: 'rounded-full',
+}
+
 const SHELL: Record<CardKind, string> = {
-  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle',
-  person: 'rounded-full border-strong bg-surface',
-  project: 'rounded-xs border-graph-project bg-graph-project-subtle',
-  program: 'rounded-md border-graph-business bg-graph-business-subtle',
-  client: 'rounded-lg border-graph-client bg-graph-client-subtle',
-  domain: 'rounded-md border-strong bg-surface',
-  skill: 'rounded-full border-graph-skill/40 bg-graph-skill-subtle',
+  result: 'border-graph-person/60 bg-graph-person-subtle',
+  person: 'border-strong bg-surface',
+  project: 'border-graph-project bg-graph-project-subtle',
+  program: 'border-graph-business bg-graph-business-subtle',
+  client: 'border-graph-client bg-graph-client-subtle',
+  domain: 'border-strong bg-surface',
+  skill: 'border-graph-skill/40 bg-graph-skill-subtle',
 }
 
 const LOOK: Record<NodeLook, string> = {
@@ -86,12 +97,14 @@ function LayerNodeChip({
       onMouseLeave={() => onUnhover(node.id)}
     >
       {/* 카드는 깊이와 상관없이 불투명 (뒤 카드가 비쳐 보이지 않게). 멀고 가까움은 크기로만
-          흐린 카드도 뒤 선이 비치지 않게 흰 바탕을 한 겹 깔고 그 위에서만 흐리게 (모서리는 카드 모양 그대로) */}
+          흐린 카드도 뒤 선이 비치지 않게 흰 바탕을 한 겹 깔고 그 위에서만 흐리게 (모서리는 카드 모양 그대로)
+          한 층 집중 보기의 다른 층 카드(muted)는 바탕 없이 — 앞쪽 층의 흰 상자가 집중한 층을 가리지 않게 */}
       <div
         className={cn(
           (showName || cluster) &&
-            (muted || node.look === 'dim') &&
-            cn('bg-surface', SHELL[node.card].split(' ')[0]),
+            !muted &&
+            node.look === 'dim' &&
+            cn('bg-surface', ROUND[node.card]),
         )}
       >
         <div
@@ -111,6 +124,7 @@ function LayerNodeChip({
                   : hovered
                     ? 'max-w-[520px]'
                     : 'max-w-[176px]',
+                ROUND[node.card],
                 SHELL[node.card],
                 cluster && 'border-brand bg-surface shadow-selected',
                 node.look !== 'dim' && LOOK[node.look],
