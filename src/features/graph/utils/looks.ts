@@ -24,7 +24,7 @@ export type CanvasEdge = GraphEdge & {
 
 /**
  * 무엇을 강조할지 — 질의 중이면 답, 마우스를 올리거나 고른 노드가 있으면 그 노드와 바로 이어진 것,
- * 아무것도 없으면 선은 다 옅은 회색 (근거만 보기면 검색 결과 경로를 빨간 점선), 노드는 흐리지 않음
+ * 아무것도 없으면 선은 다 옅은 회색 (결과만 보기여도 같음), 노드는 흐리지 않음
  */
 export interface Highlight {
   selected: string | null
@@ -34,7 +34,7 @@ export interface Highlight {
   near: Set<string> | null
   query: IdSets | null
   path: IdSets
-  /** 근거만 보기 — 아무것도 안 골라도 검색 결과 경로를 빨간 점선으로 */
+  /** 결과만 보기 — 검색 결과에 이어진 것만 남김 (선 색은 평소와 같음) */
   showPath: boolean
 }
 
@@ -63,7 +63,7 @@ export function emphasizedIds(nodes: Pick<CanvasNode, 'id' | 'look'>[], hasFocus
   )
 }
 
-export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: Highlight): EdgeLook {
+export function edgeLook(edge: GraphEdge, { focus, query, path }: Highlight): EdgeLook {
   // 근거 선 — 후속 질문 중이면 그 답, 아니면 검색 결과
   const isEvidence = (query ?? path).edges.has(edge.id)
   if (focus) {
@@ -71,6 +71,6 @@ export function edgeLook(edge: GraphEdge, { focus, query, path, showPath }: High
     // 근거 선이면 빨간 점선 그대로, 아니면 진한 회색 — 둘 다 관계 이름
     return isEvidence ? 'near-path' : 'near'
   }
-  // 처음엔 선을 다 옅은 회색으로 (점선까지 진하게 그리면 선이 많을 때 지저분함). 후속 질문 중이거나 근거만 보기면 근거 선을 빨간 점선
-  return (query || showPath) && isEvidence ? 'path' : 'dim'
+  // 처음엔 선을 다 옅은 회색으로 (점선까지 진하게 그리면 선이 많을 때 지저분함). 후속 질문 중일 때만 근거 선을 빨간 점선
+  return query && isEvidence ? 'path' : 'dim'
 }

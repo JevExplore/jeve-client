@@ -86,7 +86,7 @@ describe('useGraphExplorer 결과 인물 명수', () => {
     vi.unstubAllGlobals()
   })
 
-  it('기간 필터를 둔 채 근거만 보기를 켜고 꺼도 명수가 같고, 빠진 결과 인물 카드는 흐리게 그림', async () => {
+  it('기간 필터를 둔 채 결과만 보기를 켜고 꺼도 명수가 같고, 빠진 결과 인물 카드는 흐리게 그림', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     let explorer: ReturnType<typeof useGraphExplorer> | undefined
     function Probe() {

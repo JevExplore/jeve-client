@@ -75,7 +75,7 @@ interface ExplorerState {
   query: ActiveQuery | null
   /** 답을 받은 후속 질문 (오래된 것부터). 처음으로를 눌러도 남음 */
   history: HistoryTurn[]
-  /** 질의를 하거나 지울 때 · 검색 근거만 보기를 바꿀 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
+  /** 질의를 하거나 지울 때 · 결과만 보기를 바꿀 때마다 늘어남 — 바뀌면 화면을 다시 맞춤 */
   queryVersion: number
   /** 고른 노드로 화면을 옮겨 달라고 할 때마다 늘어남 (키보드로 질의 답 인물을 고를 때 · 그래프에서 노드를 누를 때) */
   revealVersion: number
@@ -122,7 +122,7 @@ type ExplorerAction =
       id: string | null
       reveal?: boolean
       openClusterHub?: string
-      /** 그래프 캔버스에서 직접 노드를 눌렀을 때(근거만 보기가 아니면 후속 질문 강조 해제) */
+      /** 그래프 캔버스에서 직접 노드를 눌렀을 때(결과만 보기가 아니면 후속 질문 강조 해제) */
       clearQuery?: boolean
       /** 묶음을 함께 열 때 뒤로 가기에 남길 지금 필터 */
       filter?: GraphFilter
@@ -138,7 +138,7 @@ type ExplorerAction =
   | { type: 'restore'; turn: number; filter: GraphFilter }
   | { type: 'failed'; message: string }
   | { type: 'reset'; graph: Subgraph }
-  /** 검색 근거만 보기 켜고 끄기 — 화면을 다시 맞춤 */
+  /** 결과만 보기 켜고 끄기 — 화면을 다시 맞춤 */
   | { type: 'pathOnly'; on: boolean }
   /** 직전 펼치기 · 질의 전으로 되돌림 */
   | { type: 'back' }
@@ -316,7 +316,7 @@ export function explorerReducer(state: ExplorerState, action: ExplorerAction): E
         ...state,
         selectedId: action.id,
         selectedCluster: null,
-        // 근거만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
+        // 결과만 보기 중이면 후속 질문 답을 그대로 둠 (풀면 처음 검색 근거로 바뀌어 누른 답 노드가 숨겨짐)
         query: state.pathOnly ? state.query : null,
         revealVersion: state.revealVersion + 1,
         opened: openFor(state, action.id),
