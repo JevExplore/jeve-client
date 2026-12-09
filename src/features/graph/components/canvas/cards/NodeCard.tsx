@@ -25,13 +25,23 @@ const NEAR: Partial<Record<CardKind, string>> = {
   person: 'border-strong shadow-card',
 }
 
+/** 카드 모서리 — 흐린 카드 밑에 까는 바탕도 같은 모양 */
+const ROUND: Record<Exclude<CardKind, 'skill'>, string> = {
+  result: 'rounded-full',
+  person: 'rounded-full',
+  project: 'rounded-xs',
+  program: 'rounded-md',
+  client: 'rounded-lg',
+  domain: 'rounded-md',
+}
+
 const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
-  result: 'rounded-full border-graph-person/60 bg-graph-person-subtle px-4.5',
-  person: 'rounded-full border-strong bg-surface px-4.5',
-  project: 'rounded-xs border-graph-project bg-graph-project-subtle px-3.5',
-  program: 'rounded-md border-graph-business bg-graph-business-subtle px-3.5',
-  client: 'rounded-lg border-graph-client bg-graph-client-subtle px-3.5',
-  domain: 'rounded-md border-strong bg-surface px-3.5',
+  result: 'border-graph-person/60 bg-graph-person-subtle px-4.5',
+  person: 'border-strong bg-surface px-4.5',
+  project: 'border-graph-project bg-graph-project-subtle px-3.5',
+  program: 'border-graph-business bg-graph-business-subtle px-3.5',
+  client: 'border-graph-client bg-graph-client-subtle px-3.5',
+  domain: 'border-strong bg-surface px-3.5',
 }
 
 /**
@@ -60,27 +70,38 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
         hovered ? 'z-50' : 'data-enlarged:z-40',
       )}
     >
+      {/* 흐린 카드도 뒤 선이 비치지 않게 그래프 바탕색을 한 겹 깔고 그 위에서만 흐리게. 호버 배율도 바탕과 같이 */}
       <div
-        style={{
-          width: hovered ? 'auto' : width,
-          minWidth: width,
-          height,
-          maxWidth: 'calc(440px * var(--name-scale, 1))',
-        }}
         className={cn(
-          'flex shrink-0 items-center gap-2.5 overflow-hidden border-thick transition-transform duration-150 ease-out',
-          SHELL[node.card],
-          // 일반 카드는 이름 한 줄을 가운데에, 묶음 카드는 이름 · '+N'을 양끝에
-          node.cluster
-            ? 'justify-between border-brand bg-surface px-3.5 shadow-selected'
-            : 'justify-center',
-          LOOK[node.look],
-          node.look === 'near' && !node.cluster && NEAR[node.card],
+          'shrink-0 transition-transform duration-150 ease-out',
+          ROUND[node.card],
+          node.look === 'dim' && 'bg-surface',
           // 강조로 이미 커진 카드는 호버 배율을 더하지 않음 (보이는 카드가 누르는 자리 · 옆 카드 자리를 넘지 않게)
-          hovered && 'scale-[1.06] shadow-popover group-data-enlarged/card:scale-100',
+          hovered && 'scale-[1.06] group-data-enlarged/card:scale-100',
         )}
       >
-        <CardBody node={node} />
+        <div
+          style={{
+            width: hovered ? 'auto' : width,
+            minWidth: width,
+            height,
+            maxWidth: 'calc(440px * var(--name-scale, 1))',
+          }}
+          className={cn(
+            'flex shrink-0 items-center gap-2.5 overflow-hidden border-thick',
+            ROUND[node.card],
+            SHELL[node.card],
+            // 일반 카드는 이름 한 줄을 가운데에, 묶음 카드는 이름 · '+N'을 양끝에
+            node.cluster
+              ? 'justify-between border-brand bg-surface px-3.5 shadow-selected'
+              : 'justify-center',
+            LOOK[node.look],
+            node.look === 'near' && !node.cluster && NEAR[node.card],
+            hovered && 'shadow-popover',
+          )}
+        >
+          <CardBody node={node} />
+        </div>
       </div>
     </div>
   )

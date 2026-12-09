@@ -37,37 +37,46 @@ export default function SkillCard({ node, frame, width, height, hovered }: Skill
         hovered ? 'z-50' : 'data-enlarged:z-40',
       )}
     >
+      {/* 흐린 카드도 뒤 선이 비치지 않게 그래프 바탕색을 한 겹 깔고 그 위에서만 흐리게. 호버 배율도 바탕과 같이 */}
       <div
-        style={{
-          width: 'auto',
-          minWidth: width,
-          height,
-        }}
         className={cn(
-          'flex shrink-0 items-center justify-center transition-transform duration-150 ease-out',
+          'shrink-0 transition-transform duration-150 ease-out',
           HEXAGON,
-          ring ?? 'bg-graph-skill',
-          ring ? 'p-0.75' : 'p-[1.5px]',
-          node.look === 'dim' && 'opacity-20',
+          node.look === 'dim' && 'bg-surface',
           // 강조로 이미 커진 카드는 호버 배율을 더하지 않음 (보이는 카드가 누르는 자리 · 옆 카드 자리를 넘지 않게)
           hovered && 'scale-[1.08] group-data-enlarged/card:scale-100',
         )}
       >
-        <span
+        <div
+          style={{
+            width: 'auto',
+            minWidth: width,
+            height,
+          }}
           className={cn(
-            'flex size-full items-center justify-center bg-graph-skill-subtle px-5',
+            'flex shrink-0 items-center justify-center',
             HEXAGON,
+            ring ?? 'bg-graph-skill',
+            ring ? 'p-0.75' : 'p-[1.5px]',
+            node.look === 'dim' && 'opacity-20',
           )}
         >
           <span
-            style={{
-              fontSize: `calc(var(--text-title-panel) * min(var(--name-scale, 1), ${nameScaleMax}))`,
-            }}
-            className="text-title-panel leading-none whitespace-nowrap text-primary"
+            className={cn(
+              'flex size-full items-center justify-center bg-graph-skill-subtle px-5',
+              HEXAGON,
+            )}
           >
-            {node.name}
+            <span
+              style={{
+                fontSize: `calc(var(--text-title-panel) * min(var(--name-scale, 1), ${nameScaleMax}))`,
+              }}
+              className="text-title-panel leading-none whitespace-nowrap text-primary"
+            >
+              {node.name}
+            </span>
           </span>
-        </span>
+        </div>
       </div>
     </div>
   )
