@@ -38,11 +38,6 @@ export interface GraphFollowUp {
   asking: boolean
 }
 
-export interface GraphTurnView {
-  /** 그래프 카드에 든 결과 인물 (그래프에 안 뜬 결과를 따로 보여 줄 때 씀) */
-  personIds: ReadonlySet<string>
-}
-
 /** 그래프 안 질문 기록 상자 한 줄 = 검색 단계 하나 (처음 질문 + 꼬리 질문) */
 export interface TurnHistoryEntry {
   question: string
@@ -94,8 +89,8 @@ interface LiveSearchResultViewProps {
   onPickSavedStep?: (step: number) => void
   failedReplaySteps?: ReadonlySet<number>
   followUpBlocked?: string
-  /** 그래프 응답이면 그래프에 든 인물, 아니면 null */
-  resolveGraph?: (turn: SearchTurn) => GraphTurnView | null
+  /** 그래프로 그릴 수 있는 응답인지 */
+  hasGraph?: (turn: SearchTurn) => boolean
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
   GraphTurn?: ComponentType<GraphTurnProps>
 }
@@ -199,7 +194,7 @@ export default function LiveSearchResultView({
   onPickSavedStep,
   failedReplaySteps,
   followUpBlocked,
-  resolveGraph,
+  hasGraph,
   GraphTurn,
 }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
@@ -276,8 +271,8 @@ export default function LiveSearchResultView({
       ? `마지막 단계(${turnHistoryEntries.length}단계)에서 이어서 물어보세요`
       : undefined)
   const graphView = useMemo(
-    () => (resolveGraph && GraphTurn ? resolveGraph(currentTurn) : null),
-    [resolveGraph, GraphTurn, currentTurn],
+    () => Boolean(hasGraph && GraphTurn && hasGraph(currentTurn)),
+    [hasGraph, GraphTurn, currentTurn],
   )
   // 그래프 화면은 그래프만 — 아래에 표 · 목록을 붙이지 않음. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
   const showFollowUpForm = !graphView

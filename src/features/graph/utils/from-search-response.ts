@@ -88,7 +88,6 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   // shape가 없으면 find로 봄 (LiveSearchResultView 요약과 같은 규칙)
   const personAnswer = shapeType === undefined || shapeType === 'find' || shapeType === 'top_n'
   // people 요약이 빠졌어도 결과 행과 그래프에 함께 있는 사람은 그래프 노드 정보로 채움 (배지 · 목록에 들게).
-  // 그래프에 없는 행은 그대로 두어 '그래프에 없는 결과'로 보임
   if (personAnswer) {
     const missingIds = new Set(rowIds)
     for (const { id } of people) missingIds.delete(id)

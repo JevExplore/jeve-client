@@ -14,7 +14,6 @@ import {
   useAskQuestion,
   useSearchSessionStore,
   type GraphTurnProps,
-  type GraphTurnView,
   type SearchSessionEntry,
   type SearchTurn,
 } from '@/features/search'
@@ -28,9 +27,8 @@ function graphResultOf(response: SearchReadyResponse) {
   return graphResults.get(response) ?? null
 }
 
-function resolveGraphTurnView(turn: SearchTurn): GraphTurnView | null {
-  const graphResult = graphResultOf(turn.response)
-  return graphResult ? { personIds: new Set(graphResult.people.map(({ id }) => id)) } : null
+function hasGraphTurn(turn: SearchTurn) {
+  return graphResultOf(turn.response) !== null
 }
 
 /** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
@@ -257,7 +255,7 @@ function SearchResultContent() {
               : undefined
           }
           session={resolvedSession}
-          resolveGraph={resolveGraphTurnView}
+          hasGraph={hasGraphTurn}
           GraphTurn={GraphTurn}
         />
       </>
