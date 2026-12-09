@@ -250,6 +250,18 @@ describe('graph feature utilities', () => {
     expect(toGraphSearchResult(countReady)).toBeNull()
   })
 
+  it('draws a graph for count shape too when evidence nodes come with it', () => {
+    const countWithEvidence: SearchReadyResponse = {
+      status: 'ready',
+      sessionId: 'sess-3',
+      shape: { type: 'count' },
+      total: 1,
+      rows: [{ value: 1 }],
+      evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+    }
+    expect(toGraphSearchResult(countWithEvidence)).not.toBeNull()
+  })
+
   it('describes truncated neighbor expansion without claiming all connections are shown', () => {
     const nodes = new Map<string, GraphNode>([['V0067', SAMPLE_PERSON_NODE as GraphNode]])
     const status = describeLastAction(
