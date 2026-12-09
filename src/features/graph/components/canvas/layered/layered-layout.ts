@@ -71,10 +71,12 @@ const MAX_WORK_GROUP_COLS = 7
 export const PLANE_GROW = { x: 24, z: 32 }
 /** 판 가장자리와 맨 바깥 카드 사이 여백 (월드 좌표) */
 const PLANE_PAD = { x: 32 + PLANE_GROW.x, z: 40 + PLANE_GROW.z }
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
-/** 한 자리에 모인 인재를 펼치는 간격 · 가로로 더 넓히는 배율 (이름표가 옆으로 길어서) */
-const CROWD_STEP = 96
-const CROWD_STRETCH_X = 1.65
+
+/** 한 자리에 모인 인재 격자 — 가로:세로 칸 수 비율(이름표가 옆으로 길어 가로로 넓게) · 가로 칸 상한. 줄 간격은 GAP_Z 이상 (밀어내기에 안 걸리게) */
+const CROWD_ASPECT = 2.4
+const CROWD_MAX_COLS = 8
+/** 격자 칸 여유 — 멀리서 보면 이름표가 배율만큼 줄지 않아서(글자 하한) 이름표 폭보다 넉넉히 띄움 */
+const CROWD_ROOM = { x: 1.6, z: 1.7 }
 const NO_CLIENT = '__none__'
 
 /** 프로젝트 · 사업이 어느 고객사 무리에 들지 — 속성의 고객사, 없으면 고객사 선, 단계는 사업을 거쳐 찾음 */
@@ -253,13 +255,6 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     }
     zCursor += row.depth + CLIENT_GROUP_GAP_Z
   }
-  const ring = Math.max(
-    280,
-    ...workBlocks.map((block) => {
-      const a = anchors.get(block.key)!
-      return Math.hypot(a.x, a.z) + Math.max(block.width, block.depth) / 2
-    }),
-  )
 
   // 2) 고객사 — 제 사업 · 프로젝트 무리 격자의 정가운데 위 (도메인 · 고객사 층)
   for (const node of nodes) {
@@ -268,30 +263,55 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     positions.set(node.id, { x: anchor.x, y: LAYER_Y.org, z: anchor.z })
   }
 
-  // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없으면 바깥 원
+  // 한 자리에 놓을 노드들을 그 자리를 가운데로 줄 맞춘 격자로 (가로로 넓게, 마지막 줄도 가운데)
+  const widthById = new Map(nodes.map((node) => [node.id, labelWidth(node)]))
+  const placeGrid = (ids: string[], center: Point3) => {
+    const cols = Math.min(CROWD_MAX_COLS, Math.ceil(Math.sqrt(ids.length * CROWD_ASPECT)))
+    const rowCount = Math.ceil(ids.length / cols)
+    const cellX = Math.max(...ids.map((id) => widthById.get(id) ?? 0)) * CROWD_ROOM.x + GAP_X
+    ids.forEach((id, k) => {
+      const row = Math.floor(k / cols)
+      const inRow = row === rowCount - 1 ? ids.length - row * cols : cols
+      const col = k % cols
+      positions.set(id, {
+        x: center.x + (col - (inRow - 1) / 2) * cellX,
+        y: center.y,
+        z: center.z + (row - (rowCount - 1) / 2) * GAP_Z * CROWD_ROOM.z,
+      })
+    })
+  }
+
+  // 4) 인재 · 기술 — 이어진 위층 노드들 가운데. 이어진 게 없으면 판 앞쪽에 격자로 모음
+  // (바깥 원에 두면 판 가장자리 곳곳에 흩어져 한쪽으로 쏠려 보임)
   const placeUnder = (layer: 'people' | 'skill', from: LayerId[]) => {
-    const list = byLayer(layer)
-    list.forEach((node, i) => {
+    const loose: string[] = []
+    for (const node of byLayer(layer)) {
       const linked = (neighbors.get(node.id) ?? [])
         .map((id) => positions.get(id))
         .filter((p): p is Point3 => p !== undefined && from.some((l) => p.y === LAYER_Y[l]))
-      if (linked.length > 0) {
-        const { x, z } = mean(linked)
-        positions.set(node.id, { x, y: LAYER_Y[layer], z })
-        return
+      if (linked.length === 0) {
+        loose.push(node.id)
+        continue
       }
-      const angle = (i / Math.max(list.length, 1)) * Math.PI * 2
-      positions.set(node.id, {
-        x: Math.cos(angle) * (ring + 160),
-        y: LAYER_Y[layer],
-        z: Math.sin(angle) * (ring + 160) * 0.8,
-      })
+      const { x, z } = mean(linked)
+      positions.set(node.id, { x, y: LAYER_Y[layer], z })
+    }
+    if (loose.length === 0) return
+    const placed = [...positions.values()]
+    const frontZ = placed.length > 0 ? Math.max(...placed.map((p) => p.z)) : 0
+    const rows = Math.ceil(
+      loose.length / Math.min(CROWD_MAX_COLS, Math.ceil(Math.sqrt(loose.length * CROWD_ASPECT))),
+    )
+    placeGrid(loose.sort(), {
+      x: 0,
+      y: LAYER_Y[layer],
+      z: frontZ + GAP_Z * 2 + ((rows - 1) / 2) * GAP_Z * CROWD_ROOM.z,
     })
   }
   placeUnder('people', ['work', 'org'])
 
-  // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
-  // 그 자리를 가운데로 해바라기처럼 둥글게 펼쳐 놓고 밀어냄 (이름표가 가로로 길어서 옆으로 더 넓게)
+  // 4-0) 같은 자리에 모인 인재 (한 프로젝트 참여자 · 펼친 참여자) — 한 점에서 밀어내면 옆으로 한 줄이 되니
+  // 그 자리를 가운데로 줄 맞춘 격자로 놓음 (가로로 넓게, 마지막 줄도 가운데). 위 프로젝트 층 격자와 결이 맞게
   const crowds = new Map<string, string[]>()
   for (const node of byLayer('people').sort((a, b) => a.id.localeCompare(b.id))) {
     const p = positions.get(node.id)!
@@ -300,16 +320,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
   for (const ids of crowds.values()) {
     if (ids.length < 2) continue
-    const center = positions.get(ids[0]!)!
-    ids.forEach((id, k) => {
-      const r = CROWD_STEP * Math.sqrt(k + 0.5)
-      const angle = k * GOLDEN_ANGLE
-      positions.set(id, {
-        x: center.x + Math.cos(angle) * r * CROWD_STRETCH_X,
-        y: center.y,
-        z: center.z + Math.sin(angle) * r,
-      })
-    })
+    placeGrid(ids, positions.get(ids[0]!)!)
   }
 
   // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 · 프로젝트 뒤쪽에 놓아 겹치지 않고 가까이 모임
