@@ -11,7 +11,8 @@ const DASH = [6, 6] as const
 /** 선 굵기 · 진하기 (graph-lab "Cytoscape + 카드" 값) */
 const EDGE = {
   normal: 1.4,
-  near: 2,
+  /** 고른 노드에 이어진 선 — 빨간 근거 점선과 같은 굵기의 진한 회색 점선 */
+  near: 1.6,
   path: 1.6,
   dimOpacity: 0.14,
   /** 근거 점선은 빨강을 옅게 (진하면 선이 많을 때 정신없음) */
@@ -44,9 +45,9 @@ function readTokens(el: HTMLElement) {
   const css = getComputedStyle(el)
   const read = (name: string) => css.getPropertyValue(name).trim()
   return {
-    // 선은 옅게 — 보통 선은 기본 테두리, 고른 노드의 선은 한 단계 진한 테두리
+    // 보통 선은 옅은 기본 테두리, 고른 노드의 선은 진한 회색 점선
     line: read('--border-color-default'),
-    near: read('--border-color-strong'),
+    near: read('--color-gray-600'),
     path: read('--color-graph-person'),
     surface: read('--background-color-surface'),
     font: readLabelFont(el),
@@ -101,7 +102,16 @@ export function buildGraphStyle(el: HTMLElement): StylesheetJson {
         opacity: 0,
       },
     },
-    { selector: 'edge.near', style: { 'line-color': color.near, width: EDGE.near, opacity: 1 } },
+    {
+      selector: 'edge.near',
+      style: {
+        'line-color': color.near,
+        width: EDGE.near,
+        opacity: 1,
+        'line-style': 'dashed',
+        'line-dash-pattern': [...DASH],
+      },
+    },
     {
       selector: 'edge.path',
       style: {
