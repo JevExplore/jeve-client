@@ -308,6 +308,8 @@ export class LayeredScene {
   private laidOut = new Map<string, Point3>()
   /** 끌어 옮긴 노드의 자리 (제 층 판 위 x · z) — 정렬 전까지, 펼쳐도 그대로 */
   private pinned = new Map<string, { x: number; z: number }>()
+  /** 층 집중 보기 중에 끌어 옮긴 자리 — 집중 보기는 그 층을 잠깐 정렬해 보여 주므로, 나가면 버리고 원래 옮겨 둔 자리(pinned)로 돌아감 */
+  private focusPins = new Map<string, { x: number; z: number }>()
   private nodes: CanvasNode[] = []
   private edges: CanvasEdge[] = []
   private focusedLayer: LayerId | null = null
@@ -448,7 +450,7 @@ export class LayeredScene {
       const layout = layoutLayers(nodes, edges)
       this.laidOut = layout.positions
       // 판이 줄어들면 이전에 가장자리로 옮겨 둔 카드가 판 밖으로 나가지 않게 새 판 경계 안으로 보정
-      for (const pin of this.pinned.values()) {
+      for (const pin of [...this.pinned.values(), ...this.focusPins.values()]) {
         pin.x = THREE.MathUtils.clamp(pin.x, -layout.halfX, layout.halfX)
         pin.z = THREE.MathUtils.clamp(pin.z, -layout.halfZ, layout.halfZ)
       }
@@ -740,6 +742,9 @@ export class LayeredScene {
     if (layer === this.focusedLayer) return
     this.finishIntro()
     this.focusedLayer = layer
+    // 집중한 층은 잠깐 정렬된 자리로 모아 보여 주고, 나오면 옮겨 둔 자리로 돌려놓음
+    this.focusPins.clear()
+    this.goal = this.withPins()
     // 집중한 층 이름표에 ×가 붙어 폭이 바뀌고, 흐려진 층 카드는 호버가 풀려서 다시 잼
     this.domDirty = true
     this.applyPlaneOpacities()
@@ -901,14 +906,22 @@ export class LayeredScene {
     return { target, radius }
   }
 
-  /** 배치 자리에 끌어 옮긴 자리를 덮음 (사라진 노드의 자리는 버림) */
+  /**
+   * 배치 자리에 끌어 옮긴 자리를 덮음 (사라진 노드의 자리는 버림)
+   * 층 집중 보기 중이면 그 층은 정렬된 배치 자리로 (집중 보기에서 옮긴 것만 덮음) — 다른 층은 옮겨 둔 그대로
+   */
   private withPins() {
     const goal = new Map(this.laidOut)
-    for (const [id, pin] of this.pinned) {
-      const p = goal.get(id)
-      if (p) goal.set(id, { ...p, x: pin.x, z: pin.z })
-      else this.pinned.delete(id)
+    const cover = (pins: Map<string, { x: number; z: number }>, skipFocused: boolean) => {
+      for (const [id, pin] of pins) {
+        const p = goal.get(id)
+        if (!p) pins.delete(id)
+        else if (!skipFocused || this.layerById.get(id) !== this.focusedLayer)
+          goal.set(id, { ...p, x: pin.x, z: pin.z })
+      }
     }
+    cover(this.pinned, this.focusedLayer !== null)
+    cover(this.focusPins, false)
     return goal
   }
 
@@ -916,6 +929,7 @@ export class LayeredScene {
   tidy() {
     this.finishIntro()
     this.pinned.clear()
+    this.focusPins.clear()
     this.goal = this.withPins()
     this.resetView()
   }
@@ -925,6 +939,8 @@ export class LayeredScene {
     this.finishIntro()
     if (this.focusedLayer !== null) {
       this.focusedLayer = null
+      this.focusPins.clear()
+      this.goal = this.withPins()
       this.applyPlaneOpacities()
       this.applyEdgeStyles()
       this.updateEdges()
@@ -1189,7 +1205,9 @@ export class LayeredScene {
     drag.grab ??= { x: p.x - hit.x, z: p.z - hit.z }
     const x = THREE.MathUtils.clamp(hit.x + drag.grab.x, -this.half.x, this.half.x)
     const z = THREE.MathUtils.clamp(hit.z + drag.grab.z, -this.half.z, this.half.z)
-    this.pinned.set(drag.id, { x, z })
+    // 층 집중 보기 중에 옮긴 자리는 그 보기 동안만
+    const pins = this.focusedLayer !== null ? this.focusPins : this.pinned
+    pins.set(drag.id, { x, z })
     p.x = x
     p.z = z
     const g = this.goal.get(drag.id)
