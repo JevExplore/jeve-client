@@ -4,8 +4,6 @@ import type { SearchReadyResponse } from '@/api/search'
 
 import { searchResultSchema, subgraphSchema, yearMonthSchema, type SearchResult } from '../types'
 
-const NON_GRAPH_SHAPES = new Set(['count', 'group_count', 'aggregate', 'value'])
-
 const rawPersonSchema = z.object({
   personId: z.string(),
   name: z.string(),
@@ -34,12 +32,11 @@ function parseOptionalYearMonth(value: string | null | undefined): string | null
 
 /**
  * 실 API 검색 ready 응답을 관계 그래프 화면용 SearchResult로 변환한다.
- * 숫자/집계 응답이거나 그릴 그래프 노드가 없거나 스키마가 맞지 않으면 null을 돌려줘 목록/표 뷰로 표시한다.
+ * 답 모양(집계 · 표 포함)과 상관없이 근거 노드가 있으면 그래프로 그림 — 표로는 안 보여 줌.
+ * 그릴 노드가 없거나 스키마가 맞지 않을 때만 null.
  */
 export function toGraphSearchResult(response: SearchReadyResponse): SearchResult | null {
   const shapeType = response.shape?.type
-  if (shapeType && NON_GRAPH_SHAPES.has(shapeType)) return null
-
   const rawEvidence = response.evidence
   if (!rawEvidence || !Array.isArray(rawEvidence.nodes) || rawEvidence.nodes.length === 0) {
     return null
