@@ -8,13 +8,10 @@ import NodeCard from './cards/NodeCard'
 import ZoomControls from './ZoomControls'
 
 /**
- * 활성 카드 — 고르거나 올린 노드가 있으면 흐리지 않은 카드 전부(그 노드와 이웃 · 질의에 맞은 것),
- * 없으면 고름 · 질의에 맞음만. 나머지(보통 · 흐림)는 선 캔버스 밑
+ * 활성 카드 — 흐리지 않은 카드 전부 (고르거나 올리면 그 노드와 이웃, 질의 중이면 맞은 것, 아무것도 없으면 전부)
+ * 흐린 카드만 선 캔버스 밑. 고르거나 올려도 활성 카드는 위층에 그대로 있어 다시 그려지지 않음
  */
-const isActive = (node: CanvasNode, hasFocus: boolean) =>
-  hasFocus
-    ? node.look !== 'dim'
-    : node.look === 'sel' || node.look === 'hit' || node.look === 'near'
+const isActive = (node: CanvasNode) => node.look !== 'dim'
 
 interface GraphCanvasProps {
   nodes: CanvasNode[]
@@ -173,14 +170,14 @@ export default function GraphCanvas({
               {column.label}
             </span>
           ))}
-          {nodes.filter((node) => !isActive(node, hasFocus)).map(cardOf)}
+          {nodes.filter((node) => !isActive(node)).map(cardOf)}
         </div>
       </div>
 
       {/* 활성 카드는 선 캔버스 위 */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div ref={activeViewportRef} className="absolute top-0 left-0 origin-top-left">
-          {nodes.filter((node) => isActive(node, hasFocus)).map(cardOf)}
+          {nodes.filter(isActive).map(cardOf)}
         </div>
       </div>
 
