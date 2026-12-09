@@ -17,6 +17,7 @@ import {
   type NotFoundItem,
   type ReplayStep,
   type SearchReadyResponse,
+  visibleNotes,
 } from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
@@ -235,7 +236,7 @@ export default function LiveSearchResultView({
   const shapeType = response.shape?.type ?? 'find'
   const shapeLabel = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
   const rows = response.rows ?? []
-  const notes = response.notes ?? []
+  const notes = visibleNotes(response.notes)
   const followUps = response.followUps ?? []
   // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
   const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS

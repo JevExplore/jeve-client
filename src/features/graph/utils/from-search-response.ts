@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { SearchReadyResponse } from '@/api/search'
+import { visibleNotes, type SearchReadyResponse } from '@/api/search'
 
 import { searchResultSchema, subgraphSchema, yearMonthSchema, type SearchResult } from '../types'
 
@@ -117,7 +117,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     program,
     client,
     condition: { criteria, period },
-    notes: response.notes ?? [],
+    notes: visibleNotes(response.notes),
     people,
     resultPersonIds,
     personAnswer,
