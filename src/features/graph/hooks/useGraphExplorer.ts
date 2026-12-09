@@ -103,7 +103,7 @@ export function useGraphExplorer(
   const { hiddenNodes, hiddenEdges, dimmed } = applied
   // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
 
-  // 필터, 그리고 검색 근거만 보기(질의 중이면 그 답)까지 거친 노드 · 선
+  // 필터, 그리고 결과만 보기(질의 중이면 그 답)까지 거친 노드 · 선
   const shown = useMemo(() => {
     const only = state.pathOnly ? (query ?? path) : null
     const nodes = expanded.nodes.filter(
@@ -189,7 +189,7 @@ export function useGraphExplorer(
     [collapsed, phaseQuery],
   )
 
-  // 필터 · 근거만 보기 · 묶기로 안 보이는 노드를 골라 둔 상태였다면 고른 것도 풂
+  // 필터 · 결과만 보기 · 묶기로 안 보이는 노드를 골라 둔 상태였다면 고른 것도 풂
   const selected = state.selectedId && drawnIds.has(state.selectedId) ? state.selectedId : null
   // 목록에서 묶여 있는 사람에 마우스를 올리면 그 사람이 속한 묶음 카드를 강조
   const mappedHover = hoveredId
@@ -236,8 +236,8 @@ export function useGraphExplorer(
         // 필터로 결과 인물과 끊긴 노드는 흐리게 (고른 노드는 그대로)
         const look = nodeLook(node, highlight)
         // 마우스를 올리거나 고른 노드와 이어진 것은 필터로 끊겼어도 또렷하게 (화면에 남은 연결이니까)
-        // 근거만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음.
-        // 단 결과 인물(묶음 포함)은 필터로 빠지면 명수에서도 빠지니 근거만 보기에서도 흐리게 (화면과 숫자를 맞춤)
+        // 결과만 보기는 이미 남길 것만 골랐으니 결과 인물과 끊겼다고 흐리지 않음.
+        // 단 결과 인물(묶음 포함)은 필터로 빠지면 명수에서도 빠지니 결과만 보기에서도 흐리게 (화면과 숫자를 맞춤)
         // 묶음 카드는 구성원이 모두 흐림 대상일 때만 흐림 (묶음 id는 흐림 집합에 없음)
         const filteredOut = cluster
           ? cluster.memberIds.every((id) => dimmed.has(id))
@@ -408,7 +408,7 @@ export function useGraphExplorer(
     recorded.graph.opened === state.opened &&
     recorded.graph.openClusters === state.openClusters
   const currentTurn = query ? (showingRecorded ? query.turn : null) : canReset ? null : 0
-  // 근거만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
+  // 결과만 보기는 필터로 결과 인물과 끊긴 답도 흐리지 않고 그려서, 안내 · 상태 문구에서도 가려진 걸로 안 셈.
   // 고른 노드와 이웃도 카드는 또렷하게 그리니 빼고 셈 (마우스를 올린 노드는 잠깐이라 안내가 깜빡이지 않게 그대로)
   const filterDimmed = useMemo(
     () =>
@@ -430,7 +430,7 @@ export function useGraphExplorer(
     edges,
     /**
      * 필터에 걸린 노드 — 숨겼거나(hidden) 선이 다 끊겨 흐려진(dimmed) 것. 결과 인물은 흐리게 남으니 둘 다 '없는 사람'으로 셈.
-     * 근거만 보기 · 노드 고르기와 상관없이 필터 결과 그대로 (근거만 보기에서도 이 결과 인물 카드는 흐리게 그림)
+     * 결과만 보기 · 노드 고르기와 상관없이 필터 결과 그대로 (결과만 보기에서도 이 결과 인물 카드는 흐리게 그림)
      */
     filteredOut: applied,
     /** 필터 칩 항목 — 지금 펼쳐 둔 그래프에 있는 역할 · 기술 · 프로젝트 · 사업 · 고객사 */
@@ -451,7 +451,7 @@ export function useGraphExplorer(
     /** 후속 질문 답이 없거나(empty) 필터로 전부 가려짐(filtered) · 결과 인물이 전부 가려짐(results-filtered) — 그래프 위에 짧게 알림 */
     queryNotice: queryNotice(
       query,
-      // 질의 없을 땐 실제 필터 결과로 — 흐린 사람을 고르거나 근거만 보기를 켜도 필터에 가려진 건 그대로라 안내를 유지
+      // 질의 없을 땐 실제 필터 결과로 — 흐린 사람을 고르거나 결과만 보기를 켜도 필터에 가려진 건 그대로라 안내를 유지
       { hidden: hiddenNodes, dimmed: query ? filterDimmed : dimmed },
       graphResultIds,
     ),
@@ -522,7 +522,7 @@ export function useGraphExplorer(
             // 다른 노드에서 이미 펼쳐 둔 선이 이 노드에도 이어지면 이 노드의 펼침으로도 기록
             // (안 하면 먼저 펼친 쪽을 접을 때 이쪽에서도 펼친 선까지 사라짐). 이미 이 노드에 기록한 선은 다시 넣지 않음
             const owned = new Set(latest.state.expansions.get(id)?.edgeIds ?? [])
-            // 필터 · 근거만 보기에 가려진 선은 빼고 지금 화면에 그려진 선만 (가려진 선까지 기록하면 필터를 풀고 접어도 남음)
+            // 필터 · 결과만 보기에 가려진 선은 빼고 지금 화면에 그려진 선만 (가려진 선까지 기록하면 필터를 풀고 접어도 남음)
             const shownEdgeIds = new Set(latest.shown.edges.map((edge) => edge.id))
             const sharedEdges = neighbors.edges.filter(
               (edge) =>
@@ -548,9 +548,9 @@ export function useGraphExplorer(
             if (!opensLocalPhases) showExpandNotice('더 펼칠 연결이 없어요')
             return
           }
-          // 근거만 보기에서는 근거 밖 이웃이 화면에 나오지 않으므로 펼치지 않고 안내만 표시
+          // 결과만 보기에서는 근거 밖 이웃이 화면에 나오지 않으므로 펼치지 않고 안내만 표시
           if (latest.state.pathOnly) {
-            if (!opensLocalPhases) showExpandNotice('근거만 보기에서는 펼칠 새 연결이 없어요')
+            if (!opensLocalPhases) showExpandNotice('결과만 보기에서는 펼칠 새 연결이 없어요')
             return
           }
           // 현재 필터(기간 · 역할 등)에 전부 가려져 화면에 하나도 안 나올 연결이면 펼치지 않고 안내만 표시

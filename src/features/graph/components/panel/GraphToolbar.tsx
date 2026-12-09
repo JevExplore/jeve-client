@@ -23,7 +23,7 @@ interface GraphToolbarProps {
   className?: string
 }
 
-/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열) · 다시 정렬 · 근거만 보기. 처음으로는 입력창 오른쪽 (GraphResetButton) */
+/** 그래프 왼쪽 아래 — 배치 방식 (자유 · 열) · 다시 정렬 · 결과만 보기. 처음으로는 입력창 오른쪽 (GraphResetButton) */
 export default function GraphToolbar({
   mode,
   onModeChange,
@@ -50,7 +50,7 @@ export default function GraphToolbar({
         정렬
       </ToggleChip>
       <ToggleChip size="small" selected={pathOnly} onClick={() => onPathOnlyChange(!pathOnly)}>
-        근거만 보기
+        결과만 보기
       </ToggleChip>
       <p role="status" className="sr-only">
         {status}
