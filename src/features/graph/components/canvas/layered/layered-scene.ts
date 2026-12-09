@@ -62,10 +62,10 @@ const TAP_SLOP = 5
 const LATE_FIT_CAM = 0.85
 
 /**
- * 선 굵기(px) — 고른 노드에 이어진 회색 선(near)은 2D 활성 선(2px)과 비슷하게 조금만 굵힘.
+ * 선 굵기(px) — 고른 노드에 이어진 선(near)은 빨간 연결선과 같은 굵기 · 간격의 검은 점선.
  * 빨간 연결선(path · nearPath)은 자유 · 줄 보기의 화면 굵기(전체 보기 기준 약 1px)에 가깝게 가는 점선
  */
-const WIDTH = { base: 1.2, path: 1.2, near: 1.6, nearPath: 1.2 }
+const WIDTH = { base: 1.2, path: 1.2, near: 1.2, nearPath: 1.2 }
 /**
  * 바탕색에 섞는 비율 — 평소 · 흐린 선은 옅게, 고른 노드와 이어진 회색 선은 선명하게.
  * 빨간 연결선은 (거의) 불투명 — 옅게 하면 층 판 · 카드 사이에서 묻힘 (대신 1px로 가늘게)
@@ -122,8 +122,8 @@ function readTokens(el: HTMLElement): Tokens {
   const color = (name: string) => new THREE.Color(css.getPropertyValue(name).trim() || '#999')
   return {
     line: color('--border-color-strong'),
-    // 고른 노드에 이어진 선 — 2D 활성 선과 같은 옅은 회색
-    near: color('--border-color-strong'),
+    // 고른 노드에 이어진 선 — 검은 점선
+    near: color('--color-gray-900'),
     path: color('--color-graph-person'),
     page: color('--background-color-page'),
     border: color('--border-color-default'),
@@ -294,7 +294,7 @@ export class LayeredScene {
   private readonly batches = {
     base: new EdgeBatch(WIDTH.base, false, false),
     path: new EdgeBatch(WIDTH.path, true, false),
-    near: new EdgeBatch(WIDTH.near, false, true),
+    near: new EdgeBatch(WIDTH.near, true, true),
     nearPath: new EdgeBatch(WIDTH.nearPath, true, true),
   }
 
