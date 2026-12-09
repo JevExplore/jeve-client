@@ -86,6 +86,8 @@ export default function LayeredGraphCanvas({
   const [scene, setScene] = useState<LayeredScene | null>(null)
   // WebGL 렌더러 초기화가 실패하면 화면을 깨뜨리지 않고 안내만 띄움 (2D로 바꾸면 그대로 볼 수 있음)
   const [initFailed, setInitFailed] = useState(false)
+  // 확대 · 축소 버튼 사이 배율 (%) — 장면이 그릴 때 정수가 바뀌면 알려 줌
+  const [zoomPercent, setZoomPercent] = useState<number>()
   // 층 이름표를 누르면 그 층만 위에서 내려다보는 각도로 집중 보기 (다시 누르거나 정렬 · 처음으로 시 해제)
   const [activeLayer, setActiveLayer] = useState<LayerId | null>(null)
   const [prevTidyKey, setPrevTidyKey] = useState(tidyKey)
@@ -137,6 +139,8 @@ export default function LayeredGraphCanvas({
   useLayoutEffect(() => {
     scene?.sync(nodes, edges)
   }, [scene, nodes, edges])
+
+  useEffect(() => scene?.onZoom(setZoomPercent), [scene])
 
   // 층 집중 해제가 fit보다 먼저 반영돼야 '처음으로' 시 전체 각도로 돌아감
   useLayoutEffect(() => {
@@ -347,12 +351,12 @@ export default function LayeredGraphCanvas({
           </AnimatePresence>
 
           <ZoomControls
-            onZoomIn={() => scene.zoomBy(1)}
-            onZoomOut={() => scene.zoomBy(-1)}
             onFit={() => {
               setActiveLayer(null)
               scene.resetView()
             }}
+            zoomPercent={zoomPercent}
+            onZoomTo={(level) => scene.zoomTo(level)}
             className="absolute right-6 bottom-5"
           />
         </>
