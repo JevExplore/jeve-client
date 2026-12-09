@@ -434,15 +434,12 @@ export class GraphController {
     )
   }
 
-  /** 지금 배율 (1 = 100%) */
-  zoom() {
-    return this.cy.zoom()
-  }
-
-  /** 배율이 바뀔 때마다 부름 — 해제 함수를 돌려줌 */
+  /** 지금 배율을 바로 한 번, 그 뒤로 바뀔 때마다 부름 — 해제 함수를 돌려줌
+   *  (첫 배치를 바로 맞추는 '자유'는 구독 전에 맞춤이 끝나 zoom 이벤트를 놓치므로 지금 값부터 알림) */
   onZoom(listener: (zoom: number) => void) {
     const handler = () => listener(this.cy.zoom())
     this.cy.on('zoom', handler)
+    handler()
     return () => {
       if (!this.cy.destroyed()) this.cy.off('zoom', handler)
     }
