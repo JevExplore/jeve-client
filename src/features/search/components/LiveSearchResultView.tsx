@@ -458,6 +458,9 @@ export default function LiveSearchResultView({
         ? Object.keys(rows[0])
         : []
 
+  const isMetric =
+    rows.length > 0 && (shapeType === 'count' || shapeType === 'aggregate' || shapeType === 'value')
+
   return (
     <div
       className={
@@ -530,6 +533,18 @@ export default function LiveSearchResultView({
         </div>
       )}
 
+      {/* 집계 답(인원 · 통계 · 단일 값)은 숫자가 답이라 그래프 위에도 숫자를 같이 둠 */}
+      {graphView && isMetric && (
+        <div className="flex flex-wrap gap-4 rounded-xl border border-subtle bg-surface px-5 py-3">
+          {columns.map((col) => (
+            <div key={col} className="flex items-baseline gap-2">
+              <span className="text-label-nav text-placeholder">{col}</span>
+              <span className="text-title-section text-primary">{formatCell(rows[0][col])}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* 관계 그래프 결과 본문 */}
       {graphView && GraphTurn && (
         <div className="flex flex-1 shrink! flex-col max-[60rem]:flex-none max-[60rem]:shrink-0!">
@@ -580,7 +595,7 @@ export default function LiveSearchResultView({
                 )
               })}
             </div>
-          ) : shapeType === 'count' || shapeType === 'aggregate' || shapeType === 'value' ? (
+          ) : isMetric ? (
             <div className="flex flex-wrap gap-4 rounded-xl border border-subtle bg-surface px-6 py-5">
               {columns.map((col) => (
                 <div key={col} className="flex flex-col gap-1">
