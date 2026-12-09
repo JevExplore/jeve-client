@@ -470,6 +470,8 @@ export class GraphController {
       if (this.cy.destroyed()) return
       this.cy.resize()
       if (!this.userMoved) this.fit(false)
+      // 화면을 옮긴 뒤면 맞춤을 안 해서 viewport 이벤트가 안 옴 — 밑 선 캔버스 크기 · 선을 다시 그리게
+      this.schedulePlace()
     })
   }
 

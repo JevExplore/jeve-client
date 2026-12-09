@@ -33,8 +33,9 @@ function tracePath(ctx: CanvasRenderingContext2D, edge: EdgeSingular) {
  */
 export function drawBaseEdges(canvas: HTMLCanvasElement, cy: Core, look: BaseEdgeLook) {
   const ratio = window.devicePixelRatio || 1
-  const width = Math.round(canvas.clientWidth * ratio)
-  const height = Math.round(canvas.clientHeight * ratio)
+  // 캔버스는 Cytoscape 컨테이너와 같은 크기 — DOM 크기를 읽지 않고 Cytoscape가 들고 있는 값으로 (매 프레임 리플로우 방지)
+  const width = Math.round(cy.width() * ratio)
+  const height = Math.round(cy.height() * ratio)
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
   const ctx = canvas.getContext('2d')
