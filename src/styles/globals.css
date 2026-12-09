@@ -212,7 +212,7 @@
   --text-title-initial: 3.25rem; /* 52px · 인물 상세 사진 자리 머리글자 */
   --text-title-initial--line-height: 1.2;
   --text-title-initial--font-weight: 600;
-  --text-title-profile: 1.625rem; /* 26px · 인물 상세 이름 */
+  --text-title-profile: 1.875rem; /* 인물 상세 이름 30px */
   --text-title-profile--line-height: 1.25;
   --text-title-profile--font-weight: 600;
   --text-title-page: 1.5rem; /* 24px */

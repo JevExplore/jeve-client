@@ -30,7 +30,7 @@ type DetailTab = 'history' | 'skills' | 'certs' | 'awards'
 
 const TABS: { id: DetailTab; label: string }[] = [
   { id: 'history', label: '경력 및 이력' },
-  { id: 'skills', label: '보유 역량 및 기술' },
+  { id: 'skills', label: '보유 기술 및 주요 고객사' },
   { id: 'certs', label: '자격 및 전문활동' },
   { id: 'awards', label: '포상' },
 ]
@@ -382,8 +382,8 @@ export default function PersonDetailModal({
       open={personId !== null}
       onClose={onClose}
       aria-labelledby={state.status === 'ready' ? `${headId} ${nameId}` : headId}
-      className="max-h-[calc(100dvh-2rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
-      bodyClassName="relative flex h-[min(38rem,calc(100dvh-2rem-2px))] flex-col p-2 sm:p-3"
+      className="max-h-[calc(100dvh-1rem)] w-180 overflow-hidden rounded-xl border border-modal shadow-modal"
+      bodyClassName="relative flex h-[min(42rem,calc(100dvh-1rem-2px))] flex-col p-2 sm:p-3"
     >
       <p id={headId} className="sr-only">
         프로필 상세정보

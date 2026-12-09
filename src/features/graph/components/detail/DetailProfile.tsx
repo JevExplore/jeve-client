@@ -24,12 +24,12 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
     .filter(Boolean)
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-5 sm:p-4 sm:ps-6">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pr-9">
+    <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 ps-5 pe-12 pt-3 sm:ps-6">
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}
         </h2>
-        <span className="rounded-sm bg-surface px-2 py-0.5 text-body-medium text-secondary">
+        <span className="rounded-sm bg-subtle px-2 py-0.5 text-body-medium text-secondary">
           {detail.employeeNo ?? detail.id}
         </span>
 
@@ -51,80 +51,79 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
         {position && <span className="text-body-medium text-secondary">{position}</span>}
       </div>
 
-      {(topUsedSkills.length > 0 || primaryDomain) && (
-        <dl className="flex flex-col gap-2 border-t border-divider pt-2 text-body text-primary">
-          {topUsedSkills.length > 0 && (
-            <div className="flex items-start gap-3">
-              <dt className="w-18 shrink-0 pt-0.5 font-semibold">주요 기술</dt>
-              <dd className="min-w-0">
-                <ul aria-label="주요 기술" className="flex flex-wrap gap-1.5">
-                  {topUsedSkills.map((skill) => (
-                    <li
-                      key={skill}
-                      className="rounded-full border border-divider bg-surface px-2.5 py-0.5 text-body-medium wrap-anywhere"
-                    >
-                      {skill}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          )}
-          {primaryDomain && (
-            <div className="flex items-baseline gap-3">
-              <dt className="w-18 shrink-0 font-semibold">주 도메인</dt>
-              <dd className="wrap-anywhere">
-                {primaryDomain.name}{' '}
-                <span className="font-semibold tabular-nums">{primaryDomain.projectCount}건</span>
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
-
-      <section
-        aria-labelledby={summaryTitleId}
-        className="flex flex-col gap-1.5 border-t border-divider pt-2"
-      >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <h3 id={summaryTitleId} className="text-label-strong text-primary">
-            프로필 요약
-          </h3>
-          <span className="inline-flex items-center gap-1 text-body text-secondary">
-            <svg
-              aria-hidden="true"
-              className="size-4 shrink-0 text-icon-default"
-              viewBox="0 0 24 24"
-              fill="none"
-            >
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
-              <circle cx="12" cy="8" r="1" fill="currentColor" />
-              <path
-                d="M12 11.5v4.5"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
-            AI가 자동으로 생성한 요약입니다
-          </span>
-        </div>
-        {summaryLines.length > 0 ? (
-          <ul className="flex flex-col gap-1 text-body-large wrap-anywhere break-keep text-primary">
-            {summaryLines.map((line, index) => (
-              <li key={index} className="flex items-start gap-2">
-                <span
-                  aria-hidden="true"
-                  className="mt-2 size-1.5 shrink-0 rounded-full bg-current text-secondary"
-                />
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-body-large text-secondary">아직 표시할 AI 요약이 없어요.</p>
+      <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-5 sm:ps-6">
+        {(topUsedSkills.length > 0 || primaryDomain) && (
+          <dl className="flex flex-col gap-2 border-b border-divider pb-2 text-body text-primary">
+            {topUsedSkills.length > 0 && (
+              <div className="flex items-start gap-3">
+                <dt className="w-16 shrink-0 pt-0.5 font-semibold">주요 기술</dt>
+                <dd className="min-w-0">
+                  <ul aria-label="주요 기술" className="flex flex-wrap gap-[0.28125rem]">
+                    {topUsedSkills.map((skill) => (
+                      <li
+                        key={skill}
+                        className="rounded-full border border-divider bg-surface px-2.5 py-0.5 text-body-medium wrap-anywhere"
+                      >
+                        {skill}
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            )}
+            {primaryDomain && (
+              <div className="flex items-baseline gap-3">
+                <dt className="w-16 shrink-0 font-semibold">주 도메인</dt>
+                <dd className="wrap-anywhere">
+                  {primaryDomain.name}{' '}
+                  <span className="font-semibold tabular-nums">{primaryDomain.projectCount}건</span>
+                </dd>
+              </div>
+            )}
+          </dl>
         )}
-      </section>
+
+        <section aria-labelledby={summaryTitleId} className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h3 id={summaryTitleId} className="text-label-strong text-primary">
+              프로필 요약
+            </h3>
+            <span className="inline-flex items-center gap-1 text-body text-secondary">
+              <svg
+                aria-hidden="true"
+                className="size-4 shrink-0 text-icon-default"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
+                <circle cx="12" cy="8" r="1" fill="currentColor" />
+                <path
+                  d="M12 11.5v4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              </svg>
+              AI가 자동으로 생성한 요약입니다
+            </span>
+          </div>
+          {summaryLines.length > 0 ? (
+            <ul className="flex flex-col gap-1 text-body-large wrap-anywhere break-keep text-primary">
+              {summaryLines.map((line, index) => (
+                <li key={index} className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 size-1.5 shrink-0 rounded-full bg-current text-secondary"
+                  />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-body-large text-secondary">아직 표시할 AI 요약이 없어요.</p>
+          )}
+        </section>
+      </div>
     </div>
   )
 }
