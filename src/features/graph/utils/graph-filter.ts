@@ -101,17 +101,6 @@ export function reopenRange(period: PeriodFilter, now = new Date()) {
 /** 기간 필터가 켜져 있는지 */
 export const hasPeriodFilter = (period: PeriodFilter) => period.from !== null || period.to !== null
 
-/**
- * 적용된 필터 수 (필터 버튼의 숫자)
- * - 꺼 둔 칩 중 지금 패널에 보이는 항목 수 + 기간 필터가 켜져 있으면 1
- * - 그래프에 날짜 있는 항목이 없으면(periodApplies false) 기간은 거를 게 없어서 안 셈 (인물 · 기술만 있는 결과 등)
- */
-export const countOff = (filter: GraphFilter, facets: FacetOptions, periodApplies = true) =>
-  FILTER_FACETS.reduce((sum, facet) => {
-    const off = new Set(filter.off[facet])
-    return sum + facets[facet].filter((option) => off.has(option.value)).length
-  }, 0) + (periodApplies && hasPeriodFilter(filter.period) ? 1 : 0)
-
 /** 여러 개 고르는 값이 같은지 (고른 순서는 안 봄) */
 const sameSelection = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value) => b.includes(value))
