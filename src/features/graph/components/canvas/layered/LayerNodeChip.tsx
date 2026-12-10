@@ -141,6 +141,7 @@ function LayerNodeChip({
           )}
         >
           {showName && node.card === 'skill' && !cluster ? (
+            // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
             <div
               className={cn(
                 'transition-transform duration-150 ease-out',
@@ -163,13 +164,8 @@ function LayerNodeChip({
             <div
               className={cn(
                 'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
-                // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
                 hovered && 'scale-[1.08] shadow-popover',
-                node.card === 'skill' && !cluster
-                  ? 'max-w-none'
-                  : hovered
-                    ? 'max-w-[520px]'
-                    : 'max-w-[176px]',
+                hovered ? 'max-w-[520px]' : 'max-w-[176px]',
                 ROUND[node.card],
                 SHELL[node.card],
                 cluster && 'border-brand bg-surface shadow-selected',
