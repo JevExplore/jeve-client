@@ -76,6 +76,8 @@ export default function SearchResultView({
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
+  /** 그래프 머리 줄 아래 끝 px (GraphPanel이 재서 알려 줌, 그래프 맞춤 위 여백에 씀) */
+  const [headBottom, setHeadBottom] = useState<number | null>(null)
   const [panelTab, setPanelTab] = useState<SideTab>('filter')
   // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
   const [tidyKey, setTidyKey] = useState(0)
@@ -275,6 +277,7 @@ export default function SearchResultView({
       <div className="flex min-h-100 flex-1 gap-4 max-[60rem]:flex-none max-[60rem]:flex-col">
         <GraphPanel
           className="flex-1 max-[60rem]:h-100 max-[60rem]:flex-none"
+          onHeadBottomChange={setHeadBottom}
           header={
             <ResultHeader
               title={question}
@@ -323,6 +326,7 @@ export default function SearchResultView({
               shownCount={shownPeople.length}
               businessName={businessName}
               onOpenDetail={openDetail}
+              headBottom={headBottom}
             />
           }
           toolbar={

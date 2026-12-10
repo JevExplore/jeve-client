@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
@@ -25,8 +25,13 @@ interface GraphPanelProps {
   askDisabledHint?: string
   /** 입력창 위 질문 기록 (후속 질문을 했을 때만 칩 · 상자가 생김) */
   history: FollowUpHistory
+  /** 머리 줄(제목 · 결과 칩, 패널을 접었으면 버튼까지)의 아래 끝 px — 그래프가 그 아래만 비우고 맞추게 */
+  onHeadBottomChange?: (bottom: number) => void
   className?: string
 }
+
+/** 머리 아래로 흰 막이 옅어지며 이어지는 길이 px (머리 글자가 그래프 위에서도 읽히게) */
+const HEAD_FADE = 36
 
 /** Figma Graph Panel (82:223) — 머리 · 그래프 · 확대 버튼 · 후속 질문 */
 export default function GraphPanel({
@@ -40,8 +45,32 @@ export default function GraphPanel({
   asking = false,
   askDisabledHint,
   history,
+  onHeadBottomChange,
   className,
 }: GraphPanelProps) {
+  // 머리 줄 실제 높이를 재서 흰 막 · 그래프 맞춤 여백을 맞춤 (폭으로 짐작하면 버튼이 없을 때도 크게 비움)
+  const headRef = useRef<HTMLDivElement>(null)
+  const [headBottom, setHeadBottom] = useState<number | null>(null)
+  const onHeadBottomRef = useRef(onHeadBottomChange)
+  useLayoutEffect(() => {
+    onHeadBottomRef.current = onHeadBottomChange
+  })
+  useLayoutEffect(() => {
+    const head = headRef.current
+    if (!head) return
+    const measure = () => {
+      const bottom = Math.ceil(head.offsetTop + head.offsetHeight)
+      setHeadBottom(bottom)
+      onHeadBottomRef.current?.(bottom)
+    }
+    measure()
+    // 테스트(jsdom)처럼 ResizeObserver가 없으면 처음 잰 값만 씀
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(head)
+    return () => observer.disconnect()
+  }, [])
+
   // 질문 기록이 열리면 입력창 · 기록 상자만 또렷하고 나머지(그래프 · 머리 · 도구 · 처음으로)는 흐림
   const [historyOpen, setHistoryOpen] = useState(false)
 
@@ -60,11 +89,15 @@ export default function GraphPanel({
       {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 필터 버튼이 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-surface mask-b-from-60% @6xl:h-34"
+        style={headBottom === null ? undefined : { height: headBottom + HEAD_FADE }}
+        className="pointer-events-none absolute inset-x-0 top-0 h-34 bg-surface mask-b-from-60%"
       />
       {/* 아주 넓으면(@6xl 이상) 질문 · 필터 버튼이 한 줄 양끝. 그보다 좁으면 필터 버튼을 제목 아래 줄로 내림
-          (그래프 맞출 때 위를 더 비움, ResultGraphCanvas STACKED_TOP) */}
-      <div className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6">
+          (실제 높이를 재서 흰 막 · 그래프 맞춤 여백에 씀) */}
+      <div
+        ref={headRef}
+        className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6"
+      >
         {header}
         {panelButtons ? (
           <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2">

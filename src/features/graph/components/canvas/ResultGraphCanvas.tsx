@@ -57,18 +57,19 @@ interface ResultGraphCanvasProps {
   businessName: string
   /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
+  /** GraphPanel이 잰 머리 줄 아래 끝 px. 있으면 그 아래만 비우고 맞춤 */
+  headBottom?: number | null
 }
 
-/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 */
+/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 (위는 머리 높이를 재기 전 기본값) */
 const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
+/** 잰 머리 줄 아래로 더 비우는 틈 px */
+const HEAD_GAP = 16
 /**
  * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem)
- * 필터 버튼은 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
- * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
+ * 그만큼 아래를 더 비워서 맞춘 직후 노드가 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 64
-const STACKED_HEAD_REM = 72
-const STACKED_TOP = 170
 const NARROW_BOTTOM = 140
 
 /** 검색 결과 화면의 관계 그래프 — 탐색 상태 · 말풍선을 GraphCanvas에 이어 줌 */
@@ -83,6 +84,7 @@ export default function ResultGraphCanvas({
   shownCount,
   businessName,
   onOpenDetail,
+  headBottom = null,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
   // 누를 때의 펼치기 모드도 기억 — 끈 채로 고른 사람을 펼치기를 켜고 다시 누르면 상세 대신 펼침
@@ -105,16 +107,14 @@ export default function ResultGraphCanvas({
     return true
   }, [])
   const [narrow, setNarrow] = useState(false)
-  const [stacked, setStacked] = useState(false)
   // ResizeObserver는 observe하자마자 한 번 부르므로 첫 크기도 여기서 잡힘
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current
     if (!wrapper) return
-    // @4xl · @6xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
+    // @4xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
     const observer = new ResizeObserver(() => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       setNarrow(wrapper.clientWidth < NARROW_WIDTH_REM * rem)
-      setStacked(wrapper.clientWidth < STACKED_HEAD_REM * rem)
     })
     observer.observe(wrapper)
     return () => observer.disconnect()
@@ -122,10 +122,11 @@ export default function ResultGraphCanvas({
   const insets = useMemo(
     () => ({
       ...INSETS,
-      top: stacked ? STACKED_TOP : INSETS.top,
+      // 머리 높이를 쟀으면 그 아래만 비움 (패널을 접어 버튼이 제목 아래로 내려가도 따라감)
+      top: headBottom === null ? INSETS.top : headBottom + HEAD_GAP,
       bottom: narrow ? NARROW_BOTTOM : INSETS.bottom,
     }),
-    [narrow, stacked],
+    [narrow, headBottom],
   )
 
   const canvasProps = {
