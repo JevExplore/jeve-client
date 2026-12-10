@@ -150,6 +150,11 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     expect(item.pieces[0].text).toBe('SKT')
   })
 
+  it('마스터에서 고르기(창만 엶)는 고른 값으로 보지 않는다', () => {
+    const item = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
+    expect(toDecision(item, { 0: 'pick-master' }, false).action).toBe('changes_requested')
+  })
+
   it('후보에 없는 코드를 보내지 않는다', () => {
     const item = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
     expect(toDecision(item, { 0: 'C9999' }, false).action).toBe('changes_requested')

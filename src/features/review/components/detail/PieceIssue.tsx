@@ -10,17 +10,16 @@ interface PieceIssueProps {
   name: string
   piece: ReviewPiece
   value: PieceChoice
-  /** 이미 고른 '목록에 없음'을 다시 눌러도 부름 (마스터 고르기를 다시 열 때) */
   onChange: (value: PieceChoice) => void
-  /** '목록에 없음'이 마스터 고르기를 엶 */
+  /** '마스터에서 고르기'를 보여 줌 (누르면 마스터 고르기를 엶) */
   pickFromMaster?: boolean
-  /** 마스터에서 고른 항목. 있으면 '목록에 없음' 자리에 이 항목 칸이 보임 */
+  /** 마스터에서 고른 항목. 있으면 '마스터에서 고르기' 대신 이 항목 칸이 보임 */
   picked?: PickedMaster
   /** 고른 항목 칸의 '다시 고르기' */
   onRepick?: () => void
 }
 
-/** 역할 · 기술 — 골라야 할 조각 하나의 후보 목록 + 해당 없음 · 목록에 없음 */
+/** 역할 · 기술 — 골라야 할 조각 하나의 후보 목록 + 해당 없음 · 마스터에서 고르기 · 수정 요청 */
 export default function PieceIssue({
   marker,
   name,
@@ -32,17 +31,11 @@ export default function PieceIssue({
   onRepick,
 }: PieceIssueProps) {
   const candidates = piece.candidates ?? []
-  // 마스터에서 고른 뒤에는 '목록에 없음' 대신 고른 항목 칸 (다시 고르기 · 마스터에도 없음은 모달에서)
+  // 마스터에서 고른 뒤에는 '마스터에서 고르기' 대신 고른 항목 칸 (다시 고르기는 그 칸에서)
   const extraOptions: (readonly [PieceChoice, string])[] = [
     ['none', '해당 없음'],
-    ...(picked
-      ? []
-      : [
-          [
-            'not-listed',
-            pickFromMaster ? '목록에 없음 · 마스터에서 고르기' : '목록에 없음',
-          ] as const,
-        ]),
+    ...(pickFromMaster && !picked ? [['pick-master', '마스터에서 고르기'] as const] : []),
+    ['not-listed', '목록에 없음 · 수정 요청'],
   ]
 
   return (
@@ -138,7 +131,7 @@ export default function PieceIssue({
         </Radio>
       )}
 
-      <div className="flex gap-4.5 px-3 py-1">
+      <div className="flex flex-wrap gap-x-4.5 gap-y-1.5 px-3 py-1">
         {extraOptions.map(([optionValue, label]) => (
           <Radio
             key={optionValue}
@@ -146,10 +139,6 @@ export default function PieceIssue({
             value={optionValue}
             checked={value === optionValue}
             onChange={() => onChange(optionValue)}
-            // 이미 고른 '목록에 없음'을 누르면 change가 안 나서 따로 알림 (마스터 고르기를 다시 엶)
-            onClick={() => {
-              if (value === optionValue) onChange(optionValue)
-            }}
             className="gap-1.5"
           >
             <span className="text-small text-secondary">{label}</span>

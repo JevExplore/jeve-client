@@ -8,11 +8,11 @@ interface CandidateCardsProps {
   name: string
   candidates: ReviewCandidate[]
   value: PieceChoice
-  /** 이미 고른 카드를 다시 눌러도 부름 ('목록에 없음'을 다시 눌러 마스터 고르기를 다시 열 때) */
+  /** 이미 고른 카드를 다시 눌러도 부름 */
   onChange: (value: PieceChoice) => void
-  /** '목록에 없음'이 마스터 고르기를 엶 (아니면 수정 요청) */
+  /** '마스터에서 고르기' 칸을 보여 줌 (누르면 마스터 고르기를 엶) */
   pickFromMaster?: boolean
-  /** 마스터에서 고른 프로젝트. 있으면 '목록에 없음' 칸이 이 프로젝트로 바뀜 */
+  /** 마스터에서 고른 항목. 있으면 '마스터에서 고르기' 칸이 이 항목으로 바뀜 */
   picked?: PickedMaster | null
   /** 고른 프로젝트 칸의 '다시 고르기' — 마스터 고르기를 다시 엶 */
   onRepick?: () => void
@@ -40,27 +40,33 @@ export default function CandidateCards({
       reason: c.reason,
       score: `${Math.round(c.score)}%`,
     })),
-    // 마지막 칸은 하나: 고르기 전엔 '목록에 없음', 마스터에서 고른 뒤엔 그 프로젝트
-    picked
-      ? {
-          value: picked.code,
-          title: `${picked.code} ${picked.name}`,
-          reason: ['마스터에서 고름', picked.category].filter(Boolean).join(' · '),
-          score: null,
-        }
-      : pickFromMaster
-        ? {
-            value: 'not-listed',
-            title: '목록에 없음 · 마스터에서 고르기',
-            reason: `후보에 맞는 ${subject}가 없을 때`,
-            score: '–',
-          }
-        : {
-            value: 'not-listed',
-            title: '목록에 없음 · 작성자에게 수정 요청',
-            reason: `마스터에 맞는 ${subject}가 없을 때`,
-            score: '–',
+    // 마스터 칸: 고르기 전엔 '마스터에서 고르기'(창을 엶), 고른 뒤엔 그 항목
+    ...(picked
+      ? [
+          {
+            value: picked.code,
+            title: `${picked.code} ${picked.name}`,
+            reason: ['마스터에서 고름', picked.category].filter(Boolean).join(' · '),
+            score: null,
           },
+        ]
+      : pickFromMaster
+        ? [
+            {
+              value: 'pick-master',
+              title: '마스터에서 고르기',
+              reason: `후보에 맞는 ${subject}가 없을 때`,
+              score: '›',
+            },
+          ]
+        : []),
+    // 마지막 칸은 늘 작성자에게 수정 요청
+    {
+      value: 'not-listed',
+      title: '목록에 없음 · 작성자에게 수정 요청',
+      reason: `마스터에${pickFromMaster ? '도' : ''} 맞는 ${subject}가 없을 때`,
+      score: '–',
+    },
   ]
 
   return (

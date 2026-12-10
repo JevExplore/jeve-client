@@ -96,8 +96,8 @@ it(
       )
     try {
       await render(card)
-      const notListed = container.querySelector<HTMLInputElement>('input[value="not-listed"]')!
-      await act(async () => notListed.click())
+      const pickMaster = container.querySelector<HTMLInputElement>('input[value="pick-master"]')!
+      await act(async () => pickMaster.click())
       expect(container.querySelector('dialog')?.open).toBe(true)
       const create = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) =>
         b.textContent?.includes('만들기'),
@@ -197,7 +197,7 @@ it(
         root.render(createElement(QueryClientProvider, { client }, createElement(Harness))),
       )
       await act(async () =>
-        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+        container.querySelector<HTMLInputElement>('input[value="pick-master"]')!.click(),
       )
       const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
         (b) => b.textContent?.includes('만들기'),
@@ -296,7 +296,7 @@ it(
           ),
         )
         await act(async () =>
-          container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+          container.querySelector<HTMLInputElement>('input[value="pick-master"]')!.click(),
         )
         const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
           (b) => b.textContent?.includes('만들기'),

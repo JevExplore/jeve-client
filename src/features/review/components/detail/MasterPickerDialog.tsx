@@ -49,10 +49,6 @@ interface MasterPickerDialogProps {
   onCreated: (result: CreateMasterResult) => void
   /** 저장 중 창이 닫힌 뒤 등록 여부를 알 수 없는 오류가 났을 때 */
   onCreateError?: (error: unknown) => void
-  /** 마스터에도 없음 */
-  onRequestChanges: () => void
-  /** 마스터에도 없음 버튼 글자 (프로젝트는 바로 보냄, 조각은 그 조각만 '목록에 없음'으로) */
-  requestLabel: string
 }
 
 /** Figma User2 / 검토 대기 – 목록에 없음 · B 모달로 고르기 (479:6378) — 마스터 전체에서 하나를 고름 */
@@ -86,8 +82,6 @@ function PickerBody({
   onPick,
   onCreated,
   onCreateError,
-  onRequestChanges,
-  requestLabel,
 }: Omit<MasterPickerDialogProps, 'open'> & { titleId: string }) {
   const label = MASTER_TYPE_LABEL[masterType]
   // 마스터에 없으면 여기서 새로 만들고 바로 그 항목으로 고름
@@ -238,17 +232,12 @@ function PickerBody({
         </p>
       )}
 
-      <footer className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onRequestChanges}
-          className="mr-auto rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          {requestLabel}
-        </button>
+      {/* 마스터에도 없으면 창을 닫고 패널의 '목록에 없음 · 수정 요청'을 고름 */}
+      <footer className="flex items-center justify-end gap-2.5">
         {masterType !== 'role' && (
           <Button
             variant="secondary"
+            className="mr-auto"
             disabled={list.data === null}
             onClick={() => setCreating(true)}
           >

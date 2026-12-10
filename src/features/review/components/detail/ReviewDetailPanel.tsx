@@ -197,22 +197,11 @@ export default function ReviewDetailPanel({
   }
 
   /**
-   * 마스터에도 없음. 프로젝트 카드는 바로 작성자에게 수정 요청을 보냄.
-   * 역할·기술은 다른 조각도 골라야 해서 그 조각만 '목록에 없음'으로 (제출 버튼이 수정 요청으로 바뀜)
+   * '마스터에서 고르기'는 값으로 남기지 않고 고르기 창만 엶.
+   * '목록에 없음 · 수정 요청'은 그대로 고른 값이 되고, 하나라도 있으면 제출 버튼이 수정 요청으로 바뀜 (카드 전체)
    */
-  const requestChangesFromPicker = () => {
-    if (!active || pickerIndex === null) return
-    const index = pickerIndex
-    setPickerIndex(null)
-    dropPicked(index)
-    setChoices((prev) => ({ ...prev, [index]: 'not-listed' }))
-    if (pieceMode) focusChoice(index, 'not-listed')
-    if (!pieceMode && !submitting) onResolve(toDecision(item, { 0: 'not-listed' }, false))
-  }
-
-  /** 프로젝트·조각 모두 '목록에 없음'을 누르면 바로 고르지 않고 마스터 고르기를 엶 */
   const choose = (index: number, value: PieceChoice) => {
-    if (value === 'not-listed' && item.pickFromMaster) setPickerIndex(index)
+    if (value === 'pick-master') setPickerIndex(index)
     else setChoices((prev) => ({ ...prev, [index]: value }))
   }
 
@@ -339,12 +328,6 @@ export default function ReviewDetailPanel({
             onPick={pickMaster}
             onCreated={handleMasterCreated}
             onCreateError={handleMasterCreateError}
-            onRequestChanges={requestChangesFromPicker}
-            requestLabel={
-              pieceMode
-                ? '마스터에도 없어요 · 이 조각은 수정 요청'
-                : '마스터에도 없어요 · 수정 요청으로 보내기'
-            }
           />
         )}
 
