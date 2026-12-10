@@ -73,6 +73,12 @@ function summarizeSavedStep(step: ReplayStep): TurnHistoryEntry {
 }
 
 /** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
+/** 결과 화면에서 고른 기간 (YYYY-MM). 그래프 기능의 TurnPeriod와 같은 모양 */
+export interface TurnPeriod {
+  from: string | null
+  to: string | null
+}
+
 export interface GraphTurnProps extends GraphFollowUp {
   turn: SearchTurn
   /** 질문 기록 상자: 이 세션의 단계들. 고르면 그 단계 탭으로 감 */
@@ -87,6 +93,10 @@ export interface GraphTurnProps extends GraphFollowUp {
   periodSource?: { historyId: string; step: number }
   /** 기간을 골라 다시 연 결과의 새 세션 — 이 단계에서 이어 물을 때 씀. 프리셋으로 돌아가면 null */
   onSessionChange: (sessionId: string | null) => void
+  /** 이 단계의 처음 기간 — 전에 고른 기간이나 이어 물은 앞 단계 기간 (#281) */
+  initialPeriod?: TurnPeriod
+  /** 이 단계에서 고른 기간이 바뀔 때 */
+  onPeriodChange: (period: TurnPeriod) => void
 }
 
 interface LiveSearchResultViewProps {
@@ -211,6 +221,8 @@ export default function LiveSearchResultView({
   const [sessionExpired, setSessionExpired] = useState(false)
   // 그래프에서 기간을 직접 골라 다시 연 결과의 세션 (#268). base는 그때 보던 단계의 원래 세션
   const [periodSession, setPeriodSession] = useState<{ base: string; id: string } | null>(null)
+  // 단계(응답 sessionId)별로 고른 기간 (#281). 탭을 옮겨도 유지하고, 이어 물으면 앞 단계 기간을 새 단계로 넘김
+  const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -280,6 +292,13 @@ export default function LiveSearchResultView({
   const currentSessionId = currentTurn.response.sessionId
   const onPeriodSession = useCallback(
     (id: string | null) => setPeriodSession(id ? { base: currentSessionId, id } : null),
+    [currentSessionId],
+  )
+  const onTurnPeriod = useCallback(
+    (period: TurnPeriod) =>
+      setPeriodByTurn((prev) =>
+        prev[currentSessionId] === period ? prev : { ...prev, [currentSessionId]: period },
+      ),
     [currentSessionId],
   )
   const followUpHint =
@@ -360,6 +379,9 @@ export default function LiveSearchResultView({
       // 다시 열기(reopen)로만 채워진 세션이라면 seedEntry로 첫 턴을 유지하되, 삭제된 기록은 스토어가 무시함
       const applied = appendTurn(session.key, nextTurn, sessionVersion, session)
       if (!applied) return
+      // 이어 물은 앞 단계에서 고른 기간을 새 단계 처음 기간으로 (#281)
+      const askedFrom = periodByTurn[latestTurn.response.sessionId]
+      if (askedFrom) setPeriodByTurn((prev) => ({ ...prev, [result.sessionId]: askedFrom }))
 
       setSelectedTurnIdx(null)
       setFollowUpText('')
@@ -575,6 +597,8 @@ export default function LiveSearchResultView({
             turn={currentTurn}
             periodSource={periodSource}
             onSessionChange={onPeriodSession}
+            initialPeriod={periodByTurn[currentTurn.response.sessionId]}
+            onPeriodChange={onTurnPeriod}
             onAsk={askFromGraph}
             asking={pending}
             turnHistory={{
