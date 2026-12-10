@@ -40,6 +40,8 @@ function GraphTurn({
   turnHistory,
   periodSource,
   onSessionChange,
+  initialPeriod,
+  onPeriodChange,
 }: GraphTurnProps) {
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
@@ -54,6 +56,8 @@ function GraphTurn({
       turnHistory={turnHistory}
       periodSource={periodSource}
       onSessionChange={onSessionChange}
+      initialPeriod={initialPeriod}
+      onPeriodChange={onPeriodChange}
       embedded
     />
   )

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { SearchReadyResponse } from '@/api/search'
 
+import { carriedFilter } from '../hooks/useResultFilters'
 import type { GraphEdge, GraphNode } from '../types'
 import { toGraphSearchResult, toPeriodResults } from './from-search-response'
 import {
   applyGraphFilter,
+  defaultGraphFilter,
+  emptyGraphFilter,
   periodModeOf,
   presetKeyOf,
   presetPeriodRule,
@@ -293,5 +296,27 @@ describe('응답 기간별 결과 파싱', () => {
     const result = toGraphSearchResult(ready({}))
     expect(result?.periods).toBeNull()
     expect(result?.periodUnavailable).toBeNull()
+  })
+})
+
+describe('이어 묻기에 고른 기간 유지 (#281)', () => {
+  const picked = { from: '2019-01', to: '2020-12' }
+
+  it('앞 단계에서 고른 기간으로 시작', () => {
+    expect(carriedFilter(null, 'server', picked).period).toEqual(picked)
+    expect(carriedFilter(null, 'legacy', picked).period).toEqual(picked)
+  })
+
+  it('넘길 기간이 없으면 기본값 (최근 5년)', () => {
+    expect(carriedFilter(null, 'server', undefined)).toEqual(defaultGraphFilter(null))
+  })
+
+  it('새 질문에 기간이 있으면 그 기간이 우선', () => {
+    const asked = { from: '2018-01', to: '2018-12' }
+    expect(carriedFilter(asked, 'legacy', picked).period).toEqual(asked)
+  })
+
+  it('기간 필터를 못 쓰는 결과는 기간 없이', () => {
+    expect(carriedFilter(null, 'off', picked)).toEqual(emptyGraphFilter())
   })
 })

@@ -7,7 +7,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
-import type { SearchResult } from '../types'
+import type { PeriodFilter, SearchResult } from '../types'
 import {
   countOff,
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
@@ -70,6 +70,10 @@ interface SearchResultViewProps {
   periodSource?: PeriodSource
   /** 직접 고른 기간으로 다시 연 결과의 새 세션 (이어 묻기에 씀). 프리셋으로 돌아가면 null */
   onSessionChange?: (sessionId: string | null) => void
+  /** 처음 기간 — 이 단계에서 전에 고른 기간이나 이어 물은 앞 단계 기간 (#281) */
+  initialPeriod?: PeriodFilter
+  /** 고른 기간이 바뀔 때 (단계별로 기억해서 이어 물을 때 넘김) */
+  onPeriodChange?: (period: PeriodFilter) => void
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -89,8 +93,8 @@ export interface PeriodStatus {
  * 직접 고른 기간으로 결과가 바뀌면 그래프 탐색 상태를 새로 시작하고 (key), 필터는 그대로 둠
  */
 export default function SearchResultView(props: SearchResultViewProps) {
-  const { result, periodSource, onSessionChange } = props
-  const filters = useResultFilters(result.condition.period, periodModeOf(result))
+  const { result, periodSource, onSessionChange, initialPeriod, onPeriodChange } = props
+  const filters = useResultFilters(result.condition.period, periodModeOf(result), initialPeriod)
   const { filter, setFilter } = filters
   const period = usePeriodResults(result, filter.period, periodSource)
   const [notice, setNotice] = useState<string>()
@@ -112,6 +116,10 @@ export default function SearchResultView(props: SearchResultViewProps) {
   useEffect(() => {
     onSessionChange?.(sessionId)
   }, [onSessionChange, sessionId])
+
+  useEffect(() => {
+    onPeriodChange?.(filter.period)
+  }, [onPeriodChange, filter.period])
 
   const status: PeriodStatus = {
     unavailable:
