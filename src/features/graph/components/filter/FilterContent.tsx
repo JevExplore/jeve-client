@@ -1,6 +1,10 @@
-import type { CardKind } from '../../constants'
+import type { ReactNode } from 'react'
+
+import { Icon } from '@/common/components'
+
 import type { FilterFacet, GraphFilter } from '../../types'
 import type { FacetOptions } from '../../utils/graph-filter'
+import KindMark from '../shared/KindMark'
 import FacetSection from './FacetSection'
 import PeriodSection from './PeriodSection'
 
@@ -18,25 +22,36 @@ interface FilterContentProps {
   periodYears: number[]
 }
 
-const SECTIONS: { facet: FilterFacet; title: string; kind: CardKind; emptyHint: string }[] = [
-  { facet: 'role', title: '역할', kind: 'result', emptyHint: '프로젝트 참여가 보이면 생겨요' },
-  { facet: 'skill', title: '기술', kind: 'skill', emptyHint: '사람을 누르면 보유 기술이 생겨요' },
+const SECTIONS: { facet: FilterFacet; title: string; mark: ReactNode; emptyHint: string }[] = [
+  {
+    facet: 'role',
+    title: '역할',
+    // 역할은 그래프 카드 종류가 아니라서 기간(달력)처럼 아이콘으로
+    mark: <Icon name="user" size={14} className="shrink-0 text-secondary" />,
+    emptyHint: '프로젝트 참여가 보이면 생겨요',
+  },
+  {
+    facet: 'skill',
+    title: '기술',
+    mark: <KindMark kind="skill" />,
+    emptyHint: '사람을 누르면 보유 기술이 생겨요',
+  },
   {
     facet: 'project',
     title: '프로젝트',
-    kind: 'project',
+    mark: <KindMark kind="project" />,
     emptyHint: '사람을 누르면 참여한 프로젝트가 생겨요',
   },
   {
     facet: 'business',
     title: '사업',
-    kind: 'program',
+    mark: <KindMark kind="program" />,
     emptyHint: '프로젝트를 누르면 사업이 생겨요',
   },
   {
     facet: 'client',
     title: '고객사',
-    kind: 'client',
+    mark: <KindMark kind="client" />,
     emptyHint: '프로젝트를 누르면 고객사가 생겨요',
   },
 ]

@@ -1,10 +1,8 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { SearchField } from '@/common/components'
 
-import type { CardKind } from '../../constants'
 import type { FacetOption } from '../../utils/graph-filter'
-import KindMark from '../shared/KindMark'
 import ToggleChip from '../shared/ToggleChip'
 import FilterSection from './FilterSection'
 
@@ -15,8 +13,8 @@ const SEARCH_FROM = 10
 
 interface FacetSectionProps {
   title: string
-  /** 제목 앞 표시 (그래프 카드 종류) */
-  kind: CardKind
+  /** 제목 앞 표시 (그래프 카드 종류 표시 또는 아이콘) */
+  mark: ReactNode
   options: FacetOption[]
   /** 꺼 둔 값 */
   off: string[]
@@ -31,7 +29,7 @@ interface FacetSectionProps {
  */
 export default function FacetSection({
   title,
-  kind,
+  mark,
   options,
   off,
   onChange,
@@ -52,7 +50,7 @@ export default function FacetSection({
     onChange(off.includes(value) ? off.filter((v) => v !== value) : [...off, value])
 
   return (
-    <FilterSection title={title} mark={<KindMark kind={kind} />}>
+    <FilterSection title={title} mark={mark}>
       {(titleId) =>
         options.length === 0 ? (
           <p className="text-caption text-placeholder">{emptyHint}</p>
