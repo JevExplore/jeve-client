@@ -34,7 +34,9 @@ export default function HeroStatic() {
             <div key={point.no} className="border-t border-subtle pt-4">
               <span className="text-small-medium text-placeholder tabular-nums">{point.no}</span>
               <h3 className="mt-1.5 text-landing-point text-primary">{point.title}</h3>
-              <p className="mt-1.5 text-body-large text-secondary">{point.body}</p>
+              <p className="mt-1.5 text-body-large whitespace-pre-line text-secondary">
+                {point.body}
+              </p>
             </div>
           ))}
         </div>
