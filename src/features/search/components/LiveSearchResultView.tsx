@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -82,6 +83,10 @@ export interface GraphTurnProps extends GraphFollowUp {
   }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
   askDisabledHint?: string
+  /** 기간을 직접 골라 다시 열 질문 기록 단계 (#268). 기록이 없으면 없음 */
+  periodSource?: { historyId: string; step: number }
+  /** 기간을 골라 다시 연 결과의 새 세션 — 이 단계에서 이어 물을 때 씀. 프리셋으로 돌아가면 null */
+  onSessionChange: (sessionId: string | null) => void
 }
 
 interface LiveSearchResultViewProps {
@@ -204,6 +209,8 @@ export default function LiveSearchResultView({
   const [endState, setEndState] = useState<FollowUpEndState | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  // 그래프에서 기간을 직접 골라 다시 연 결과의 세션 (#268). base는 그때 보던 단계의 원래 세션
+  const [periodSession, setPeriodSession] = useState<{ base: string; id: string } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
 
   const navigate = useNavigate()
@@ -266,6 +273,15 @@ export default function LiveSearchResultView({
   const activeHistoryIndex = savedSelection
     ? savedSelection.steps.findIndex((step) => step.step === savedSelection.current)
     : earlierCount + activeIdx
+  const historyId = currentTurn.response.historyId ?? session.historyId
+  const periodSource = historyId
+    ? { historyId, step: savedSelection ? savedSelection.current : earlierCount + activeIdx + 1 }
+    : undefined
+  const currentSessionId = currentTurn.response.sessionId
+  const onPeriodSession = useCallback(
+    (id: string | null) => setPeriodSession(id ? { base: currentSessionId, id } : null),
+    [currentSessionId],
+  )
   const followUpHint =
     followUpBlocked ??
     (viewingEarlierTurn
@@ -298,7 +314,11 @@ export default function LiveSearchResultView({
       const result = await sendSearchQuestion(
         {
           question: parsed.data,
-          previousSessionId: resetSession ? null : latestTurn.response.sessionId,
+          previousSessionId: resetSession
+            ? null
+            : periodSession?.base === latestTurn.response.sessionId
+              ? periodSession.id
+              : latestTurn.response.sessionId,
         },
         controller.signal,
       )
@@ -553,6 +573,8 @@ export default function LiveSearchResultView({
             // 단계마다 그래프 탐색 상태를 새로
             key={`${session.key}:${currentTurn.response.sessionId}`}
             turn={currentTurn}
+            periodSource={periodSource}
+            onSessionChange={onPeriodSession}
             onAsk={askFromGraph}
             asking={pending}
             turnHistory={{
