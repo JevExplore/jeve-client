@@ -333,7 +333,8 @@ export default function ReviewDetailPanel({
           <MasterPickerDialog
             open={active && pickerIndex !== null}
             masterType={item.approvesClient ? 'client' : PICKER_TYPE[item.type]}
-            source={pieceMode ? (item.pieces[pickerIndex ?? 0]?.text ?? '') : item.source}
+            // 조각 표기 (입사 전 고객사 카드는 프로젝트명이 아니라 고객사 표기). 비었으면 카드 원문
+            source={item.pieces[pickerIndex ?? 0]?.text || item.source}
             context={[item.person, item.context].filter(Boolean).join(' · ')}
             onClose={() => setPickerIndex(null)}
             onPick={pickMaster}
