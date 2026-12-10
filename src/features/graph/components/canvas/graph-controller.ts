@@ -37,6 +37,8 @@ interface GraphHandlers {
   onNodeTap: (id: string) => void
   onBackgroundTap: () => void
   onColumns: (heads: ColumnHead[]) => void
+  /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
+  onMovedChange?: (moved: boolean) => void
 }
 
 /** 멀리서 볼 때 사람 이름을 키우는 한도 (카드 높이 50px 안에 들게) */
@@ -92,6 +94,10 @@ export class GraphController {
   private hovered: string | null = null
   /** 사용자가 직접 끌거나 확대했는지 — 그랬으면 패널 크기가 바뀌어도 보던 화면을 그대로 둠 */
   private userMoved = false
+  /** 보기 방식(자유 · 줄)마다 처음 자동 배치한 자리 — '처음으로'가 되돌아갈 곳 (자유 배치는 매번 무작위라 다시 배치하면 달라짐) */
+  private homeByMode = new Map<FlatGraphLayout, Map<string, Point>>()
+  /** 처음 배치 뒤 카드를 끌어 옮겼는지 */
+  private moved = false
 
   private layout: Layouts | null = null
   /** 배치 중이면 시작 시각 (끝나면 layoutstop에서 직접 맞추므로 그 사이 맞춤 요청은 건너뜀). 아니면 0 */
@@ -282,6 +288,7 @@ export class GraphController {
     if (modeChanged) {
       // 배치 방식이 바뀌면 기억한 자리가 맞지 않음. 같은 방식으로 펼칠 때는 남겨서 필터를 다시 켜면 그 자리로
       this.lastPositions.clear()
+      this.setMoved(false)
       this.runLayout(Infinity)
     } else {
       // 돌아온 카드를 먼저 비켜 놓음 — 숨긴 사이 정렬 · 배치로 다른 카드가 그 자리에 왔을 수 있음 (새 카드는 아직 자리가 없어서 빼고)
@@ -429,6 +436,44 @@ export class GraphController {
     if (this.cy.nodes().nonempty()) this.runLayout(Infinity, undefined, true)
   }
 
+  /**
+   * '처음으로' — 이 보기 방식의 처음 배치 자리로 카드를 되돌리고 전체를 맞춤.
+   * React가 노드를 처음 그래프로 되돌린(sync) 뒤에 부름. 처음 자리가 없는 노드는 지금 자리 그대로
+   */
+  goHome() {
+    const cy = this.cy
+    this.setMoved(false)
+    const home = this.mode ? this.homeByMode.get(this.mode) : undefined
+    if (!home || cy.nodes().empty()) {
+      this.fit(true, 'all')
+      return
+    }
+    this.layout?.stop()
+    cy.stop(true)
+    const token = ++this.layoutToken
+    const targets = new Map(
+      cy.nodes().map((node) => [node.id(), home.get(node.id()) ?? node.position()] as const),
+    )
+    if (this.hasColumns) this.setColumns(targets)
+    this.layoutTargets = targets
+    this.layoutStartedAt = performance.now()
+    const layout = presetLayout(cy, targets, true)
+    this.layout = layout
+    layout.one('layoutstop', () => {
+      if (this.layout !== layout || token !== this.layoutToken || cy.destroyed()) return
+      this.layoutStartedAt = 0
+      this.layoutTargets = null
+      this.fit(true, 'all')
+    })
+    layout.run()
+  }
+
+  private setMoved(moved: boolean) {
+    if (this.moved === moved) return
+    this.moved = moved
+    this.handlers.onMovedChange?.(moved)
+  }
+
   /** 배율을 바꿈 (1 = 카드 원래 크기, 100%) */
   zoomTo(level: number) {
     const cy = this.cy
@@ -530,6 +575,7 @@ export class GraphController {
     cy.on('dragpan scrollzoom pinchzoom', () => (this.userMoved = true))
     cy.on('dragfree', 'node', (event) => {
       this.userMoved = true
+      this.setMoved(true)
       this.dragged = null
       this.settleAfterDrag(event.target as NodeSingular)
     })
@@ -578,6 +624,10 @@ export class GraphController {
           this.setColumns(new Map(cy.nodes().map((node) => [node.id(), node.position()] as const)))
         }
         this.laidOut = true
+        // 이 보기 방식의 처음 전체 배치 자리를 기억 (정렬 · 펼침으로 다시 놓은 자리는 기억하지 않음)
+        if (addedCount === Infinity && !tidy && this.mode && !this.homeByMode.has(this.mode)) {
+          this.homeByMode.set(this.mode, currentPositions(cy))
+        }
         this.fit(animate, tidy ? 'all' : 'auto')
       })
       layout.run()
