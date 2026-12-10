@@ -327,6 +327,10 @@ export class LayeredScene {
   private zoomListener: ((percent: number) => void) | null = null
   private lastZoomPercent = -1
   private view: { target: THREE.Vector3; theta: number; phi: number; radius: number } | null = null
+  /** 사용자가 돌리거나 끌거나 확대했는지 — 했으면 여백이 바뀌어도 보던 화면을 그대로 둠 (맞추면 다시 false) */
+  private userMoved = false
+  /** 마지막 맞춤 대상 (빈 배열이면 전체) — 여백이 바뀌어 다시 맞출 때 같은 대상으로 */
+  private lastFitIds: string[] = []
 
   private frame = 0
   private dirty = true
@@ -433,8 +437,18 @@ export class LayeredScene {
     claimIntro?: () => boolean
   }) {
     this.handlers = handlers
+    const prev = this.insets
+    const insetsChanged =
+      insets.top !== prev.top ||
+      insets.right !== prev.right ||
+      insets.bottom !== prev.bottom ||
+      insets.left !== prev.left
     this.insets = insets
     this.claimIntro = claimIntro ?? (() => true)
+    // 머리 · 도구 모음 자리를 다시 재서 여백이 바뀌면, 돌리거나 확대하지 않은 화면은 새 여백으로 다시 맞춤 (2D와 같게)
+    if (insetsChanged && !this.userMoved && this.nodes.length > 0 && !this.intro) {
+      this.fit(this.lastFitIds, false)
+    }
   }
 
   /** 노드 · 선이 바뀌면 필요할 때만 다시 배치하고, 선 색 · 강조는 매번 갱신 */
@@ -760,6 +774,7 @@ export class LayeredScene {
 
   /** 집중 보기 중인 층의 노드들을 정면 위 각도로 맞춤 */
   private fitFocusedLayer(layer: LayerId, animate = true) {
+    this.userMoved = false
     const points = this.fitSamples(
       this.nodes.filter((node) => layerOf(node.kind) === layer).map((node) => node.id),
     )
@@ -802,6 +817,8 @@ export class LayeredScene {
 
   /** 화면 맞춤 — ids가 있으면 그 노드들, 없으면 전체 (층 집중 보기 중이면 그 층 기준 유지) */
   fit(ids: string[] = [], animate = true) {
+    this.userMoved = false
+    this.lastFitIds = ids
     if (this.focusedLayer !== null) {
       this.fitFocusedLayer(this.focusedLayer, animate)
       return
@@ -1130,6 +1147,7 @@ export class LayeredScene {
     const mode = event.button === 0 && !event.shiftKey ? 'rotate' : 'pan'
     this.drag = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId, mode }
     this.view = null
+    this.userMoved = true
   }
 
   private onNodePointerDown = (event: PointerEvent) => {
@@ -1297,6 +1315,7 @@ export class LayeredScene {
     event.preventDefault()
     this.finishIntro()
     this.view = null
+    this.userMoved = true
     this.radius = THREE.MathUtils.clamp(
       this.radius * Math.exp(event.deltaY * 0.0012),
       MIN_RADIUS,

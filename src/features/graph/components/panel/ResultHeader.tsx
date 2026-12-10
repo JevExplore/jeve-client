@@ -1,3 +1,7 @@
+import { cn } from '@/common/utils/cn'
+
+import { HEAD_HALO } from './head-halo'
+
 interface ResultHeaderProps {
   title: string
   /** 지금 보이는 결과 인물 수 (필터로 숨긴 사람 뺌. 오른쪽 결과 인물 목록 · 버튼과 같은 값) */
@@ -12,11 +16,15 @@ interface ResultHeaderProps {
 export default function ResultHeader({ title, count, criteria, scope }: ResultHeaderProps) {
   return (
     // max-w-full: 좁을 때 GraphPanel 머리가 세로로 쌓이면(items-start) 글 길이만큼 넓어져서 말줄임 없이 잘림
-    <div className="flex max-w-full min-w-0 flex-col gap-2.5">
-      <h1 title={title} className="truncate text-title-page text-primary">
-        {title}
-      </h1>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+    // items-start: 줄마다 글 길이만큼만 흰 바탕이 깔리게 (칩 줄 오른쪽 빈 곳은 그래프가 비침)
+    <div className="flex max-w-full min-w-0 flex-col items-start gap-2.5">
+      {/* 제목은 말줄임(overflow-hidden)이라 바탕이 잘리지 않게 감싸는 쪽에 깖 */}
+      <div className={cn(HEAD_HALO, 'max-w-full min-w-0')}>
+        <h1 title={title} className="truncate text-title-page text-primary">
+          {title}
+        </h1>
+      </div>
+      <div className={cn(HEAD_HALO, 'flex max-w-full min-w-0 flex-wrap items-center gap-2')}>
         <span className="max-w-44 shrink-0 truncate rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
           결과 {count}명
         </span>

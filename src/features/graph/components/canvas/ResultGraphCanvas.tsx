@@ -6,6 +6,7 @@ import type { Person } from '../../types'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import GraphCanvas from './GraphCanvas'
 import PersonTooltip from './PersonTooltip'
+import type { GraphChrome } from '../panel/GraphPanel'
 import type { Insets } from './viewport'
 
 /** 2.5D는 three.js가 커서 고를 때만 불러옴 (배포 직후 청크 404 등 실패 시 전체 화면 대신 안내만 표시) */
@@ -57,18 +58,23 @@ interface ResultGraphCanvasProps {
   businessName: string
   /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
+  /** GraphPanel이 잰 위아래 가리는 자리 px. 있으면 그 사이에서 같은 틈을 두고 맞춤 */
+  chrome?: GraphChrome | null
 }
 
-/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 */
+/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 (위아래는 GraphPanel이 재기 전 기본값) */
 const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
+/** 잰 머리 줄 아래로 비우는 틈 px */
+const CHROME_GAP_TOP = 24
+/** 잰 도구 모음 · 질문 입력 위로 비우는 틈 px (입력창이 그래프에 붙어 보이지 않게 위보다 넉넉히) */
+const CHROME_GAP_BOTTOM = 40
+/** 위 틈 중 열 이름 작은 글자가 들어가도 되는 자리 px (머리와는 8px 이상 떨어지게) */
+const LABEL_ROOM = 16
 /**
  * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem)
- * 필터 버튼은 더 넓을 때부터(@6xl = 72rem 미만) 제목 아래로 내림 (제목이 커서 한 줄에 같이 두면 잘림)
- * 그만큼 위 · 아래를 더 비워서 맞춘 직후 노드가 머리 · 도구 모음에 가리지 않게
+ * 그만큼 아래를 더 비워서 맞춘 직후 노드가 도구 모음에 가리지 않게
  */
 const NARROW_WIDTH_REM = 64
-const STACKED_HEAD_REM = 72
-const STACKED_TOP = 170
 const NARROW_BOTTOM = 140
 
 /** 검색 결과 화면의 관계 그래프 — 탐색 상태 · 말풍선을 GraphCanvas에 이어 줌 */
@@ -83,6 +89,7 @@ export default function ResultGraphCanvas({
   shownCount,
   businessName,
   onOpenDetail,
+  chrome = null,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
   // 누를 때의 펼치기 모드도 기억 — 끈 채로 고른 사람을 펼치기를 켜고 다시 누르면 상세 대신 펼침
@@ -105,16 +112,14 @@ export default function ResultGraphCanvas({
     return true
   }, [])
   const [narrow, setNarrow] = useState(false)
-  const [stacked, setStacked] = useState(false)
   // ResizeObserver는 observe하자마자 한 번 부르므로 첫 크기도 여기서 잡힘
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current
     if (!wrapper) return
-    // @4xl · @6xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
+    // @4xl은 rem 기준이라 브라우저 기본 글자 크기를 바꾸면 px 경계도 바뀜. 같은 기준으로 계산
     const observer = new ResizeObserver(() => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       setNarrow(wrapper.clientWidth < NARROW_WIDTH_REM * rem)
-      setStacked(wrapper.clientWidth < STACKED_HEAD_REM * rem)
     })
     observer.observe(wrapper)
     return () => observer.disconnect()
@@ -122,10 +127,12 @@ export default function ResultGraphCanvas({
   const insets = useMemo(
     () => ({
       ...INSETS,
-      top: stacked ? STACKED_TOP : INSETS.top,
-      bottom: narrow ? NARROW_BOTTOM : INSETS.bottom,
+      // 쟀으면 머리 아래 · 도구 모음 위로 같은 틈만 비움 (패널을 접어 버튼이 내려가거나 좁아서 도구 모음이 쌓여도 따라감)
+      top: chrome ? chrome.top + CHROME_GAP_TOP : INSETS.top,
+      bottom: chrome ? chrome.bottom + CHROME_GAP_BOTTOM : narrow ? NARROW_BOTTOM : INSETS.bottom,
+      topRoom: chrome ? LABEL_ROOM : 0,
     }),
-    [narrow, stacked],
+    [narrow, chrome],
   )
 
   const canvasProps = {
