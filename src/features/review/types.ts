@@ -55,7 +55,7 @@ export interface ReviewItem {
   approvesClient: boolean
 }
 
-/** 상세 패널에서 조각마다 고른 값: 후보 코드(또는 이름), 해당 없음, 목록에 없음 */
+/** 상세 패널에서 조각마다 고른 값: 후보 코드(또는 이름), 해당 없음, 목록에 없음(작성자에게 수정 요청) */
 export type PieceChoice = string | 'none' | 'not-listed'
 
 /** 수정 요청을 보내 둔 카드 한 줄 (읽기 전용) */

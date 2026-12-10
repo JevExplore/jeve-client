@@ -50,6 +50,12 @@ const setInputValue = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+/** '마스터에서 고르기' 버튼 (라디오가 아니라 창을 여는 버튼) */
+const pickMasterButton = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    b.textContent?.includes('마스터에서 고르기'),
+  )!
+
 const techCard = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
   rowCode: 'V0001-001',
   taskId: 1,
@@ -96,8 +102,7 @@ it(
       )
     try {
       await render(card)
-      const notListed = container.querySelector<HTMLInputElement>('input[value="not-listed"]')!
-      await act(async () => notListed.click())
+      await act(async () => pickMasterButton(container).click())
       expect(container.querySelector('dialog')?.open).toBe(true)
       const create = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) =>
         b.textContent?.includes('만들기'),
@@ -196,9 +201,7 @@ it(
       await act(async () =>
         root.render(createElement(QueryClientProvider, { client }, createElement(Harness))),
       )
-      await act(async () =>
-        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
-      )
+      await act(async () => pickMasterButton(container).click())
       const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
         (b) => b.textContent?.includes('만들기'),
       )!
@@ -295,9 +298,7 @@ it(
             ),
           ),
         )
-        await act(async () =>
-          container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
-        )
+        await act(async () => pickMasterButton(container).click())
         const openCreate = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
           (b) => b.textContent?.includes('만들기'),
         )!
@@ -403,9 +404,7 @@ it(
           ),
         ),
       )
-      await act(async () =>
-        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
-      )
+      await act(async () => pickMasterButton(container).click())
       expect(vi.mocked(getMasters).mock.calls[0][0]).toMatchObject({ type: 'client' })
       // 원천 표기는 프로젝트명이 아니라 고객사 표기
       expect(container.querySelector('dialog')?.textContent).toContain("'한빛물류'")
@@ -431,6 +430,71 @@ it(
         clientId: 'C0061',
         preHire: true,
       })
+
+      // 마스터에서 고른 뒤에도 수정 요청 칸이 남아 있어 마음을 바꿀 수 있음
+      await act(async () =>
+        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+      )
+      const request = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent === '수정 요청',
+      )!
+      await act(async () => request.click())
+      expect(onResolve).toHaveBeenLastCalledWith(
+        card,
+        expect.objectContaining({ action: 'changes_requested' }),
+      )
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+    }
+  }),
+)
+
+it(
+  '목록에 없음 · 수정 요청을 고르면 창이 열리지 않고 제출 버튼이 수정 요청으로 바뀐다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getMasters).mockReset()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const card = techCard({
+      type: 'project',
+      source: '상담 AI',
+      pieces: [
+        { text: '상담 AI', candidates: [{ code: 'P0001', label: 'SKT 상담 AI', score: 70 }] },
+      ],
+    })
+    try {
+      await act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(ReviewDetailDrawer, {
+              item: card,
+              onClose: vi.fn(),
+              onMove: vi.fn(),
+              onResolve,
+            }),
+          ),
+        ),
+      )
+      await act(async () =>
+        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+      )
+      expect(container.querySelector('dialog')?.open ?? false).toBe(false)
+      expect(getMasters).not.toHaveBeenCalled()
+      const submit = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent === '수정 요청',
+      )!
+      await act(async () => submit.click())
+      expect(onResolve).toHaveBeenCalledWith(
+        card,
+        expect.objectContaining({ action: 'changes_requested' }),
+      )
     } finally {
       act(() => root.unmount())
       container.remove()
