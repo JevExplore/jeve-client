@@ -1,4 +1,5 @@
-import { Badge, Radio } from '@/common/components'
+import radioDefault from '@/assets/radio/default.svg'
+import { Badge, Icon, Radio } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import type { PieceChoice, ReviewPiece } from '../../types'
@@ -31,10 +32,23 @@ export default function PieceIssue({
   onRepick,
 }: PieceIssueProps) {
   const candidates = piece.candidates ?? []
-  const extraOptions: (readonly [PieceChoice, string])[] = [
+  const extraOptions = [
     ['none', '해당 없음'],
     ['not-listed', '목록에 없음 · 수정 요청'],
-  ]
+  ] as const satisfies readonly (readonly [PieceChoice, string])[]
+
+  const renderExtra = ([optionValue, label]: (typeof extraOptions)[number]) => (
+    <Radio
+      key={optionValue}
+      name={name}
+      value={optionValue}
+      checked={value === optionValue}
+      onChange={() => onChange(optionValue)}
+      className="gap-1.5"
+    >
+      <span className="text-small text-secondary">{label}</span>
+    </Radio>
+  )
 
   return (
     <fieldset className="flex flex-col gap-1.5">
@@ -130,29 +144,24 @@ export default function PieceIssue({
       )}
 
       <div className="flex flex-wrap gap-x-4.5 gap-y-1.5 px-3 py-1">
-        {extraOptions.map(([optionValue, label]) => (
-          <Radio
-            key={optionValue}
-            name={name}
-            value={optionValue}
-            checked={value === optionValue}
-            onChange={() => onChange(optionValue)}
-            className="gap-1.5"
-          >
-            <span className="text-small text-secondary">{label}</span>
-          </Radio>
-        ))}
-        {/* 창만 여는 동작이라 라디오가 아니라 버튼. 고른 뒤에는 고른 칸의 '다시 고르기'로 */}
+        {renderExtra(extraOptions[0])}
+        {/*
+          창만 여는 동작이라 라디오가 아니라 버튼 (화살표는 라디오끼리만 옮겨 다녀서 이 칸은 건너뜀).
+          다른 칸과 모양을 맞추려고 빈 라디오 동그라미를 장식으로 그림. 고른 뒤에는 고른 칸의 '다시 고르기'로
+        */}
         {pickFromMaster && !picked && (
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={onRepick}
-            className="rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            className="inline-flex items-center gap-1.5 rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            마스터에서 고르기
+            <img src={radioDefault} alt="" width={16} height={16} className="shrink-0" />
+            <span className="text-small text-secondary">마스터에서 고르기</span>
+            <Icon name="chevron-right" size={14} className="shrink-0 text-icon-default" />
           </button>
         )}
+        {renderExtra(extraOptions[1])}
       </div>
     </fieldset>
   )

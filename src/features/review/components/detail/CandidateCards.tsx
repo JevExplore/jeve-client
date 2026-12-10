@@ -1,3 +1,4 @@
+import radioDefault from '@/assets/radio/default.svg'
 import { Icon, Radio } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
@@ -112,7 +113,10 @@ export default function CandidateCards({
     <section className="flex flex-col gap-2.5">
       <h3 className="text-body-strong text-primary">Jev 후보 · 하나를 골라 주세요</h3>
       {options.map(renderOption)}
-      {/* 고른 값이 남지 않고 창만 여는 동작이라 라디오가 아니라 버튼 (화살표로 후보를 옮길 때 창이 뜨지 않게) */}
+      {/*
+        고른 값이 남지 않고 창만 여는 동작이라 라디오가 아니라 버튼 (화살표로 후보를 옮길 때 창이 뜨지 않게).
+        다른 칸과 모양을 맞추려고 빈 라디오 동그라미를 장식으로 그림
+      */}
       {pickFromMaster && !picked && (
         <button
           type="button"
@@ -120,6 +124,7 @@ export default function CandidateCards({
           onClick={onRepick}
           className="flex w-full items-start gap-3 rounded-control border border-subtle bg-surface px-3.5 py-3 text-left transition-colors hover:border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
+          <img src={radioDefault} alt="" width={16} height={16} className="shrink-0" />
           <span className="flex min-w-0 flex-1 flex-col gap-0.75">
             <span className="line-clamp-2 text-body-strong text-primary">마스터에서 고르기</span>
             <span className="line-clamp-2 text-small text-secondary">
