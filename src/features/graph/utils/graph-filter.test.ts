@@ -3,11 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { GraphEdge, GraphNode } from '../types'
 import {
   applyGraphFilter,
-  countOff,
   DEFAULT_PERIOD_YEARS,
   defaultGraphFilter,
   emptyGraphFilter,
-  facetOptions,
   periodYears,
   recentPeriod,
   sameGraphFilter,
@@ -87,7 +85,7 @@ const inProgram = (projectId: string, programId: string): GraphEdge => ({
   attrs: { phase: 1 },
 })
 
-describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
+describe('기간 필터 (applyGraphFilter · periodYears)', () => {
   const nodes: GraphNode[] = [
     person('U1'),
     project('P-OLD', '2018-01', '2019-12'),
@@ -191,20 +189,15 @@ describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
     expect(dimmed.has('P-NODATE')).toBe(true)
   })
 
-  it('periodYears가 그래프의 최소 연도부터 최신 연도까지 내림차순 목록을 만들고 countOff · sameGraphFilter가 기간을 반영함', () => {
+  it('periodYears가 그래프의 최소 연도부터 최신 연도까지 내림차순 목록을 만들고 sameGraphFilter가 기간을 반영함', () => {
     expect(periodYears(nodes, edges, 2026)).toEqual([
       2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018,
     ])
     expect(periodYears([person('U1'), project('P0', null, null)], [], 2026)).toEqual([])
 
-    const facets = facetOptions(nodes, edges)
     const empty = emptyGraphFilter()
     const withPeriod = { ...empty, period: { from: '2023-01', to: null } }
 
-    expect(countOff(empty, facets)).toBe(0)
-    expect(countOff(withPeriod, facets)).toBe(1)
-    // 날짜 있는 항목이 없는 그래프(인물 · 기술만)에서는 기간을 세지 않음
-    expect(countOff(withPeriod, facets, false)).toBe(0)
     expect(sameGraphFilter(empty, withPeriod)).toBe(false)
     expect(sameGraphFilter(withPeriod, { ...empty, period: { from: '2023-01', to: null } })).toBe(
       true,

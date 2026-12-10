@@ -12,8 +12,6 @@ interface ResultSidePanelProps {
   tab: SideTab
   onTabChange: (tab: SideTab) => void
   onCollapse: () => void
-  /** 걸린 조건 수 */
-  filterCount: number
   /** 결과 인물 수 (머리 배지 · 접힌 결과 인물 버튼과 같은 값) */
   peopleCount: number
   /** 접힌 버튼으로 열었으면 접기 버튼에 포커스 (키보드로 연 사람이 바로 이어서 쓰게) */
@@ -31,7 +29,6 @@ export default function ResultSidePanel({
   tab,
   onTabChange,
   onCollapse,
-  filterCount,
   peopleCount,
   focusOnOpen = false,
   filter,
@@ -52,7 +49,7 @@ export default function ResultSidePanel({
           stretch
           aria-label="오른쪽 패널"
           options={[
-            { value: 'filter', label: '필터', count: filterCount },
+            { value: 'filter', label: '필터' },
             { value: 'people', label: '결과 인물', count: peopleCount },
           ]}
           value={tab}

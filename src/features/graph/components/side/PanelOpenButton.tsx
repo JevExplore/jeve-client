@@ -1,11 +1,12 @@
 import { Icon, type IconName } from '@/common/components'
+import { cn } from '@/common/utils/cn'
 
 interface PanelOpenButtonProps {
   icon: IconName
   /** 필터 · 결과 인물 */
   label: string
-  /** 필터는 걸린 조건 수, 결과 인물은 사람 수 */
-  count: number
+  /** 결과 인물 수 (필터는 숫자 없이) */
+  count?: number
   onClick: () => void
   /** 패널을 접은 직후 접기 버튼에 있던 포커스를 이어받음 */
   autoFocus?: boolean
@@ -29,14 +30,20 @@ export default function PanelOpenButton({
       autoFocus={autoFocus}
       aria-expanded={false}
       aria-controls={controls}
-      aria-label={`${label} 열기 · ${count}`}
-      className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-subtle bg-surface pr-2.5 pl-3 shadow-float transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
+      aria-label={count === undefined ? `${label} 열기` : `${label} 열기 · ${count}`}
+      className={cn(
+        'flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-subtle bg-surface pl-3 shadow-float transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
+        // 숫자 배지가 없으면 글자 뒤 여백을 앞과 같게
+        count === undefined ? 'pr-3.5' : 'pr-2.5',
+      )}
     >
       <Icon name={icon} className="text-icon-primary" />
       <span className="text-body-medium text-primary">{label}</span>
-      <span className="flex size-5 items-center justify-center rounded-full bg-action-primary text-caption-strong text-on-brand">
-        {count}
-      </span>
+      {count !== undefined && (
+        <span className="flex size-5 items-center justify-center rounded-full bg-action-primary text-caption-strong text-on-brand">
+          {count}
+        </span>
+      )}
     </button>
   )
 }

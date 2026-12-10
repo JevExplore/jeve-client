@@ -9,7 +9,6 @@ import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { PeriodFilter, SearchResult } from '../types'
 import {
-  countOff,
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
   DEFAULT_PERIOD_YEARS,
   PERIOD_UNAVAILABLE_NOTICE,
@@ -204,11 +203,6 @@ function SearchResultBody({
 
   const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = filters
   const explorer = useGraphExplorer(result, filter, hovered.hoveredId, periodRule)
-  // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
-  const offCount = useMemo(
-    () => countOff(filter, explorer.facets, explorer.periodYears.length > 0),
-    [filter, explorer.facets, explorer.periodYears],
-  )
   // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
@@ -398,7 +392,6 @@ function SearchResultBody({
                 <PanelOpenButton
                   icon="sliders"
                   label="필터"
-                  count={offCount}
                   controls={RESULT_SIDE_PANEL_ID}
                   // 접기 직전에 보던 탭의 버튼이 포커스를 이어받음
                   autoFocus={panelTab === 'filter'}
@@ -497,7 +490,6 @@ function SearchResultBody({
             tab={panelTab}
             onTabChange={setPanelTab}
             onCollapse={() => togglePanel(false)}
-            filterCount={offCount}
             // 탭 숫자는 머리 배지 · 접힌 버튼과 같은 결과 인물 수. 고른 범위 인원은 목록 위 'N명 표시 중'
             peopleCount={shownPeople.length}
             focusOnOpen={panelToggled}
@@ -506,7 +498,6 @@ function SearchResultBody({
                 filter={filter}
                 onChange={setFilter}
                 onReset={resetFilter}
-                offCount={offCount}
                 facets={explorer.facets}
                 periodYears={explorer.periodYears}
                 periodStatus={periodStatus}
