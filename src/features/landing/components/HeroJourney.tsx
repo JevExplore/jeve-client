@@ -193,7 +193,7 @@ export default function HeroJourney({
                     {point.no}
                   </span>
                   <h3 className="mt-2 text-landing-point text-primary">{point.title}</h3>
-                  <p className="mt-2.5 max-w-[40ch] text-landing-body text-pretty text-secondary">
+                  <p className="mt-2.5 text-landing-body whitespace-pre-line text-secondary">
                     {point.body}
                   </p>
                 </div>
