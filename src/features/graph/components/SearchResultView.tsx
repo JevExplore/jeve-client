@@ -192,6 +192,8 @@ function SearchResultBody({
   const [tidyKey, setTidyKey] = useState(0)
   // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
   const [layerFocused, setLayerFocused] = useState(false)
+  /** 그래프 카드를 끌어 옮겼는지 ('처음으로'로 처음 배치 자리에 되돌릴 수 있음) */
+  const [nodesMoved, setNodesMoved] = useState(false)
   // 켜져 있을 때만 노드 클릭 시 이웃을 펼침 (기본 꺼짐: 클릭 시 선택 · 강조만)
   const [expandMode, setExpandMode] = useState(false)
   // 처음 그릴 때는 포커스를 옮기지 않고, 사용자가 열고 닫은 뒤부터 옮김
@@ -426,6 +428,7 @@ function SearchResultBody({
               expandMode={expandMode}
               tidyKey={tidyKey}
               onLayerFocusChange={setLayerFocused}
+              onNodesMovedChange={setNodesMoved}
               people={people}
               shownCount={shownPeople.length}
               businessName={businessName}
@@ -439,6 +442,8 @@ function SearchResultBody({
               onModeChange={(nextMode) => {
                 if (nextMode === mode) return
                 setTidyKey(0)
+                // 보기 방식을 바꾸면 새로 배치하므로 옮긴 자리는 사라짐
+                setNodesMoved(false)
                 setMode(nextMode)
               }}
               pathOnly={explorer.pathOnly}
@@ -461,7 +466,7 @@ function SearchResultBody({
                 }}
               />
               <GraphResetButton
-                canReset={explorer.canReset || (mode === 'layers' && layerFocused)}
+                canReset={explorer.canReset || nodesMoved || (mode === 'layers' && layerFocused)}
                 onReset={explorer.reset}
               />
             </div>
