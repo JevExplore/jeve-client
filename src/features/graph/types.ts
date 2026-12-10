@@ -94,6 +94,35 @@ export interface GraphFilter {
   period: PeriodFilter
 }
 
+/** 기간 필터 프리셋 — 전체 · 최근 1/3/5년 */
+export const periodKeySchema = z.enum(['all', 'y1', 'y3', 'y5'])
+export type PeriodKey = z.infer<typeof periodKeySchema>
+
+/** 프리셋 하나의 서버 결과 (#268). 날짜는 YYYY-MM-DD, 전체는 null */
+export const periodResultSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  /** 그 기간 전체 결과 수 (rows는 100줄까지라 사람 수보다 클 수 있음). 모르면 null */
+  total: z.number().int().nonnegative().nullable(),
+  /** 그 기간 결과 인물 id */
+  personIds: z.array(z.string()),
+  /**
+   * personIds가 그 기간 사람 전부인지. 서버가 자르기 전 id를 줬거나 결과가 줄 상한 안이면 true.
+   * false면 101번째부터 사람이 빠져 있을 수 있어서 사람으로 거르지 않고 참여 선 기준으로만 거름
+   */
+  complete: z.boolean(),
+})
+export type PeriodResult = z.infer<typeof periodResultSchema>
+
+/** 프리셋별 결과. 시간 안에 못 만든 기간은 null (그 기간은 직접 고른 기간처럼 서버에 다시 요청) */
+export const periodResultsSchema = z.object({
+  all: periodResultSchema,
+  y1: periodResultSchema.nullable(),
+  y3: periodResultSchema.nullable(),
+  y5: periodResultSchema.nullable(),
+})
+export type PeriodResults = z.infer<typeof periodResultsSchema>
+
 /** 검색 결과 — 실 API ready 응답에서 변환해 그래프 화면에 전달 */
 export const searchResultSchema = z.object({
   /** 그래프 내 재질의 · 인물 상세 호출에 쓰는 검색 세션 id */
@@ -115,5 +144,12 @@ export const searchResultSchema = z.object({
   personAnswer: z.boolean().default(false),
   /** 질의에 맞은 경로 (처음 보이는 그래프 · 강조) */
   graph: subgraphSchema,
+  /** 기간 필터 프리셋별 서버 결과 (#268). 없으면 null */
+  periods: periodResultsSchema.nullish(),
+  /**
+   * 기간 필터를 못 쓰는 이유 — no_history(참여 조건 없음), asked_period(질문에 기간), not_parameterized(Text2Cypher).
+   * periods, periodUnavailable 둘 다 없으면 배포 전 서버라 예전처럼 화면에서 거름
+   */
+  periodUnavailable: z.string().nullish(),
 })
 export type SearchResult = z.infer<typeof searchResultSchema>

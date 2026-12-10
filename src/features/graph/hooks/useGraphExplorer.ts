@@ -16,6 +16,7 @@ import { collapsePhases } from '../utils/collapse-phases'
 import { collectScopedPeople } from '../utils/scoped-people'
 import {
   applyGraphFilter,
+  type PeriodRule,
   facetOptions,
   periodYears,
   sameGraphFilter,
@@ -39,6 +40,7 @@ import { collapsePreview, explorerReducer, initialExplorerState } from './explor
  * 필터는 상태에 넣지 않고 그릴 때만 적용 — 응답이 늦게 와도 지금 필터 기준으로 보임
  * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
+ * @param periodRule 서버 기간 결과를 쓸 때 (#268). applyGraphFilter에 그대로 넘김
  */
 const NO_IDS: ReadonlySet<string> = new Set()
 
@@ -46,6 +48,7 @@ export function useGraphExplorer(
   result: SearchResult,
   filter: GraphFilter,
   hoveredId: string | null,
+  periodRule?: PeriodRule,
 ) {
   const queryClient = useQueryClient()
   const querySession = useQuerySession()
@@ -97,8 +100,8 @@ export function useGraphExplorer(
   const facets = useMemo(() => facetOptions(expanded.nodes, expanded.edges), [expanded])
   const years = useMemo(() => periodYears(expanded.nodes, expanded.edges), [expanded])
   const applied = useMemo(
-    () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds),
-    [expanded, filter, resultIds],
+    () => applyGraphFilter(expanded.nodes, expanded.edges, filter, resultIds, periodRule),
+    [expanded, filter, resultIds, periodRule],
   )
   const { hiddenNodes, hiddenEdges, dimmed } = applied
   // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
@@ -120,9 +123,9 @@ export function useGraphExplorer(
     return { nodes, edges, ids }
   }, [expanded, hiddenNodes, hiddenEdges, state.pathOnly, query, path])
   // 이웃 응답이 늦게 와도 그 사이 바뀐 필터 · 펼친 그래프 기준으로 판단하게 최신 값을 둠
-  const latestRef = useRef({ state, expanded, shown, filter, resultIds })
+  const latestRef = useRef({ state, expanded, shown, filter, resultIds, periodRule })
   useLayoutEffect(() => {
-    latestRef.current = { state, expanded, shown, filter, resultIds }
+    latestRef.current = { state, expanded, shown, filter, resultIds, periodRule }
   })
   // 필터로 끈 역할 — 역할이 여럿인 참여 선 이름에서 뺌 (선은 남은 역할로 그대로 둠)
   const offRoles = useMemo(() => new Set(filter.off.role), [filter.off.role])
@@ -561,6 +564,7 @@ export function useGraphExplorer(
             mergedEdges,
             latest.filter,
             latest.resultIds,
+            latest.periodRule,
           )
           const hasVisibleNew =
             newNodes.some((n) => !previewFilter.hiddenNodes.has(n.id)) ||

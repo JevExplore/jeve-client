@@ -54,6 +54,25 @@ const HIDDEN_NOTES = new Set(['결과가 많아 관계 그래프는 일부만 �
 export const visibleNotes = (notes?: readonly string[] | null) =>
   (notes ?? []).filter((note) => !HIDDEN_NOTES.has(note.trim()))
 
+/** 기간 필터 프리셋 하나의 서버 결과 (jeve-server#170). 전체는 from, to가 null */
+const periodResultSchema = z.object({
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  total: z.number().int().nonnegative().nullish(),
+  rows: z.array(z.record(z.string(), z.unknown())).nullish(),
+  /** 그 기간에 맞은 사람 id 전체 (100줄로 자르기 전). 다 모르면 null, 배포 전 서버는 없음 */
+  personIds: z.array(z.string()).nullish(),
+})
+
+/** 프리셋별 결과 — 최근 N년은 기준일 연도 - N년 1월 ~ 기준일 연도 12월. 시간 안에 못 만든 기간은 null */
+const periodsSchema = z.object({
+  all: periodResultSchema,
+  y1: periodResultSchema.nullish(),
+  y3: periodResultSchema.nullish(),
+  y5: periodResultSchema.nullish(),
+})
+export type SearchPeriods = z.infer<typeof periodsSchema>
+
 export const searchReadySchema = z.object({
   status: z.literal('ready'),
   sessionId: z.string(),
@@ -73,6 +92,10 @@ export const searchReadySchema = z.object({
     .nullish(),
   followUps: z.array(z.string()).nullish(),
   historyId: z.string().nullish(),
+  /** 기간별 결과. 기간 필터를 못 쓰거나 기간을 골라 다시 연 응답, 배포 전 서버는 없음 */
+  periods: periodsSchema.nullish(),
+  /** 기간 필터를 못 쓰는 이유 — no_history, asked_period, not_parameterized (모르는 값도 받음) */
+  periodUnavailable: z.string().nullish(),
 })
 export type SearchReadyResponse = z.infer<typeof searchReadySchema>
 
@@ -109,6 +132,15 @@ const replayUnavailableSchema = z.object({
   code: z.literal('SEARCH4091'),
   result: replayStepsSchema,
 })
+
+/** 기간을 골라 다시 열 수 없는 결과 (SEARCH4092) */
+export function isPeriodUnavailable(error: unknown) {
+  return (
+    isAxiosError(error) &&
+    error.response?.status === 409 &&
+    (error.response.data as { code?: unknown } | undefined)?.code === 'SEARCH4092'
+  )
+}
 
 export function getUnavailableReplay(error: unknown) {
   if (!isAxiosError(error) || error.response?.status !== 409) return undefined
@@ -147,15 +179,33 @@ export async function sendSearchQuestion(
   return searchEnvelopeSchema.parse(data).result
 }
 
-/** jeve-server GET /api/v1/search/histories/{historyId}/result */
+/** 다시 열 때 고른 기간 (YYYY-MM-DD) */
+export interface ReopenPeriod {
+  from: string
+  to: string
+}
+
+/**
+ * jeve-server GET /api/v1/search/histories/{historyId}/result
+ * period를 주면 그 기간 결과만 다시 만듦 (jeve-server#170). 응답의 sessionId는 새 세션
+ */
 export async function reopenSearchHistory(
   historyId: string,
   signal?: AbortSignal,
   step?: number,
+  period?: ReopenPeriod,
 ): Promise<ReopenReadyResponse> {
+  const params = {
+    ...(step === undefined ? {} : { step }),
+    ...(period === undefined ? {} : { from: period.from, to: period.to }),
+  }
   const { data } = await apiClient.get<unknown>(
     `/search/histories/${encodeURIComponent(historyId)}/result`,
-    { signal, params: step === undefined ? undefined : { step }, timeout: SEARCH_TIMEOUT_MS },
+    {
+      signal,
+      params: Object.keys(params).length === 0 ? undefined : params,
+      timeout: SEARCH_TIMEOUT_MS,
+    },
   )
   const result = reopenReadyEnvelopeSchema.parse(data).result
   if (step !== undefined && (result.selectedStep !== step || !result.steps)) {

@@ -51,6 +51,8 @@ interface LayeredLayout {
 const GAP_Z = 62
 const WORK_GAP_Z = 56
 const GAP_X = 14
+/** 도메인과 그 옆 고객사 사이 가로 틈 (같은 줄이라 GAP_X보다 조금 넉넉히) */
+const DOMAIN_GAP_X = 28
 
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
@@ -432,17 +434,35 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   // 아무 데도 안 이어진 인재는 맨 앞 줄 뒤 가운데에
   snapToCells(byLayer('people'), loosePeople, positions, widthById, LAYER_Y.people, neighbors)
 
-  // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 · 프로젝트 뒤쪽에 놓아 겹치지 않고 가까이 모임
+  // 4-1) 도메인 — 같은 도메인 · 고객사 층에서 제 고객사 줄 왼쪽 옆에 나란히 ('통신  SK텔레콤')
+  // 고객사 바로 뒤에 두면 평면에선 안 겹쳐도 2.5D는 판을 비스듬히 봐서 앞뒤가 줄고 카드가 커져 화면에서 겹침.
+  // 같은 층 고객사가 없으면(프로젝트만 이어짐 등) 이어진 것들 뒤쪽에
   const domains = nodes.filter((node) => node.kind === 'domain')
   domains.forEach((domain, i) => {
-    const related = nodes
-      .filter(
-        (node) =>
-          node.id !== domain.id &&
-          ((neighbors.get(domain.id) ?? []).includes(node.id) ||
-            ((node.kind === 'client' || node.kind === 'project') &&
-              node.attrs.domain?.id === domain.id)),
-      )
+    const relatedNodes = nodes.filter(
+      (node) =>
+        node.id !== domain.id &&
+        ((neighbors.get(domain.id) ?? []).includes(node.id) ||
+          ((node.kind === 'client' || node.kind === 'project') &&
+            node.attrs.domain?.id === domain.id)),
+    )
+    const sameLayer = relatedNodes.flatMap((node) => {
+      const p = positions.get(node.id)
+      return p && p.y === LAYER_Y.org ? [{ id: node.id, p }] : []
+    })
+    if (sameLayer.length > 0) {
+      const left = Math.min(...sameLayer.map(({ id, p }) => p.x - (widthById.get(id) ?? 0) / 2))
+      const { z } = mean(sameLayer.map(({ p }) => p))
+      // 고객사 왼쪽 끝과 같은 폭 기준 (자리 폭이 바뀌어도 둘이 같이 따라가게)
+      const domainWidth = widthById.get(domain.id) ?? labelWidth(domain)
+      positions.set(domain.id, {
+        x: left - DOMAIN_GAP_X - domainWidth / 2,
+        y: LAYER_Y.org,
+        z,
+      })
+      return
+    }
+    const related = relatedNodes
       .map((node) => positions.get(node.id))
       .filter((p): p is Point3 => p !== undefined)
     if (related.length > 0) {

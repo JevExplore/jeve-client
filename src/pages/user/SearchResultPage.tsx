@@ -32,7 +32,17 @@ function hasGraphTurn(turn: SearchTurn) {
 }
 
 /** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
-function GraphTurn({ turn, onAsk, asking, askDisabledHint, turnHistory }: GraphTurnProps) {
+function GraphTurn({
+  turn,
+  onAsk,
+  asking,
+  askDisabledHint,
+  turnHistory,
+  periodSource,
+  onSessionChange,
+  initialPeriod,
+  onPeriodChange,
+}: GraphTurnProps) {
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
   return (
@@ -44,6 +54,10 @@ function GraphTurn({ turn, onAsk, asking, askDisabledHint, turnHistory }: GraphT
       asking={asking}
       askDisabledHint={askDisabledHint}
       turnHistory={turnHistory}
+      periodSource={periodSource}
+      onSessionChange={onSessionChange}
+      initialPeriod={initialPeriod}
+      onPeriodChange={onPeriodChange}
       embedded
     />
   )

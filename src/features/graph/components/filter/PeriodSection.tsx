@@ -1,6 +1,7 @@
 import { Icon } from '@/common/components'
 
 import type { PeriodFilter } from '../../types'
+import type { PeriodStatus } from '../SearchResultView'
 import { hasPeriodFilter, recentPeriod } from '../../utils/graph-filter'
 import ToggleChip from '../shared/ToggleChip'
 import FilterSection from './FilterSection'
@@ -19,13 +20,17 @@ interface PeriodSectionProps {
   period: PeriodFilter
   years: number[]
   onChange: (period: PeriodFilter) => void
+  /** 서버 기간 결과 상태 (#268). 없으면 예전처럼 화면에서 거르는 기간 */
+  status?: PeriodStatus
 }
 
 /**
  * 기간 필터 섹션 — 빠른 프리셋(전체 · 최근 1/3/5년) + 직접 시작/종료 연도 선택
  * 선택한 기간과 겹치는 프로젝트 · 사업 · 참여 이력만 남기고, 날짜 없는 이력은 유지
+ * 서버 기간 결과가 있으면 프리셋은 그 결과로, 직접 고른 연도는 서버에 다시 요청한 결과로 바뀜 (#268)
+ * 기간 필터를 못 쓰는 결과(참여 조건 없는 질문 등)는 고르는 칸 대신 안내만
  */
-export default function PeriodSection({ period, years, onChange }: PeriodSectionProps) {
+export default function PeriodSection({ period, years, onChange, status }: PeriodSectionProps) {
   const active = hasPeriodFilter(period)
   const fromYear = period.from ? period.from.slice(0, 4) : ''
   const toYear = period.to ? period.to.slice(0, 4) : ''
@@ -76,7 +81,9 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
       mark={<Icon name="calendar" size={14} className="shrink-0 text-secondary" />}
     >
       {(titleId) =>
-        // 그래프에 날짜 있는 항목이 없으면 기본 기간(최근 5년)이 걸려 있어도 거를 게 없어서 안내만
+        status?.unavailable ? (
+          <p className="text-caption text-placeholder">{status.unavailable}</p>
+        ) : // 그래프에 날짜 있는 항목이 없으면 기본 기간(최근 5년)이 걸려 있어도 거를 게 없어서 안내만
         years.length === 0 ? (
           <p className="text-caption text-placeholder">기간 정보가 있는 프로젝트가 보이면 생겨요</p>
         ) : (
@@ -132,6 +139,16 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
               // 질문에서 온 기간처럼 달까지 정해져 있으면 연도 칸만으론 안 보여서 실제 범위를 적어 둠
               <p className="text-caption text-secondary">
                 적용 기간 {formatMonth(period.from) ?? '처음'} ~ {formatMonth(period.to) ?? '현재'}
+              </p>
+            )}
+            {status?.loading && (
+              <p role="status" className="text-caption text-secondary">
+                고른 기간 결과를 불러오고 있어요…
+              </p>
+            )}
+            {status?.notice && (
+              <p role="alert" className="text-caption text-secondary">
+                {status.notice}
               </p>
             )}
           </>

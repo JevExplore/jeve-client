@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import { Icon } from '@/common/components'
 
+import type { PeriodStatus } from '../SearchResultView'
 import type { FilterFacet, GraphFilter } from '../../types'
 import type { FacetOptions } from '../../utils/graph-filter'
 import KindMark from '../shared/KindMark'
@@ -20,6 +21,8 @@ interface FilterContentProps {
   facets: FacetOptions
   /** 기간 필터에 표시할 연도 목록 (최신 순) */
   periodYears: number[]
+  /** 서버 기간 결과 상태 (#268). 없으면 예전처럼 */
+  periodStatus?: PeriodStatus
 }
 
 const SECTIONS: { facet: FilterFacet; title: string; mark: ReactNode; emptyHint: string }[] = [
@@ -64,6 +67,7 @@ export default function FilterContent({
   offCount,
   facets,
   periodYears,
+  periodStatus,
 }: FilterContentProps) {
   return (
     <div className="flex flex-col gap-5.5">
@@ -83,6 +87,7 @@ export default function FilterContent({
       <PeriodSection
         period={filter.period}
         years={periodYears}
+        status={periodStatus}
         onChange={(period) => onChange((prev) => ({ ...prev, period }))}
       />
 
