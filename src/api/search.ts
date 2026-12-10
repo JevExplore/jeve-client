@@ -60,6 +60,8 @@ const periodResultSchema = z.object({
   to: z.string().nullable(),
   total: z.number().int().nonnegative().nullish(),
   rows: z.array(z.record(z.string(), z.unknown())).nullish(),
+  /** 그 기간에 맞은 사람 id 전체 (100줄로 자르기 전). 다 모르면 null, 배포 전 서버는 없음 */
+  personIds: z.array(z.string()).nullish(),
 })
 
 /** 프리셋별 결과 — 최근 N년은 기준일 연도 - N년 1월 ~ 기준일 연도 12월. 시간 안에 못 만든 기간은 null */

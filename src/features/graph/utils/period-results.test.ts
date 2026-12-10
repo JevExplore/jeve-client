@@ -8,6 +8,7 @@ import {
   applyGraphFilter,
   periodModeOf,
   presetKeyOf,
+  presetPeriodRule,
   recentPeriod,
   reopenRange,
   shownResultPeople,
@@ -198,7 +199,7 @@ describe('기간 필터 상태', () => {
     expect(periodModeOf({ periods: null, periodUnavailable: 'asked_period' })).toBe('legacy')
     expect(periodModeOf({ periods: null, periodUnavailable: 'no_history' })).toBe('off')
     expect(periodModeOf({ periods: null, periodUnavailable: 'not_parameterized' })).toBe('off')
-    const all = { from: null, to: null, total: 0, personIds: [] }
+    const all = { from: null, to: null, total: 0, personIds: [], complete: true }
     expect(
       periodModeOf({ periods: { all, y1: null, y3: null, y5: null }, periodUnavailable: null }),
     ).toBe('server')
@@ -246,12 +247,40 @@ describe('응답 기간별 결과 파싱', () => {
       periodUnavailable: null,
     })
     expect(toPeriodResults(response)).toEqual({
-      all: { from: null, to: null, total: 5, personIds: ['A', 'B', 'C', 'D', 'E'] },
+      all: { from: null, to: null, total: 5, personIds: ['A', 'B', 'C', 'D', 'E'], complete: true },
       y1: null,
-      y3: { from: '2023-01-01', to: '2026-12-31', total: 0, personIds: [] },
-      y5: { from: '2021-01-01', to: '2026-12-31', total: 3, personIds: ['B', 'D', 'E'] },
+      y3: { from: '2023-01-01', to: '2026-12-31', total: 0, personIds: [], complete: true },
+      y5: {
+        from: '2021-01-01',
+        to: '2026-12-31',
+        total: 3,
+        personIds: ['B', 'D', 'E'],
+        complete: true,
+      },
     })
     expect(toGraphSearchResult(response)?.periods?.y5?.personIds).toEqual(['B', 'D', 'E'])
+  })
+
+  it('100줄 넘는 기간은 서버가 준 전체 id로 거르고, 없으면 사람으로 안 거름 (#271 리뷰)', () => {
+    const many = Array.from({ length: 150 }, (_, i) => `V${i}`)
+    const rows = many.slice(0, 100).map(row)
+    const all = { from: null, to: null, total: 150, rows, personIds: many }
+    const full = toPeriodResults(
+      ready({
+        periods: { all, y1: null, y3: null, y5: { ...all, from: '2021-01-01', to: '2026-12-31' } },
+      }),
+    )
+    expect(full?.y5?.personIds).toHaveLength(150)
+    expect(full?.y5?.complete).toBe(true)
+    // 101번째 사람도 숨기지 않음
+    expect(presetPeriodRule(full!.y5!).people?.has('V120')).toBe(true)
+
+    const cut = toPeriodResults(
+      ready({ periods: { all: { ...all, personIds: null }, y1: null, y3: null, y5: null } }),
+    )
+    expect(cut?.all.complete).toBe(false)
+    expect(cut?.all.personIds).toHaveLength(100)
+    expect(presetPeriodRule(cut!.all).people).toBeNull()
   })
 
   it('기간 필터를 못 쓰는 이유를 그대로 둠', () => {

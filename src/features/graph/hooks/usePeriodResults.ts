@@ -11,6 +11,7 @@ import {
   hasPeriodFilter,
   periodModeOf,
   presetKeyOf,
+  presetPeriodRule,
   reopenRange,
   type PeriodRule,
 } from '../utils/graph-filter'
@@ -55,7 +56,8 @@ export function usePeriodResults(
 
   const periodRule = useMemo<PeriodRule | undefined>(() => {
     if (mode !== 'server') return undefined
-    if (presetResult) return { people: new Set(presetResult.personIds) }
+    // 사람 id가 그 기간 전부일 때만 사람으로 거름. 잘렸으면 101번째부터가 빠지지 않게 참여 선 기준으로만
+    if (presetResult) return presetPeriodRule(presetResult)
     if (!range) return { people: null }
     // 받은 결과가 그 기간 결과라 사람은 안 거름. 그 기간에 맞는 사람이 없으면(그릴 그래프 없음) 다 숨김
     if (response) return { people: fetched ? null : new Set<string>() }

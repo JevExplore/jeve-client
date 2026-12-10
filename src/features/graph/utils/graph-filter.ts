@@ -6,6 +6,7 @@ import {
   type GraphNode,
   type PeriodFilter,
   type PeriodKey,
+  type PeriodResult,
   type SearchResult,
 } from '../types'
 
@@ -234,6 +235,11 @@ function edgeMatchesServerPeriod(
  */
 export interface PeriodRule {
   people: ReadonlySet<string> | null
+}
+
+/** 프리셋 서버 결과로 거르는 기준. 사람 id가 그 기간 전부일 때만 사람으로 거르고, 잘렸으면 참여 선 기준으로만 */
+export function presetPeriodRule(preset: Pick<PeriodResult, 'personIds' | 'complete'>): PeriodRule {
+  return { people: preset.complete ? new Set(preset.personIds) : null }
 }
 
 /** 많이 나온 값이 앞, 같으면 이름 순 */

@@ -106,6 +106,11 @@ export const periodResultSchema = z.object({
   total: z.number().int().nonnegative().nullable(),
   /** 그 기간 결과 인물 id */
   personIds: z.array(z.string()),
+  /**
+   * personIds가 그 기간 사람 전부인지. 서버가 자르기 전 id를 줬거나 결과가 줄 상한 안이면 true.
+   * false면 101번째부터 사람이 빠져 있을 수 있어서 사람으로 거르지 않고 참여 선 기준으로만 거름
+   */
+  complete: z.boolean(),
 })
 export type PeriodResult = z.infer<typeof periodResultSchema>
 

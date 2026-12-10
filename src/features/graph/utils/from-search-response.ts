@@ -43,14 +43,19 @@ type RawPeriod = NonNullable<SearchReadyResponse['periods']>['all']
 /** 기간 결과 행의 사람 id (find · top_n · 사람 표). 행 모양은 위 rows와 같음 */
 function periodResult(period: RawPeriod | null | undefined, table: boolean): PeriodResult | null {
   if (!period) return null
-  const personIds = (period.rows ?? [])
+  const rows = period.rows ?? []
+  const rowIds = rows
     .map((row) => row.personId ?? (table ? undefined : row.id))
     .filter((id): id is string => typeof id === 'string' && id.length > 0)
+  const total = period.total ?? null
+  // 서버가 자르기 전 전체 id를 주면 그대로, 없으면 결과가 다 온 경우에만 줄의 id가 전부
+  const complete = Boolean(period.personIds) || (total !== null && total <= rows.length)
   return {
     from: period.from,
     to: period.to,
-    total: period.total ?? null,
-    personIds: [...new Set(personIds)],
+    total,
+    personIds: [...new Set(period.personIds ?? rowIds)],
+    complete,
   }
 }
 
