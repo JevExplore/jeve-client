@@ -36,7 +36,7 @@ const ROUND: Record<Exclude<CardKind, 'skill'>, string> = {
 }
 
 const SHELL: Record<Exclude<CardKind, 'skill'>, string> = {
-  result: 'border-graph-person/60 bg-graph-person-subtle px-4.5',
+  result: 'border-graph-person-line bg-graph-person-subtle px-4.5',
   person: 'border-strong bg-surface px-4.5',
   project: 'border-graph-project bg-graph-project-subtle px-3.5',
   program: 'border-graph-business bg-graph-business-subtle px-3.5',
