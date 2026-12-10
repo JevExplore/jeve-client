@@ -5,6 +5,8 @@ import {
   type GraphFilter,
   type GraphNode,
   type PeriodFilter,
+  type PeriodKey,
+  type SearchResult,
 } from '../types'
 
 export const FILTER_FACETS: FilterFacet[] = ['role', 'skill', 'project', 'business', 'client']
@@ -46,6 +48,54 @@ export const defaultGraphFilter = (questionPeriod: PeriodFilter | null = null): 
       ? { from: dashMonth(questionPeriod.from), to: dashMonth(questionPeriod.to) }
       : recentPeriod(DEFAULT_PERIOD_YEARS),
 })
+
+/**
+ * 기간 필터 방식 (#268)
+ * - server: 서버 기간별 결과(periods)대로
+ * - off: 기간 필터를 못 쓰는 결과 (참여 조건 없음, 기간을 넣을 수 없는 Text2Cypher). 안내만 하고 안 거름
+ * - legacy: 질문에 기간이 있거나 배포 전 서버 — 예전처럼 화면에서 거름
+ */
+export type PeriodMode = 'server' | 'off' | 'legacy'
+
+export function periodModeOf(
+  result: Pick<SearchResult, 'periods' | 'periodUnavailable'>,
+): PeriodMode {
+  if (result.periods) return 'server'
+  if (result.periodUnavailable && result.periodUnavailable !== 'asked_period') return 'off'
+  return 'legacy'
+}
+
+/** 기간 필터를 못 쓰는 이유별 안내 */
+export const PERIOD_UNAVAILABLE_NOTICE: Record<string, string> = {
+  no_history: '프로젝트 조건이 없는 질문이라 기간 필터를 쓸 수 없어요',
+  not_parameterized: '이 질문은 기간별로 다시 셀 수 없어서 기간 필터를 쓸 수 없어요',
+}
+export const DEFAULT_PERIOD_UNAVAILABLE_NOTICE = '이 결과는 기간 필터를 쓸 수 없어요'
+
+const PRESET_YEARS: Record<Exclude<PeriodKey, 'all'>, number> = { y1: 1, y3: 3, y5: 5 }
+
+/** 지금 기간이 어느 프리셋인지. 직접 고른 기간이면 null */
+export function presetKeyOf(period: PeriodFilter, now = new Date()): PeriodKey | null {
+  if (!hasPeriodFilter(period)) return 'all'
+  for (const [key, years] of Object.entries(PRESET_YEARS) as [
+    Exclude<PeriodKey, 'all'>,
+    number,
+  ][]) {
+    const preset = recentPeriod(years, now)
+    if (period.from === preset.from && period.to === preset.to) return key
+  }
+  return null
+}
+
+/** YYYY-MM 기간 → 서버에 보낼 YYYY-MM-DD (끝은 그 달 마지막 날). 한쪽이 비면 처음 · 올해 끝까지 */
+export function reopenRange(period: PeriodFilter, now = new Date()) {
+  const from = period.from ?? '1900-01'
+  const to = period.to ?? `${now.getFullYear()}-12`
+  const [lo, hi] = from > to ? [to, from] : [from, to]
+  const [year, month] = hi.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return { from: `${lo}-01`, to: `${hi}-${String(lastDay).padStart(2, '0')}` }
+}
 
 /** 기간 필터가 켜져 있는지 */
 export const hasPeriodFilter = (period: PeriodFilter) => period.from !== null || period.to !== null
@@ -155,6 +205,37 @@ function edgeMatchesPeriod(edge: GraphEdge, from: string | null, to: string | nu
   return true
 }
 
+/**
+ * 서버 기간 결과를 쓸 때의 참여 선 기준 (#268, jeve-graphdb#184와 같은 순서)
+ * 참여 날짜가 있으면 그 날짜, 없으면 프로젝트 노드 날짜로 보고, 둘 다 없으면 뺌. 입사 전 이력은 그 이력 날짜만
+ */
+function edgeMatchesServerPeriod(
+  edge: GraphEdge,
+  nodeById: ReadonlyMap<string, GraphNode>,
+  from: string | null,
+  to: string | null,
+) {
+  if (edge.type !== 'PARTICIPATED_IN' && edge.type !== 'PRE_HIRE_SERVED') return true
+  const ranges = edge.attrs.periods.filter((p) => p.start !== null || p.end !== null)
+  if (ranges.length > 0) return ranges.some((p) => intervalOverlaps(p.start, p.end, from, to))
+  if (edge.type === 'PRE_HIRE_SERVED') return false
+  if (edge.attrs.start !== null || edge.attrs.end !== null) {
+    return intervalOverlaps(edge.attrs.start, edge.attrs.end, from, to)
+  }
+  const project = nodeById.get(edge.target)
+  if (!project || project.kind !== 'project') return false
+  if (project.attrs.start === null && project.attrs.end === null) return false
+  return intervalOverlaps(project.attrs.start, project.attrs.end, from, to)
+}
+
+/**
+ * 서버 기간 결과를 쓸 때 (#268)
+ * people: 그 기간 결과 인물. 결과 인물 중 여기 없는 사람은 숨김 (null이면 안 거름 — 직접 고른 기간은 받은 결과가 이미 그 기간)
+ */
+export interface PeriodRule {
+  people: ReadonlySet<string> | null
+}
+
 /** 많이 나온 값이 앞, 같으면 이름 순 */
 function ranked(counts: Map<string, { label: string; count: number }>): FacetOption[] {
   return [...counts]
@@ -207,12 +288,15 @@ export interface AppliedFilter {
  * - 역할을 끄면 그 역할로 참여한 선 (역할이 여럿이면 다 꺼야. 사람 · 프로젝트는 다른 선으로 이어져 있으면 그대로)
  * - 그래서 선이 하나도 안 남은 노드는 뺌. 결과 인물만 흐리게 남김
  * @param roots 결과 인물 id — 여기서 이어지는지 봄
+ * @param periodRule 서버 기간 결과를 쓸 때 (#268). 있으면 기간 밖 결과 인물은 숨기고, 참여 선은 서버와 같은 기준으로 거르고,
+ *   참여 선이 다 끊긴 프로젝트 · 사업은 흐리게 두지 않고 숨김. 없으면 예전처럼 화면에서 겹치는 것만 (배포 전 서버, 질문에 기간)
  */
 export function applyGraphFilter(
   nodes: GraphNode[],
   edges: GraphEdge[],
   filter: GraphFilter,
   roots: Set<string>,
+  periodRule?: PeriodRule,
 ): AppliedFilter {
   const { off, period } = filter
   const hiddenNodes = new Set([...off.skill, ...off.project, ...off.business, ...off.client])
@@ -245,11 +329,29 @@ export function applyGraphFilter(
   const periodFrom = period.from && period.to && period.from > period.to ? period.to : period.from
   const periodTo = period.from && period.to && period.from > period.to ? period.from : period.to
 
+  const serverPeriod = periodActive && periodRule !== undefined
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  // 참여 선이 있던 프로젝트 — 서버 기준에서는 날짜 대신 남은 참여 선으로 숨길지 정함
+  const participated = new Set(
+    edges.filter((edge) => edge.type === 'PARTICIPATED_IN').map((edge) => edge.target),
+  )
+  const matchesPeriod = (edge: GraphEdge) =>
+    serverPeriod
+      ? edgeMatchesServerPeriod(edge, nodeById, periodFrom, periodTo)
+      : edgeMatchesPeriod(edge, periodFrom, periodTo)
+
+  if (serverPeriod && periodRule.people) {
+    // 서버가 그 기간 결과에 안 넣은 결과 인물
+    for (const id of roots) if (!periodRule.people.has(id)) hiddenNodes.add(id)
+  }
+
   if (periodActive) {
-    // 1) 프로젝트 중 기간과 겹치지 않는 노드를 먼저 숨김 (날짜 없는 프로젝트는 유지)
+    // 1) 프로젝트 중 기간과 겹치지 않는 노드를 먼저 숨김 (날짜 없는 프로젝트는 유지).
+    //    서버 기준이면 참여 선이 있던 프로젝트는 아래에서 남은 참여 선으로 정함
     for (const node of nodes) {
       if (
         node.kind === 'project' &&
+        !(serverPeriod && participated.has(node.id)) &&
         !intervalOverlaps(node.attrs.start, node.attrs.end, periodFrom, periodTo)
       ) {
         hiddenNodes.add(node.id)
@@ -272,17 +374,36 @@ export function applyGraphFilter(
     }
   }
 
-  const hiddenEdges = new Set(
-    edges
-      .filter(
-        (edge) =>
-          hiddenNodes.has(edge.source) ||
-          hiddenNodes.has(edge.target) ||
-          rolesAllOff(edge) ||
-          (periodActive && !edgeMatchesPeriod(edge, periodFrom, periodTo)),
+  const edgeHidden = (edge: GraphEdge) =>
+    hiddenNodes.has(edge.source) ||
+    hiddenNodes.has(edge.target) ||
+    rolesAllOff(edge) ||
+    (periodActive && !matchesPeriod(edge))
+
+  if (serverPeriod) {
+    // 2') 참여 선이 하나도 안 남은 프로젝트, 남은 프로젝트가 없는 사업은 숨김 (흐리게 두지 않음)
+    const liveProjects = new Set(
+      edges
+        .filter((edge) => edge.type === 'PARTICIPATED_IN' && !edgeHidden(edge))
+        .map((edge) => edge.target),
+    )
+    for (const id of participated) if (!liveProjects.has(id)) hiddenNodes.add(id)
+    const livePrograms = new Set(
+      edges
+        .filter((edge) => edge.type === 'IN_PROGRAM' && !hiddenNodes.has(edge.source))
+        .map((edge) => edge.target),
+    )
+    for (const node of nodes) {
+      const hadProjects = edges.some(
+        (edge) => edge.type === 'IN_PROGRAM' && edge.target === node.id,
       )
-      .map((edge) => edge.id),
-  )
+      if (node.kind === 'program' && hadProjects && !livePrograms.has(node.id)) {
+        hiddenNodes.add(node.id)
+      }
+    }
+  }
+
+  const hiddenEdges = new Set(edges.filter(edgeHidden).map((edge) => edge.id))
 
   const shown = nodes.map((node) => node.id).filter((id) => !hiddenNodes.has(id))
   // 남은 선으로 결과 인물에서 닿는 노드. 필터 전에도 안 닿던 노드(후속 질문 답 등)는 흐리지 않음 — 필터가 끊은 것만 흐리게
@@ -308,7 +429,7 @@ export function applyGraphFilter(
   const dimmed = new Set<string>()
   for (const id of shown) {
     const isolated = hadEdge.has(id) && !neighbors.has(id)
-    const keepWork = periodActive && workIds.has(id) && facetConnectedIds.has(id)
+    const keepWork = periodActive && !serverPeriod && workIds.has(id) && facetConnectedIds.has(id)
     if (isolated && !roots.has(id) && !keepWork) hiddenNodes.add(id)
     else if (isolated || (reachedBefore.has(id) && !reached.has(id))) dimmed.add(id)
   }
