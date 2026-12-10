@@ -15,8 +15,6 @@ interface FilterContentProps {
   onChange: (update: (prev: GraphFilter) => GraphFilter) => void
   /** 다 켬 */
   onReset: () => void
-  /** 적용된 필터 수 (꺼 둔 칩 + 기간 필터) */
-  offCount: number
   /** 지금 그래프에서 만든 칩 항목 */
   facets: FacetOptions
   /** 기간 필터에 표시할 연도 목록 (최신 순) */
@@ -64,17 +62,13 @@ export default function FilterContent({
   filter,
   onChange,
   onReset,
-  offCount,
   facets,
   periodYears,
   periodStatus,
 }: FilterContentProps) {
   return (
     <div className="flex flex-col gap-5.5">
-      <div className="flex items-center justify-between">
-        <p className="text-small text-placeholder">
-          {offCount > 0 ? `필터 ${offCount}개 적용 중` : '모두 보는 중'}
-        </p>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={onReset}
