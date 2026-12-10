@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ReviewCard } from '@/api/reviews'
 
-import { toDecision, toReviewItem } from './adapter'
+import { toDecision, toReviewItem, withPicked } from './adapter'
 
 const CLIENT_CANDIDATES = [
   { id: 'C0001', name: 'SK텔레콤', prob: 0.78 },
@@ -60,23 +60,60 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     expect(toDecision(item, {}, false).action).toBe('changes_requested')
   })
 
-  it('입사 전이어도 후보가 없으면(새 고객사) 수정 요청이다', () => {
+  it('입사 전이어도 후보가 없고 고르지 않으면(새 고객사) 수정 요청이다', () => {
     const item = toReviewItem(
       card({ preHire: true, issues: [{ ...clientIssue([]), reason: 'NEW_CLIENT' }] }),
     )
     expect(toDecision(item, {}, false).action).toBe('changes_requested')
   })
 
-  it('새 고객사(NEW_CLIENT)는 후보가 있어도 승인하지 않고 수정 요청이다', () => {
+  it('새 고객사(NEW_CLIENT)는 jev 후보를 쓰지 않는다', () => {
     const item = toReviewItem(
       card({
         preHire: true,
         issues: [{ ...clientIssue(), reason: 'NEW_CLIENT' }],
       }),
     )
-    expect(item.approvesClient).toBe(false)
     expect(item.pieces[0].candidates).toEqual([])
     expect(toDecision(item, { 0: 'C0001' }, false).action).toBe('changes_requested')
+  })
+
+  it('입사 전 고객사 카드는 마스터에서 고를 수 있다 (새 고객사 포함)', () => {
+    const plain = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
+    const fresh = toReviewItem(
+      card({ preHire: true, issues: [{ ...clientIssue([]), reason: 'NEW_CLIENT' }] }),
+    )
+    expect(plain.pickFromMaster).toBe(true)
+    expect(fresh.pickFromMaster).toBe(true)
+    expect(fresh.approvesClient).toBe(true)
+  })
+
+  it('마스터에서 고르거나 새로 만든 고객사로 clientId 승인한다', () => {
+    const item = toReviewItem(
+      card({ preHire: true, issues: [{ ...clientIssue([]), reason: 'NEW_CLIENT' }] }),
+    )
+    const picked = withPicked(item, { 0: { code: 'C0061', name: '한빛물류' } })
+    expect(toDecision(picked, { 0: 'C0061' }, false)).toEqual({
+      decisionRevision: 3,
+      action: 'approve',
+      clientId: 'C0061',
+      preHire: true,
+    })
+  })
+
+  it('마스터에서 고른 코드가 이미 후보에 있으면 후보를 다시 붙이지 않는다', () => {
+    const item = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
+    const picked = withPicked(item, { 0: { code: 'C0001', name: 'SK텔레콤' } })
+    expect(picked.pieces[0].candidates?.map((c) => c.code)).toEqual(['C0001', 'C0002'])
+  })
+
+  it('입사 후이거나 입사 전 여부를 모르면 마스터에서 고르지 않는다', () => {
+    expect(toReviewItem(card({ preHire: false, issues: [clientIssue()] })).pickFromMaster).toBe(
+      false,
+    )
+    expect(toReviewItem(card({ preHire: null, issues: [clientIssue()] })).pickFromMaster).toBe(
+      false,
+    )
   })
 
   it('프로젝트명이 공백뿐이면 고객사 표기를 원문으로 쓰고 프로젝트명 줄은 없앤다', () => {

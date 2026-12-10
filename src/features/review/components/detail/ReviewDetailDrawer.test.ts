@@ -360,3 +360,81 @@ it(
     }
   }),
 )
+
+it(
+  '입사 전 고객사 카드는 마스터 고객사 목록에서 고른 고객사로 clientId 승인한다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getMasters)
+      .mockReset()
+      .mockResolvedValue({
+        entries: [
+          { type: 'client', code: 'C0061', name: '한빛물류', category: '유통', aliasCount: 0 },
+        ],
+        total: 1,
+        counts: { client: 1 },
+        page: 0,
+        size: 50,
+      })
+    vi.mocked(createMaster).mockReset()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const card = techCard({
+      type: 'project',
+      source: '한빛물류 운영',
+      context: '한빛물류',
+      pieces: [{ text: '한빛물류', candidates: [] }],
+      approvesClient: true,
+    })
+    try {
+      await act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(ReviewDetailDrawer, {
+              item: card,
+              onClose: vi.fn(),
+              onMove: vi.fn(),
+              onResolve,
+            }),
+          ),
+        ),
+      )
+      await act(async () =>
+        container.querySelector<HTMLInputElement>('input[value="not-listed"]')!.click(),
+      )
+      expect(vi.mocked(getMasters).mock.calls[0][0]).toMatchObject({ type: 'client' })
+      // 원천 표기는 프로젝트명이 아니라 고객사 표기
+      expect(container.querySelector('dialog')?.textContent).toContain("'한빛물류'")
+      const entry = await vi.waitFor(() => {
+        const found = [...container.querySelectorAll<HTMLButtonElement>('dialog li button')].find(
+          (b) => b.textContent?.includes('C0061'),
+        )
+        expect(found).toBeDefined()
+        return found!
+      })
+      await act(async () => entry.click())
+      const pick = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) =>
+        b.textContent?.includes('이 항목으로 고르기'),
+      )!
+      await act(async () => pick.click())
+      const approve = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent === '승인',
+      )!
+      await act(async () => approve.click())
+      expect(onResolve).toHaveBeenCalledWith(card, {
+        decisionRevision: 0,
+        action: 'approve',
+        clientId: 'C0061',
+        preHire: true,
+      })
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+    }
+  }),
+)

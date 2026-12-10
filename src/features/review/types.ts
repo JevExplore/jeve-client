@@ -49,9 +49,9 @@ export interface ReviewItem {
   /** 원천 행 업무 설명 */
   rawNote?: string
   pieces: ReviewPiece[]
-  /** '목록에 없음'에서 마스터를 직접 골라 승인할 수 있음 (역할·기술은 조각마다. 고객사·프로젝트는 프로젝트 이슈가 있을 때만) */
+  /** '목록에 없음'에서 마스터를 직접 골라 승인할 수 있음 (역할·기술은 조각마다. 고객사·프로젝트는 프로젝트 이슈가 있거나 입사 전 고객사 카드일 때) */
   pickFromMaster: boolean
-  /** 입사 전 이력에서 고객사만 못 정한 카드: 고른 후보(고객사)를 projectId가 아니라 clientId + preHire로 승인 */
+  /** 입사 전 이력에서 고객사만 못 정한 카드: 고른 고객사(후보 또는 마스터)를 projectId가 아니라 clientId + preHire로 승인 */
   approvesClient: boolean
 }
 
