@@ -22,7 +22,7 @@ import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
-import { reopenSearchHistory, type ReopenReadyResponse } from './search'
+import { reopenSearchHistory, type ReopenPeriod, type ReopenReadyResponse } from './search'
 
 /**
  * React Query 키와 조회 함수 모음. 키는 여기 팩토리로만 만든다 (훅에서 배열을 직접 쓰지 않음)
@@ -300,6 +300,24 @@ export const historyQueries = {
       },
       retry: false,
       staleTime: 0,
+      networkMode: 'always',
+    }),
+  /** 직접 고른 기간으로 다시 연 결과 (#268). 같은 기간을 다시 고르면 캐시를 씀 */
+  periodResult: (session: QuerySession, historyId: string, step: number, period: ReopenPeriod) =>
+    queryOptions({
+      queryKey: [
+        ...historyQueries.resultKey(session, historyId),
+        step,
+        'period',
+        period.from,
+        period.to,
+      ] as const,
+      queryFn: ({ signal }): Promise<ReopenReadyResponse> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return reopenSearchHistory(historyId, signal, step, period)
+      },
+      retry: false,
+      staleTime: 5 * 60_000,
       networkMode: 'always',
     }),
 }

@@ -2,7 +2,15 @@ import { z } from 'zod'
 
 import { visibleNotes, type SearchReadyResponse } from '@/api/search'
 
-import { searchResultSchema, subgraphSchema, yearMonthSchema, type SearchResult } from '../types'
+import {
+  periodKeySchema,
+  searchResultSchema,
+  subgraphSchema,
+  yearMonthSchema,
+  type PeriodResult,
+  type PeriodResults,
+  type SearchResult,
+} from '../types'
 
 const rawPersonSchema = z.object({
   personId: z.string(),
@@ -28,6 +36,38 @@ function parseOptionalYearMonth(value: string | null | undefined): string | null
   if (!value) return null
   const parsed = yearMonthSchema.safeParse(value)
   return parsed.success ? parsed.data : null
+}
+
+type RawPeriod = NonNullable<SearchReadyResponse['periods']>['all']
+
+/** 기간 결과 행의 사람 id (find · top_n · 사람 표). 행 모양은 위 rows와 같음 */
+function periodResult(period: RawPeriod | null | undefined, table: boolean): PeriodResult | null {
+  if (!period) return null
+  const personIds = (period.rows ?? [])
+    .map((row) => row.personId ?? (table ? undefined : row.id))
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+  return {
+    from: period.from,
+    to: period.to,
+    total: period.total ?? null,
+    personIds: [...new Set(personIds)],
+  }
+}
+
+/** 응답 periods → 프리셋별 결과. 전체가 없으면 서버 기간 결과를 못 쓰는 것으로 봄 */
+export function toPeriodResults(response: SearchReadyResponse): PeriodResults | null {
+  const raw = response.periods
+  const table = response.shape?.type === 'table'
+  const all = periodResult(raw?.all, table)
+  if (!raw || !all) return null
+  const [, ...recent] = periodKeySchema.options
+  return {
+    all,
+    ...(Object.fromEntries(recent.map((key) => [key, periodResult(raw[key], table)])) as Omit<
+      PeriodResults,
+      'all'
+    >),
+  }
 }
 
 /**
@@ -118,6 +158,8 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
     resultPersonIds,
     personAnswer,
     graph: parsedGraph.data,
+    periods: toPeriodResults(response),
+    periodUnavailable: response.periodUnavailable ?? null,
   })
   return parsedResult.success ? parsedResult.data : null
 }
