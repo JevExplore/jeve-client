@@ -6,6 +6,7 @@ import type { Person } from '../../types'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import GraphCanvas from './GraphCanvas'
 import PersonTooltip from './PersonTooltip'
+import type { GraphChrome } from '../panel/GraphPanel'
 import type { Insets } from './viewport'
 
 /** 2.5D는 three.js가 커서 고를 때만 불러옴 (배포 직후 청크 404 등 실패 시 전체 화면 대신 안내만 표시) */
@@ -57,14 +58,16 @@ interface ResultGraphCanvasProps {
   businessName: string
   /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
-  /** GraphPanel이 잰 머리 줄 아래 끝 px. 있으면 그 아래만 비우고 맞춤 */
-  headBottom?: number | null
+  /** GraphPanel이 잰 위아래 가리는 자리 px. 있으면 그 사이에서 같은 틈을 두고 맞춤 */
+  chrome?: GraphChrome | null
 }
 
-/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 (위는 머리 높이를 재기 전 기본값) */
+/** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 (위아래는 GraphPanel이 재기 전 기본값) */
 const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
-/** 잰 머리 줄 아래로 더 비우는 틈 px */
-const HEAD_GAP = 16
+/** 잰 머리 줄 아래 · 도구 모음과 입력창 위로 똑같이 비우는 틈 px (위아래 남는 자리가 같아 보이게) */
+const CHROME_GAP = 24
+/** 위 틈 중 열 이름 작은 글자가 들어가도 되는 자리 px (머리와는 8px 이상 떨어지게) */
+const LABEL_ROOM = 16
 /**
  * 그래프 폭이 이보다(rem) 좁으면 GraphPanel이 도구 모음을 질문 입력 위로 쌓음 (GraphPanel의 @4xl = 56rem)
  * 그만큼 아래를 더 비워서 맞춘 직후 노드가 도구 모음에 가리지 않게
@@ -84,7 +87,7 @@ export default function ResultGraphCanvas({
   shownCount,
   businessName,
   onOpenDetail,
-  headBottom = null,
+  chrome = null,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
   // 누를 때의 펼치기 모드도 기억 — 끈 채로 고른 사람을 펼치기를 켜고 다시 누르면 상세 대신 펼침
@@ -122,11 +125,12 @@ export default function ResultGraphCanvas({
   const insets = useMemo(
     () => ({
       ...INSETS,
-      // 머리 높이를 쟀으면 그 아래만 비움 (패널을 접어 버튼이 제목 아래로 내려가도 따라감)
-      top: headBottom === null ? INSETS.top : headBottom + HEAD_GAP,
-      bottom: narrow ? NARROW_BOTTOM : INSETS.bottom,
+      // 쟀으면 머리 아래 · 도구 모음 위로 같은 틈만 비움 (패널을 접어 버튼이 내려가거나 좁아서 도구 모음이 쌓여도 따라감)
+      top: chrome ? chrome.top + CHROME_GAP : INSETS.top,
+      bottom: chrome ? chrome.bottom + CHROME_GAP : narrow ? NARROW_BOTTOM : INSETS.bottom,
+      topRoom: chrome ? LABEL_ROOM : 0,
     }),
-    [narrow, headBottom],
+    [narrow, chrome],
   )
 
   const canvasProps = {

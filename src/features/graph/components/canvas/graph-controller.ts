@@ -164,9 +164,19 @@ export class GraphController {
     anchorId: string | null
   }) {
     this.handlers = options.handlers
-    this.insets = options.insets
+    const { insets } = options
+    const prev = this.insets
+    const insetsChanged =
+      insets.top !== prev.top ||
+      insets.right !== prev.right ||
+      insets.bottom !== prev.bottom ||
+      insets.left !== prev.left ||
+      insets.topRoom !== prev.topRoom
+    this.insets = insets
     this.focusIds = options.focusIds
     this.anchorId = options.anchorId
+    // 머리 · 도구 모음 자리를 다시 재서 여백이 바뀌면, 손대지 않은 화면은 새 여백으로 다시 맞춤 (첫 맞춤이 잰 값보다 먼저일 때)
+    if (insetsChanged && !this.userMoved && this.cy.nodes().nonempty()) this.resize()
   }
 
   subscribe = (listener: () => void) => {

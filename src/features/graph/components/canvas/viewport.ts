@@ -6,6 +6,8 @@ export interface Insets {
   right: number
   bottom: number
   left: number
+  /** 위 여백 중 열 이름(줄 배치의 '도메인' 같은 작은 글자)이 들어가도 되는 자리 px — 노드 기준으로 위아래 틈을 맞추게 */
+  topRoom?: number
 }
 
 /** 카드 글자(13px)가 화면에서 10px 이상으로 읽히는 확대 비율 — 고른 노드와 이웃을 맞출 때 이보다 작게 줄이지 않음 */
@@ -42,15 +44,23 @@ export function fittedViewport(
   const box = (centerOnFocus && focus.nonempty() ? focus : cy.nodes()).boundingBox()
   const width = cy.width() - left - right
   const height = cy.height() - top - bottom
-  const fitZoom = Math.min(width / box.w, height / (box.h + headSpace), MAX_FIT_ZOOM)
+  // 열 이름 자리(headSpace)는 위 여백의 topRoom 안에 들어가면 따로 비우지 않음 (노드 위아래 틈이 같아 보이게)
+  const room = Math.max(0, insets.topRoom ?? 0)
+  const nodesOnly = height / box.h
+  const fitHeightZoom =
+    headSpace * nodesOnly <= room ? nodesOnly : (height + room) / (box.h + headSpace)
+  const fitZoom = Math.min(width / box.w, fitHeightZoom, MAX_FIT_ZOOM)
   // 전체 맞춤은 하한 없이 계산한 배율 그대로 — 큰 그래프도 전부 들어오게.
   // 고른 노드를 맞출 때는 읽히는 크기(0.75)를 지키되, 묶음 펼침처럼 이웃이 10개 넘게 많으면 0.48까지 낮춰 한눈에 들어오게 함
   const minFocusZoom = focus.length > 10 ? 0.48 : READABLE_ZOOM
   const zoom = centerOnFocus ? Math.max(minFocusZoom, fitZoom) : fitZoom
   const pan = {
     x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
-    y: top + height / 2 - (box.y1 - headSpace + (box.h + headSpace) / 2) * zoom,
+    // 노드를 가운데 두고, 열 이름이 머리 쪽 허용 자리(top - room)를 넘으면 그만큼만 내림
+    y: top + height / 2 - (box.y1 + box.h / 2) * zoom,
   }
+  const headTop = (box.y1 - headSpace) * zoom + pan.y
+  if (headTop < top - room) pan.y += top - room - headTop
 
   const anchor = anchorId ? cy.getElementById(anchorId) : cy.collection()
   if (centerOnFocus && anchor.nonempty()) {
