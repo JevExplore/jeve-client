@@ -776,13 +776,69 @@ export class LayeredScene {
     const framed = this.framing(points, box, LAYER_VIEW.theta, LAYER_VIEW.phi, false)
     this.moveCamera(
       {
-        target: framed.target,
+        target: this.centerOnPlate(layer, framed.target, framed.radius, points),
         radius: framed.radius,
         theta: LAYER_VIEW.theta,
         phi: LAYER_VIEW.phi,
       },
       animate,
     )
+  }
+
+  /**
+   * 한 층 보기에서 화면에 비친 판 위 · 아래 끝이 쓸 수 있는 칸 가운데에 오게 카메라를 위아래로만 옮김.
+   * 노드만 보고 맞추면 판이 노드보다 넓고 원근으로 가까운 쪽(아래) 모서리가 커 보여서 판이 아래로 쏠림.
+   * 그렇게 옮겨 노드가 칸 밖으로 나가면 노드가 보이는 만큼만 옮김 (배율은 그대로)
+   */
+  private centerOnPlate(
+    layer: LayerId,
+    target: THREE.Vector3,
+    radius: number,
+    samples: FitSample[],
+  ) {
+    const h = this.host.clientHeight
+    if (h <= 0) return target
+    const { theta, phi } = LAYER_VIEW
+    const toCamera = new THREE.Vector3(
+      Math.sin(phi) * Math.cos(theta),
+      Math.cos(phi),
+      Math.sin(phi) * Math.sin(theta),
+    )
+    const right = new THREE.Vector3(0, 1, 0).cross(toCamera).normalize()
+    const up = toCamera.clone().cross(right)
+    const tanV = Math.tan((FOV * Math.PI) / 360)
+    // 화면 세로 위치 (-1 아래 ~ 1 위)
+    const screenY = (point: THREE.Vector3, at: THREE.Vector3) => {
+      const v = point.clone().sub(at.clone().addScaledVector(toCamera, radius))
+      return v.dot(up) / (-v.dot(toCamera) * tanV)
+    }
+    const top = 1 - (2 * this.insets.top) / h
+    const bottom = -1 + (2 * this.insets.bottom) / h
+    const plateY = LAYER_Y[layer] - 1
+    const corners = [-1, 1].flatMap((sx) =>
+      [-1, 1].map((sz) => new THREE.Vector3(sx * this.half.x, plateY, sz * this.half.z)),
+    )
+    const nodes = samples.flatMap((p) => [
+      new THREE.Vector3(p.x, p.y, p.z - FIT_PAD.z),
+      new THREE.Vector3(p.x, p.y, p.z + FIT_PAD.z),
+    ])
+    const at = target.clone()
+    // 원근이라 한 번에 딱 맞지 않아서 몇 번 다듬음
+    for (let i = 0; i < 4; i++) {
+      const plate = corners.map((c) => screenY(c, at))
+      // 화면 위 내용이 내려가야 할 양 (+면 내림)
+      let shift = (Math.max(...plate) + Math.min(...plate)) / 2 - (top + bottom) / 2
+      if (nodes.length > 0) {
+        const ys = nodes.map((n) => screenY(n, at))
+        const highest = Math.max(...ys) - shift
+        const lowest = Math.min(...ys) - shift
+        if (highest > top) shift += highest - top
+        else if (lowest < bottom) shift -= bottom - lowest
+      }
+      if (Math.abs(shift) < 1e-3) break
+      at.addScaledVector(up, shift * radius * tanV)
+    }
+    return at
   }
 
   private applyPlaneOpacities() {
