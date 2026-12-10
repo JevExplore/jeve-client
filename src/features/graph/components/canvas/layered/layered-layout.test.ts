@@ -165,6 +165,24 @@ describe('layoutLayers 도메인 · 고객사 통합 층', () => {
     )
   })
 
+  it('같은 층 고객사와 이어진 도메인은 그 고객사 줄 왼쪽 옆에 같은 앞뒤 자리로 나란히 놓음', () => {
+    const domain: GraphNode = { id: 'D1', name: '통신', kind: 'domain', attrs: {} }
+    const c1: GraphNode = {
+      id: 'C1',
+      name: 'SK텔레콤',
+      kind: 'client',
+      attrs: { displayName: null, abbr: null, domain: ref('D1') },
+    }
+    const { positions } = layoutLayers([domain, c1, project('P1', 'C1')], [])
+    const d = positions.get('D1')!
+    const c = positions.get('C1')!
+    // 앞뒤로 겹쳐 가려지지 않게 같은 줄
+    expect(d.z).toBeCloseTo(c.z)
+    // 고객사 왼쪽에, 카드끼리 겹치지 않게
+    expect(d.x).toBeLessThan(c.x)
+    expect(c.x - d.x).toBeGreaterThanOrEqual((labelWidth(domain) + labelWidth(c1)) / 2)
+  })
+
   it('같은 프로젝트의 두 인물이 서로 다른 기술을 보유하면 각 기술은 보유한 인물 아래에 놓음', () => {
     const { positions } = layoutLayers(
       [project('P1', null), person('A'), person('B'), skill('Python'), skill('Docker')],
