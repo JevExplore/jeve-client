@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/common/utils/cn'
 
 import FollowUpInput, { type FollowUpHistory } from '../query/FollowUpInput'
+import { HEAD_HALO } from './head-halo'
 
 interface GraphPanelProps {
   /** 머리 (질문 · 결과 수 · 검색 기준) */
@@ -30,9 +31,6 @@ interface GraphPanelProps {
   className?: string
 }
 
-/** 머리 아래로 흰 막이 옅어지며 이어지는 길이 px (머리 글자가 그래프 위에서도 읽히게) */
-const HEAD_FADE = 36
-
 /** Figma Graph Panel (82:223) — 머리 · 그래프 · 확대 버튼 · 후속 질문 */
 export default function GraphPanel({
   header,
@@ -48,9 +46,8 @@ export default function GraphPanel({
   onHeadBottomChange,
   className,
 }: GraphPanelProps) {
-  // 머리 줄 실제 높이를 재서 흰 막 · 그래프 맞춤 여백을 맞춤 (폭으로 짐작하면 버튼이 없을 때도 크게 비움)
+  // 머리 줄 실제 높이를 재서 그래프 맞춤 위 여백에 씀 (폭으로 짐작하면 버튼이 없을 때도 크게 비움)
   const headRef = useRef<HTMLDivElement>(null)
-  const [headBottom, setHeadBottom] = useState<number | null>(null)
   const onHeadBottomRef = useRef(onHeadBottomChange)
   useLayoutEffect(() => {
     onHeadBottomRef.current = onHeadBottomChange
@@ -60,7 +57,6 @@ export default function GraphPanel({
     if (!head) return
     const measure = () => {
       const bottom = Math.ceil(head.offsetTop + head.offsetHeight)
-      setHeadBottom(bottom)
       onHeadBottomRef.current?.(bottom)
     }
     measure()
@@ -85,22 +81,24 @@ export default function GraphPanel({
       )}
     >
       {canvas}
-      {/* 그래프 위에 떠 있는 머리 줄 — 빈 곳은 그래프를 끌 수 있게 통과시킴 */}
-      {/* 그래프가 다 안 들어와 위쪽 노드가 머리 밑으로 들어가도 제목 · 필터 버튼이 읽히게 흰 막 (아래로 옅어짐). 누르기는 통과 */}
-      <div
-        aria-hidden
-        style={headBottom === null ? undefined : { height: headBottom + HEAD_FADE }}
-        className="pointer-events-none absolute inset-x-0 top-0 h-34 bg-surface mask-b-from-60%"
-      />
+      {/*
+        그래프 위에 떠 있는 머리 줄 — 빈 곳은 그래프를 끌 수 있게 통과시킴.
+        폭 전체에 흰 막을 깔면 글자 없는 위쪽까지 노드가 흐려져서, 제목 · 칩 줄 · 버튼 묶음 뒤에만 흰 바탕(HEAD_HALO)을 깖
+      */}
       {/* 아주 넓으면(@6xl 이상) 질문 · 필터 버튼이 한 줄 양끝. 그보다 좁으면 필터 버튼을 제목 아래 줄로 내림
-          (실제 높이를 재서 흰 막 · 그래프 맞춤 여백에 씀) */}
+          (실제 높이를 재서 그래프 맞춤 위 여백에 씀) */}
       <div
         ref={headRef}
         className="pointer-events-none absolute inset-x-6 top-5 flex flex-col items-start gap-3 *:pointer-events-auto @6xl:flex-row @6xl:justify-between @6xl:gap-6"
       >
         {header}
         {panelButtons ? (
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
+          <div
+            className={cn(
+              HEAD_HALO,
+              'flex max-w-full shrink-0 flex-wrap items-center gap-x-5 gap-y-2',
+            )}
+          >
             {panelButtons}
           </div>
         ) : null}
