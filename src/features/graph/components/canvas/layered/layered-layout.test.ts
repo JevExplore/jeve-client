@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GraphEdge, GraphNode } from '../../../types'
-import { LAYER_Y, labelWidth, layoutLayers } from './layered-layout'
+import { drawnWidth, LAYER_Y, labelWidth, layoutLayers } from './layered-layout'
 
 const ref = (id: string) => ({ id, name: id })
 
@@ -140,6 +140,42 @@ describe('layoutLayers', () => {
   })
 })
 
+describe('layoutLayers 카드 자리 폭', () => {
+  it('카드가 적은 층은 그릴 때 커지는 만큼(1.45배) 자리를 잡아 같은 줄 카드가 화면에서 겹치지 않음', () => {
+    const names = [
+      'SK텔레콤 네트워크 운용 지원',
+      'SK텔레콤 상담 지원 AI 도입',
+      'SK텔레콤 TIDRA 기술지원',
+      'SK텔레콤 제휴 포인트 정산',
+    ]
+    const projects = names.map((name, i) => ({ ...project(`P${i}`, 'C1'), name }))
+    const { positions } = layoutLayers([client('C1'), ...projects], [])
+    const row = projects
+      .map((node) => ({ node, p: positions.get(node.id)! }))
+      .sort((a, b) => a.p.z - b.p.z || a.p.x - b.p.x)
+    for (let i = 1; i < row.length; i++) {
+      const a = row[i - 1]!
+      const b = row[i]!
+      if (Math.abs(a.p.z - b.p.z) > 1e-6) continue
+      const need = (drawnWidth(a.node, false) + drawnWidth(b.node, false)) / 2
+      expect(b.p.x - a.p.x).toBeGreaterThanOrEqual(need - 1e-6)
+    }
+  })
+
+  it('카드 적은 층은 한 고객사 프로젝트를 한 줄에 놓아 앞뒤 줄 카드가 겹치지 않음', () => {
+    const projects = ['A', 'B', 'C', 'D'].map((id) => project(`P${id}`, 'C1'))
+    const { positions } = layoutLayers([client('C1'), ...projects], [])
+    const zs = new Set(projects.map((node) => Math.round(positions.get(node.id)!.z)))
+    expect(zs.size).toBe(1)
+  })
+
+  it('밀집 층(12개 초과)은 1.12배로 잡아 카드가 많아도 판이 지나치게 넓어지지 않음', () => {
+    const node = { ...project('P0', 'C1'), name: 'SK텔레콤 네트워크 운용 지원' }
+    expect(drawnWidth(node, true)).toBeCloseTo(labelWidth(node) * 1.12)
+    expect(drawnWidth(node, false)).toBeCloseTo(labelWidth(node) * 1.45)
+  })
+})
+
 describe('layoutLayers 도메인 · 고객사 통합 층', () => {
   it('도메인과 고객사는 같은 층(org)에 겹치지 않게 놓이고, 그 도메인 고객사 가까이에 모임', () => {
     const domain: GraphNode = { id: 'D1', name: 'D1', kind: 'domain', attrs: {} }
@@ -163,6 +199,24 @@ describe('layoutLayers 도메인 · 고객사 통합 층', () => {
     expect(Math.abs(d.x - c1Pos.x) >= minX - 1e-6 || Math.abs(d.z - c1Pos.z) >= 62 - 1e-6).toBe(
       true,
     )
+  })
+
+  it('같은 층 고객사와 이어진 도메인은 그 고객사 줄 왼쪽 옆에 같은 앞뒤 자리로 나란히 놓음', () => {
+    const domain: GraphNode = { id: 'D1', name: '통신', kind: 'domain', attrs: {} }
+    const c1: GraphNode = {
+      id: 'C1',
+      name: 'SK텔레콤',
+      kind: 'client',
+      attrs: { displayName: null, abbr: null, domain: ref('D1') },
+    }
+    const { positions } = layoutLayers([domain, c1, project('P1', 'C1')], [])
+    const d = positions.get('D1')!
+    const c = positions.get('C1')!
+    // 앞뒤로 겹쳐 가려지지 않게 같은 줄
+    expect(d.z).toBeCloseTo(c.z)
+    // 고객사 왼쪽에, 카드끼리 겹치지 않게
+    expect(d.x).toBeLessThan(c.x)
+    expect(c.x - d.x).toBeGreaterThanOrEqual((labelWidth(domain) + labelWidth(c1)) / 2)
   })
 
   it('같은 프로젝트의 두 인물이 서로 다른 기술을 보유하면 각 기술은 보유한 인물 아래에 놓음', () => {

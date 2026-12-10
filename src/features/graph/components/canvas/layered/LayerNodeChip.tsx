@@ -19,7 +19,7 @@ const ROUND: Record<CardKind, string> = {
 }
 
 const SHELL: Record<CardKind, string> = {
-  result: 'border-graph-person/60 bg-graph-person-subtle',
+  result: 'border-graph-person-line bg-graph-person-subtle',
   person: 'border-strong bg-surface',
   project: 'border-graph-project bg-graph-project-subtle',
   program: 'border-graph-business bg-graph-business-subtle',

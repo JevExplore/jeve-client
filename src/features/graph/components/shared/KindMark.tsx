@@ -4,7 +4,7 @@ import type { CardKind } from '../../constants'
 
 /** 카드를 줄인 표시 — NodeCard와 같은 테두리 색 · 옅은 바탕 · 모서리 (작은 크기라 모서리는 한 단계씩 줄임) */
 const MARK: Record<Exclude<CardKind, 'skill'>, string> = {
-  result: 'h-2.5 w-3.5 rounded-full border-2 border-graph-person/60 bg-graph-person-subtle',
+  result: 'h-2.5 w-3.5 rounded-full border-2 border-graph-person-line bg-graph-person-subtle',
   person: 'h-2.5 w-3.5 rounded-full border-2 border-strong bg-surface',
   project: 'size-2.5 border-2 border-graph-project bg-graph-project-subtle',
   program: 'h-2.5 w-3.5 rounded-xs border-2 border-graph-business bg-graph-business-subtle',

@@ -14,9 +14,11 @@ import {
   lerp,
 } from './layered-intro'
 import {
+  DENSE_LAYER_THRESHOLD,
+  DRAWN_SCALE,
+  drawnWidth,
   LAYER_Y,
   LAYERS,
-  labelWidth,
   layerOf,
   layoutLayers,
   PLANE_GROW,
@@ -42,8 +44,8 @@ const MAX_RADIUS = 9000
 const ZOOM_SCALE = { min: 0.72, max: 1.25 }
 /** 여유 있는 층(카드 수가 적은 층)의 최소 카드 배율 — 빈 공간이 충분한데 작게 쪼그라들지 않게 */
 const SPARSE_MIN_SCALE = 0.9
-/** 이 수보다 노드가 많은 층을 밀집 층으로 보고 투영 비율 상한 · 글자 보정 적용 */
-export const DENSE_LAYER_THRESHOLD = 12
+/** 이 수보다 노드가 많은 층을 밀집 층으로 보고 투영 비율 상한 · 글자 보정 적용 (배치와 같은 기준이라 layered-layout에 둠) */
+export { DENSE_LAYER_THRESHOLD }
 /** 맞출 때 카드 크기만큼 둘레를 더 봄 (월드 좌표 — 최대 칩 폭 176의 절반, y는 맨 위 · 아래 층 카드가 반쯤 잘리지 않게) */
 const FIT_PAD = { x: 88, y: 48, z: 28 }
 /** 화면 맞춤에 쓰는 노드 자리 + 좌우 여유 */
@@ -920,10 +922,13 @@ export class LayeredScene {
     this.moveCamera({ ...framed, theta, phi }, animate)
   }
 
-  /** 맞출 노드 자리 + 좌우 여유 (긴 기술 칩은 이름표 폭의 절반만큼, 나머지는 FIT_PAD.x) */
+  /** 맞출 노드 자리 + 좌우 여유 (그려지는 카드 폭의 절반, 적어도 FIT_PAD.x) */
   private fitSamples(ids: string[]): FitSample[] {
     const halfXById = new Map(
-      this.nodes.map((node) => [node.id, Math.max(FIT_PAD.x, labelWidth(node) / 2)]),
+      this.nodes.map((node) => [
+        node.id,
+        Math.max(FIT_PAD.x, drawnWidth(node, this.denseById.get(node.id) ?? false) / 2),
+      ]),
     )
     return ids.flatMap((id) => {
       const p = this.goal.get(id)
@@ -1328,15 +1333,20 @@ export class LayeredScene {
     const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.88 + depth * 0.18
     if (!dense) {
-      const sparseScale = THREE.MathUtils.clamp(pxPerWorld * 1.45, SPARSE_MIN_SCALE, ZOOM_SCALE.max)
+      // 배치가 자리를 잡는 배율(DRAWN_SCALE)과 같은 값을 써서 둘이 어긋나지 않게
+      const sparseScale = THREE.MathUtils.clamp(
+        pxPerWorld * DRAWN_SCALE.sparse,
+        SPARSE_MIN_SCALE,
+        ZOOM_SCALE.max,
+      )
       const base = sparseScale * depthFactor
       return hovered ? Math.max(base, 1) : base
     }
     const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.24, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const base = fitScale * depthFactor
-    // 밀집 층의 집중 보기 · 비호버 카드는 격자 슬롯 여유(1.12배) 안으로 맞추되 최소 가독 크기 유지
+    // 밀집 층의 집중 보기 · 비호버 카드는 격자 슬롯 여유(DRAWN_SCALE.dense) 안으로 맞추되 최소 가독 크기 유지
     if (this.focusedLayer || !hovered) {
-      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * 1.12))
+      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * DRAWN_SCALE.dense))
     }
     return Math.max(base, 0.98)
   }
