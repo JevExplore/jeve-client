@@ -434,6 +434,10 @@ export class GraphController {
   /** 지금 보이는 노드를 처음부터 다시 배치 (끌거나 여러 번 펼쳐서 흐트러졌을 때) */
   tidy() {
     if (this.cy.nodes().nonempty()) this.runLayout(Infinity, undefined, true)
+    // 자유 배치 정렬은 매번 무작위라 처음 배치와 다른 자리 — '처음으로'로 돌아갈 수 있게 켜 둠.
+    // 줄 배치는 매번 같은 자리라 정렬이 곧 처음 모습이므로 끔
+    if (this.mode === 'fcose' && this.homeByMode.has('fcose')) this.setMoved(true)
+    else if (this.mode === 'elk') this.setMoved(false)
   }
 
   /**
@@ -451,9 +455,17 @@ export class GraphController {
     this.layout?.stop()
     cy.stop(true)
     const token = ++this.layoutToken
-    const targets = new Map(
+    const raw = new Map(
       cy.nodes().map((node) => [node.id(), home.get(node.id()) ?? node.position()] as const),
     )
+    // 처음 자리가 없는 노드(필터를 넓혀 나중에 보인 것 등)는 지금 자리에 두되, 돌아온 카드와 겹치면 그것만 비켜 놓음
+    const extras = new Set(
+      cy
+        .nodes()
+        .filter((node) => !home.has(node.id()))
+        .map((node) => node.id()),
+    )
+    const targets = extras.size > 0 ? separated(cy, raw, extras, this.hasColumns) : raw
     if (this.hasColumns) this.setColumns(targets)
     this.layoutTargets = targets
     this.layoutStartedAt = performance.now()
