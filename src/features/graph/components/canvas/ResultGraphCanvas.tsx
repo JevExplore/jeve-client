@@ -64,8 +64,10 @@ interface ResultGraphCanvasProps {
 
 /** 그래프를 맞출 때 비울 자리 — 위 머리, 아래 입력창 · 버튼, 오른쪽 확대 버튼 (위아래는 GraphPanel이 재기 전 기본값) */
 const INSETS: Insets = { top: 116, right: 76, bottom: 84, left: 40 }
-/** 잰 머리 줄 아래 · 도구 모음과 입력창 위로 똑같이 비우는 틈 px (위아래 남는 자리가 같아 보이게) */
-const CHROME_GAP = 24
+/** 잰 머리 줄 아래로 비우는 틈 px */
+const CHROME_GAP_TOP = 24
+/** 잰 도구 모음 · 질문 입력 위로 비우는 틈 px (입력창이 그래프에 붙어 보이지 않게 위보다 넉넉히) */
+const CHROME_GAP_BOTTOM = 40
 /** 위 틈 중 열 이름 작은 글자가 들어가도 되는 자리 px (머리와는 8px 이상 떨어지게) */
 const LABEL_ROOM = 16
 /**
@@ -126,8 +128,8 @@ export default function ResultGraphCanvas({
     () => ({
       ...INSETS,
       // 쟀으면 머리 아래 · 도구 모음 위로 같은 틈만 비움 (패널을 접어 버튼이 내려가거나 좁아서 도구 모음이 쌓여도 따라감)
-      top: chrome ? chrome.top + CHROME_GAP : INSETS.top,
-      bottom: chrome ? chrome.bottom + CHROME_GAP : narrow ? NARROW_BOTTOM : INSETS.bottom,
+      top: chrome ? chrome.top + CHROME_GAP_TOP : INSETS.top,
+      bottom: chrome ? chrome.bottom + CHROME_GAP_BOTTOM : narrow ? NARROW_BOTTOM : INSETS.bottom,
       topRoom: chrome ? LABEL_ROOM : 0,
     }),
     [narrow, chrome],
