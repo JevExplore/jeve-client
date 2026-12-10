@@ -7,6 +7,10 @@ import type { CanvasNode, NodeLook } from '../../../utils/looks'
 import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
+/** 기술 칩 육각형 (2D SkillCard와 같은 모양, 칩 높이에 맞춰 양끝을 10px씩 깎음) */
+const HEXAGON =
+  '[clip-path:polygon(10px_0,calc(100%-10px)_0,100%_50%,calc(100%-10px)_100%,10px_100%,0_50%)]'
+
 /** 칩 모서리 — 흐린 칩 밑에 까는 바탕도 같은 모양 */
 const ROUND: Record<CardKind, string> = {
   result: 'rounded-full',
@@ -15,7 +19,7 @@ const ROUND: Record<CardKind, string> = {
   program: 'rounded-md',
   client: 'rounded-lg',
   domain: 'rounded-md',
-  skill: 'rounded-full',
+  skill: HEXAGON,
 }
 
 const SHELL: Record<CardKind, string> = {
@@ -83,6 +87,29 @@ function LayerNodeChip({
   onUnhover,
 }: LayerNodeChipProps) {
   const { cluster } = node
+  const name = (
+    <span
+      style={
+        dense
+          ? { fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }
+          : undefined
+      }
+      className={cn(
+        'leading-tight',
+        (node.card !== 'skill' || cluster) && 'truncate',
+        TEXT[node.card],
+        node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
+        // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
+        cluster && 'text-small-strong text-primary',
+      )}
+    >
+      {cluster ? cluster.hubName : node.name}
+    </span>
+  )
+  // 기술은 육각형 — clip-path가 테두리 · 링을 같이 잘라서 SkillCard처럼 바깥 육각형 색을 테두리로 씀
+  // (선택 · 질의 일치는 바깥 색을 바꾸고 두껍게)
+  const hexRing =
+    node.look === 'sel' ? 'bg-graph-selected' : node.look === 'hit' ? 'bg-graph-person' : null
   return (
     <div
       {...{ [LAYER_NODE_ATTR]: node.id, ...(hovered ? { [LAYER_HOVER_ATTR]: '' } : {}) }}
@@ -113,17 +140,32 @@ function LayerNodeChip({
             muted ? 'opacity-10' : node.look === 'dim' && LOOK.dim,
           )}
         >
-          {showName || cluster ? (
+          {showName && node.card === 'skill' && !cluster ? (
+            // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
+            <div
+              className={cn(
+                'transition-transform duration-150 ease-out',
+                HEXAGON,
+                hexRing ?? 'bg-graph-skill',
+                hexRing ? 'p-0.75' : 'p-[1.5px]',
+                hovered && 'scale-[1.08]',
+              )}
+            >
+              <div
+                className={cn(
+                  'flex items-center bg-graph-skill-subtle px-3 py-1 whitespace-nowrap',
+                  HEXAGON,
+                )}
+              >
+                {name}
+              </div>
+            </div>
+          ) : showName || cluster ? (
             <div
               className={cn(
                 'flex items-center gap-1.5 overflow-hidden border px-3 py-1 whitespace-nowrap shadow-float transition-transform duration-150 ease-out',
-                // 기술은 이름이 길어도 다 보임 (layoutLayers의 labelWidth도 기술은 상한 없이 잡음)
                 hovered && 'scale-[1.08] shadow-popover',
-                node.card === 'skill' && !cluster
-                  ? 'max-w-none'
-                  : hovered
-                    ? 'max-w-[520px]'
-                    : 'max-w-[176px]',
+                hovered ? 'max-w-[520px]' : 'max-w-[176px]',
                 ROUND[node.card],
                 SHELL[node.card],
                 cluster && 'border-brand bg-surface shadow-selected',
@@ -131,23 +173,7 @@ function LayerNodeChip({
                 node.look === 'near' && !node.cluster && NEAR[node.card],
               )}
             >
-              <span
-                style={
-                  dense
-                    ? { fontSize: 'calc(var(--text-small-strong) * var(--layer-text-scale, 1))' }
-                    : undefined
-                }
-                className={cn(
-                  'leading-tight',
-                  (node.card !== 'skill' || cluster) && 'truncate',
-                  TEXT[node.card],
-                  node.look === 'near' && !cluster && node.card === 'person' && 'text-primary',
-                  // 묶음은 다른 참여자 글자(옅은 회색) 말고 진하게 — 펼칠 수 있는 무리라 눈에 띄어야 함
-                  cluster && 'text-small-strong text-primary',
-                )}
-              >
-                {cluster ? cluster.hubName : node.name}
-              </span>
+              {name}
               {cluster && (
                 <span
                   style={
