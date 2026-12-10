@@ -15,6 +15,7 @@ import {
 } from './layered-intro'
 import {
   DENSE_LAYER_THRESHOLD,
+  DRAWN_SCALE,
   drawnWidth,
   LAYER_Y,
   LAYERS,
@@ -1317,15 +1318,20 @@ export class LayeredScene {
     const pxPerWorld = h / (2 * Math.max(cameraDepth, 1) * Math.tan((FOV * Math.PI) / 360))
     const depthFactor = this.focusedLayer ? 0.96 + depth * 0.06 : 0.88 + depth * 0.18
     if (!dense) {
-      const sparseScale = THREE.MathUtils.clamp(pxPerWorld * 1.45, SPARSE_MIN_SCALE, ZOOM_SCALE.max)
+      // 배치가 자리를 잡는 배율(DRAWN_SCALE)과 같은 값을 써서 둘이 어긋나지 않게
+      const sparseScale = THREE.MathUtils.clamp(
+        pxPerWorld * DRAWN_SCALE.sparse,
+        SPARSE_MIN_SCALE,
+        ZOOM_SCALE.max,
+      )
       const base = sparseScale * depthFactor
       return hovered ? Math.max(base, 1) : base
     }
     const fitScale = THREE.MathUtils.clamp(pxPerWorld * 1.24, ZOOM_SCALE.min, ZOOM_SCALE.max)
     const base = fitScale * depthFactor
-    // 밀집 층의 집중 보기 · 비호버 카드는 격자 슬롯 여유(1.12배) 안으로 맞추되 최소 가독 크기 유지
+    // 밀집 층의 집중 보기 · 비호버 카드는 격자 슬롯 여유(DRAWN_SCALE.dense) 안으로 맞추되 최소 가독 크기 유지
     if (this.focusedLayer || !hovered) {
-      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * 1.12))
+      return Math.max(ZOOM_SCALE.min, Math.min(base, pxPerWorld * DRAWN_SCALE.dense))
     }
     return Math.max(base, 0.98)
   }

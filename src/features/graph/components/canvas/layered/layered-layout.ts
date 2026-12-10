@@ -61,7 +61,7 @@ export const DENSE_LAYER_THRESHOLD = 12
  * 그릴 때 카드가 제 자리(labelWidth)보다 커지는 최대 배율 — layered-scene chipScale과 맞춤.
  * 카드 적은 층은 글자가 읽히게 1.45배, 밀집 층은 1.12배. 배치는 이만큼 자리를 잡아 화면에서 옆 카드와 안 겹치게
  */
-const DRAWN_SCALE = { sparse: 1.45, dense: 1.12 }
+export const DRAWN_SCALE = { sparse: 1.45, dense: 1.12 } as const
 
 /** 화면에 그려지는 카드 폭 (월드 좌표) — 배치 · 맞춤이 자리를 잡을 때 씀. 카드 크기 자체는 바꾸지 않음 */
 export function drawnWidth(node: LayoutNode, dense: boolean) {
