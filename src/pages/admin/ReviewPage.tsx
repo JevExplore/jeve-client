@@ -126,7 +126,11 @@ function ReviewQueue({
         },
         onError: (error) => {
           // 그사이 다른 관리자가 처리했거나 원천이 바뀜. 목록 다시 받기는 useDecideReview가 함 (표에 바로 반영)
-          if (getApiErrorCode(error) === 'REVIEW4091') return
+          // 정규화 워커가 마스터 추가 뒤 재판정으로 카드를 먼저 닫은 경우도 여기로 옴 → 패널이 말없이 닫히지 않게 안내
+          if (getApiErrorCode(error) === 'REVIEW4091') {
+            setMasterNotice('이미 처리됐거나 바뀐 카드라 목록을 새로 불러왔어요.')
+            return
+          }
           setFailure({
             key: reviewKey(item),
             revision: item.decisionRevision,
