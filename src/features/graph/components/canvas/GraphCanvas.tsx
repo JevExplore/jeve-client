@@ -34,6 +34,10 @@ interface GraphCanvasProps {
   fitKey: number
   /** 바뀌면 (정렬 버튼) 처음부터 다시 배치 */
   tidyKey: number
+  /** 바뀌면 ('처음으로' 버튼) 처음 배치 자리로 되돌림 */
+  resetKey?: number
+  /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
+  onNodesMovedChange?: (moved: boolean) => void
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
   /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
@@ -63,6 +67,8 @@ export default function GraphCanvas({
   insets,
   fitKey,
   tidyKey,
+  resetKey = 0,
+  onNodesMovedChange,
   renderTooltip,
   collapseNodeId = null,
   onCollapse,
@@ -98,12 +104,29 @@ export default function GraphCanvas({
   // 최신 콜백 · 맞춤 조건을 넘겨 둠
   useLayoutEffect(() => {
     controller?.configure({
-      handlers: { onHover, onUnhover, onNodeTap, onBackgroundTap, onColumns: setColumns },
+      handlers: {
+        onHover,
+        onUnhover,
+        onNodeTap,
+        onBackgroundTap,
+        onColumns: setColumns,
+        onMovedChange: onNodesMovedChange,
+      },
       insets,
       focusIds,
       anchorId,
     })
-  }, [controller, onHover, onUnhover, onNodeTap, onBackgroundTap, insets, focusIds, anchorId])
+  }, [
+    controller,
+    onHover,
+    onUnhover,
+    onNodeTap,
+    onBackgroundTap,
+    onNodesMovedChange,
+    insets,
+    focusIds,
+    anchorId,
+  ])
 
   // 비울 자리가 바뀌면(좁은 화면에서 도구 모음이 위로 쌓임 등) 다시 맞춤. 사용자가 옮긴 뒤면 그대로 둠
   // 아래 여백만 봄 (좁은 화면에서 도구 모음이 위로 쌓이면 바뀜)
@@ -128,6 +151,16 @@ export default function GraphCanvas({
   useLayoutEffect(() => {
     if (tidyKey > 0) controller?.tidy()
   }, [controller, tidyKey])
+
+  // '처음으로' — 노드를 처음 그래프로 되돌린 sync 뒤에 처음 배치 자리로 (위 sync보다 뒤에 둬야 함)
+  // resetKey는 보기 방식을 바꿔도 0으로 안 돌아가서, 새로 열린 캔버스는 열 때 값은 건너뛰고 실제로 늘어날 때만
+  // (안 그러면 2.5D에서 '처음으로' 뒤 2D로 바꾸자마자 첫 배치 전에 맞춤이 돎 — LayeredGraphCanvas와 같은 가드)
+  const appliedResetKeyRef = useRef(resetKey)
+  useLayoutEffect(() => {
+    if (!controller || appliedResetKeyRef.current === resetKey) return
+    appliedResetKeyRef.current = resetKey
+    controller.goHome()
+  }, [controller, resetKey])
 
   // 패널 크기가 바뀌면 (필터 · 사이드바 열고 닫기) 다시 맞춤
   useEffect(() => {

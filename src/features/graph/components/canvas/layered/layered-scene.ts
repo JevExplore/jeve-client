@@ -110,6 +110,8 @@ interface CameraPose {
 
 interface Handlers {
   onBackgroundTap: () => void
+  /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
+  onMovedChange?: (moved: boolean) => void
 }
 
 interface Tokens {
@@ -763,6 +765,7 @@ export class LayeredScene {
     this.focusedLayer = layer
     // 집중한 층은 잠깐 정렬된 자리로 모아 보여 주고, 나오면 옮겨 둔 자리로 돌려놓음
     this.focusPins.clear()
+    this.notifyMoved()
     this.goal = this.withPins()
     // 집중한 층 이름표에 ×가 붙어 폭이 바뀌고, 흐려진 층 카드는 호버가 풀려서 다시 잼
     this.domDirty = true
@@ -1016,13 +1019,23 @@ export class LayeredScene {
     return goal
   }
 
-  /** 정렬 — 끌어 옮긴 자리를 버리고 배치대로 돌린 뒤 전체를 맞춤 */
+  /** 정렬 — 끌어 옮긴 자리를 버리고 배치대로 돌린 뒤 전체를 맞춤 ('처음으로'도 같음: 배치는 매번 같아서 처음 자리로 돌아옴) */
   tidy() {
     this.finishIntro()
     this.pinned.clear()
     this.focusPins.clear()
+    this.notifyMoved()
     this.goal = this.withPins()
     this.resetView()
+  }
+
+  /** 끌어 옮긴 자리가 있는지 알림 (바뀔 때만) */
+  private movedNotified = false
+  private notifyMoved() {
+    const moved = this.pinned.size > 0 || this.focusPins.size > 0
+    if (moved === this.movedNotified) return
+    this.movedNotified = moved
+    this.handlers.onMovedChange?.(moved)
   }
 
   /** 처음 보는 각도로 돌리고 전체를 맞춤 (층 집중 보기도 함께 해제) */
@@ -1031,6 +1044,7 @@ export class LayeredScene {
     if (this.focusedLayer !== null) {
       this.focusedLayer = null
       this.focusPins.clear()
+      this.notifyMoved()
       this.goal = this.withPins()
       this.applyPlaneOpacities()
       this.applyEdgeStyles()
@@ -1300,6 +1314,7 @@ export class LayeredScene {
     // 층 집중 보기 중에 옮긴 자리는 그 보기 동안만
     const pins = this.focusedLayer !== null ? this.focusPins : this.pinned
     pins.set(drag.id, { x, z })
+    this.notifyMoved()
     p.x = x
     p.z = z
     const g = this.goal.get(drag.id)

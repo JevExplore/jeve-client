@@ -37,6 +37,8 @@ interface LayeredGraphCanvasProps {
   resetKey?: number
   /** 층 집중 보기 켜짐 · 꺼짐 알림 */
   onLayerFocusChange?: (focused: boolean) => void
+  /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
+  onNodesMovedChange?: (moved: boolean) => void
   /** 입장 애니메이션을 재생해도 되는지 (같은 결과에서 한 번만) — 없으면 장면을 열 때마다 */
   claimIntro?: () => boolean
   renderTooltip: (id: string) => ReactNode
@@ -69,6 +71,7 @@ export default function LayeredGraphCanvas({
   tidyKey,
   resetKey = 0,
   onLayerFocusChange,
+  onNodesMovedChange,
   claimIntro,
   renderTooltip,
   collapseNodeId = null,
@@ -134,11 +137,12 @@ export default function LayeredGraphCanvas({
           if (anchorId !== null) onBackgroundTap()
           else if (activeLayer !== null) setActiveLayer(null)
         },
+        onMovedChange: onNodesMovedChange,
       },
       insets,
       claimIntro,
     })
-  }, [scene, anchorId, activeLayer, onBackgroundTap, insets, claimIntro])
+  }, [scene, anchorId, activeLayer, onBackgroundTap, onNodesMovedChange, insets, claimIntro])
 
   useLayoutEffect(() => {
     scene?.sync(nodes, edges)
@@ -167,7 +171,8 @@ export default function LayeredGraphCanvas({
     if (!scene) return
     if (appliedResetKeyRef.current !== resetKey) {
       appliedResetKeyRef.current = resetKey
-      scene.resetView()
+      // 끌어 옮긴 자리까지 버리고 처음 배치 · 각도로 (배치는 매번 같아서 처음 자리로 돌아옴)
+      scene.tidy()
       return
     }
     if (fitKey > 0) scene.fit(focusRef.current)
