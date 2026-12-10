@@ -73,12 +73,17 @@ export default function GraphPanel({
     if (!section || !head || !toolbar) return
     const measure = () => {
       const box = section.getBoundingClientRect()
+      // 레이아웃 전 · 숨김 · jsdom처럼 크기가 0이면 알리지 않음 (재기 전 기본 여백을 0으로 덮지 않게)
+      if (box.width <= 0 || box.height <= 0) return
       const footTop = Math.min(
-        ...[toolbar, input].flatMap((el) => (el ? [el.getBoundingClientRect().top] : [])),
+        ...[toolbar, input].flatMap((el) => {
+          const rect = el?.getBoundingClientRect()
+          return rect && rect.height > 0 ? [rect.top] : []
+        }),
       )
       onChromeRef.current?.({
-        top: Math.ceil(head.getBoundingClientRect().bottom - box.top),
-        bottom: Math.ceil(box.bottom - footTop),
+        top: Math.max(0, Math.ceil(head.getBoundingClientRect().bottom - box.top)),
+        bottom: Number.isFinite(footTop) ? Math.max(0, Math.ceil(box.bottom - footTop)) : 0,
       })
     }
     measure()
