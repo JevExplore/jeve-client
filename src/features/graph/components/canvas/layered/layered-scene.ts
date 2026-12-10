@@ -1460,7 +1460,12 @@ export class LayeredScene {
       entry.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
       if (this.intro) entry.el.style.opacity = introAlpha.toFixed(2)
       const lift = isHovered && entry.lift < 2400 ? 2400 : entry.lift
-      const nextZ = String(Math.round(s.depth * 1000) + lift)
+      // 겹침 순서: 카메라가 보는 방향 기준 깊이(같은 줄 카드는 같은 깊이, 앞줄이 위) → 같은 깊이면 화면 오른쪽이 위
+      // (직선 거리로 정하면 가운데 카드가 늘 위라 오른쪽 절반은 이름 앞부분이 가려짐). 0~999라 LIFT 순서는 그대로
+      const viewDepth = THREE.MathUtils.clamp((far - s.cameraDepth) * invSpan, 0, 1)
+      // 화면을 20칸으로 나눠 칸 번호를 더함 (겹친 옆 카드끼리 같은 칸에 들지 않을 만큼 잘게)
+      const column = THREE.MathUtils.clamp(Math.floor((drawX / Math.max(w, 1)) * 20), 0, 19)
+      const nextZ = String(Math.round(viewDepth * 49) * 20 + column + lift)
       if (entry.lastZIndex !== nextZ) {
         entry.lastZIndex = nextZ
         entry.el.style.zIndex = nextZ
