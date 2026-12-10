@@ -197,13 +197,11 @@ export default function ReviewDetailPanel({
   }
 
   /**
-   * '마스터에서 고르기'는 값으로 남기지 않고 고르기 창만 엶.
-   * '목록에 없음 · 수정 요청'은 그대로 고른 값이 되고, 하나라도 있으면 제출 버튼이 수정 요청으로 바뀜 (카드 전체)
+   * 후보 · 해당 없음 · 목록에 없음을 고름. '마스터에서 고르기'는 라디오가 아니라 버튼이라 onRepick으로 창을 엶.
+   * '목록에 없음 · 수정 요청'이 하나라도 있으면 제출 버튼이 수정 요청으로 바뀜 (카드 전체)
    */
-  const choose = (index: number, value: PieceChoice) => {
-    if (value === 'pick-master') setPickerIndex(index)
-    else setChoices((prev) => ({ ...prev, [index]: value }))
-  }
+  const choose = (index: number, value: PieceChoice) =>
+    setChoices((prev) => ({ ...prev, [index]: value }))
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()

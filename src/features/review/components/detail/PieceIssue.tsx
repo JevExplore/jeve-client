@@ -11,11 +11,11 @@ interface PieceIssueProps {
   piece: ReviewPiece
   value: PieceChoice
   onChange: (value: PieceChoice) => void
-  /** '마스터에서 고르기'를 보여 줌 (누르면 마스터 고르기를 엶) */
+  /** '마스터에서 고르기' 버튼을 보여 줌 (라디오가 아니라 창을 여는 버튼) */
   pickFromMaster?: boolean
   /** 마스터에서 고른 항목. 있으면 '마스터에서 고르기' 대신 이 항목 칸이 보임 */
   picked?: PickedMaster
-  /** 고른 항목 칸의 '다시 고르기' */
+  /** 마스터 고르기 창을 엶 ('마스터에서 고르기' 버튼, 고른 칸의 '다시 고르기') */
   onRepick?: () => void
 }
 
@@ -31,10 +31,8 @@ export default function PieceIssue({
   onRepick,
 }: PieceIssueProps) {
   const candidates = piece.candidates ?? []
-  // 마스터에서 고른 뒤에는 '마스터에서 고르기' 대신 고른 항목 칸 (다시 고르기는 그 칸에서)
   const extraOptions: (readonly [PieceChoice, string])[] = [
     ['none', '해당 없음'],
-    ...(pickFromMaster && !picked ? [['pick-master', '마스터에서 고르기'] as const] : []),
     ['not-listed', '목록에 없음 · 수정 요청'],
   ]
 
@@ -144,6 +142,17 @@ export default function PieceIssue({
             <span className="text-small text-secondary">{label}</span>
           </Radio>
         ))}
+        {/* 창만 여는 동작이라 라디오가 아니라 버튼. 고른 뒤에는 고른 칸의 '다시 고르기'로 */}
+        {pickFromMaster && !picked && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={onRepick}
+            className="rounded-xs text-small-strong text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            마스터에서 고르기
+          </button>
+        )}
       </div>
     </fieldset>
   )
