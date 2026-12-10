@@ -76,7 +76,8 @@ export default function PeriodSection({ period, years, onChange }: PeriodSection
       mark={<Icon name="calendar" size={14} className="shrink-0 text-secondary" />}
     >
       {(titleId) =>
-        optionYears.length === 0 ? (
+        // 그래프에 날짜 있는 항목이 없으면 기본 기간(최근 5년)이 걸려 있어도 거를 게 없어서 안내만
+        years.length === 0 ? (
           <p className="text-caption text-placeholder">기간 정보가 있는 프로젝트가 보이면 생겨요</p>
         ) : (
           <>

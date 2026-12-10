@@ -203,6 +203,8 @@ describe('기간 필터 (applyGraphFilter · periodYears · countOff)', () => {
 
     expect(countOff(empty, facets)).toBe(0)
     expect(countOff(withPeriod, facets)).toBe(1)
+    // 날짜 있는 항목이 없는 그래프(인물 · 기술만)에서는 기간을 세지 않음
+    expect(countOff(withPeriod, facets, false)).toBe(0)
     expect(sameGraphFilter(empty, withPeriod)).toBe(false)
     expect(sameGraphFilter(withPeriod, { ...empty, period: { from: '2023-01', to: null } })).toBe(
       true,
