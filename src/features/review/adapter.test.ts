@@ -101,6 +101,12 @@ describe('고객사만 못 정한 프로젝트 카드', () => {
     })
   })
 
+  it('마스터에서 고른 코드가 이미 후보에 있으면 후보를 다시 붙이지 않는다', () => {
+    const item = toReviewItem(card({ preHire: true, issues: [clientIssue()] }))
+    const picked = withPicked(item, { 0: { code: 'C0001', name: 'SK텔레콤' } })
+    expect(picked.pieces[0].candidates?.map((c) => c.code)).toEqual(['C0001', 'C0002'])
+  })
+
   it('입사 후이거나 입사 전 여부를 모르면 마스터에서 고르지 않는다', () => {
     expect(toReviewItem(card({ preHire: false, issues: [clientIssue()] })).pickFromMaster).toBe(
       false,

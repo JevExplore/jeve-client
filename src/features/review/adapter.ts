@@ -183,7 +183,8 @@ export function withPicked(
     ...item,
     pieces: item.pieces.map((piece, index) => {
       const master = picked[index]
-      if (!master) return piece
+      // 이미 후보에 있는 코드면 다시 붙이지 않음
+      if (!master || piece.candidates?.some((c) => c.code === master.code)) return piece
       const candidate = { code: master.code, label: master.name, score: 0 }
       return { ...piece, candidates: [...(piece.candidates ?? []), candidate] }
     }),
