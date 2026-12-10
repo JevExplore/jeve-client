@@ -1,13 +1,23 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useLayoutStore } from '@/common/stores/layout-store'
 
 import { CRITERIA_SUMMARY } from '../constants'
 import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
+import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
 import type { SearchResult } from '../types'
-import { countOff, shownResultPeople } from '../utils/graph-filter'
+import {
+  countOff,
+  DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
+  DEFAULT_PERIOD_YEARS,
+  PERIOD_UNAVAILABLE_NOTICE,
+  periodModeOf,
+  recentPeriod,
+  shownResultPeople,
+  type PeriodRule,
+} from '../utils/graph-filter'
 import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
@@ -56,6 +66,86 @@ interface SearchResultViewProps {
   }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 */
   askDisabledHint?: string
+  /** 직접 고른 기간을 다시 열 질문 기록 단계 (#268). 없으면 직접 고른 기간은 화면에서 거름 */
+  periodSource?: PeriodSource
+  /** 직접 고른 기간으로 다시 연 결과의 새 세션 (이어 묻기에 씀). 프리셋으로 돌아가면 null */
+  onSessionChange?: (sessionId: string | null) => void
+}
+
+/** 기간 필터 섹션에 보일 상태 */
+export interface PeriodStatus {
+  /** 기간 필터를 못 쓰는 결과의 안내. 있으면 기간을 고르는 칸 대신 이것만 */
+  unavailable?: string
+  /** 직접 고른 기간 결과를 기다리는 중 */
+  loading: boolean
+  /** 고른 기간을 못 보여 준 이유 */
+  notice?: string
+  /** 서버 기간 결과를 쓰는지 — 직접 고른 연도는 시작, 끝을 다 골랐을 때만 적용 */
+  server: boolean
+}
+
+/**
+ * 기간 필터 상태와 서버 기간 결과를 들고, 그 결과로 그래프 화면을 그림 (#268)
+ * 직접 고른 기간으로 결과가 바뀌면 그래프 탐색 상태를 새로 시작하고 (key), 필터는 그대로 둠
+ */
+export default function SearchResultView(props: SearchResultViewProps) {
+  const { result, periodSource, onSessionChange } = props
+  const filters = useResultFilters(result.condition.period, periodModeOf(result))
+  const { filter, setFilter } = filters
+  const period = usePeriodResults(result, filter.period, periodSource)
+  const [notice, setNotice] = useState<string>()
+
+  // 기간을 넣을 수 없는 기록이면 안내하고 기본 프리셋으로 되돌림 (실패가 바뀔 때 한 번만, 렌더 중에 맞춤)
+  const { unavailable, failed, sessionId } = period
+  const failure = unavailable ? 'unavailable' : failed ? 'failed' : null
+  const [seenFailure, setSeenFailure] = useState<string | null>(null)
+  if (failure !== seenFailure) {
+    setSeenFailure(failure)
+    if (failure === 'unavailable') {
+      setNotice('이 결과는 고른 기간으로 다시 볼 수 없어요. 최근 5년으로 돌아갔어요.')
+      setFilter((prev) => ({ ...prev, period: recentPeriod(DEFAULT_PERIOD_YEARS) }))
+    } else if (failure === 'failed') {
+      setNotice('고른 기간 결과를 불러오지 못해 화면에 있는 결과에서 걸렀어요.')
+    }
+  }
+
+  useEffect(() => {
+    onSessionChange?.(sessionId)
+  }, [onSessionChange, sessionId])
+
+  const status: PeriodStatus = {
+    unavailable:
+      period.mode === 'off'
+        ? (PERIOD_UNAVAILABLE_NOTICE[result.periodUnavailable ?? ''] ??
+          DEFAULT_PERIOD_UNAVAILABLE_NOTICE)
+        : undefined,
+    loading: period.loading,
+    notice,
+    server: period.mode === 'server',
+  }
+
+  return (
+    <SearchResultBody
+      key={period.shown.sessionId}
+      {...props}
+      result={period.shown}
+      filters={{
+        ...filters,
+        setFilter: (update) => {
+          setNotice(undefined)
+          setFilter(update)
+        },
+      }}
+      periodRule={period.periodRule}
+      periodStatus={status}
+    />
+  )
+}
+
+interface SearchResultBodyProps extends SearchResultViewProps {
+  filters: ReturnType<typeof useResultFilters>
+  periodRule?: PeriodRule
+  periodStatus: PeriodStatus
 }
 
 /**
@@ -63,7 +153,7 @@ interface SearchResultViewProps {
  * 관계 그래프(Cytoscape + 카드 탐색)가 화면을 채우고, 오른쪽 패널에서 필터 ↔ 결과 인물을 바꿔 봄
  * 그래프와 결과 인물 목록은 고른 사람을 함께 표시
  */
-export default function SearchResultView({
+function SearchResultBody({
   question,
   askedAt,
   result,
@@ -72,7 +162,10 @@ export default function SearchResultView({
   asking = false,
   turnHistory,
   askDisabledHint,
-}: SearchResultViewProps) {
+  filters,
+  periodRule,
+  periodStatus,
+}: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -99,13 +192,8 @@ export default function SearchResultView({
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
 
-  const {
-    filter,
-    setFilter,
-    reset: resetFilter,
-    clearAll: clearFilter,
-  } = useResultFilters(result.condition.period)
-  const explorer = useGraphExplorer(result, filter, hovered.hoveredId)
+  const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = filters
+  const explorer = useGraphExplorer(result, filter, hovered.hoveredId, periodRule)
   // 꺼 둔 값 중 지금 패널에 칩이 있는 것만 셈
   const offCount = useMemo(
     () => countOff(filter, explorer.facets, explorer.periodYears.length > 0),
@@ -408,6 +496,7 @@ export default function SearchResultView({
                 offCount={offCount}
                 facets={explorer.facets}
                 periodYears={explorer.periodYears}
+                periodStatus={periodStatus}
               />
             }
             people={
