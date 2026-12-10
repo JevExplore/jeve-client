@@ -55,6 +55,19 @@ const GAP_X = 14
 /** 묶음 카드면 그 묶음 이름 (LayerNodeChip이 보여 주는 글자) */
 type LayoutNode = GraphNode & { cluster?: { hubName: string } }
 
+/** 층 카드가 이보다 많으면 밀집 층 (그릴 때 덜 키움 — layered-scene chipScale) */
+export const DENSE_LAYER_THRESHOLD = 12
+/**
+ * 그릴 때 카드가 제 자리(labelWidth)보다 커지는 최대 배율 — layered-scene chipScale과 맞춤.
+ * 카드 적은 층은 글자가 읽히게 1.45배, 밀집 층은 1.12배. 배치는 이만큼 자리를 잡아 화면에서 옆 카드와 안 겹치게
+ */
+const DRAWN_SCALE = { sparse: 1.45, dense: 1.12 }
+
+/** 화면에 그려지는 카드 폭 (월드 좌표) — 배치 · 맞춤이 자리를 잡을 때 씀. 카드 크기 자체는 바꾸지 않음 */
+export function drawnWidth(node: LayoutNode, dense: boolean) {
+  return labelWidth(node) * (dense ? DRAWN_SCALE.dense : DRAWN_SCALE.sparse)
+}
+
 /** 이름표 너비 어림 (px ≈ 월드 좌표) — 한글 한 자 11, 표시 · 여백 36, 묶음 수 표시 28, 최대 176 (기술은 이름 전체를 보여서 상한 없음) */
 export function labelWidth(node: LayoutNode) {
   const text = node.cluster?.hubName ?? node.name
@@ -233,6 +246,12 @@ const mean = (points: Point3[]) => ({
 export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLayout {
   const positions = new Map<string, Point3>()
   const byLayer = (layer: LayerId) => nodes.filter((node) => LAYER_OF[node.kind] === layer)
+  // 층마다 그려질 카드 폭으로 자리를 잡음 (밀집 층 여부는 layered-scene과 같은 기준)
+  const layerCounts = new Map<LayerId, number>()
+  for (const node of nodes)
+    layerCounts.set(LAYER_OF[node.kind], (layerCounts.get(LAYER_OF[node.kind]) ?? 0) + 1)
+  const slotWidth = (node: LayoutNode) =>
+    drawnWidth(node, (layerCounts.get(LAYER_OF[node.kind]) ?? 0) > DENSE_LAYER_THRESHOLD)
   const neighbors = new Map<string, string[]>()
   for (const edge of edges) {
     neighbors.set(edge.source, [...(neighbors.get(edge.source) ?? []), edge.target])
@@ -265,10 +284,12 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
         items: [] as { id: string; x: number; z: number }[],
       }
     }
-    const cols = Math.min(
-      MAX_WORK_GROUP_COLS,
-      Math.max(1, Math.ceil(Math.sqrt(sorted.length * 2.2))),
-    )
+    // 카드 적은 층은 한 고객사 프로젝트를 한 줄로 (최대 7개) — 여러 줄이면 판을 비스듬히 봐서 앞뒤 간격이 줄어
+    // 앞줄 · 뒷줄 카드가 화면에서 겹침. 카드 많은 층은 판이 너무 길어지지 않게 지금처럼 격자
+    const workSparse = (layerCounts.get('work') ?? 0) <= DENSE_LAYER_THRESHOLD
+    const cols = workSparse
+      ? Math.min(MAX_WORK_GROUP_COLS, sorted.length)
+      : Math.min(MAX_WORK_GROUP_COLS, Math.max(1, Math.ceil(Math.sqrt(sorted.length * 2.2))))
     const rowCount = Math.ceil(sorted.length / cols)
     const base = Math.floor(sorted.length / rowCount)
     const extra = sorted.length % rowCount
@@ -281,7 +302,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     }
     const rowWidths = rows.map(
       (row) =>
-        row.reduce((sum, node) => sum + labelWidth(node), 0) + Math.max(row.length - 1, 0) * GAP_X,
+        row.reduce((sum, node) => sum + slotWidth(node), 0) + Math.max(row.length - 1, 0) * GAP_X,
     )
     const blockWidth = Math.max(180, ...rowWidths)
     const blockDepth = Math.max(WORK_GAP_Z, (rowCount - 1) * WORK_GAP_Z + WORK_GAP_Z * 0.5)
@@ -291,7 +312,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
       let xCursor = -rowWidth / 2
       const z = (r - (rowCount - 1) / 2) * WORK_GAP_Z
       for (const node of row) {
-        const w = labelWidth(node)
+        const w = slotWidth(node)
         items.push({ id: node.id, x: xCursor + w / 2, z })
         xCursor += w + GAP_X
       }
@@ -353,7 +374,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
   }
 
   // 한 자리에 놓을 노드들을 그 자리를 가운데로 줄 맞춘 격자로 (가로로 넓게, 마지막 줄도 가운데)
-  const widthById = new Map(nodes.map((node) => [node.id, labelWidth(node)]))
+  const widthById = new Map(nodes.map((node) => [node.id, slotWidth(node)]))
   const placeGrid = (ids: string[], center: Point3) => {
     const cols = Math.min(CROWD_MAX_COLS, Math.ceil(Math.sqrt(ids.length * CROWD_ASPECT)))
     const rowCount = Math.ceil(ids.length / cols)
@@ -441,7 +462,7 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     if (id === 'work') continue
     if (id === 'skill') placeLoose('skill', placeUnder('skill', ['people']))
     const list = byLayer(id).sort((a, b) => a.id.localeCompare(b.id))
-    const points = list.map((node) => ({ ...positions.get(node.id)!, width: labelWidth(node) }))
+    const points = list.map((node) => ({ ...positions.get(node.id)!, width: slotWidth(node) }))
     relax(points, GAP_Z)
     list.forEach((node, i) => {
       const { x, y, z } = points[i]!
