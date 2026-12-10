@@ -75,6 +75,8 @@ const ALPHA = { dim: 0.06, normal: 0.2, path: 0.9, near: 0.92, nearPath: 1 }
 /** 위아래로 돌릴 수 있는 범위 — 막지 않고, 바로 위 · 아래에서 카메라가 뒤집히지 않을 만큼만 남김 */
 const PHI_RANGE = { min: 0.02, max: Math.PI - 0.02 }
 /** 고른 것 · 강조한 것은 다른 카드에 가리지 않게 맨 위로 (깊이 순서 위에 더함) */
+/** 카드 겹침 순서에서 같은 깊이로 보는 폭 (월드 좌표) — 같은 줄 계산 오차만 묶고, 앞뒤 줄은 늘 나뉨 */
+const DEPTH_BUCKET = 2
 const LIFT: Record<NodeLook, number> = { sel: 2000, hit: 1500, near: 1000, normal: 0, dim: 0 }
 /**
  * 고른 노드에 이어진 선(near · nearPath)만 따로 그리는 캔버스의 z-index.
@@ -1429,6 +1431,12 @@ export class LayeredScene {
     // 접기 버튼을 붙인 카드가 호버로 넓어져 화면 안쪽으로 밀려 그려지면 버튼도 그 가운데로
     let collapseX: number | null = null
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
+    const stacking: {
+      entry: LayeredScene['nodeElCache'][number]
+      depthKey: number
+      x: number
+      lift: number
+    }[] = []
     for (let i = 0; i < this.nodeElCache.length; i++) {
       const entry = this.nodeElCache[i]!
       const p = this.current.get(entry.id)
@@ -1460,12 +1468,18 @@ export class LayeredScene {
       entry.el.style.transform = `translate3d(${drawX.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`
       if (this.intro) entry.el.style.opacity = introAlpha.toFixed(2)
       const lift = isHovered && entry.lift < 2400 ? 2400 : entry.lift
-      // 겹침 순서: 카메라가 보는 방향 기준 깊이(같은 줄 카드는 같은 깊이, 앞줄이 위) → 같은 깊이면 화면 오른쪽이 위
-      // (직선 거리로 정하면 가운데 카드가 늘 위라 오른쪽 절반은 이름 앞부분이 가려짐). 0~999라 LIFT 순서는 그대로
-      const viewDepth = THREE.MathUtils.clamp((far - s.cameraDepth) * invSpan, 0, 1)
-      // 화면을 20칸으로 나눠 칸 번호를 더함 (겹친 옆 카드끼리 같은 칸에 들지 않을 만큼 잘게)
-      const column = THREE.MathUtils.clamp(Math.floor((drawX / Math.max(w, 1)) * 20), 0, 19)
-      const nextZ = String(Math.round(viewDepth * 49) * 20 + column + lift)
+      stacking.push({ entry, depthKey: Math.round(s.cameraDepth / DEPTH_BUCKET), x: drawX, lift })
+    }
+
+    // 겹침 순서: 보는 방향 깊이가 먼 카드부터(앞줄이 위) → 같은 깊이 묶음 안에서는 화면 왼쪽부터(오른쪽 카드가 위).
+    // 직선 거리로 정하면 가운데 카드가 늘 위라 오른쪽 절반은 이름 앞부분이 가려짐. 순위라서 줄 간격 · 카드 간격과 상관없이 정확함.
+    // 순위는 0~999 안이라 LIFT(강조 · 선 캔버스) 순서는 그대로
+    stacking.sort((a, b) => b.depthKey - a.depthKey || a.x - b.x)
+    const maxRank = Math.max(stacking.length - 1, 1)
+    for (let i = 0; i < stacking.length; i++) {
+      const { entry, lift } = stacking[i]!
+      const rank = stacking.length <= 1000 ? i : Math.round((i / maxRank) * 999)
+      const nextZ = String(rank + lift)
       if (entry.lastZIndex !== nextZ) {
         entry.lastZIndex = nextZ
         entry.el.style.zIndex = nextZ
