@@ -1,7 +1,7 @@
 import type { LandingEdge, LandingNode } from './types'
 
 /** 가운데 인물 — 둘째 장면 돋보기가 이 사람 점을 따라가고, 셋째 장면도 처음엔 이 사람을 고른 채 */
-export const CENTER_NODE_ID = 'hong'
+export const CENTER_NODE_ID = 'kim'
 
 /** 데스크톱 연출을 켜는 창 너비 (이보다 좁거나 움직임 줄이기 설정이면 글만 있는 화면) */
 export const DESKTOP_MEDIA = '(min-width: 960px)'
@@ -24,7 +24,7 @@ export const KEEP = {
   hero: 0.92,
   /** 둘째 장면: 돋보기 아래 나비가 읽힐 만큼 (~1,290개) */
   page2: 0.46,
-  /** 셋째 장면: 노드 11개가 잘 보이게 조용히 (~168개) */
+  /** 셋째 장면: 노드 10개가 잘 보이게 조용히 (~168개) */
   page3: 0.06,
 }
 
@@ -45,11 +45,11 @@ export const LANDING_POINTS = [
   },
 ]
 
-/** 세 장면에 쓰는 노드 11개 (가상 인물 · 프로젝트) */
+/** 세 장면에 쓰는 노드 10개 (가상 인물 · 프로젝트) */
 export const LANDING_NODES: LandingNode[] = [
   {
-    id: 'hong',
-    label: '홍길동',
+    id: 'kim',
+    label: '김영환',
     sub: '사람 · PL',
     page2Sub: '사람 · MAIN',
     kind: 'person',
@@ -129,7 +129,6 @@ export const LANDING_NODES: LandingNode[] = [
     targetBx: -0.82,
     targetBy: -0.44,
   },
-  { id: 'kim', label: '김영환', sub: '사람 · PM', kind: 'person', targetBx: -0.34, targetBy: 0.74 },
   {
     id: 'hwang',
     label: '황윤희',
@@ -149,16 +148,15 @@ export const LANDING_NODES: LandingNode[] = [
 ]
 
 export const LANDING_EDGES: LandingEdge[] = [
-  { from: 'hong', to: 'proj-a', reason: '참여 · PL (표기 3건 통합)', inPage2: true },
-  { from: 'hong', to: 'skill-sb', reason: '보유 · 핵심 백엔드', inPage2: true },
-  { from: 'hong', to: 'skill-k8s', reason: '보유 · 3년 (인프라 전환)', inPage2: true },
-  { from: 'hong', to: 'proj-b', reason: '아키텍처 자문' },
-  { from: 'hong', to: 'proj-c', reason: '기술 리뷰 · 금융권' },
+  { from: 'kim', to: 'proj-a', reason: '참여 · PL (표기 3건 통합)', inPage2: true },
+  { from: 'kim', to: 'skill-sb', reason: '보유 · 핵심 백엔드', inPage2: true },
+  { from: 'kim', to: 'skill-k8s', reason: '보유 · 3년 (인프라 전환)', inPage2: true },
+  { from: 'kim', to: 'proj-b', reason: '아키텍처 자문' },
+  { from: 'kim', to: 'proj-c', reason: '기술 리뷰 · 금융권' },
   { from: 'moon', to: 'proj-a', reason: '함께 참여 · TL' },
   { from: 'moon', to: 'skill-sb', reason: '공통 기술 · Spring', inPage2: true },
   { from: 'park', to: 'skill-k8s', reason: '공통 기술 · K8s 배포' },
   { from: 'park', to: 'proj-c', reason: '이전 협업 · 질의 분해' },
-  { from: 'kim', to: 'proj-a', reason: '동일 프로젝트 · PM' },
   { from: 'hwang', to: 'proj-b', reason: '함께 참여 · 그래프 모델링' },
   { from: 'son', to: 'proj-b', reason: '화면 개발 · 결제 화면' },
   { from: 'son', to: 'proj-c', reason: '참여 · 웹 프론트' },
