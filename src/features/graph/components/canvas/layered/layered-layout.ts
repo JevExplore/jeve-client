@@ -432,8 +432,10 @@ export function layoutLayers(nodes: LayoutNode[], edges: GraphEdge[]): LayeredLa
     if (sameLayer.length > 0) {
       const left = Math.min(...sameLayer.map(({ id, p }) => p.x - (widthById.get(id) ?? 0) / 2))
       const { z } = mean(sameLayer.map(({ p }) => p))
+      // 고객사 왼쪽 끝과 같은 폭 기준 (자리 폭이 바뀌어도 둘이 같이 따라가게)
+      const domainWidth = widthById.get(domain.id) ?? labelWidth(domain)
       positions.set(domain.id, {
-        x: left - DOMAIN_GAP_X - labelWidth(domain) / 2,
+        x: left - DOMAIN_GAP_X - domainWidth / 2,
         y: LAYER_Y.org,
         z,
       })
