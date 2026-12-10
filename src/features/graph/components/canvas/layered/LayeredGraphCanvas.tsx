@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 
 import { cn } from '@/common/utils/cn'
 
+import type { CardKind } from '../../../constants'
 import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
 import KindMark from '../../shared/KindMark'
 import CollapseChip from '../CollapseChip'
@@ -44,6 +45,9 @@ interface LayeredGraphCanvasProps {
   onCollapse?: () => void
   'aria-label': string
 }
+
+/** 층 이름표 표시 — 인재 층 카드는 결과 인물 모양(노란 바탕 · 빨간 테두리)이라 그 표시로 */
+const markKind = (kind: CardKind): CardKind => (kind === 'person' ? 'result' : kind)
 
 /**
  * 관계 그래프 2.5D 보기 — 위에서부터 도메인 · 고객사 / 사업 · 프로젝트 / 인재 / 기술 층에 나눠 놓음
@@ -220,7 +224,7 @@ export default function LayeredGraphCanvas({
               className="pointer-events-auto absolute top-0 left-0 z-[3600] -ml-3 flex cursor-pointer items-center gap-1.5 rounded-full border border-subtle bg-surface/95 py-1 pr-2.5 pl-2 text-caption-strong whitespace-nowrap text-secondary shadow-float transition-colors hover:border-strong hover:text-primary hover:shadow-card"
             >
               {kinds.map((kind) => (
-                <KindMark key={kind} kind={kind} />
+                <KindMark key={kind} kind={markKind(kind)} />
               ))}
               <span>{label}</span>
               <span className="text-placeholder tabular-nums">{counts.get(id)}</span>
@@ -307,7 +311,7 @@ export default function LayeredGraphCanvas({
                       )}
                     >
                       {kinds.map((kind) => (
-                        <KindMark key={kind} kind={kind} />
+                        <KindMark key={kind} kind={markKind(kind)} />
                       ))}
                       <span>{label}</span>
                       <span
