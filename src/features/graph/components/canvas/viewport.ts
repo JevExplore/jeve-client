@@ -42,22 +42,25 @@ export function fittedViewport(
   const focus = cy.collection()
   for (const id of focusIds) focus.merge(cy.getElementById(id))
   const box = (centerOnFocus && focus.nonempty() ? focus : cy.nodes()).boundingBox()
-  const width = cy.width() - left - right
-  const height = cy.height() - top - bottom
+  // 패널이 낮아 머리 · 입력창 여백 합이 캔버스를 넘어도 0 이하가 되지 않게 (60rem 미만은 높이 400px 고정)
+  const width = Math.max(cy.width() - left - right, cy.width() * 0.25, 1)
+  const height = Math.max(cy.height() - top - bottom, cy.height() * 0.25, 1)
+  const boxW = Math.max(box.w, 1)
+  const boxH = Math.max(box.h, 1)
   // 열 이름 자리(headSpace)는 위 여백의 topRoom 안에 들어가면 따로 비우지 않음 (노드 위아래 틈이 같아 보이게)
   const room = Math.max(0, insets.topRoom ?? 0)
-  const nodesOnly = height / box.h
+  const nodesOnly = height / boxH
   const fitHeightZoom =
-    headSpace * nodesOnly <= room ? nodesOnly : (height + room) / (box.h + headSpace)
-  const fitZoom = Math.min(width / box.w, fitHeightZoom, MAX_FIT_ZOOM)
+    headSpace * nodesOnly <= room ? nodesOnly : (height + room) / (boxH + headSpace)
+  const fitZoom = Math.min(width / boxW, fitHeightZoom, MAX_FIT_ZOOM)
   // 전체 맞춤은 하한 없이 계산한 배율 그대로 — 큰 그래프도 전부 들어오게.
   // 고른 노드를 맞출 때는 읽히는 크기(0.75)를 지키되, 묶음 펼침처럼 이웃이 10개 넘게 많으면 0.48까지 낮춰 한눈에 들어오게 함
   const minFocusZoom = focus.length > 10 ? 0.48 : READABLE_ZOOM
   const zoom = centerOnFocus ? Math.max(minFocusZoom, fitZoom) : fitZoom
   const pan = {
-    x: left + width / 2 - (box.x1 + box.w / 2) * zoom,
+    x: left + width / 2 - (box.x1 + boxW / 2) * zoom,
     // 노드를 가운데 두고, 열 이름이 머리 쪽 허용 자리(top - room)를 넘으면 그만큼만 내림
-    y: top + height / 2 - (box.y1 + box.h / 2) * zoom,
+    y: top + height / 2 - (box.y1 + boxH / 2) * zoom,
   }
   const headTop = (box.y1 - headSpace) * zoom + pan.y
   if (headTop < top - room) pan.y += top - room - headTop
@@ -65,8 +68,11 @@ export function fittedViewport(
   const anchor = anchorId ? cy.getElementById(anchorId) : cy.collection()
   if (centerOnFocus && anchor.nonempty()) {
     const { x, y } = anchor.position()
-    if (box.w * zoom > width) pan.x = left + width / 2 - x * zoom
-    if ((box.h + headSpace) * zoom > height) pan.y = top + height / 2 - y * zoom
+    if (boxW * zoom > width) pan.x = left + width / 2 - x * zoom
+    // 열 이름은 위 여백 topRoom까지 들어가도 되니 그만큼 넘칠 때만 고른 노드를 가운데로
+    if (boxH * zoom > height || (boxH + headSpace) * zoom > height + room) {
+      pan.y = top + height / 2 - y * zoom
+    }
     return { zoom, pan }
   }
 
