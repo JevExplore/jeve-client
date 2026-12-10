@@ -6,7 +6,7 @@ import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 import type { CreateMasterResult } from '@/features/master'
 
-import { toDecision } from '../../adapter'
+import { toDecision, withPicked } from '../../adapter'
 import type { PieceChoice, ReviewItem } from '../../types'
 import { isPieceMode, versionKey } from '../../utils'
 import CandidateCards from './CandidateCards'
@@ -45,19 +45,6 @@ function initialChoices(item: ReviewItem) {
       return top ? [[index, top.code ?? top.label]] : []
     }),
   ) as Record<number, PieceChoice>
-}
-
-/** 마스터에서 직접 고른 항목을 조각 후보 끝에 붙인 카드 (그 코드도 후보처럼 승인되게. 화면은 '목록에 없음' 자리에 보임) */
-function withPicked(item: ReviewItem, picked: Record<number, PickedMaster>): ReviewItem {
-  return {
-    ...item,
-    pieces: item.pieces.map((piece, index) => {
-      const master = picked[index]
-      if (!master) return piece
-      const candidate = { code: master.code, label: master.name, score: 0 }
-      return { ...piece, candidates: [...(piece.candidates ?? []), candidate] }
-    }),
-  }
 }
 
 const PICKER_TYPE = { project: 'project', role: 'role', tech: 'tech' } as const
@@ -329,7 +316,7 @@ export default function ReviewDetailPanel({
               pickFromMaster={item.pickFromMaster}
               picked={picked[0]}
               onRepick={() => setPickerIndex(0)}
-              notListedReason={item.approvesClient ? '후보에 맞는 고객사가 없을 때' : undefined}
+              subject={item.approvesClient ? '고객사' : '프로젝트'}
             />
           )}
 
@@ -345,7 +332,7 @@ export default function ReviewDetailPanel({
         {item.pickFromMaster && (
           <MasterPickerDialog
             open={active && pickerIndex !== null}
-            masterType={PICKER_TYPE[item.type]}
+            masterType={item.approvesClient ? 'client' : PICKER_TYPE[item.type]}
             source={pieceMode ? (item.pieces[pickerIndex ?? 0]?.text ?? '') : item.source}
             context={[item.person, item.context].filter(Boolean).join(' · ')}
             onClose={() => setPickerIndex(null)}

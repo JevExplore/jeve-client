@@ -17,12 +17,13 @@ const PAGE_SIZE = 50
 /** 검색어를 이만큼(ms) 안 치면 서버에 물음 (마스터 데이터 화면과 같음) */
 const QUERY_DEBOUNCE_MS = 300
 
-/** 검토 카드에서 고르는 마스터 종류 (고객사·프로젝트 카드는 프로젝트, 역할·기술은 조각마다) */
-export type PickerMasterType = 'project' | 'tech' | 'role'
+/** 검토 카드에서 고르는 마스터 종류 (고객사·프로젝트 카드는 프로젝트, 입사 전 고객사 카드는 고객사, 역할·기술은 조각마다) */
+export type PickerMasterType = 'project' | 'client' | 'tech' | 'role'
 
 /** 세 번째 열 — 마스터 목록 category가 종류마다 다름 */
 const CATEGORY_LABEL: Record<PickerMasterType, string> = {
   project: '고객사 · 기간',
+  client: '도메인',
   tech: '분류',
   role: '그룹',
 }

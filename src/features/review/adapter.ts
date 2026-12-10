@@ -89,14 +89,16 @@ export function toReviewItem(review: ReviewCard): ReviewItem {
     context = [source === client ? '' : client, period].filter(Boolean).join(' · ')
     // 고객사만 못 정한 카드는 수정 요청 메모가 고객사 표기를 가리키게
     const pieceText = clientOnly ? client || source : source
-    // NEW_CLIENT(처음 보는 고객사)는 마스터에 등록할 대상이라 마스터 후보로 승인하지 않음 (jev는 후보 없이 주지만 계약으로 막아 둠)
-    approvesClient = clientOnly && card.preHire === true && clientIssue.reason !== 'NEW_CLIENT'
-    const issueForCandidates = projectIssue ?? (approvesClient ? clientIssue : undefined)
+    // 입사 전 이력의 고객사만 못 정한 카드는 마스터 고객사(clientId)로 승인 (서버: 입사 후는 project_id 필수라 수정 요청)
+    approvesClient = clientOnly && card.preHire === true
+    // NEW_CLIENT(처음 보는 고객사)는 jev 후보를 쓰지 않음 (마스터에서 고르거나 새로 만들어 승인)
+    const clientCandidates = approvesClient && clientIssue?.reason !== 'NEW_CLIENT'
+    const issueForCandidates = projectIssue ?? (clientCandidates ? clientIssue : undefined)
     pieces = [
       { text: pieceText, candidates: issueForCandidates ? toCandidates(issueForCandidates) : [] },
     ]
-    // 마스터 전체에서 고르는 건 프로젝트뿐. 고객사만 못 정한 카드는 후보에서만 고르고, 후보가 없거나 입사 후면 수정 요청
-    pickFromMaster = projectIssue !== undefined
+    // 마스터 전체에서 고르기: 프로젝트 이슈가 있으면 프로젝트, 입사 전 고객사만 못 정했으면 고객사
+    pickFromMaster = projectIssue !== undefined || approvesClient
     raw.push(
       { label: '프로젝트명', value: projectName },
       { label: '고객사', value: client },
@@ -169,6 +171,22 @@ export function toChangeRequestItem(review: ReviewCard): ChangeRequestItem {
     context,
     note: review.lastDecision?.note?.trim() ?? '',
     actor: review.lastDecision?.actor?.trim() ?? '',
+  }
+}
+
+/** 마스터에서 직접 고른 항목을 조각 후보 끝에 붙인 카드 (그 코드도 후보처럼 승인되게. 화면은 '목록에 없음' 자리에 보임) */
+export function withPicked(
+  item: ReviewItem,
+  picked: Record<number, { code: string; name: string }>,
+): ReviewItem {
+  return {
+    ...item,
+    pieces: item.pieces.map((piece, index) => {
+      const master = picked[index]
+      if (!master) return piece
+      const candidate = { code: master.code, label: master.name, score: 0 }
+      return { ...piece, candidates: [...(piece.candidates ?? []), candidate] }
+    }),
   }
 }
 
