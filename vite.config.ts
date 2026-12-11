@@ -24,6 +24,11 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
           changeOrigin: true,
+          // changeOrigin은 Host만 바꾸고 Origin(localhost:5173)은 그대로 넘김.
+          // dev 서버를 target으로 두면 서버 CORS 검사에 걸려 POST가 403이라 Origin을 뺌 (#304)
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => proxyReq.removeHeader('origin'))
+          },
         },
       },
     },

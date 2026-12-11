@@ -18,7 +18,7 @@ pnpm dev
 
 ## 로그인 (로컬)
 
-로그인하려면 [jeve-server](https://github.com/JevExplore/jeve-server)가 `localhost:8080`에 떠 있어야 합니다. `pnpm dev`에서 `/api` 요청은 Vite proxy가 서버로 넘겨요 (`VITE_API_PROXY_TARGET`로 주소 변경). 서버 API는 `/api/v1`이고 응답은 `{isSuccess, code, message, result}` 형식이라 `src/api/response.ts`로 `result`만 꺼내 써요.
+로그인하려면 [jeve-server](https://github.com/JevExplore/jeve-server)가 `localhost:8080`에 떠 있어야 합니다. `pnpm dev`에서 `/api` 요청은 Vite proxy가 서버로 넘겨요 (`VITE_API_PROXY_TARGET`로 주소 변경. dev 서버에 붙이려면 `https://p2-3.skala-ai.com`, 교육장 IP에서만 됨). 서버 API는 `/api/v1`이고 응답은 `{isSuccess, code, message, result}` 형식이라 `src/api/response.ts`로 `result`만 꺼내 써요.
 
 - 테스트 계정 (서버 local 프로필): `user` / `admin`, 비밀번호 둘 다 `jeve1234!`
 - USER는 `/search`, ADMIN은 `/admin`으로 이동
