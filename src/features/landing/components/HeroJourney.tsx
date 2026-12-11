@@ -163,10 +163,13 @@ export default function HeroJourney({
                 <br />
                 연결하다<span className="text-brand">.</span>
               </h1>
-              <p className="mt-6 max-w-[36ch] text-landing-lead text-pretty text-secondary">
-                JevE는 구성원 프로필에 제각각 적힌 프로젝트 이력을 하나로 묶고,
-                사람·프로젝트·고객사·기술을 그래프로 이어 관계를 따라 사람을 찾는 인재 탐색
-                서비스입니다.
+              <p className="mt-6 text-landing-lead text-pretty text-secondary">
+                구성원 프로필에 제각각 적힌 프로젝트 이력을 하나로 묶고
+                <br />
+                사람·프로젝트·고객사·기술을 그래프로 이어 관계를 따라
+                <br />
+                사람을 찾는 <strong className="font-semibold">인재 탐색 서비스</strong>
+                입니다.
               </p>
             </div>
           </div>
@@ -182,9 +185,9 @@ export default function HeroJourney({
         >
           <div ref={page2CopyRef} className="col-span-5">
             <h2 className="text-landing-section text-balance text-primary">
-              당신의 인재,
+              찾고 싶은 인재,
               <br />
-              자연어로 질의하세요.
+              검색하고 탐색하세요<span className="text-brand">.</span>
             </h2>
             <div className="mt-10 space-y-7">
               {LANDING_POINTS.map((point) => (
