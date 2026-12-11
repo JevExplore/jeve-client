@@ -34,8 +34,8 @@ JevE는 SKALA 과제 「엔티티 정규화 Agent와 관계형 인재 지식 그
 
 <div align="center">
 
-| 로그인 | 검색 홈 |
-|:---:|:---:|
+|                                  로그인                                  |                                     검색 홈                                     |
+| :----------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
 | <img src="assets/readme/screen-login.png" alt="로그인 화면" width="440"> | <img src="assets/readme/screen-search-home.png" alt="검색 홈 화면" width="440"> |
 
 </div>
@@ -48,8 +48,8 @@ JevE는 SKALA 과제 「엔티티 정규화 Agent와 관계형 인재 지식 그
 
 <div align="center">
 
-| 검색 결과 | 인물 상세 |
-|:---:|:---:|
+|                                            검색 결과                                            |                                     인물 상세                                     |
+| :---------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------: |
 | <img src="assets/readme/screen-result-free.png" alt="검색 결과 관계 그래프와 필터" width="440"> | <img src="assets/readme/screen-person-detail.png" alt="인물 상세 창" width="440"> |
 
 </div>
@@ -62,10 +62,10 @@ JevE는 SKALA 과제 「엔티티 정규화 Agent와 관계형 인재 지식 그
 
 <div align="center">
 
-| 자유 배치 | 줄 배치 | 2.5D 층 보기 |
-|:---:|:---:|:---:|
+|                                  자유 배치                                   |                                  줄 배치                                   |                                   2.5D 층 보기                                   |
+| :--------------------------------------------------------------------------: | :------------------------------------------------------------------------: | :------------------------------------------------------------------------------: |
 | <img src="assets/readme/screen-result-free.png" alt="자유 배치" width="290"> | <img src="assets/readme/screen-result-line.png" alt="줄 배치" width="290"> | <img src="assets/readme/screen-result-layer.png" alt="2.5D 층 보기" width="290"> |
-| Cytoscape fcose로 관계를 펼침 | 도메인·고객사·사업·사람·기술 줄로 정렬 | three.js로 도메인부터 기술까지 층을 나눔 |
+|                        Cytoscape fcose로 관계를 펼침                         |                   도메인·고객사·사업·사람·기술 줄로 정렬                   |                     three.js로 도메인부터 기술까지 층을 나눔                     |
 
 </div>
 
@@ -77,13 +77,13 @@ JevE는 SKALA 과제 「엔티티 정규화 Agent와 관계형 인재 지식 그
 
 <div align="center">
 
-| 관리자 홈 | 검토 대기 |
-|:---:|:---:|
-| <img src="assets/readme/screen-admin-home.png" alt="관리자 홈" width="440"> | <img src="assets/readme/screen-review.png" alt="검토 대기" width="440"> |
-| **별칭 사전** | **마스터 데이터** |
+|                                     관리자 홈                                     |                                  검토 대기                                  |
+| :-------------------------------------------------------------------------------: | :-------------------------------------------------------------------------: |
+|    <img src="assets/readme/screen-admin-home.png" alt="관리자 홈" width="440">    |   <img src="assets/readme/screen-review.png" alt="검토 대기" width="440">   |
+|                                   **별칭 사전**                                   |                              **마스터 데이터**                              |
 | <img src="assets/readme/screen-alias-dictionary.png" alt="별칭 사전" width="440"> | <img src="assets/readme/screen-master.png" alt="마스터 데이터" width="440"> |
-| **수정 요청** | **처리 내역** |
-| <img src="assets/readme/screen-change-request.png" alt="수정 요청" width="440"> | <img src="assets/readme/screen-change-log.png" alt="처리 내역" width="440"> |
+|                                   **수정 요청**                                   |                                **처리 내역**                                |
+|  <img src="assets/readme/screen-change-request.png" alt="수정 요청" width="440">  | <img src="assets/readme/screen-change-log.png" alt="처리 내역" width="440"> |
 
 </div>
 
@@ -99,13 +99,13 @@ JevE는 SKALA 과제 「엔티티 정규화 Agent와 관계형 인재 지식 그
 
 <div align="center">
 
-| 저장소 | 맡은 일 | 기술 |
-|:---:|:---:|:---:|
-| **jeve-client** | 검색 화면, 관리자 화면, 관계 그래프 | React 19, TypeScript, Vite |
-| [jeve-server](https://github.com/JevExplore/jeve-server) | 로그인·권한, 기준 정보, 검색·검토 중계, 질문 기록 | Spring Boot 4.1, Java 21 |
-| [jeve-jev](https://github.com/JevExplore/jeve-jev) | 프로필 이력 정규화 워커, 검토 API | FastAPI, Python 3.12 |
-| [jeve-graphdb](https://github.com/JevExplore/jeve-graphdb) | Neo4j 그래프 적재, 검색 에이전트 | FastAPI, Python 3.11, Neo4j 5.26 |
-| [jeve-agent](https://github.com/JevExplore/jeve-agent) | 비교 실험 (Hybrid RAG, Structured Outputs) | FastAPI, pgvector |
+|                           저장소                           |                      맡은 일                      |               기술               |
+| :--------------------------------------------------------: | :-----------------------------------------------: | :------------------------------: |
+|                      **jeve-client**                       |        검색 화면, 관리자 화면, 관계 그래프        |    React 19, TypeScript, Vite    |
+|  [jeve-server](https://github.com/JevExplore/jeve-server)  | 로그인·권한, 기준 정보, 검색·검토 중계, 질문 기록 |     Spring Boot 4.1, Java 21     |
+|     [jeve-jev](https://github.com/JevExplore/jeve-jev)     |         프로필 이력 정규화 워커, 검토 API         |       FastAPI, Python 3.12       |
+| [jeve-graphdb](https://github.com/JevExplore/jeve-graphdb) |         Neo4j 그래프 적재, 검색 에이전트          | FastAPI, Python 3.11, Neo4j 5.26 |
+|   [jeve-agent](https://github.com/JevExplore/jeve-agent)   |    비교 실험 (Hybrid RAG, Structured Outputs)     |        FastAPI, pgvector         |
 
 </div>
 
@@ -130,14 +130,14 @@ pnpm dev
 
 <div align="center">
 
-| 명령 | 내용 |
-|:---:|:---:|
-| `pnpm dev` | 개발 서버 |
-| `pnpm build` | 타입 검사 후 빌드 |
-| `pnpm test` | 단위 테스트 (vitest) |
-| `pnpm lint` | ESLint 검사 |
-| `pnpm format` | Prettier 적용 |
-| `pnpm typecheck` | 타입 검사 |
+|       명령       |         내용         |
+| :--------------: | :------------------: |
+|    `pnpm dev`    |      개발 서버       |
+|   `pnpm build`   |  타입 검사 후 빌드   |
+|   `pnpm test`    | 단위 테스트 (vitest) |
+|   `pnpm lint`    |     ESLint 검사      |
+|  `pnpm format`   |    Prettier 적용     |
+| `pnpm typecheck` |      타입 검사       |
 
 </div>
 
@@ -145,14 +145,14 @@ PR마다 CI가 `format:check`, `lint`, `test`, `build`를 돌리고, `main`에 �
 
 <div align="center">
 
-| 위치 | 내용 |
-|:---:|:---:|
-| `src/pages/` | 라우트별 화면 (`user/`, `admin/`, 로그인, 랜딩) |
+|      위치       |                               내용                                |
+| :-------------: | :---------------------------------------------------------------: |
+|  `src/pages/`   |          라우트별 화면 (`user/`, `admin/`, 로그인, 랜딩)          |
 | `src/features/` | 검색, 그래프, 기록, 검토, 마스터, 별칭 사전, 처리 내역, 관리자 홈 |
-| `src/common/` | 공용 컴포넌트, 훅, 스토어, 유틸 |
-| `src/api/` | API 호출, 쿼리 키, 세션 복구 |
-| `src/router/` | 라우트와 권한별 이동 |
-| `src/styles/` | 색·글자·모서리 토큰 (Figma 변수와 같은 이름) |
+|  `src/common/`  |                  공용 컴포넌트, 훅, 스토어, 유틸                  |
+|   `src/api/`    |                   API 호출, 쿼리 키, 세션 복구                    |
+|  `src/router/`  |                       라우트와 권한별 이동                        |
+|  `src/styles/`  |           색·글자·모서리 토큰 (Figma 변수와 같은 이름)            |
 
 </div>
 
@@ -162,13 +162,13 @@ PR마다 CI가 `format:check`, `lint`, `test`, `build`를 돌리고, `main`에 �
 
 <div align="center">
 
-| 이름 | 역할 | 담당 |
-|:---:|:---:|:---:|
-| 김영환 | PM, AI/Data | 작업 조율, 가상 데이터 생성, 정규화 파이프라인 |
-| 문준석 | TL, Infra | 시스템 아키텍처 설계, 클라우드 인프라 구성 |
-| 박세현 | AI/Data, BE | 인재 검색 파이프라인 설계와 구현 |
-| 손기훈 | FE, BE, Data | 프로젝트 기반 설계, 정규화, 화면 구상과 설계 |
-| 황윤희 | AI/Data, BE | Neo4j 모델링과 적재, 그래프 탐색 기반 질의 처리 |
+|  이름  |     역할     |                      담당                       |
+| :----: | :----------: | :---------------------------------------------: |
+| 김영환 | PM, AI/Data  | 작업 조율, 가상 데이터 생성, 정규화 파이프라인  |
+| 문준석 |  TL, Infra   |   시스템 아키텍처 설계, 클라우드 인프라 구성    |
+| 박세현 | AI/Data, BE  |        인재 검색 파이프라인 설계와 구현         |
+| 손기훈 | FE, BE, Data |  프로젝트 기반 설계, 정규화, 화면 구상과 설계   |
+| 황윤희 | AI/Data, BE  | Neo4j 모델링과 적재, 그래프 탐색 기반 질의 처리 |
 
 </div>
 
