@@ -11,7 +11,7 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
 - Node 최소 버전은 `package.json` `engines`(`>=22.22.0`), 로컬 권장은 `.nvmrc`(24)
 - 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm test && pnpm build` (CI와 같음. `build`에 `tsc -b`가 들어 있음)
 - 단위 테스트는 vitest(jsdom). `src/**/*.test.ts`로 옆에 둠. 지금은 인증·세션(`auth-store`, `session`, `client`)만 있음
-- `main`에 push되면 `deploy.yml`이 돌아 바로 배포된다. 머지가 곧 배포
+- 자동 배포는 꺼 뒀다(AWS를 쓸 수 없음). `main`에 머지해도 배포가 돌지 않고, 배포할 때는 Actions에서 `deploy`를 `main`으로 수동 실행한다
 
 ## 코드 규칙
 
@@ -64,7 +64,7 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
    - 머지 커밋 제목은 `[타입] 핵심 변경 요약 (#PR번호)` 형식으로 한다 (레포 기본 설정 `PR_TITLE` + `BLANK`와 동일)
    - 머지 커밋 본문은 기본으로 비운다 (PR 본문·체크리스트·CodeRabbit 주석을 복사하지 않음). 변경 축이 여러 개라 부연이 필요할 때만 핵심 1~3줄을 개조식으로 적는다
    - CLI 머지: `gh pr merge <PR번호> --merge --subject "<PR 제목> (#<PR번호>)" --body ""`
-   - `main`에 push되면 배포가 도는 레포가 있다(레포 정보 참고). 그 레포는 머지가 곧 배포다
+   - 머지해도 배포는 돌지 않는다. 자동 배포는 꺼 뒀고, 배포할 때는 Actions에서 `deploy`를 `main`으로 수동 실행한다(레포 정보 참고)
 8. **정리.** 머지 후 연결한 이슈가 닫혔는지 확인한다. `main`으로 옮겨 pull한다. 원격, 로컬 브랜치 삭제는 물어보고 한다
 
 본문은 임시 파일에 쓰고 `--body-file`로 넘긴다.
