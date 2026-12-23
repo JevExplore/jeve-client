@@ -6,7 +6,7 @@ import { cn } from '@/common/utils/cn'
 import type { CardKind } from '../../../constants'
 import type { CanvasEdge, CanvasNode } from '../../../utils/looks'
 import KindMark from '../../shared/KindMark'
-import CollapseChip from '../CollapseChip'
+import NodeActions, { type NodeActionHandlers } from '../NodeActions'
 import type { Insets } from '../viewport'
 import ZoomControls from '../ZoomControls'
 import { LAYERS, layerOf, type LayerId } from './layered-layout'
@@ -42,9 +42,8 @@ interface LayeredGraphCanvasProps {
   /** 입장 애니메이션을 재생해도 되는지 (같은 결과에서 한 번만) — 없으면 장면을 열 때마다 */
   claimIntro?: () => boolean
   renderTooltip: (id: string) => ReactNode
-  /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
-  collapseNodeId?: string | null
-  onCollapse?: () => void
+  /** 고른 노드 아래 중앙에 붙일 버튼 (없으면 안 띄움) */
+  nodeActions?: NodeActionHandlers | null
   'aria-label': string
 }
 
@@ -74,14 +73,13 @@ export default function LayeredGraphCanvas({
   onNodesMovedChange,
   claimIntro,
   renderTooltip,
-  collapseNodeId = null,
-  onCollapse,
+  nodeActions = null,
   'aria-label': ariaLabel,
 }: LayeredGraphCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
-  const collapseRef = useRef<HTMLButtonElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
   // 최신 콜백을 ref로 감싸 LayerNodeChip memo가 호버 · 선택마다 깨지지 않게 유지
   const callbacksRef = useRef({ onNodeTap, onHover, onUnhover })
   useLayoutEffect(() => {
@@ -196,16 +194,14 @@ export default function LayeredGraphCanvas({
     scene?.attachTooltip(tooltip ? tooltipRef.current : null, tooltip ? tooltipAnchor : null)
   }, [scene, tooltip, tooltipAnchor])
 
-  // 펼친 노드가 집중 보기 밖 층(흐려진 카드)에 있으면 접기 버튼도 숨김 (다른 층 한가운데 떠 있지 않게)
-  const collapseNode = collapseNodeId ? nodes.find((node) => node.id === collapseNodeId) : undefined
-  const collapseMuted =
-    focusedLayer !== null &&
-    collapseNode !== undefined &&
-    layerOf(collapseNode.kind) !== focusedLayer
-  const showCollapse = Boolean(collapseNodeId && onCollapse && !collapseMuted)
+  // 고른 노드가 집중 보기 밖 층(흐려진 카드)에 있으면 버튼도 숨김 (다른 층 한가운데 떠 있지 않게)
+  const anchorNode = anchorId ? nodes.find((node) => node.id === anchorId) : undefined
+  const anchorMuted =
+    focusedLayer !== null && anchorNode !== undefined && layerOf(anchorNode.kind) !== focusedLayer
+  const showActions = Boolean(anchorId && nodeActions && !anchorMuted)
   useLayoutEffect(() => {
-    scene?.attachCollapse(showCollapse ? collapseRef.current : null, collapseNodeId)
-  }, [scene, showCollapse, collapseNodeId])
+    scene?.attachActions(showActions ? actionsRef.current : null, anchorId)
+  }, [scene, showActions, anchorId])
 
   // 고르거나 올린 노드가 있으면 그 이웃 사람 이름도 보임 (평소엔 다른 참여자는 점만)
   const focusing = Boolean(anchorId ?? hoveredId)
@@ -262,10 +258,10 @@ export default function LayeredGraphCanvas({
           )
         })}
 
-        {showCollapse && onCollapse && (
-          <CollapseChip
-            ref={collapseRef}
-            onCollapse={onCollapse}
+        {showActions && nodeActions && (
+          <NodeActions
+            ref={actionsRef}
+            {...nodeActions}
             style={{ visibility: 'hidden' }}
             className="absolute top-0 left-0 z-[3500]"
           />

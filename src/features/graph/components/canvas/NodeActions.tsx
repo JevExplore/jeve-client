@@ -1,0 +1,72 @@
+import type { CSSProperties, Ref } from 'react'
+
+import { Icon, type IconName } from '@/common/components'
+import { cn } from '@/common/utils/cn'
+
+/** 고른 노드 아래에 띄울 버튼. 둘 다 없으면 아무것도 안 띄움 */
+export interface NodeActionHandlers {
+  /** 고른 노드가 사람이면 상세 모달 열기 */
+  onOpenDetail?: () => void
+  /** 그 노드에서 펼친 이웃(그 아래로 더 펼친 것까지) 접기 */
+  onCollapse?: () => void
+}
+
+interface NodeActionsProps extends NodeActionHandlers {
+  ref?: Ref<HTMLDivElement>
+  style?: CSSProperties
+  className?: string
+}
+
+/** 고른 노드 아래 중앙에 붙는 버튼 줄 — 상세보기 · 접기 */
+export default function NodeActions({
+  ref,
+  onOpenDetail,
+  onCollapse,
+  style,
+  className,
+}: NodeActionsProps) {
+  return (
+    <div ref={ref} style={style} className={cn('flex items-center gap-1.5', className)}>
+      {onOpenDetail && (
+        <ActionChip icon="user" label="상세보기" title="이 사람 상세 보기" onClick={onOpenDetail} />
+      )}
+      {onCollapse && (
+        <ActionChip
+          icon="minus"
+          label="접기"
+          title="이 노드에서 펼친 것 접기"
+          onClick={onCollapse}
+        />
+      )}
+    </div>
+  )
+}
+
+function ActionChip({
+  icon,
+  label,
+  title,
+  onClick,
+}: {
+  icon: IconName
+  label: string
+  title: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      // 누를 때 그래프가 빈 곳 누르기 · 끌기로 받지 않게
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClick()
+      }}
+      title={title}
+      className="pointer-events-auto flex h-6 cursor-pointer items-center gap-0.5 rounded-full border border-subtle bg-surface pr-2 pl-1.5 text-caption-strong whitespace-nowrap text-secondary shadow-float transition-colors select-none hover:border-strong hover:text-primary"
+    >
+      <Icon name={icon} size={12} />
+      {label}
+    </button>
+  )
+}

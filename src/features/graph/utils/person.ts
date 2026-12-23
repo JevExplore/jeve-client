@@ -1,4 +1,19 @@
-import type { Person } from '../types'
+import type { GraphNode, Person } from '../types'
+
+/** 그래프 노드의 사람 — 결과 인물 목록에 없는 사람(펼쳐서 찾은 사람 등)을 목록 · 말풍선에 보일 때 */
+export const personFromNode = (
+  node: Extract<GraphNode, { kind: 'person' }>,
+  roles: string[] = [],
+): Person => ({
+  id: node.id,
+  name: node.name,
+  years: node.attrs.careerYears,
+  roles,
+  phases: '',
+  skills: node.attrs.topSkills.map((skill) => skill.name),
+  projectCount: node.attrs.projectCount,
+  colleagueCount: node.attrs.colleagueCount,
+})
 
 /** 시니어 (전문가) */
 const levelLabel = (person: Person) => {

@@ -4,6 +4,7 @@ import type { GraphLayout } from '@/common/stores/layout-store'
 
 import type { Person } from '../../types'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
+import { personFromNode } from '../../utils/person'
 import GraphCanvas from './GraphCanvas'
 import PersonTooltip from './PersonTooltip'
 import type { GraphChrome } from '../panel/GraphPanel'
@@ -53,12 +54,12 @@ interface ResultGraphCanvasProps {
   onLayerFocusChange?: (focused: boolean) => void
   /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
   onNodesMovedChange?: (moved: boolean) => void
-  /** 결과 인물 (말풍선 내용 · 상세를 열 수 있는 사람) */
+  /** 결과 인물 (말풍선 내용). 목록에 없는 사람은 그래프 노드 정보로 보임 */
   people: Person[]
   /** 필터로 숨긴 사람을 뺀 결과 인물 수 (머리 배지와 같은 값, 그래프 설명 문구에 씀) */
   shownCount: number
   businessName: string
-  /** 고른 결과 인물을 한 번 더 누름 — 상세 모달 */
+  /** 고른 사람의 상세보기 버튼, 또는 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
   /** GraphPanel이 잰 위아래 가리는 자리 px. 있으면 그 사이에서 같은 틈을 두고 맞춤 */
   chrome?: GraphChrome | null
@@ -99,12 +100,18 @@ export default function ResultGraphCanvas({
   const [tapped, setTapped] = useState<{ id: string; expandMode: boolean } | null>(null)
   // 다른 곳(카드 · 질의 목록 · 빈 곳 · 처음으로)에서 고른 것이 바뀌면 잊음 — 그리는 중에 맞춤 (effect 없이)
   if (tapped !== null && tapped.id !== explorer.selectedId) setTapped(null)
-  /** 같은 펼치기 모드로 그래프에서 눌러 고른 결과 인물이면 다음 누르기는 상세 */
+  /** 그려진 사람 카드 (펼쳐서 찾은 사람 포함). '+N' 묶음 카드는 한 사람이 아니라 뺌 */
+  const personNode = (id: string | null) => {
+    const node = explorer.nodes.find((n) => n.id === id)
+    return node?.kind === 'person' && !node.cluster ? node : undefined
+  }
+  const selectedPerson = personNode(explorer.selectedId)
+  /** 같은 펼치기 모드로 그래프에서 눌러 고른 사람이면 다음 누르기는 상세 */
   const opensDetail = (id: string) =>
     tapped?.id === id &&
     tapped.expandMode === expandMode &&
     id === explorer.selectedId &&
-    people.some((p) => p.id === id)
+    selectedPerson !== undefined
 
   const wrapperRef = useRef<HTMLDivElement>(null)
   // 2.5D 입장은 이 검색 결과에서 한 번만 — 2.5D ↔ 자유 · 줄 배치를 오가며 장면이 새로 생겨도 다시 기다리지 않게
@@ -147,7 +154,7 @@ export default function ResultGraphCanvas({
     tooltipAnchorId: explorer.hoveredNodeId,
     onHover: hover.hover,
     onUnhover: hover.unhover,
-    // 펼치기 모드가 꺼져 있으면 선택만, 켜져 있으면 연결 펼침 (고른 결과 인물을 다시 누르면 상세 모달)
+    // 펼치기 모드가 꺼져 있으면 선택만, 켜져 있으면 연결 펼침 (고른 사람을 다시 누르면 상세 모달)
     onNodeTap: (id: string) => {
       if (opensDetail(id)) {
         onOpenDetail(id)
@@ -157,20 +164,28 @@ export default function ResultGraphCanvas({
       }
     },
     onBackgroundTap: () => explorer.select(null),
-    // 고른 노드에서 펼친 것이 화면에 있으면 아래 중앙에 '− 접기' 버튼 표시
-    collapseNodeId: explorer.canCollapse ? explorer.selectedId : null,
-    onCollapse: () => {
-      setTapped(null)
-      explorer.collapse()
-    },
+    // 고른 노드 아래 중앙 버튼 — 사람이면 '상세보기', 그 노드에서 펼친 것이 화면에 있으면 '접기'
+    nodeActions:
+      selectedPerson || explorer.canCollapse
+        ? {
+            onOpenDetail: selectedPerson && (() => onOpenDetail(selectedPerson.id)),
+            onCollapse: explorer.canCollapse
+              ? () => {
+                  setTapped(null)
+                  explorer.collapse()
+                }
+              : undefined,
+          }
+        : null,
     insets,
     fitKey: explorer.fitKey,
     tidyKey,
     resetKey: explorer.resetKey,
     onNodesMovedChange,
-    'aria-label': `결과 인물 ${shownCount}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요.`,
+    'aria-label': `결과 인물 ${shownCount}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요. 사람을 고르면 상세보기 버튼이 나와요.`,
     renderTooltip: (id: string) => {
-      const person = people.find((p) => p.id === id)
+      const node = personNode(id)
+      const person = people.find((p) => p.id === id) ?? (node && personFromNode(node))
       return (
         person && (
           <PersonTooltip

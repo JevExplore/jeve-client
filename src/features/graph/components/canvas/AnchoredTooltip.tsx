@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 
-import CollapseChip from './CollapseChip'
 import type { GraphController } from './graph-controller'
+import NodeActions, { type NodeActionHandlers } from './NodeActions'
 
 interface AnchoredTooltipProps {
   controller: GraphController
@@ -30,22 +30,21 @@ export default function AnchoredTooltip({ controller, nodeId, children }: Anchor
   )
 }
 
-/** 고른 노드 바로 아래 중앙에 붙어 다니는 접기 버튼 (호버로 카드가 가로로 넓어져도 겹치지 않음) */
-export function AnchoredCollapse({
+/** 고른 노드 바로 아래 중앙에 붙어 다니는 버튼 (상세보기 · 접기) (호버로 카드가 가로로 넓어져도 겹치지 않음) */
+export function AnchoredActions({
   controller,
   nodeId,
-  onCollapse,
-}: {
+  ...actions
+}: NodeActionHandlers & {
   controller: GraphController
   nodeId: string
-  onCollapse: () => void
 }) {
   useSyncExternalStore(controller.subscribe, controller.getVersion)
   const anchor = controller.anchorOf(nodeId)
   if (!anchor) return null
   return (
-    <CollapseChip
-      onCollapse={onCollapse}
+    <NodeActions
+      {...actions}
       style={{ left: anchor.x, top: anchor.bottom + 8 }}
       className="absolute z-10 -translate-x-1/2"
     />
