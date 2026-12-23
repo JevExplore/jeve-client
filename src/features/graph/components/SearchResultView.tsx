@@ -37,8 +37,8 @@ import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/Resu
 
 /** 한 질문 단계를 보던 모습 — 다른 단계에 갔다 와도 펼친 그래프 · 필터가 그대로 있게 보관 */
 export interface GraphView {
-  /** 보던 결과의 세션. 기간을 직접 골라 다시 연 결과면 원래 단계와 다름 */
-  sessionId: string
+  /** 기간을 직접 골라 서버가 다시 만든 결과를 보던 것인지. 세션 id는 기록을 다시 열 때마다 바뀌어서 비교에 못 씀 */
+  reopened: boolean
   explorer: ExplorerState
   filter: GraphFilter
 }
@@ -151,12 +151,18 @@ export default function SearchResultView(props: SearchResultViewProps) {
     server: period.mode === 'server',
   }
 
+  const reopened = period.shown !== result
+  // 고른 기간 결과를 다시 받는 동안 잠깐 보이는 처음 그래프로 보관해 둔 모습을 덮지 않게
+  const restoring = savedView !== undefined && savedView.reopened !== reopened && period.loading
+
   return (
     <SearchResultBody
       key={period.shown.sessionId}
       {...props}
       result={period.shown}
-      savedView={savedView?.sessionId === period.shown.sessionId ? savedView : undefined}
+      reopened={reopened}
+      savedView={savedView?.reopened === reopened ? savedView : undefined}
+      onViewChange={restoring ? undefined : props.onViewChange}
       filters={{
         ...filters,
         setFilter: (update) => {
@@ -175,6 +181,7 @@ interface SearchResultBodyProps extends SearchResultViewProps {
   filters: ReturnType<typeof useResultFilters>
   periodRule?: PeriodRule
   periodStatus: PeriodStatus
+  reopened: boolean
 }
 
 /**
@@ -194,6 +201,7 @@ function SearchResultBody({
   filters,
   periodRule,
   periodStatus,
+  reopened,
   savedView,
   onViewChange,
 }: SearchResultBodyProps) {
@@ -235,8 +243,8 @@ function SearchResultBody({
   )
   const { state: explorerState } = explorer
   useEffect(() => {
-    onViewChange?.({ sessionId: result.sessionId, explorer: explorerState, filter })
-  }, [onViewChange, result.sessionId, explorerState, filter])
+    onViewChange?.({ reopened, explorer: explorerState, filter })
+  }, [onViewChange, reopened, explorerState, filter])
   // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result

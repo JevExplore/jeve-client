@@ -32,7 +32,7 @@ function hasGraphTurn(turn: SearchTurn) {
 }
 
 /**
- * 단계(응답 sessionId)별로 보던 그래프. 이전 질문으로 돌아가도 펼친 것이 그대로 있게 이 기록을 보는 동안만 들고 있음
+ * 질문 단계별로 보던 그래프. 이전 질문으로 돌아가도 펼친 것이 그대로 있게 이 기록을 보는 동안만 들고 있음
  * 저장된 단계를 다시 열면 LiveSearchResultView가 새로 만들어져서 그 위인 페이지에 둠. 화면을 다시 그릴 값이 아니라 Map 그대로
  */
 const GraphViewsContext = createContext<Map<string, GraphView>>(new Map())
@@ -50,16 +50,16 @@ function GraphTurn({
   onPeriodChange,
 }: GraphTurnProps) {
   const views = use(GraphViewsContext)
-  const { sessionId } = turn.response
-  const saveView = useCallback(
-    (view: GraphView) => void views.set(sessionId, view),
-    [views, sessionId],
-  )
+  // 서버는 기록을 다시 열 때마다 새 sessionId를 줘서, 기록이 있으면 기록 · 단계로 구분
+  const turnKey = periodSource
+    ? `${periodSource.historyId}:${periodSource.step}`
+    : turn.response.sessionId
+  const saveView = useCallback((view: GraphView) => void views.set(turnKey, view), [views, turnKey])
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
   return (
     <SearchResultView
-      savedView={views.get(sessionId)}
+      savedView={views.get(turnKey)}
       onViewChange={saveView}
       question={turn.question}
       askedAt={turn.askedAt}

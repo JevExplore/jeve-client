@@ -272,6 +272,22 @@ describe('SearchResultView 뒤로 가기', () => {
     await again.unmount()
   })
 
+  it('기록을 다시 열어 세션 id가 바뀌어도 보던 그래프를 이어 본다', async () => {
+    let saved: GraphView | undefined
+    const onViewChange = (view: GraphView) => {
+      saved = view
+    }
+    await (await mount({ onViewChange })).unmount()
+    const left = { ...saved!, explorer: { ...saved!.explorer, selectedId: 'V0002' } }
+    const view = await mount({
+      onViewChange,
+      savedView: left,
+      result: { ...sampleResult, sessionId: 'session-2' },
+    })
+    expect(saved!.explorer.selectedId).toBe('V0002')
+    await view.unmount()
+  })
+
   it('다른 결과(직접 고른 기간)를 보던 모습은 처음 그래프에 섞지 않는다', async () => {
     let saved: GraphView | undefined
     const onViewChange = (view: GraphView) => {
@@ -280,11 +296,11 @@ describe('SearchResultView 뒤로 가기', () => {
     await (await mount({ onViewChange })).unmount()
     const other = {
       ...saved!,
-      sessionId: 'session-period',
+      reopened: true,
       explorer: { ...saved!.explorer, selectedId: 'V0002' },
     }
     const view = await mount({ onViewChange, savedView: other })
-    expect(saved!.sessionId).toBe('session-1')
+    expect(saved!.reopened).toBe(false)
     expect(saved!.explorer.selectedId).toBeNull()
     await view.unmount()
   })
