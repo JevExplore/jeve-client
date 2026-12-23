@@ -39,9 +39,20 @@ import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/Resu
 export interface GraphView {
   /** 기간을 직접 골라 서버가 다시 만든 결과를 보던 것인지. 세션 id는 기록을 다시 열 때마다 바뀌어서 비교에 못 씀 */
   reopened: boolean
+  /** 보던 질문. 다른 탭에서 이어 물으면 같은 단계 번호가 다른 질문일 수 있음 */
+  question: string
+  /** 보던 결과 그래프 (resultKeyOf). 다시 받은 결과가 달라졌으면 옛 그래프를 이어 보지 않음 */
+  resultKey: string
   explorer: ExplorerState
   filter: GraphFilter
 }
+
+/** 결과 그래프가 같은지 비교하는 값 — 노드 · 선 id를 순서와 상관없이 이음 */
+const resultKeyOf = ({ graph }: SearchResult) =>
+  [...graph.nodes, ...graph.edges]
+    .map(({ id }) => id)
+    .sort()
+    .join('|')
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -109,7 +120,9 @@ export interface PeriodStatus {
 export default function SearchResultView(props: SearchResultViewProps) {
   const { result, periodSource, onSessionChange, initialPeriod, onPeriodChange } = props
   // 이어 볼 모습은 처음 들어올 때 한 번만 씀. 그 뒤에 필터를 바꿔 결과가 바뀌면 새 그래프로 시작
-  const [savedView, setSavedView] = useState(props.savedView)
+  const [savedView, setSavedView] = useState(() =>
+    props.savedView?.question === props.question ? props.savedView : undefined,
+  )
   const filters = useResultFilters(
     result.condition.period,
     periodModeOf(result),
@@ -154,6 +167,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
   }
 
   const reopened = period.shown !== result
+  const resultKey = useMemo(() => resultKeyOf(period.shown), [period.shown])
   // 고른 기간 결과를 다시 받는 동안 잠깐 보이는 처음 그래프로 보관해 둔 모습을 덮지 않게
   const restoring = savedView !== undefined && savedView.reopened !== reopened && period.loading
 
@@ -163,7 +177,12 @@ export default function SearchResultView(props: SearchResultViewProps) {
       {...props}
       result={period.shown}
       reopened={reopened}
-      savedView={savedView?.reopened === reopened ? savedView : undefined}
+      resultKey={resultKey}
+      savedView={
+        savedView?.reopened === reopened && savedView.resultKey === resultKey
+          ? savedView
+          : undefined
+      }
       onViewChange={restoring ? undefined : props.onViewChange}
       filters={{
         ...filters,
@@ -184,6 +203,7 @@ interface SearchResultBodyProps extends SearchResultViewProps {
   periodRule?: PeriodRule
   periodStatus: PeriodStatus
   reopened: boolean
+  resultKey: string
 }
 
 /**
@@ -204,6 +224,7 @@ function SearchResultBody({
   periodRule,
   periodStatus,
   reopened,
+  resultKey,
   savedView,
   onViewChange,
   focusTitle = false,
@@ -246,8 +267,8 @@ function SearchResultBody({
   )
   const { state: explorerState } = explorer
   useEffect(() => {
-    onViewChange?.({ reopened, explorer: explorerState, filter })
-  }, [onViewChange, reopened, explorerState, filter])
+    onViewChange?.({ reopened, question, resultKey, explorer: explorerState, filter })
+  }, [onViewChange, reopened, question, resultKey, explorerState, filter])
   // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result

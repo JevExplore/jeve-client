@@ -288,6 +288,33 @@ describe('SearchResultView 뒤로 가기', () => {
     await view.unmount()
   })
 
+  it('같은 단계여도 결과나 질문이 달라졌으면 옛 그래프를 이어 보지 않는다', async () => {
+    let saved: GraphView | undefined
+    const onViewChange = (view: GraphView) => {
+      saved = view
+    }
+    await (await mount({ onViewChange })).unmount()
+    const left: GraphView = {
+      ...saved!,
+      explorer: { ...saved!.explorer, selectedId: 'V0002' },
+      filter: { ...saved!.filter, off: { ...saved!.filter.off, role: ['PM'] } },
+    }
+
+    // 다시 받은 결과가 달라짐: 그래프는 새로, 끈 필터는 그대로
+    const { nodes, edges } = sampleResult.graph
+    const smaller = { ...sampleResult, graph: { nodes: nodes.slice(0, -1), edges } }
+    const changed = await mount({ onViewChange, savedView: left, result: smaller })
+    expect(saved!.explorer.selectedId).toBeNull()
+    expect(saved!.filter.off.role).toEqual(['PM'])
+    await changed.unmount()
+
+    // 다른 질문: 필터도 이어 쓰지 않음
+    const other = await mount({ onViewChange, savedView: left, question: '다른 탭 질문' })
+    expect(saved!.explorer.selectedId).toBeNull()
+    expect(saved!.filter.off.role).toEqual([])
+    await other.unmount()
+  })
+
   it('단계를 옮겨 포커스가 사라졌을 때만 제목으로 옮긴다', async () => {
     const first = await mount({})
     expect(document.activeElement).toBe(document.body)
