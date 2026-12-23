@@ -17,7 +17,7 @@ export default function GraphBackButton({
   onBack,
   className,
 }: GraphBackButtonProps) {
-  const label = toPreviousTurn ? '이전 질문 결과로' : '뒤로'
+  const label = toPreviousTurn ? '뒤로 (이전 질문 결과로)' : '뒤로'
   return (
     <button
       type="button"

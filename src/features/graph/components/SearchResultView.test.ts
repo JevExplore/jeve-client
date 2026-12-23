@@ -217,7 +217,7 @@ describe('SearchResultView 뒤로 가기', () => {
     const onPick = vi.fn()
     const turnHistory = { entries: [entry('Java 개발자'), entry('그중 PM')], current: 1, onPick }
     const view = await mount({ turnHistory })
-    expect(view.backButton().getAttribute('aria-label')).toBe('이전 질문 결과로')
+    expect(view.backButton().getAttribute('aria-label')).toBe('뒤로 (이전 질문 결과로)')
     await act(() => view.backButton().click())
     expect(onPick).toHaveBeenCalledExactlyOnceWith(0)
     await view.unmount()
@@ -286,6 +286,15 @@ describe('SearchResultView 뒤로 가기', () => {
     })
     expect(saved!.explorer.selectedId).toBe('V0002')
     await view.unmount()
+  })
+
+  it('단계를 옮겨 포커스가 사라졌을 때만 제목으로 옮긴다', async () => {
+    const first = await mount({})
+    expect(document.activeElement).toBe(document.body)
+    await first.unmount()
+    const moved = await mount({ focusTitle: true })
+    expect(document.activeElement?.tagName).toBe('H1')
+    await moved.unmount()
   })
 
   it('다른 결과(직접 고른 기간)를 보던 모습은 처음 그래프에 섞지 않는다', async () => {

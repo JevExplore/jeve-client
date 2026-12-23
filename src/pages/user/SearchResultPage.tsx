@@ -35,7 +35,13 @@ function hasGraphTurn(turn: SearchTurn) {
  * 질문 단계별로 보던 그래프. 이전 질문으로 돌아가도 펼친 것이 그대로 있게 이 기록을 보는 동안만 들고 있음
  * 저장된 단계를 다시 열면 LiveSearchResultView가 새로 만들어져서 그 위인 페이지에 둠. 화면을 다시 그릴 값이 아니라 Map 그대로
  */
-const GraphViewsContext = createContext<Map<string, GraphView>>(new Map())
+interface GraphViews {
+  byTurn: Map<string, GraphView>
+  /** 이 기록에서 질문 단계를 옮긴 적이 있는지 (단계를 옮기면 화면이 새로 만들어져 포커스가 사라짐) */
+  moved: Set<'turn'>
+}
+const newGraphViews = (): GraphViews => ({ byTurn: new Map(), moved: new Set() })
+const GraphViewsContext = createContext<GraphViews>(newGraphViews())
 
 /** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
 function GraphTurn({
@@ -54,12 +60,15 @@ function GraphTurn({
   const turnKey = periodSource
     ? `${periodSource.historyId}:${periodSource.step}`
     : turn.response.sessionId
-  const saveView = useCallback((view: GraphView) => void views.set(turnKey, view), [views, turnKey])
+  const saveView = useCallback(
+    (view: GraphView) => void views.byTurn.set(turnKey, view),
+    [views, turnKey],
+  )
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
   return (
     <SearchResultView
-      savedView={views.get(turnKey)}
+      savedView={views.byTurn.get(turnKey)}
       onViewChange={saveView}
       question={turn.question}
       askedAt={turn.askedAt}
@@ -67,7 +76,14 @@ function GraphTurn({
       onAsk={onAsk}
       asking={asking}
       askDisabledHint={askDisabledHint}
-      turnHistory={turnHistory}
+      turnHistory={{
+        ...turnHistory,
+        onPick: (index) => {
+          views.moved.add('turn')
+          turnHistory.onPick(index)
+        },
+      }}
+      focusTitle={views.moved.has('turn')}
       periodSource={periodSource}
       onSessionChange={onSessionChange}
       initialPeriod={initialPeriod}
@@ -79,7 +95,7 @@ function GraphTurn({
 
 function SearchResultContent() {
   const { questionId } = useParams()
-  const [graphViews] = useState(() => new Map<string, GraphView>())
+  const [graphViews] = useState(newGraphViews)
   const [requestedStep, setRequestedStep] = useState<number>()
   const [minimumLatestStep, setMinimumLatestStep] = useState<number>()
   const [latestSource, setLatestSource] = useState<

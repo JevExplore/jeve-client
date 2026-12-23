@@ -86,6 +86,8 @@ interface SearchResultViewProps {
   savedView?: GraphView
   /** 보는 모습이 바뀔 때 */
   onViewChange?: (view: GraphView) => void
+  /** 이전 단계로 옮기면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
+  focusTitle?: boolean
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -204,6 +206,7 @@ function SearchResultBody({
   reopened,
   savedView,
   onViewChange,
+  focusTitle = false,
 }: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -443,6 +446,7 @@ function SearchResultBody({
               count={shownPeople.length}
               criteria={criteria}
               scope={scope || undefined}
+              takeFocus={focusTitle}
             />
           }
           panelButtons={
