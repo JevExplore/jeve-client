@@ -2,9 +2,10 @@ import type { FlatGraphLayout } from '@/common/stores/layout-store'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
-import AnchoredTooltip, { AnchoredCollapse } from './AnchoredTooltip'
+import AnchoredTooltip, { AnchoredActions } from './AnchoredTooltip'
 import { GraphController, type ColumnHead, type Insets } from './graph-controller'
 import NodeCard from './cards/NodeCard'
+import type { NodeActionHandlers } from './NodeActions'
 import ZoomControls from './ZoomControls'
 
 /**
@@ -40,9 +41,8 @@ interface GraphCanvasProps {
   onNodesMovedChange?: (moved: boolean) => void
   /** 말풍선 내용 (없으면 띄우지 않음) */
   renderTooltip: (id: string) => ReactNode
-  /** 아래 중앙에 접기 버튼을 붙일 노드 (펼쳐 둔 것이 화면에 있을 때만) */
-  collapseNodeId?: string | null
-  onCollapse?: () => void
+  /** 고른 노드 아래 중앙에 붙일 버튼 (없으면 안 띄움) */
+  nodeActions?: NodeActionHandlers | null
   /** 화면 읽기 도구용 그래프 요약 */
   'aria-label': string
 }
@@ -70,8 +70,7 @@ export default function GraphCanvas({
   resetKey = 0,
   onNodesMovedChange,
   renderTooltip,
-  collapseNodeId = null,
-  onCollapse,
+  nodeActions = null,
   'aria-label': ariaLabel,
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -214,8 +213,8 @@ export default function GraphCanvas({
         </div>
       </div>
 
-      {controller && collapseNodeId && onCollapse && (
-        <AnchoredCollapse controller={controller} nodeId={collapseNodeId} onCollapse={onCollapse} />
+      {controller && anchorId && nodeActions && (
+        <AnchoredActions controller={controller} nodeId={anchorId} {...nodeActions} />
       )}
 
       {controller && anchorNodeId && tooltip && (

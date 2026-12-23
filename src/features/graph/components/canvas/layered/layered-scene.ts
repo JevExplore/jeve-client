@@ -361,7 +361,7 @@ export class LayeredScene {
   private swallowClick = false
   private readonly raycaster = new THREE.Raycaster()
   private tooltip: { el: HTMLElement; id: string } | null = null
-  private collapse: { el: HTMLElement; id: string } | null = null
+  private actions: { el: HTMLElement; id: string } | null = null
   /** overlay에 마지막으로 적용한 글자 보정 배율 — 값이 바뀔 때만 CSS 변수를 갱신해 매 프레임 텍스트 리플로우 방지 */
   private lastTextScale = ''
   /** 매 프레임 querySelectorAll · offsetWidth/Height 측정과 Map 생성을 피하기 위한 캐시 */
@@ -381,7 +381,7 @@ export class LayeredScene {
   private layerById = new Map<string, LayerId>()
   private hoveredCardWidth = 0
   private hoveredCardId: string | null = null
-  private collapseCardHeight = 0
+  private actionsCardHeight = 0
   private tooltipCardHeight = 0
   private readonly tmpV = new THREE.Vector3()
   private readonly tmpViewPos = new THREE.Vector3()
@@ -705,10 +705,10 @@ export class LayeredScene {
     this.measureAnchorHeights()
   }
 
-  /** 접기 버튼 · 말풍선을 붙인 카드 높이 (밀집 층은 확대하면 글자와 함께 카드도 커져서 글자 배율이 바뀔 때도 다시 잼) */
+  /** 고른 노드 버튼 · 말풍선을 붙인 카드 높이 (밀집 층은 확대하면 글자와 함께 카드도 커져서 글자 배율이 바뀔 때도 다시 잼) */
   private measureAnchorHeights() {
-    this.collapseCardHeight = this.collapse
-      ? (this.nodeElById.get(this.collapse.id)?.offsetHeight ?? 0)
+    this.actionsCardHeight = this.actions
+      ? (this.nodeElById.get(this.actions.id)?.offsetHeight ?? 0)
       : 0
     this.tooltipCardHeight = this.tooltip
       ? (this.nodeElById.get(this.tooltip.id)?.offsetHeight ?? 0)
@@ -1094,9 +1094,9 @@ export class LayeredScene {
     this.invalidate()
   }
 
-  /** 접기 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 아래 중앙으로 옮김 */
-  attachCollapse(el: HTMLElement | null, id: string | null) {
-    this.collapse = el && id ? { el, id } : null
+  /** 고른 노드 버튼을 붙일 노드 (없으면 숨김) — 매 그림마다 그 카드 아래 중앙으로 옮김 */
+  attachActions(el: HTMLElement | null, id: string | null) {
+    this.actions = el && id ? { el, id } : null
     this.domDirty = true
     this.invalidate()
   }
@@ -1279,7 +1279,7 @@ export class LayeredScene {
   private onOverlayClick = (event: MouseEvent) => {
     if (!this.swallowClick) return
     this.swallowClick = false
-    // 접기 버튼 등 카드 바깥 버튼 클릭은 드래그 잔여 플래그로 삼키지 않음
+    // 고른 노드 버튼 등 카드 바깥 버튼 클릭은 드래그 잔여 플래그로 삼키지 않음
     if ((event.target as HTMLElement).closest(`[${LAYER_NODE_ATTR}]`)) {
       event.stopPropagation()
     }
@@ -1538,8 +1538,8 @@ export class LayeredScene {
       this.measureAnchorHeights()
     }
 
-    // 접기 버튼을 붙인 카드가 호버로 넓어져 화면 안쪽으로 밀려 그려지면 버튼도 그 가운데로
-    let collapseX: number | null = null
+    // 고른 노드 버튼을 붙인 카드가 호버로 넓어져 화면 안쪽으로 밀려 그려지면 버튼도 그 가운데로
+    let actionsX: number | null = null
     // 카드는 제자리에만 둠 (겹쳐도 비켜 놓지 않음 — 선 끝과 카드가 어긋나지 않게, 돌려서 풀어 보게)
     const stacking: {
       entry: LayeredScene['nodeElCache'][number]
@@ -1570,7 +1570,7 @@ export class LayeredScene {
         isHovered && w > halfW * 2 + 24
           ? THREE.MathUtils.clamp(s.x, halfW + 12, w - halfW - 12)
           : s.x
-      if (this.collapse && entry.id === this.collapse.id) collapseX = drawX
+      if (this.actions && entry.id === this.actions.id) actionsX = drawX
       if (entry.lastVisible !== true) {
         entry.lastVisible = true
         entry.el.style.visibility = 'visible'
@@ -1678,25 +1678,25 @@ export class LayeredScene {
       item.el.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-100%, -50%)`
     }
 
-    if (this.collapse) {
-      const p = this.current.get(this.collapse.id)
+    if (this.actions) {
+      const p = this.current.get(this.actions.id)
       // 붙은 카드가 아직 안 보이면(입장 중) 같이 숨김
-      if (p && this.nodeElById.get(this.collapse.id)?.style.visibility === 'visible') {
+      if (p && this.nodeElById.get(this.actions.id)?.style.visibility === 'visible') {
         const s = project(p)
         const scale = this.chipScale(
           s.depth,
           s.cameraDepth,
-          this.denseById.get(this.collapse.id) ?? false,
-          this.collapse.id === this.hoveredCardId,
+          this.denseById.get(this.actions.id) ?? false,
+          this.actions.id === this.hoveredCardId,
         )
         // 호버 중이면 카드 안쪽 확대(CHIP_HOVER_SCALE)만큼 아래로 더 내려서 넓어진 카드와 겹치지 않게
-        const hoverScale = this.collapse.id === this.hoveredCardId ? CHIP_HOVER_SCALE : 1
-        const top = s.y + (this.collapseCardHeight * scale * hoverScale) / 2 + 8
-        const x = collapseX ?? s.x
-        this.collapse.el.style.visibility = s.behind ? 'hidden' : 'visible'
-        this.collapse.el.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translateX(-50%)`
+        const hoverScale = this.actions.id === this.hoveredCardId ? CHIP_HOVER_SCALE : 1
+        const top = s.y + (this.actionsCardHeight * scale * hoverScale) / 2 + 8
+        const x = actionsX ?? s.x
+        this.actions.el.style.visibility = s.behind ? 'hidden' : 'visible'
+        this.actions.el.style.transform = `translate3d(${x.toFixed(1)}px, ${top.toFixed(1)}px, 0) translateX(-50%)`
       } else {
-        this.collapse.el.style.visibility = 'hidden'
+        this.actions.el.style.visibility = 'hidden'
       }
     }
 

@@ -10,6 +10,7 @@ import { questionTextSchema } from '@/features/search'
 import { relationLabel, type CardKind } from '../constants'
 import type { GraphFilter, Person, SearchResult } from '../types'
 import { describeLastAction, queryNotice } from '../utils/explorer-status'
+import { personFromNode } from '../utils/person'
 import { createQueryGate } from '../utils/query-gate'
 import { collapsePeople, PERSON_CLUSTER_THRESHOLD, personClusterId } from '../utils/collapse-people'
 import { collapsePhases } from '../utils/collapse-phases'
@@ -324,16 +325,7 @@ export function useGraphExplorer(
       const roles = [...(rolesByPerson.get(candidate.id) ?? [])].filter(
         (role) => !offRoles.has(role),
       )
-      otherParticipants.push({
-        id: candidate.id,
-        name: candidate.name,
-        years: candidate.attrs.careerYears,
-        roles,
-        phases: '',
-        skills: candidate.attrs.topSkills.map((skill) => skill.name),
-        projectCount: candidate.attrs.projectCount,
-        colleagueCount: candidate.attrs.colleagueCount,
-      })
+      otherParticipants.push(personFromNode(candidate, roles))
     }
     otherParticipants.sort((a, b) => a.name.localeCompare(b.name, 'ko'))
 
