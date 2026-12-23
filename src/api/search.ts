@@ -104,8 +104,8 @@ export const searchReadySchema = z.object({
   periods: periodsSchema.nullish(),
   /** 기간 필터를 못 쓰는 이유 — no_history, asked_period, not_parameterized (모르는 값도 받음) */
   periodUnavailable: z.string().nullish(),
-  /** 배포 전 서버는 없음 */
-  conditions: z.array(removableConditionSchema).nullish(),
+  /** 배포 전 서버는 없음. 곁들이는 안내라 모양이 달라도 검색 결과는 보여 줌 */
+  conditions: z.array(removableConditionSchema).nullish().catch([]),
   /** 조건을 빼고 다시 검색한 응답에만. 질문 기록에 남은 말 ("Kafka 조건 빼기") */
   question: z.string().nullish(),
 })

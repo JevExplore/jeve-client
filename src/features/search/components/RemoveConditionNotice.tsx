@@ -32,10 +32,10 @@ export default function RemoveConditionNotice({
               type="button"
               disabled={disabled}
               onClick={() => onRemove(condition)}
-              className="flex max-w-full items-center gap-1.5 rounded-full border border-subtle bg-surface py-1 pr-3 pl-2.5 text-body-medium text-secondary transition-colors focus-visible:outline-2 focus-visible:outline-focus enabled:hover:border-strong enabled:hover:text-primary disabled:opacity-50"
+              className="flex max-w-full items-center gap-1.5 rounded-xl border border-subtle bg-surface py-1 pr-3 pl-2.5 text-left text-body-medium text-secondary transition-colors focus-visible:outline-2 focus-visible:outline-focus enabled:hover:border-strong enabled:hover:text-primary disabled:opacity-50"
             >
-              <Icon name="minus" size={14} />
-              <span className="truncate">{condition.label} 빼고 보기</span>
+              <Icon name="minus" size={14} className="shrink-0" />
+              <span className="min-w-0 break-words">{condition.label} 빼고 보기</span>
               <span className="shrink-0 text-label-strong text-primary">{condition.total}명</span>
             </button>
           </li>
