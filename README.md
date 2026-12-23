@@ -141,7 +141,7 @@ pnpm dev
 
 </div>
 
-PR마다 CI가 `format:check`, `lint`, `test`, `build`를 돌립니다. 배포는 이미지를 만들어 EKS에 2개 Pod로 올리는 방식입니다. 프로젝트 기간에는 `main`에 머지될 때마다 돌았고, 지금은 수동 실행만 남겨 뒀습니다.
+PR마다, 그리고 `main`에 머지된 뒤에 CI가 `format:check`, `lint`, `test`, `build`를 돌립니다. 배포는 이미지를 만들어 EKS에 2개 Pod로 올리는 방식입니다. 프로젝트 기간에는 `main`에 머지될 때마다 돌았고, 지금은 수동 실행만 남겨 뒀습니다.
 
 <div align="center">
 
