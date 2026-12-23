@@ -59,7 +59,7 @@ interface ExpansionRecord {
   edgeIds: string[]
 }
 
-interface ExplorerState {
+export interface ExplorerState {
   /** 지금까지 받아 온 노드 · 선 (펼치거나 질의로 받은 것 포함) */
   nodes: Map<string, GraphNode>
   edges: Map<string, GraphEdge>
