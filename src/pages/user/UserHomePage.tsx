@@ -21,9 +21,9 @@ function UserHomeContent() {
           <QuestionComposer onAsk={ask} pending={pending} onDraftChange={clearError} />
           {endState && (
             <SearchEndNotice
-              question={endState.question}
-              guide={endState.guide}
-              notFound={endState.notFound}
+              {...endState}
+              onExample={(example) => void ask(example)}
+              disabled={pending}
             />
           )}
           {errorMessage && (

@@ -101,6 +101,8 @@ export type SearchReadyResponse = z.infer<typeof searchReadySchema>
 
 export const searchEndSchema = z.object({
   status: z.literal('end'),
+  /** 검색하지 못한 사유 (not_found, no_data 등). 배포 전 서버는 없고, 모르는 값도 받음 */
+  reason: z.string().nullish(),
   guide: z.string().nullish(),
   notFound: z.array(notFoundItemSchema).nullish(),
 })

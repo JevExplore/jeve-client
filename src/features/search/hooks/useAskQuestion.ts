@@ -13,6 +13,7 @@ import { useSearchSessionStore } from '../stores/search-session-store'
 
 export interface SearchEndFeedback {
   question: string
+  reason?: string | null
   guide?: string | null
   notFound?: NotFoundItem[] | null
 }
@@ -119,6 +120,7 @@ export function useAskQuestion() {
         if (result.status === 'end') {
           setEndState({
             question: parsed.data,
+            reason: result.reason,
             guide: result.guide,
             notFound: result.notFound,
           })

@@ -402,9 +402,9 @@ function SearchResultContent() {
           )}
           {endState && (
             <SearchEndNotice
-              question={endState.question}
-              guide={endState.guide}
-              notFound={endState.notFound}
+              {...endState}
+              onExample={(example) => void ask(example)}
+              disabled={rerunPending}
             />
           )}
           {errorMessage && (
