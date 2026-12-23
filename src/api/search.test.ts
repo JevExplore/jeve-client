@@ -5,6 +5,7 @@ import type * as HistoriesApi from '@/api/histories'
 import {
   buildNotFoundSegments,
   searchApiResponseSchema,
+  searchReadySchema,
   visibleNotes,
   type SearchReadyResponse,
 } from '@/api/search'
@@ -60,6 +61,16 @@ describe('searchApiResponseSchema', () => {
       expect(parsed.notFound).toHaveLength(1)
       expect(parsed.notFound?.[0].spans).toEqual([{ start: 0, end: 4 }])
     }
+  })
+})
+
+describe('조건별 인원', () => {
+  it('conditions 모양이 달라도 검색 결과는 읽는다', () => {
+    const ready = { status: 'ready', sessionId: 's-1', shape: { type: 'find' }, total: 0, rows: [] }
+    const good = [{ key: '0.tech', label: 'Kafka', total: 3 }]
+    expect(searchReadySchema.parse({ ...ready, conditions: good }).conditions).toEqual(good)
+    expect(searchReadySchema.parse({ ...ready, conditions: [{ key: 1 }] }).conditions).toEqual([])
+    expect(searchReadySchema.parse(ready).conditions).toBeUndefined()
   })
 })
 

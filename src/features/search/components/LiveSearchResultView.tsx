@@ -13,9 +13,11 @@ import { useNavigate } from 'react-router'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import {
+  removeSearchCondition,
   sendSearchQuestion,
-  type NotFoundItem,
+  type RemovableCondition,
   type ReplayStep,
+  type SearchApiResponse,
   type SearchReadyResponse,
   visibleNotes,
 } from '@/api/search'
@@ -23,13 +25,14 @@ import { useAuthStore } from '@/common/stores/auth-store'
 import { useHistoryStore } from '@/features/history'
 import { searchResultPath } from '@/router/paths'
 
-import { commitInitialSearchResult } from '../hooks/useAskQuestion'
+import { commitInitialSearchResult, type SearchEndFeedback } from '../hooks/useAskQuestion'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
 import {
   useSearchSessionStore,
   type SearchSessionEntry,
   type SearchTurn,
 } from '../stores/search-session-store'
+import RemoveConditionNotice from './RemoveConditionNotice'
 import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
 
@@ -89,6 +92,8 @@ export interface GraphTurnProps extends GraphFollowUp {
   }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
   askDisabledHint?: string
+  /** 단계가 바뀌면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
+  focusTitle?: boolean
   /** 기간을 직접 골라 다시 열 질문 기록 단계 (#268). 기록이 없으면 없음 */
   periodSource?: { historyId: string; step: number }
   /** 기간을 골라 다시 연 결과의 새 세션 — 이 단계에서 이어 물을 때 씀. 프리셋으로 돌아가면 null */
@@ -105,16 +110,12 @@ interface LiveSearchResultViewProps {
   onPickSavedStep?: (step: number) => void
   failedReplaySteps?: ReadonlySet<number>
   followUpBlocked?: string
+  /** 이 기록에서 저장된 단계를 골라 온 화면인지. 단계마다 화면이 새로 만들어져서 밖에서 알려 줌 */
+  cameFromStep?: boolean
   /** 그래프로 그릴 수 있는 응답인지 */
   hasGraph?: (turn: SearchTurn) => boolean
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
   GraphTurn?: ComponentType<GraphTurnProps>
-}
-
-interface FollowUpEndState {
-  question: string
-  guide?: string | null
-  notFound?: NotFoundItem[] | null
 }
 
 const SHAPE_LABELS: Record<string, string> = {
@@ -210,13 +211,14 @@ export default function LiveSearchResultView({
   onPickSavedStep,
   failedReplaySteps,
   followUpBlocked,
+  cameFromStep = false,
   hasGraph,
   GraphTurn,
 }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
   const [followUpText, setFollowUpText] = useState('')
   const [pending, setPending] = useState(false)
-  const [endState, setEndState] = useState<FollowUpEndState | null>(null)
+  const [endState, setEndState] = useState<SearchEndFeedback | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
   // 그래프에서 기간을 직접 골라 다시 연 결과의 세션 (#268). base는 그때 보던 단계의 원래 세션
@@ -224,6 +226,9 @@ export default function LiveSearchResultView({
   // 단계(응답 sessionId)별로 고른 기간 (#281). 탭을 옮겨도 유지하고, 이어 물으면 앞 단계 기간을 새 단계로 넘김
   const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
   const controllerRef = useRef<AbortController | null>(null)
+  /** 화면 안 버튼(조건 빼기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
+  const [stepped, setStepped] = useState(cameFromStep)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
   const navigate = useNavigate()
   const appendTurn = useSearchSessionStore((state) => state.appendTurn)
@@ -248,6 +253,7 @@ export default function LiveSearchResultView({
   const rows = response.rows ?? []
   const notes = visibleNotes(response.notes)
   const followUps = response.followUps ?? []
+  const conditions = response.conditions ?? []
   // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
   const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS
   const earlierCount = earlierQuestions.length
@@ -290,6 +296,11 @@ export default function LiveSearchResultView({
     ? { historyId, step: savedSelection ? savedSelection.current : earlierCount + activeIdx + 1 }
     : undefined
   const currentSessionId = currentTurn.response.sessionId
+  useEffect(() => {
+    if (stepped && document.activeElement === document.body) {
+      titleRef.current?.focus({ preventScroll: true })
+    }
+  }, [stepped, currentSessionId])
   const onPeriodSession = useCallback(
     (id: string | null) => setPeriodSession(id ? { base: currentSessionId, id } : null),
     [currentSessionId],
@@ -315,9 +326,39 @@ export default function LiveSearchResultView({
   const showFollowUps = showFollowUpForm && !followUpHint && followUps.length > 0
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
-    if (pending || followUpHint) return
     const parsed = questionTextSchema.safeParse(rawQuestion)
     if (!parsed.success) return
+    // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 latestTurn의 sessionId를 보냄
+    const previousSessionId = resetSession
+      ? null
+      : periodSession?.base === latestTurn.response.sessionId
+        ? periodSession.id
+        : latestTurn.response.sessionId
+    await runNextTurn(
+      parsed.data,
+      (signal) => sendSearchQuestion({ question: parsed.data, previousSessionId }, signal),
+      resetSession,
+    )
+  }
+
+  /** 결과가 0명일 때 조건 하나를 빼고 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
+  const removeCondition = (condition: RemovableCondition) => {
+    setStepped(true)
+    return runNextTurn(`${condition.label} 조건 빼기`, (signal) =>
+      removeSearchCondition(
+        { sessionId: latestTurn.response.sessionId, remove: condition.key },
+        signal,
+      ),
+    )
+  }
+
+  /** 마지막 단계에 이어 검색하고 결과를 다음 단계로 붙임. asked는 서버가 질문 이름을 안 줬을 때 화면에 쓸 질문 */
+  const runNextTurn = async (
+    asked: string,
+    search: (signal: AbortSignal) => Promise<SearchApiResponse>,
+    resetSession = false,
+  ) => {
+    if (pending || followUpHint) return
 
     controllerRef.current?.abort()
     const controller = new AbortController()
@@ -329,18 +370,7 @@ export default function LiveSearchResultView({
     setErrorMessage(null)
 
     try {
-      // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 latestTurn의 sessionId를 보냄
-      const result = await sendSearchQuestion(
-        {
-          question: parsed.data,
-          previousSessionId: resetSession
-            ? null
-            : periodSession?.base === latestTurn.response.sessionId
-              ? periodSession.id
-              : latestTurn.response.sessionId,
-        },
-        controller.signal,
-      )
+      const result = await search(controller.signal)
 
       if (controller.signal.aborted || useAuthStore.getState().sessionVersion !== sessionVersion) {
         return
@@ -348,13 +378,15 @@ export default function LiveSearchResultView({
 
       if (result.status === 'end') {
         setEndState({
-          question: parsed.data,
+          question: asked,
+          reason: result.reason,
           guide: result.guide,
           notFound: result.notFound,
         })
         return
       }
 
+      const question = result.question ?? asked
       const returnedHistoryId = result.historyId ?? null
 
       // 1) 세션 만료 후 새 검색이거나, 서버가 Redis 연결 만료 등으로 새 기록 ID를 발급한 경우 새 주소로 이동
@@ -362,7 +394,7 @@ export default function LiveSearchResultView({
         resetSession ||
         (session.historyId && returnedHistoryId && returnedHistoryId !== session.historyId)
       ) {
-        const nextPath = commitInitialSearchResult(parsed.data, result, sessionVersion)
+        const nextPath = commitInitialSearchResult(question, result, sessionVersion)
         if (!nextPath) return
         setFollowUpText('')
         setSessionExpired(false)
@@ -372,7 +404,7 @@ export default function LiveSearchResultView({
 
       const now = new Date().toISOString()
       const nextTurn = {
-        question: parsed.data,
+        question,
         askedAt: now,
         response: result,
       }
@@ -388,13 +420,13 @@ export default function LiveSearchResultView({
       setSessionExpired(false)
 
       // 2) 임시 세션(historyId 없음)에서 이어 물었는데 실제 historyId가 발급된 경우 키와 URL을 승격
-      //    (서버는 첫 턴 기록이 없었으므로 이번 질문(parsed.data)으로 새 기록을 생성함)
+      //    (서버는 첫 턴 기록이 없었으므로 이번 질문으로 새 기록을 생성함)
       if (!session.historyId && returnedHistoryId) {
         upsertServerRecord(
           {
             id: returnedHistoryId,
-            title: parsed.data,
-            question: parsed.data,
+            title: question,
+            question,
             pinned: false,
             resultCount: result.total ?? undefined,
             askedAt: now,
@@ -410,8 +442,7 @@ export default function LiveSearchResultView({
 
       // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음)
       if (returnedHistoryId) {
-        const firstQuestion =
-          session.earlierQuestions?.[0] || session.turns[0].question || parsed.data
+        const firstQuestion = session.earlierQuestions?.[0] || session.turns[0].question || question
         upsertServerRecord(
           {
             id: returnedHistoryId,
@@ -472,6 +503,7 @@ export default function LiveSearchResultView({
 
   const pickHistoryEntry = (index: number) => {
     if (pending || turnHistoryEntries[index]?.unavailable || index === activeHistoryIndex) return
+    setStepped(true)
     if (savedSelection) {
       const step = savedSelection.steps[index]
       if (step) onPickSavedStep?.(step.step)
@@ -519,7 +551,9 @@ export default function LiveSearchResultView({
       {!graphView && (
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
+            <h1 ref={titleRef} tabIndex={-1} className="text-title-page text-primary outline-none">
+              {currentTurn.question || '검색 결과'}
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
@@ -607,6 +641,7 @@ export default function LiveSearchResultView({
               onPick: pickHistoryEntry,
             }}
             askDisabledHint={followUpHint}
+            focusTitle={stepped}
           />
         </div>
       )}
@@ -614,7 +649,7 @@ export default function LiveSearchResultView({
       {/* 결과 본문 — 근거 그래프가 없는 답만 (그래프가 있으면 그래프만 보여 줌). 표로는 안 보여 줌 */}
       {!graphView && (
         <section className="flex flex-col gap-3">
-          {rows.length === 0 ? (
+          {rows.length === 0 && conditions.length > 0 ? null : rows.length === 0 ? (
             <div className="rounded-xl border border-subtle bg-surface px-6 py-10 text-center text-body-lead text-placeholder">
               조건에 맞는 결과가 없어요.
             </div>
@@ -656,6 +691,13 @@ export default function LiveSearchResultView({
               그래프로 보여 줄 근거가 없는 결과예요.
             </div>
           )}
+          {conditions.length > 0 && (
+            <RemoveConditionNotice
+              conditions={conditions}
+              onRemove={(condition) => void removeCondition(condition)}
+              disabled={pending || sessionExpired || Boolean(followUpHint)}
+            />
+          )}
         </section>
       )}
 
@@ -680,9 +722,12 @@ export default function LiveSearchResultView({
       {/* 후속 질문 end / 오류 안내 */}
       {endState && (
         <SearchEndNotice
-          question={endState.question}
-          guide={endState.guide}
-          notFound={endState.notFound}
+          {...endState}
+          followUp={!sessionExpired}
+          onExample={
+            followUpHint ? undefined : (example) => void submitFollowUp(example, sessionExpired)
+          }
+          disabled={pending}
         />
       )}
       {errorMessage && (
