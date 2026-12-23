@@ -64,6 +64,14 @@ const periodResultSchema = z.object({
   personIds: z.array(z.string()).nullish(),
 })
 
+/** 결과가 0명일 때 하나씩 빼 볼 수 있는 조건 (jeve-server#180). total은 그 조건만 뺐을 때의 인원 */
+const removableConditionSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  total: z.number().int().nonnegative(),
+})
+export type RemovableCondition = z.infer<typeof removableConditionSchema>
+
 /** 프리셋별 결과 — 최근 N년은 기준일 연도 - N년 1월 ~ 기준일 연도 12월. 시간 안에 못 만든 기간은 null */
 const periodsSchema = z.object({
   all: periodResultSchema,
@@ -96,6 +104,10 @@ export const searchReadySchema = z.object({
   periods: periodsSchema.nullish(),
   /** 기간 필터를 못 쓰는 이유 — no_history, asked_period, not_parameterized (모르는 값도 받음) */
   periodUnavailable: z.string().nullish(),
+  /** 배포 전 서버는 없음 */
+  conditions: z.array(removableConditionSchema).nullish(),
+  /** 조건을 빼고 다시 검색한 응답에만. 질문 기록에 남은 말 ("Kafka 조건 빼기") */
+  question: z.string().nullish(),
 })
 export type SearchReadyResponse = z.infer<typeof searchReadySchema>
 
@@ -115,6 +127,7 @@ export const searchApiResponseSchema = z.discriminatedUnion('status', [
 export type SearchApiResponse = z.infer<typeof searchApiResponseSchema>
 
 const searchEnvelopeSchema = apiResponseSchema(searchApiResponseSchema)
+const searchReadyEnvelopeSchema = apiResponseSchema(searchReadySchema)
 const replayStepNumberSchema = z.number().int().positive()
 const replayStepSchema = z.object({
   step: replayStepNumberSchema,
@@ -179,6 +192,18 @@ export async function sendSearchQuestion(
     { signal, timeout: SEARCH_TIMEOUT_MS },
   )
   return searchEnvelopeSchema.parse(data).result
+}
+
+/** jeve-server POST /api/v1/search/refine — 결과가 0명일 때 받은 조건 하나를 빼고 다시 검색. 기록에는 한 단계로 붙음 */
+export async function removeSearchCondition(
+  body: { sessionId: string; remove: string },
+  signal?: AbortSignal,
+): Promise<SearchReadyResponse> {
+  const { data } = await apiClient.post<unknown>('/search/refine', body, {
+    signal,
+    timeout: SEARCH_TIMEOUT_MS,
+  })
+  return searchReadyEnvelopeSchema.parse(data).result
 }
 
 /** 다시 열 때 고른 기간 (YYYY-MM-DD) */
