@@ -30,14 +30,16 @@ export const carriedFilter = (
  * @param questionPeriod 질문에서 뽑은 기간 (검색 응답 condition.period)
  * @param mode 기간 필터 방식. off면 기간 없이 시작
  * @param carried 앞 단계에서 고른 기간 (이어 묻기, #281). 초기화하면 이건 버리고 기본값으로
+ * @param saved 이 단계를 전에 보던 필터 (다른 단계에 갔다 옴). 있으면 그대로 이어 씀
  * 칩 항목은 그래프에서 만들고 (useGraphExplorer의 facets), 여기서는 끈 값만 들고 있음
  */
 export function useResultFilters(
   questionPeriod: PeriodFilter | null = null,
   mode: PeriodMode = 'legacy',
   carried?: PeriodFilter,
+  saved?: GraphFilter,
 ) {
-  const [filter, setFilter] = useState(() => carriedFilter(questionPeriod, mode, carried))
+  const [filter, setFilter] = useState(() => saved ?? carriedFilter(questionPeriod, mode, carried))
 
   return {
     filter,

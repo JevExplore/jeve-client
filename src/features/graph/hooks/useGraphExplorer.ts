@@ -30,7 +30,12 @@ import {
   type CanvasNode,
   type Highlight,
 } from '../utils/looks'
-import { collapsePreview, explorerReducer, initialExplorerState } from './explorer-reducer'
+import {
+  collapsePreview,
+  explorerReducer,
+  initialExplorerState,
+  type ExplorerState,
+} from './explorer-reducer'
 
 /**
  * 관계 그래프 탐색 상태 (graph-lab "Cytoscape + 카드"와 같은 동작)
@@ -42,6 +47,7 @@ import { collapsePreview, explorerReducer, initialExplorerState } from './explor
  * @param filter 지금 필터. 후속 질문 기록에 같이 남기고, 기록으로 돌아가면 SearchResultView가 되돌림
  * @param hoveredId 마우스를 올린 노드 (그래프나 결과 인물 줄) — 그 노드와 이어진 것만 또렷하게
  * @param periodRule 서버 기간 결과를 쓸 때 (#268). applyGraphFilter에 그대로 넘김
+ * @param saved 이 결과를 전에 보던 상태 (다른 질문 단계에 갔다 옴). 있으면 처음 그래프 대신 여기서 시작
  */
 const NO_IDS: ReadonlySet<string> = new Set()
 
@@ -50,10 +56,13 @@ export function useGraphExplorer(
   filter: GraphFilter,
   hoveredId: string | null,
   periodRule?: PeriodRule,
+  saved?: ExplorerState,
 ) {
   const queryClient = useQueryClient()
   const querySession = useQuerySession()
-  const [state, dispatch] = useReducer(explorerReducer, result.graph, initialExplorerState)
+  const [state, dispatch] = useReducer(explorerReducer, result.graph, (graph): ExplorerState =>
+    saved ? { ...saved, last: { type: 'none' } } : initialExplorerState(graph),
+  )
   // 질의 · 노드 누르기 · 강조 지우기마다 늘어남 — 마지막 질의의 응답만 반영 (먼저 보낸 질의가 늦게 와도 덮지 않게)
   const queryTicketRef = useRef(0)
   // 진행 중인 이웃 조회 토큰 — 같은 노드 연타 중복을 막고, 처음으로 · 뒤로 가기 · 접기 시 해당 토큰만 지워 늦은 응답을 버림
@@ -421,6 +430,8 @@ export function useGraphExplorer(
   )
 
   return {
+    /** 탐색 상태 전체 — 다른 단계에 갔다 와도 이어 보게 보관하는 용 (saved로 다시 넘김) */
+    state,
     nodes,
     edges,
     /**

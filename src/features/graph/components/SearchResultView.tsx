@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLayoutStore } from '@/common/stores/layout-store'
 
 import { CRITERIA_SUMMARY } from '../constants'
+import type { ExplorerState } from '../hooks/explorer-reducer'
 import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
-import type { PeriodFilter, SearchResult } from '../types'
+import type { GraphFilter, PeriodFilter, SearchResult } from '../types'
 import {
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
   DEFAULT_PERIOD_YEARS,
@@ -33,6 +34,25 @@ import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
 import PanelOpenButton from './side/PanelOpenButton'
 import ResultSidePanel, { RESULT_SIDE_PANEL_ID, type SideTab } from './side/ResultSidePanel'
+
+/** 한 질문 단계를 보던 모습 — 다른 단계에 갔다 와도 펼친 그래프 · 필터가 그대로 있게 보관 */
+export interface GraphView {
+  /** 기간을 직접 골라 서버가 다시 만든 결과를 보던 것인지. 세션 id는 기록을 다시 열 때마다 바뀌어서 비교에 못 씀 */
+  reopened: boolean
+  /** 보던 질문. 다른 탭에서 이어 물으면 같은 단계 번호가 다른 질문일 수 있음 */
+  question: string
+  /** 보던 결과 그래프 (resultKeyOf). 다시 받은 결과가 달라졌으면 옛 그래프를 이어 보지 않음 */
+  resultKey: string
+  explorer: ExplorerState
+  filter: GraphFilter
+}
+
+/** 결과 그래프가 같은지 비교하는 값 — 노드 · 선 id를 순서와 상관없이 이음 */
+const resultKeyOf = ({ graph }: SearchResult) =>
+  [...graph.nodes, ...graph.edges]
+    .map(({ id }) => id)
+    .sort()
+    .join('|')
 
 interface SearchResultViewProps {
   /** 물어본 질문 (머리 제목) */
@@ -73,6 +93,12 @@ interface SearchResultViewProps {
   initialPeriod?: PeriodFilter
   /** 고른 기간이 바뀔 때 (단계별로 기억해서 이어 물을 때 넘김) */
   onPeriodChange?: (period: PeriodFilter) => void
+  /** 이 단계를 전에 보던 모습. 있으면 거기서 이어 봄 */
+  savedView?: GraphView
+  /** 보는 모습이 바뀔 때 */
+  onViewChange?: (view: GraphView) => void
+  /** 이전 단계로 옮기면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
+  focusTitle?: boolean
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -93,7 +119,16 @@ export interface PeriodStatus {
  */
 export default function SearchResultView(props: SearchResultViewProps) {
   const { result, periodSource, onSessionChange, initialPeriod, onPeriodChange } = props
-  const filters = useResultFilters(result.condition.period, periodModeOf(result), initialPeriod)
+  // 이어 볼 모습은 처음 들어올 때 한 번만 씀. 그 뒤에 필터를 바꿔 결과가 바뀌면 새 그래프로 시작
+  const [savedView, setSavedView] = useState(() =>
+    props.savedView?.question === props.question ? props.savedView : undefined,
+  )
+  const filters = useResultFilters(
+    result.condition.period,
+    periodModeOf(result),
+    initialPeriod,
+    savedView?.filter,
+  )
   const { filter, setFilter } = filters
   const period = usePeriodResults(result, filter.period, periodSource)
   const [notice, setNotice] = useState<string>()
@@ -131,15 +166,29 @@ export default function SearchResultView(props: SearchResultViewProps) {
     server: period.mode === 'server',
   }
 
+  const reopened = period.shown !== result
+  const resultKey = useMemo(() => resultKeyOf(period.shown), [period.shown])
+  // 고른 기간 결과를 다시 받는 동안 잠깐 보이는 처음 그래프로 보관해 둔 모습을 덮지 않게
+  const restoring = savedView !== undefined && savedView.reopened !== reopened && period.loading
+
   return (
     <SearchResultBody
       key={period.shown.sessionId}
       {...props}
       result={period.shown}
+      reopened={reopened}
+      resultKey={resultKey}
+      savedView={
+        savedView?.reopened === reopened && savedView.resultKey === resultKey
+          ? savedView
+          : undefined
+      }
+      onViewChange={restoring ? undefined : props.onViewChange}
       filters={{
         ...filters,
         setFilter: (update) => {
           setNotice(undefined)
+          setSavedView(undefined)
           setFilter(update)
         },
       }}
@@ -153,6 +202,8 @@ interface SearchResultBodyProps extends SearchResultViewProps {
   filters: ReturnType<typeof useResultFilters>
   periodRule?: PeriodRule
   periodStatus: PeriodStatus
+  reopened: boolean
+  resultKey: string
 }
 
 /**
@@ -172,6 +223,11 @@ function SearchResultBody({
   filters,
   periodRule,
   periodStatus,
+  reopened,
+  resultKey,
+  savedView,
+  onViewChange,
+  focusTitle = false,
 }: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -202,7 +258,17 @@ function SearchResultBody({
   const [detailId, setDetailId] = useState<string | null>(null)
 
   const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = filters
-  const explorer = useGraphExplorer(result, filter, hovered.hoveredId, periodRule)
+  const explorer = useGraphExplorer(
+    result,
+    filter,
+    hovered.hoveredId,
+    periodRule,
+    savedView?.explorer,
+  )
+  const { state: explorerState } = explorer
+  useEffect(() => {
+    onViewChange?.({ reopened, question, resultKey, explorer: explorerState, filter })
+  }, [onViewChange, reopened, question, resultKey, explorerState, filter])
   // 필터로 숨기거나 흐려진 결과 인물은 없는 사람으로 봄 — 머리 배지 · 결과 인물 버튼 · 목록 · 질문 기록 명수가 다 이 수
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
@@ -346,6 +412,23 @@ function SearchResultBody({
           },
         }
 
+  // 펼치기를 다 되돌린 뒤의 '뒤로'는 바로 앞 질문 단계로 (답을 기다리는 중이거나 다시 열 수 없는 단계면 안 됨)
+  const previousTurn =
+    turnHistory &&
+    !asking &&
+    turnHistory.current > 0 &&
+    !turnHistory.entries[turnHistory.current - 1]?.unavailable
+      ? turnHistory.current - 1
+      : null
+  const goBack = () => {
+    if (explorer.canGoBack) {
+      const previousFilter = explorer.back()
+      if (previousFilter) setFilter(previousFilter)
+    } else if (previousTurn !== null) {
+      turnHistory?.onPick(previousTurn)
+    }
+  }
+
   return (
     <div
       className={
@@ -384,6 +467,7 @@ function SearchResultBody({
               count={shownPeople.length}
               criteria={criteria}
               scope={scope || undefined}
+              takeFocus={focusTitle}
             />
           }
           panelButtons={
@@ -452,11 +536,9 @@ function SearchResultBody({
             <div className="flex items-center gap-2">
               <GraphExpandToggle active={expandMode} onToggle={() => setExpandMode((on) => !on)} />
               <GraphBackButton
-                canGoBack={explorer.canGoBack}
-                onBack={() => {
-                  const filter = explorer.back()
-                  if (filter) setFilter(filter)
-                }}
+                canGoBack={explorer.canGoBack || previousTurn !== null}
+                toPreviousTurn={!explorer.canGoBack && previousTurn !== null}
+                onBack={goBack}
               />
               <GraphResetButton
                 canReset={explorer.canReset || nodesMoved || (mode === 'layers' && layerFocused)}
