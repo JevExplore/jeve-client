@@ -101,6 +101,13 @@ describe('LiveSearchResultView 조건 빼기', () => {
     expect(button('Kafka')!.disabled).toBe(true)
   })
 
+  it('저장된 단계를 골라 온 화면이면 제목으로, 처음 여는 화면이면 포커스를 옮기지 않는다', async () => {
+    await show()
+    expect(document.activeElement).toBe(document.body)
+    const { host } = await show({ cameFromStep: true })
+    expect(document.activeElement).toBe(host.querySelector('h1'))
+  })
+
   it('세션이 끝났으면 더 빼 볼 수 없다', async () => {
     vi.mocked(removeSearchCondition).mockRejectedValue(
       new AxiosError('', '404', undefined, undefined, {

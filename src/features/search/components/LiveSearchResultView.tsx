@@ -110,6 +110,8 @@ interface LiveSearchResultViewProps {
   onPickSavedStep?: (step: number) => void
   failedReplaySteps?: ReadonlySet<number>
   followUpBlocked?: string
+  /** 이 기록에서 저장된 단계를 골라 온 화면인지. 단계마다 화면이 새로 만들어져서 밖에서 알려 줌 */
+  cameFromStep?: boolean
   /** 그래프로 그릴 수 있는 응답인지 */
   hasGraph?: (turn: SearchTurn) => boolean
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
@@ -209,6 +211,7 @@ export default function LiveSearchResultView({
   onPickSavedStep,
   failedReplaySteps,
   followUpBlocked,
+  cameFromStep = false,
   hasGraph,
   GraphTurn,
 }: LiveSearchResultViewProps) {
@@ -224,7 +227,7 @@ export default function LiveSearchResultView({
   const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
   const controllerRef = useRef<AbortController | null>(null)
   /** 화면 안 버튼(조건 빼기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
-  const [stepped, setStepped] = useState(false)
+  const [stepped, setStepped] = useState(cameFromStep)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
   const navigate = useNavigate()

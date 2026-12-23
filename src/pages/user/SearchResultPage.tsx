@@ -294,6 +294,7 @@ function SearchResultContent() {
               : undefined
           }
           onPickSavedStep={pickSavedStep}
+          cameFromStep={minimumLatestStep !== undefined}
           failedReplaySteps={failedReplaySteps}
           followUpBlocked={
             viewingLocalFallback
