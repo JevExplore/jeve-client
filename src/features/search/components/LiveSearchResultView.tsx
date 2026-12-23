@@ -92,6 +92,8 @@ export interface GraphTurnProps extends GraphFollowUp {
   }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
   askDisabledHint?: string
+  /** 단계가 바뀌면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
+  focusTitle?: boolean
   /** 기간을 직접 골라 다시 열 질문 기록 단계 (#268). 기록이 없으면 없음 */
   periodSource?: { historyId: string; step: number }
   /** 기간을 골라 다시 연 결과의 새 세션 — 이 단계에서 이어 물을 때 씀. 프리셋으로 돌아가면 null */
@@ -221,6 +223,9 @@ export default function LiveSearchResultView({
   // 단계(응답 sessionId)별로 고른 기간 (#281). 탭을 옮겨도 유지하고, 이어 물으면 앞 단계 기간을 새 단계로 넘김
   const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
   const controllerRef = useRef<AbortController | null>(null)
+  /** 화면 안 버튼(조건 빼기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
+  const [stepped, setStepped] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
   const navigate = useNavigate()
   const appendTurn = useSearchSessionStore((state) => state.appendTurn)
@@ -288,6 +293,11 @@ export default function LiveSearchResultView({
     ? { historyId, step: savedSelection ? savedSelection.current : earlierCount + activeIdx + 1 }
     : undefined
   const currentSessionId = currentTurn.response.sessionId
+  useEffect(() => {
+    if (stepped && document.activeElement === document.body) {
+      titleRef.current?.focus({ preventScroll: true })
+    }
+  }, [stepped, currentSessionId])
   const onPeriodSession = useCallback(
     (id: string | null) => setPeriodSession(id ? { base: currentSessionId, id } : null),
     [currentSessionId],
@@ -329,13 +339,15 @@ export default function LiveSearchResultView({
   }
 
   /** 결과가 0명일 때 조건 하나를 빼고 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
-  const removeCondition = (condition: RemovableCondition) =>
-    runNextTurn(`${condition.label} 조건 빼기`, (signal) =>
+  const removeCondition = (condition: RemovableCondition) => {
+    setStepped(true)
+    return runNextTurn(`${condition.label} 조건 빼기`, (signal) =>
       removeSearchCondition(
         { sessionId: latestTurn.response.sessionId, remove: condition.key },
         signal,
       ),
     )
+  }
 
   /** 마지막 단계에 이어 검색하고 결과를 다음 단계로 붙임. asked는 서버가 질문 이름을 안 줬을 때 화면에 쓸 질문 */
   const runNextTurn = async (
@@ -488,6 +500,7 @@ export default function LiveSearchResultView({
 
   const pickHistoryEntry = (index: number) => {
     if (pending || turnHistoryEntries[index]?.unavailable || index === activeHistoryIndex) return
+    setStepped(true)
     if (savedSelection) {
       const step = savedSelection.steps[index]
       if (step) onPickSavedStep?.(step.step)
@@ -535,7 +548,9 @@ export default function LiveSearchResultView({
       {!graphView && (
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-title-page text-primary">{currentTurn.question || '검색 결과'}</h1>
+            <h1 ref={titleRef} tabIndex={-1} className="text-title-page text-primary outline-none">
+              {currentTurn.question || '검색 결과'}
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-subtle px-3 py-1 text-label-strong text-primary">
@@ -623,6 +638,7 @@ export default function LiveSearchResultView({
               onPick: pickHistoryEntry,
             }}
             askDisabledHint={followUpHint}
+            focusTitle={stepped}
           />
         </div>
       )}
@@ -676,7 +692,7 @@ export default function LiveSearchResultView({
             <RemoveConditionNotice
               conditions={conditions}
               onRemove={(condition) => void removeCondition(condition)}
-              disabled={pending || Boolean(followUpHint)}
+              disabled={pending || sessionExpired || Boolean(followUpHint)}
             />
           )}
         </section>
@@ -704,7 +720,7 @@ export default function LiveSearchResultView({
       {endState && (
         <SearchEndNotice
           {...endState}
-          followUp
+          followUp={!sessionExpired}
           onExample={
             followUpHint ? undefined : (example) => void submitFollowUp(example, sessionExpired)
           }

@@ -49,6 +49,7 @@ function GraphTurn({
   onAsk,
   asking,
   askDisabledHint,
+  focusTitle,
   turnHistory,
   periodSource,
   onSessionChange,
@@ -83,7 +84,7 @@ function GraphTurn({
           turnHistory.onPick(index)
         },
       }}
-      focusTitle={views.moved.has('turn')}
+      focusTitle={focusTitle || views.moved.has('turn')}
       periodSource={periodSource}
       onSessionChange={onSessionChange}
       initialPeriod={initialPeriod}

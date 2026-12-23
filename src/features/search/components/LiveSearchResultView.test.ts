@@ -1,5 +1,6 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -92,10 +93,25 @@ describe('LiveSearchResultView 조건 빼기', () => {
     expect(host.textContent).toContain('가상일')
     expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
     expect(host.querySelector('li')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h1'))
   })
 
   it('마지막 단계가 아니면 빼고 볼 수 없다', async () => {
     const { button } = await show({ followUpBlocked: '마지막 단계에서 이어서 물어보세요' })
+    expect(button('Kafka')!.disabled).toBe(true)
+  })
+
+  it('세션이 끝났으면 더 빼 볼 수 없다', async () => {
+    vi.mocked(removeSearchCondition).mockRejectedValue(
+      new AxiosError('', '404', undefined, undefined, {
+        status: 404,
+        data: { isSuccess: false, code: 'SEARCH4041', message: '끝난 검색', result: null },
+      } as AxiosResponse),
+    )
+    const { host, button } = await show()
+    expect(document.activeElement).toBe(document.body)
+    await act(() => button('Kafka')!.click())
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('만료')
     expect(button('Kafka')!.disabled).toBe(true)
   })
 
