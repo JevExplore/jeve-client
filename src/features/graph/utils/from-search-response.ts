@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { visibleNotes, type SearchReadyResponse } from '@/api/search'
+import { rankNoteSchema, visibleNotes, type RankNote, type SearchReadyResponse } from '@/api/search'
 
 import {
   periodKeySchema,
@@ -24,7 +24,18 @@ const rawPersonSchema = z.object({
   skills: z.array(z.string()).optional().default([]),
   projectCount: z.number().int().nonnegative().optional().default(0),
   colleagueCount: z.number().int().nonnegative().optional().default(0),
+  busy: z.string().nullish().catch(null),
 })
+
+/** 줄에 붙은 추천 이유를 사람 id별로. 이유가 없는 줄(이름순 등)은 뺌 */
+function rankNotes(rows: readonly Record<string, unknown>[] | null | undefined) {
+  const notes: Record<string, RankNote> = {}
+  for (const row of rows ?? []) {
+    const note = rankNoteSchema.safeParse(row)
+    if (typeof row.personId === 'string' && note.success) notes[row.personId] = note.data
+  }
+  return notes
+}
 
 function formatPhases(phases: string[] | string): string {
   if (typeof phases === 'string') return phases
@@ -55,6 +66,7 @@ function periodResult(period: RawPeriod | null | undefined, table: boolean): Per
     to: period.to,
     total,
     personIds: [...new Set(period.personIds ?? rowIds)],
+    notes: rankNotes(rows),
     complete,
   }
 }
@@ -93,6 +105,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   })
   if (!parsedGraph.success) return null
 
+  const notes = rankNotes(response.rows)
   const people = (response.people ?? []).flatMap((item) => {
     const parsed = rawPersonSchema.safeParse(item)
     if (!parsed.success) return []
@@ -107,6 +120,8 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: p.skills,
         projectCount: p.projectCount,
         colleagueCount: p.colleagueCount,
+        busy: p.busy,
+        ...notes[p.personId],
       },
     ]
   })
@@ -148,6 +163,8 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: topSkills.map(({ name }) => name),
         projectCount,
         colleagueCount,
+        busy: null,
+        ...notes[node.id],
       })
     }
   }

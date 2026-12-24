@@ -69,6 +69,8 @@ export function usePeriodResults(
     mode,
     /** 그릴 결과 — 직접 고른 기간이면 서버가 다시 만든 결과 */
     shown: fetched ?? result,
+    /** 고른 프리셋 기간의 순서와 이유. 직접 고른 기간이면 shown이 이미 그 기간 것이라 null */
+    preset: presetResult,
     periodRule,
     loading: range !== null && source !== undefined && query.isFetching,
     /** 기간을 골라 다시 열 수 없는 결과 (SEARCH4092) */

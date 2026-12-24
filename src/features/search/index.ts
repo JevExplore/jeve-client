@@ -1,12 +1,18 @@
 export {
   default as LiveSearchResultView,
   type GraphTurnProps,
+  type PersonDetailProps,
 } from './components/LiveSearchResultView'
+export { default as ExampleQuestions } from './components/ExampleQuestions'
 export { default as QuestionComposer } from './components/QuestionComposer'
+export { default as RankNotes } from './components/RankNotes'
 export { default as RecentSearches } from './components/RecentSearches'
+export { relaxLabel } from './components/relax-label'
+export { default as RelaxConditions } from './components/RelaxConditions'
 export { default as SearchEndNotice } from './components/SearchEndNotice'
 export { default as SearchGreeting } from './components/SearchGreeting'
 export { default as SendButton } from './components/SendButton'
+export { default as Suggestions } from './components/Suggestions'
 export {
   commitInitialSearchResult,
   useAskQuestion,

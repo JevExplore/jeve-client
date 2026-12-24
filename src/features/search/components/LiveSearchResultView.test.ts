@@ -1,20 +1,30 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { removeSearchCondition, sendSearchQuestion, type SearchReadyResponse } from '@/api/search'
+import {
+  getSearchExamples,
+  refineSearch,
+  sendSearchQuestion,
+  type SearchReadyResponse,
+} from '@/api/search'
 import type * as SearchApi from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 
 import { useSearchSessionStore } from '../stores/search-session-store'
-import LiveSearchResultView from './LiveSearchResultView'
+import LiveSearchResultView, {
+  type GraphTurnProps,
+  type PersonDetailProps,
+} from './LiveSearchResultView'
 
 vi.mock('@/api/search', async (original) => ({
   ...(await original<typeof SearchApi>()),
   sendSearchQuestion: vi.fn(),
-  removeSearchCondition: vi.fn(),
+  refineSearch: vi.fn(),
+  getSearchExamples: vi.fn(),
 }))
 
 const HISTORY = 'history-1'
@@ -47,7 +57,7 @@ function Page(props: Partial<Parameters<typeof LiveSearchResultView>[0]>) {
   return createElement(LiveSearchResultView, { session, ...props })
 }
 
-describe('LiveSearchResultView 조건 빼기', () => {
+describe('LiveSearchResultView 버튼으로 다시 검색', () => {
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const { sessionVersion } = useAuthStore.getState()
@@ -70,7 +80,13 @@ describe('LiveSearchResultView 조건 빼기', () => {
     const host = document.createElement('div')
     document.body.append(host)
     await act(() =>
-      createRoot(host).render(createElement(MemoryRouter, null, createElement(Page, props))),
+      createRoot(host).render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(MemoryRouter, null, createElement(Page, props)),
+        ),
+      ),
     )
     const button = (text: string) =>
       [...host.querySelectorAll('button')].find((el) => el.textContent.includes(text))
@@ -78,13 +94,13 @@ describe('LiveSearchResultView 조건 빼기', () => {
   }
 
   it('0명이면 사람이 많이 나오는 조건부터 보여 주고, 누르면 그 조건을 뺀 결과가 다음 단계로 붙는다', async () => {
-    vi.mocked(removeSearchCondition).mockResolvedValue(people)
+    vi.mocked(refineSearch).mockResolvedValue(people)
     const { host, button } = await show()
     const labels = [...host.querySelectorAll('li')].map((el) => el.textContent)
     expect(labels).toEqual(['Kafka 빼고 보기3명', 'SKT 빼고 보기0명'])
 
     await act(() => button('Kafka')!.click())
-    expect(vi.mocked(removeSearchCondition).mock.calls[0][0]).toEqual({
+    expect(vi.mocked(refineSearch).mock.calls[0][0]).toEqual({
       sessionId: 's-1',
       remove: '0.tech',
     })
@@ -94,6 +110,89 @@ describe('LiveSearchResultView 조건 빼기', () => {
     expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
     expect(host.querySelector('li')).toBeNull()
     expect(document.activeElement).toBe(host.querySelector('h1'))
+  })
+
+  it('조건이 하나만 안 맞는 사람은 그 조건 아래에 보이고, 누르면 상세를 연다', async () => {
+    const near = [
+      {
+        personId: 'V0101',
+        personName: '나상일',
+        missing: '0.client',
+        reasons: ['Kafka 12개월, 마지막 2020-02'],
+        weak: null,
+        busy: '2027-01까지 투입 예정',
+      },
+    ]
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    const turns = [{ ...session.turns[0], response: { ...nobody, near } }]
+    const PersonDetail = ({ person }: PersonDetailProps) =>
+      person && createElement('p', { role: 'dialog' }, person.personName)
+    const { host, button } = await show({ session: { ...session, turns }, PersonDetail })
+    // 보여 줄 사람이 있는 조건이 인원이 적어도 앞에 옴
+    const items = [...host.querySelectorAll('section section > ul > li')]
+    expect(items.map((el) => el.querySelector('button')?.textContent)).toEqual([
+      'SKT 빼고 보기0명',
+      'Kafka 빼고 보기3명',
+    ])
+    expect(items[0].textContent).toContain('Kafka 12개월, 마지막 2020-02')
+    expect(items[0].textContent).toContain('2027-01까지 투입 예정')
+    await act(() => button('나상일')!.click())
+    expect(host.querySelector('[role=dialog]')?.textContent).toBe('나상일')
+    expect(refineSearch).not.toHaveBeenCalled()
+  })
+
+  it('세기가 0명이면 하나만 안 맞는 사람이 아니라 아무도 없다고 적는다', async () => {
+    const count = { ...nobody, shape: { type: 'count' as const }, total: 1, rows: [{ count: 0 }] }
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    const { host } = await show({
+      session: { ...session, turns: [{ ...session.turns[0], response: count }] },
+    })
+    const box = host.querySelector('section[aria-label="조건 풀어 보기"]')!
+    expect(box.textContent).toContain('조건을 모두 만족하는 사람이 없어요')
+    expect(box.textContent).not.toContain('하나만 안 맞는 사람')
+  })
+
+  it('답을 기다리는 동안에는 다른 버튼을 누를 수 없다', async () => {
+    let answer!: (response: SearchReadyResponse) => void
+    vi.mocked(refineSearch).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { button } = await show()
+    await act(() => button('Kafka')!.click())
+    expect(button('SKT 빼고 보기')!.disabled).toBe(true)
+    await act(() => button('SKT 빼고 보기')!.click())
+    expect(refineSearch).toHaveBeenCalledTimes(1)
+    await act(async () => answer(people))
+    expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
+  })
+
+  it('넓히는 조건은 빼지 않고 상위 분류로 본다고 적는다', async () => {
+    const conditions = [{ key: '0.wider', label: 'SKT', broader: '통신', total: 4 }]
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    const turns = [{ ...session.turns[0], response: { ...nobody, conditions } }]
+    vi.mocked(refineSearch).mockResolvedValue(people)
+    const { button } = await show({ session: { ...session, turns } })
+    await act(() => button('SKT 대신 통신 전체로 보기')!.click())
+    expect(vi.mocked(refineSearch).mock.calls[0][0]).toEqual({
+      sessionId: 's-1',
+      remove: '0.wider',
+    })
+  })
+
+  it('그래프 화면의 정렬 버튼도 같은 길로 다시 검색해 다음 단계로 붙는다', async () => {
+    vi.mocked(refineSearch).mockResolvedValue({ ...people, question: '이름순으로 보기' })
+    const GraphTurn = ({ turn, onRefine, refineDisabled }: GraphTurnProps) =>
+      createElement(
+        'button',
+        {
+          disabled: refineDisabled,
+          onClick: () => onRefine({ order: 'name' }, '이름순으로 보기'),
+        },
+        `그래프 ${turn.question}`,
+      )
+    const { button } = await show({ hasGraph: () => true, GraphTurn })
+    await act(() => button('그래프 SKT에서 Kafka 쓴 사람')!.click())
+    expect(vi.mocked(refineSearch).mock.calls[0][0]).toEqual({ sessionId: 's-1', order: 'name' })
+    expect(button('그래프 이름순으로 보기')!.disabled).toBe(false)
+    expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
   })
 
   it('마지막 단계가 아니면 빼고 볼 수 없다', async () => {
@@ -109,7 +208,7 @@ describe('LiveSearchResultView 조건 빼기', () => {
   })
 
   it('세션이 끝났으면 더 빼 볼 수 없다', async () => {
-    vi.mocked(removeSearchCondition).mockRejectedValue(
+    vi.mocked(refineSearch).mockRejectedValue(
       new AxiosError('', '404', undefined, undefined, {
         status: 404,
         data: { isSuccess: false, code: 'SEARCH4041', message: '끝난 검색', result: null },
@@ -137,14 +236,21 @@ describe('LiveSearchResultView 조건 빼기', () => {
       reason: 'no_data',
       guide: '거주지 정보는 데이터에 없어요.',
     })
-    const session = useSearchSessionStore.getState().sessions[HISTORY]
-    const turns = [{ ...session.turns[0], response: { ...nobody, followUps: ['서울 사는 사람'] } }]
-    const { host, button } = await show({ session: { ...session, turns } })
-    await act(() => button('서울 사는 사람')!.click())
+    vi.mocked(getSearchExamples).mockResolvedValue(['PM 해 본 사람'])
+    const { host, button } = await show()
+    const input = host.querySelector('textarea')!
+    const type = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    await act(() => {
+      type.call(input, '서울 사는 사람')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(() => input.form!.requestSubmit())
+    // 예시 질문을 받을 때까지
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
     expect(host.textContent).toContain('거주지 정보는 데이터에 없어요.')
-    await act(() => button('그중 PM 경험이 있는 사람')!.click())
+    await act(() => button('그중 PM 해 본 사람')!.click())
     expect(vi.mocked(sendSearchQuestion).mock.calls[1][0]).toEqual({
-      question: '그중 PM 경험이 있는 사람',
+      question: '그중 PM 해 본 사람',
       previousSessionId: 's-1',
     })
   })

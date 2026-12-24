@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { periodSchema, subgraphSchema, type GraphEdge } from '@/api/graph-schemas'
+import { rankNoteSchema } from '@/api/search'
 
 export {
   graphEdgeSchema,
@@ -65,6 +66,12 @@ export const personSchema = z.object({
   skills: z.array(z.string()),
   projectCount: z.number().int().nonnegative(),
   colleagueCount: z.number().int().nonnegative(),
+  /** 추천 이유 두 개까지 (추천순 · 경험순일 때만) */
+  reasons: z.array(z.string()).optional(),
+  /** 약한 점 */
+  weak: z.string().nullish(),
+  /** 지금 하는 일 ("2027-03까지 투입 예정") */
+  busy: z.string().nullish(),
 })
 export type Person = z.infer<typeof personSchema>
 
@@ -104,8 +111,10 @@ export const periodResultSchema = z.object({
   to: z.string().nullable(),
   /** 그 기간 전체 결과 수 (rows는 100줄까지라 사람 수보다 클 수 있음). 모르면 null */
   total: z.number().int().nonnegative().nullable(),
-  /** 그 기간 결과 인물 id */
+  /** 그 기간 결과 인물 id. 그 기간의 추천순 */
   personIds: z.array(z.string()),
+  /** 그 기간 안에서 본 추천 이유 (사람 id별) */
+  notes: z.record(z.string(), rankNoteSchema).optional(),
   /**
    * personIds가 그 기간 사람 전부인지. 서버가 자르기 전 id를 줬거나 결과가 줄 상한 안이면 true.
    * false면 101번째부터 사람이 빠져 있을 수 있어서 사람으로 거르지 않고 참여 선 기준으로만 거름

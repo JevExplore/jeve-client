@@ -22,7 +22,12 @@ import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
 import { getReviews, type ReviewCard, type ReviewStatus } from './reviews'
-import { reopenSearchHistory, type ReopenPeriod, type ReopenReadyResponse } from './search'
+import {
+  getSearchExamples,
+  reopenSearchHistory,
+  type ReopenPeriod,
+  type ReopenReadyResponse,
+} from './search'
 
 /**
  * React Query 키와 조회 함수 모음. 키는 여기 팩토리로만 만든다 (훅에서 배열을 직접 쓰지 않음)
@@ -319,6 +324,21 @@ export const historyQueries = {
       retry: false,
       staleTime: 5 * 60_000,
       networkMode: 'always',
+    }),
+}
+
+export const searchQueries = {
+  /** 예시 질문. 하루에 한 번 바뀌어서 화면을 옮겨 다녀도 다시 받지 않음 */
+  examples: (session: QuerySession) =>
+    queryOptions({
+      queryKey: ['search', 'examples', session.accountId, session.version] as const,
+      queryFn: ({ signal }): Promise<string[]> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return getSearchExamples(signal)
+      },
+      retry: false,
+      // 서버가 막 떠서 아직 못 만들었으면 빈 목록이 옴. 그때는 다음에 다시 받음
+      staleTime: ({ state }) => (state.data?.length ? 60 * 60_000 : 0),
     }),
 }
 

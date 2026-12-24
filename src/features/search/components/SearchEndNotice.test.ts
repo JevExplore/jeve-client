@@ -1,12 +1,24 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getSearchExamples } from '@/api/search'
+import type * as SearchApi from '@/api/search'
+
 import { EXAMPLE_QUESTIONS } from './end-guides'
 import SearchEndNotice from './SearchEndNotice'
 
+vi.mock('@/api/search', async (original) => ({
+  ...(await original<typeof SearchApi>()),
+  getSearchExamples: vi.fn(),
+}))
+
 describe('SearchEndNotice', () => {
-  beforeEach(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.mocked(getSearchExamples).mockResolvedValue(['가상 고객사 프로젝트를 한 사람'])
+  })
   afterEach(() => {
     document.body.innerHTML = ''
     vi.unstubAllGlobals()
@@ -17,8 +29,16 @@ describe('SearchEndNotice', () => {
     document.body.append(host)
     const root = createRoot(host)
     await act(() =>
-      root.render(createElement(SearchEndNotice, { question: '질문', guide: '안내', ...props })),
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(SearchEndNotice, { question: '질문', guide: '안내', ...props }),
+        ),
+      ),
     )
+    // 예시 질문을 받을 때까지
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
     return host
   }
 
@@ -48,7 +68,21 @@ describe('SearchEndNotice', () => {
     await act(() => first.querySelector('button')!.click())
     const next = await show({ reason: 'no_data', onExample, followUp: true })
     await act(() => next.querySelector('button')!.click())
-    expect(onExample.mock.calls).toEqual([[EXAMPLE_QUESTIONS[0]], [`그중 ${EXAMPLE_QUESTIONS[0]}`]])
+    const example = '가상 고객사 프로젝트를 한 사람'
+    expect(onExample.mock.calls).toEqual([[example], [`그중 ${example}`]])
+  })
+
+  it('서버 예시를 못 받거나 만들 것이 없으면 어느 데이터에나 있을 만한 예시로 보인다', async () => {
+    const texts = (host: HTMLElement) =>
+      [...host.querySelectorAll('button')].map((el) => el.textContent)
+    vi.mocked(getSearchExamples).mockRejectedValueOnce(new Error('404'))
+    expect(texts(await show({ reason: 'off_topic', onExample: vi.fn() }))).toEqual([
+      ...EXAMPLE_QUESTIONS,
+    ])
+    vi.mocked(getSearchExamples).mockResolvedValueOnce([])
+    expect(texts(await show({ reason: 'off_topic', onExample: vi.fn() }))).toEqual([
+      ...EXAMPLE_QUESTIONS,
+    ])
   })
 
   it('지시를 바꾸려는 질문이나 못 찾은 이름에는 예시를 안 붙인다', async () => {

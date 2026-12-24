@@ -2,6 +2,7 @@ import { useLocation } from 'react-router'
 
 import { useDisplayName } from '@/common/hooks/useDisplayName'
 import {
+  ExampleQuestions,
   QuestionComposer,
   RecentSearches,
   SearchEndNotice,
@@ -19,6 +20,14 @@ function UserHomeContent() {
         <SearchGreeting userName={userName} />
         <div className="flex w-full flex-col gap-3">
           <QuestionComposer onAsk={ask} pending={pending} onDraftChange={clearError} />
+          {!endState && (
+            <ExampleQuestions
+              title="이렇게 물어보세요"
+              onPick={(example) => void ask(example)}
+              disabled={pending}
+              className="px-1"
+            />
+          )}
           {endState && (
             <SearchEndNotice
               {...endState}

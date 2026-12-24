@@ -8,16 +8,18 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
-import type { GraphFilter, PeriodFilter, SearchResult } from '../types'
+import type { GraphFilter, PeriodFilter, PeriodResult, SearchResult } from '../types'
 import {
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
   DEFAULT_PERIOD_YEARS,
+  hasPeriodFilter,
   PERIOD_UNAVAILABLE_NOTICE,
   periodModeOf,
   recentPeriod,
   shownResultPeople,
   type PeriodRule,
 } from '../utils/graph-filter'
+import { inPeriodOrder } from '../utils/period-people'
 import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
@@ -28,7 +30,7 @@ import GraphExpandToggle from './panel/GraphExpandToggle'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
-import PeopleList from './people/PeopleList'
+import PeoplePanel, { type ResultButtons } from './people/PeoplePanel'
 import type { FollowUpHistory } from './query/FollowUpInput'
 import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
@@ -99,6 +101,8 @@ interface SearchResultViewProps {
   onViewChange?: (view: GraphView) => void
   /** 이전 단계로 옮기면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
   focusTitle?: boolean
+  /** 정렬 기준 · 조건 더하기 · 풀기 버튼. 없으면(그래프 안에서 다시 묻기만 하는 화면) 안 보임 */
+  buttons?: ResultButtons
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -193,6 +197,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
         },
       }}
       periodRule={period.periodRule}
+      preset={period.preset}
       periodStatus={status}
     />
   )
@@ -201,6 +206,8 @@ export default function SearchResultView(props: SearchResultViewProps) {
 interface SearchResultBodyProps extends SearchResultViewProps {
   filters: ReturnType<typeof useResultFilters>
   periodRule?: PeriodRule
+  /** 고른 프리셋 기간의 순서와 추천 이유 */
+  preset: PeriodResult | null
   periodStatus: PeriodStatus
   reopened: boolean
   resultKey: string
@@ -222,12 +229,14 @@ function SearchResultBody({
   askDisabledHint,
   filters,
   periodRule,
+  preset,
   periodStatus,
   reopened,
   resultKey,
   savedView,
   onViewChange,
   focusTitle = false,
+  buttons,
 }: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -242,7 +251,10 @@ function SearchResultBody({
       ),
     [],
   )
-  const [panelTab, setPanelTab] = useState<SideTab>('filter')
+  // 사람을 찾은 답이면 추천순 목록부터 보임
+  const [panelTab, setPanelTab] = useState<SideTab>(
+    result.personAnswer && result.people.length > 0 ? 'people' : 'filter',
+  )
   // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
   const [tidyKey, setTidyKey] = useState(0)
   // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
@@ -273,8 +285,8 @@ function SearchResultBody({
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
   const shownPeople = useMemo(
-    () => shownResultPeople(people, explorer.filteredOut),
-    [people, explorer.filteredOut],
+    () => inPeriodOrder(shownResultPeople(people, explorer.filteredOut), preset),
+    [people, explorer.filteredOut, preset],
   )
   const { selectedScope } = explorer
   const scopedPeople = useMemo(
@@ -314,8 +326,9 @@ function SearchResultBody({
     if (node && node.kind === 'person') {
       return { name: node.name, years: node.attrs.careerYears }
     }
-    return undefined
-  }, [detailId, people, explorer.nodes])
+    const near = buttons?.near.find((person) => person.personId === detailId)
+    return near?.personName ? { name: near.personName, years: null } : undefined
+  }, [detailId, people, explorer.nodes, buttons?.near])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -586,7 +599,11 @@ function SearchResultBody({
               />
             }
             people={
-              <PeopleList
+              <PeoplePanel
+                buttons={buttons}
+                inPeriod={periodStatus.server && hasPeriodFilter(filter.period)}
+                // 그래프에 없는 사람이라 고르지 않고 상세만 엶
+                onOpenNear={(person) => setDetailId(person.personId)}
                 people={scopedPeople}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}

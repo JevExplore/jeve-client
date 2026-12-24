@@ -1,4 +1,5 @@
 import { cn } from '@/common/utils/cn'
+import { RankNotes } from '@/features/search'
 
 import type { Person } from '../../types'
 import { careerLabel } from '../../utils/person'
@@ -14,7 +15,7 @@ interface PersonRowProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-/** 오른쪽 패널 · 결과 인물 줄 — 한 줄로 이름, 오른쪽에 역할 · 연차 (많아도 한눈에 보이게) */
+/** 오른쪽 패널 · 결과 인물 줄 — 이름, 오른쪽에 역할 · 연차. 추천순이면 아래에 이유 · 약한 점 · 지금 하는 일 */
 export default function PersonRow({
   person,
   selected,
@@ -36,19 +37,24 @@ export default function PersonRow({
       onBlur={() => onHoverChange(false)}
       // 마우스를 올리면 고른 줄보다 옅은 빨강
       className={cn(
-        'flex w-full items-center justify-between gap-3 rounded-tile border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        'flex w-full flex-col gap-0.5 rounded-tile border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
         dimmed && 'opacity-40',
         selected
           ? 'border-brand bg-brand-subtle'
           : 'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
       )}
     >
-      <span className="min-w-0 flex-1 truncate text-small-strong text-primary">{person.name}</span>
-      {detail && (
-        <span className="max-w-[65%] truncate text-caption text-secondary" title={detail}>
-          {detail}
+      <span className="flex w-full items-center justify-between gap-3">
+        <span className="min-w-0 flex-1 truncate text-small-strong text-primary">
+          {person.name}
         </span>
-      )}
+        {detail && (
+          <span className="max-w-[65%] truncate text-caption text-secondary" title={detail}>
+            {detail}
+          </span>
+        )}
+      </span>
+      <RankNotes reasons={person.reasons ?? []} weak={person.weak} busy={person.busy} />
     </button>
   )
 }

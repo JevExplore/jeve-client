@@ -6,7 +6,12 @@ import { historyQueries } from '@/api/query-keys'
 import { getUnavailableReplay, type SearchReadyResponse } from '@/api/search'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
-import { SearchResultView, toGraphSearchResult, type GraphView } from '@/features/graph'
+import {
+  PersonDetailModal,
+  SearchResultView,
+  toGraphSearchResult,
+  type GraphView,
+} from '@/features/graph'
 import { useHistoryStore } from '@/features/history'
 import {
   LiveSearchResultView,
@@ -14,6 +19,7 @@ import {
   useAskQuestion,
   useSearchSessionStore,
   type GraphTurnProps,
+  type PersonDetailProps,
   type SearchSessionEntry,
   type SearchTurn,
 } from '@/features/search'
@@ -55,6 +61,8 @@ function GraphTurn({
   onSessionChange,
   initialPeriod,
   onPeriodChange,
+  onRefine,
+  refineDisabled,
 }: GraphTurnProps) {
   const views = use(GraphViewsContext)
   // 서버는 기록을 다시 열 때마다 새 sessionId를 줘서, 기록이 있으면 기록 · 단계로 구분
@@ -64,6 +72,18 @@ function GraphTurn({
   const saveView = useCallback(
     (view: GraphView) => void views.byTurn.set(turnKey, view),
     [views, turnKey],
+  )
+  const { orders, suggestions, conditions, near } = turn.response
+  const buttons = useMemo(
+    () => ({
+      orders: orders ?? [],
+      suggestions: suggestions ?? [],
+      conditions: conditions ?? [],
+      near: near ?? [],
+      onRefine,
+      disabled: refineDisabled,
+    }),
+    [orders, suggestions, conditions, near, onRefine, refineDisabled],
   )
   const graphResult = graphResultOf(turn.response)
   if (!graphResult) return null
@@ -89,7 +109,20 @@ function GraphTurn({
       onSessionChange={onSessionChange}
       initialPeriod={initialPeriod}
       onPeriodChange={onPeriodChange}
+      buttons={buttons}
       embedded
+    />
+  )
+}
+
+/** 그래프가 없는 결과(0명)에서 조건이 하나만 안 맞는 사람의 상세 */
+function NearPersonDetail({ person, onClose }: PersonDetailProps) {
+  return (
+    <PersonDetailModal
+      personId={person?.personId ?? null}
+      businessCode=""
+      person={person?.personName ? { name: person.personName, years: null } : undefined}
+      onClose={onClose}
     />
   )
 }
@@ -304,6 +337,7 @@ function SearchResultContent() {
           session={resolvedSession}
           hasGraph={hasGraphTurn}
           GraphTurn={GraphTurn}
+          PersonDetail={NearPersonDetail}
         />
       </GraphViewsContext>
     )

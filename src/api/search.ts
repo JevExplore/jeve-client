@@ -64,13 +64,47 @@ const periodResultSchema = z.object({
   personIds: z.array(z.string()).nullish(),
 })
 
-/** 결과가 0명일 때 하나씩 빼 볼 수 있는 조건 (jeve-server#180). total은 그 조건만 뺐을 때의 인원 */
-const removableConditionSchema = z.object({
+/**
+ * 결과가 적을 때 하나씩 풀어 볼 수 있는 조건 (jeve-server#180). total은 그 조건만 풀었을 때의 인원
+ * broader가 있으면 빼는 대신 그 도메인으로 넓힘
+ */
+const relaxableConditionSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  broader: z.string().nullish(),
+  total: z.number().int().nonnegative(),
+})
+export type RelaxableCondition = z.infer<typeof relaxableConditionSchema>
+
+/** 고를 수 있는 정렬 기준 (jeve-server#182) */
+const sortOptionSchema = z.object({ key: z.string(), label: z.string(), selected: z.boolean() })
+export type SortOption = z.infer<typeof sortOptionSchema>
+
+/** 결과가 많을 때 더해 볼 조건. total은 더했을 때 남는 인원 */
+const suggestionSchema = z.object({
   key: z.string(),
   label: z.string(),
   total: z.number().int().nonnegative(),
 })
-export type RemovableCondition = z.infer<typeof removableConditionSchema>
+export type Suggestion = z.infer<typeof suggestionSchema>
+
+/** 추천순 줄에 붙는 이유 두 개까지와 약한 점 하나 */
+export const rankNoteSchema = z.object({
+  reasons: z.array(z.string()),
+  weak: z.string().nullish(),
+})
+export type RankNote = z.infer<typeof rankNoteSchema>
+
+/** 조건이 하나만 안 맞는 사람. missing은 conditions의 key */
+const nearPersonSchema = z.object({
+  personId: z.string(),
+  personName: z.string().nullish(),
+  missing: z.string(),
+  reasons: z.array(z.string()).nullish(),
+  weak: z.string().nullish(),
+  busy: z.string().nullish(),
+})
+export type NearPerson = z.infer<typeof nearPersonSchema>
 
 /** 프리셋별 결과 — 최근 N년은 기준일 연도 - N년 1월 ~ 기준일 연도 12월. 시간 안에 못 만든 기간은 null */
 const periodsSchema = z.object({
@@ -98,15 +132,17 @@ export const searchReadySchema = z.object({
       paths: z.record(z.string(), z.array(z.string())).optional(),
     })
     .nullish(),
-  followUps: z.array(z.string()).nullish(),
   historyId: z.string().nullish(),
   /** 기간별 결과. 기간 필터를 못 쓰거나 기간을 골라 다시 연 응답, 배포 전 서버는 없음 */
   periods: periodsSchema.nullish(),
   /** 기간 필터를 못 쓰는 이유 — no_history, asked_period, not_parameterized (모르는 값도 받음) */
   periodUnavailable: z.string().nullish(),
-  /** 배포 전 서버는 없음. 곁들이는 안내라 모양이 달라도 검색 결과는 보여 줌 */
-  conditions: z.array(removableConditionSchema).nullish().catch([]),
-  /** 조건을 빼고 다시 검색한 응답에만. 질문 기록에 남은 말 ("Kafka 조건 빼기") */
+  /** 아래 넷은 배포 전 서버는 없음. 곁들이는 것이라 모양이 달라도 검색 결과는 보여 줌 */
+  orders: z.array(sortOptionSchema).nullish().catch([]),
+  suggestions: z.array(suggestionSchema).nullish().catch([]),
+  conditions: z.array(relaxableConditionSchema).nullish().catch([]),
+  near: z.array(nearPersonSchema).nullish().catch([]),
+  /** 버튼으로 다시 검색한 응답에만. 질문 기록에 남은 말 ("Kafka 조건 빼기", "이름순으로 보기") */
   question: z.string().nullish(),
 })
 export type SearchReadyResponse = z.infer<typeof searchReadySchema>
@@ -194,9 +230,12 @@ export async function sendSearchQuestion(
   return searchEnvelopeSchema.parse(data).result
 }
 
-/** jeve-server POST /api/v1/search/refine — 결과가 0명일 때 받은 조건 하나를 빼고 다시 검색. 기록에는 한 단계로 붙음 */
-export async function removeSearchCondition(
-  body: { sessionId: string; remove: string },
+/** 결과가 준 버튼 하나 — 조건 풀기(conditions) · 더하기(suggestions) · 정렬 바꾸기(orders)의 key */
+export type RefineChange = { remove: string } | { add: string } | { order: string }
+
+/** jeve-server POST /api/v1/search/refine — 버튼 하나로 다시 검색 (LLM을 안 불러서 빠름). 기록에는 한 단계로 붙음 */
+export async function refineSearch(
+  body: { sessionId: string } & RefineChange,
   signal?: AbortSignal,
 ): Promise<SearchReadyResponse> {
   const { data } = await apiClient.post<unknown>('/search/refine', body, {
@@ -204,6 +243,14 @@ export async function removeSearchCondition(
     timeout: SEARCH_TIMEOUT_MS,
   })
   return searchReadyEnvelopeSchema.parse(data).result
+}
+
+const examplesEnvelopeSchema = apiResponseSchema(z.object({ questions: z.array(z.string()) }))
+
+/** jeve-server GET /api/v1/search/examples — 데이터에 있는 이름으로 만든 예시 질문 (0~3개, 날마다 바뀜) */
+export async function getSearchExamples(signal?: AbortSignal): Promise<string[]> {
+  const { data } = await apiClient.get<unknown>('/search/examples', { signal })
+  return examplesEnvelopeSchema.parse(data).result.questions
 }
 
 /** 다시 열 때 고른 기간 (YYYY-MM-DD) */

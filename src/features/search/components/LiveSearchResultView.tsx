@@ -13,9 +13,10 @@ import { useNavigate } from 'react-router'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import {
-  removeSearchCondition,
+  refineSearch,
   sendSearchQuestion,
-  type RemovableCondition,
+  type NearPerson,
+  type RefineChange,
   type ReplayStep,
   type SearchApiResponse,
   type SearchReadyResponse,
@@ -32,9 +33,11 @@ import {
   type SearchSessionEntry,
   type SearchTurn,
 } from '../stores/search-session-store'
-import RemoveConditionNotice from './RemoveConditionNotice'
+import { relaxLabel } from './relax-label'
+import RelaxConditions from './RelaxConditions'
 import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
+import Suggestions from './Suggestions'
 
 /** 그래프 안 검색창 질문 — 검색 이어 묻기(/search/questions)로 보내 질문 기록에 꼬리 질문 단계로 저장 */
 export interface GraphFollowUp {
@@ -102,6 +105,16 @@ export interface GraphTurnProps extends GraphFollowUp {
   initialPeriod?: TurnPeriod
   /** 이 단계에서 고른 기간이 바뀔 때 */
   onPeriodChange: (period: TurnPeriod) => void
+  /** 결과가 준 버튼(정렬 · 조건 더하기 · 풀기)으로 다시 검색. asked는 답이 올 때까지 쓸 질문 이름 */
+  onRefine: (change: RefineChange, asked: string) => void
+  /** 버튼을 못 누름 — 답을 기다리는 중이거나, 마지막 단계가 아니거나, 끝난 검색 */
+  refineDisabled: boolean
+}
+
+/** 그래프에 없는 사람의 상세 창 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
+export interface PersonDetailProps {
+  person: NearPerson | null
+  onClose: () => void
 }
 
 interface LiveSearchResultViewProps {
@@ -116,6 +129,7 @@ interface LiveSearchResultViewProps {
   hasGraph?: (turn: SearchTurn) => boolean
   /** 그래프 응답일 때 상단 본문에 그릴 화면 */
   GraphTurn?: ComponentType<GraphTurnProps>
+  PersonDetail?: ComponentType<PersonDetailProps>
 }
 
 const SHAPE_LABELS: Record<string, string> = {
@@ -214,6 +228,7 @@ export default function LiveSearchResultView({
   cameFromStep = false,
   hasGraph,
   GraphTurn,
+  PersonDetail,
 }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
   const [followUpText, setFollowUpText] = useState('')
@@ -226,7 +241,8 @@ export default function LiveSearchResultView({
   // 단계(응답 sessionId)별로 고른 기간 (#281). 탭을 옮겨도 유지하고, 이어 물으면 앞 단계 기간을 새 단계로 넘김
   const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
   const controllerRef = useRef<AbortController | null>(null)
-  /** 화면 안 버튼(조건 빼기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
+  const [detailPerson, setDetailPerson] = useState<NearPerson | null>(null)
+  /** 화면 안 버튼(조건 풀기 · 정렬 바꾸기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
   const [stepped, setStepped] = useState(cameFromStep)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
@@ -252,7 +268,7 @@ export default function LiveSearchResultView({
   const shapeLabel = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
   const rows = response.rows ?? []
   const notes = visibleNotes(response.notes)
-  const followUps = response.followUps ?? []
+  const suggestions = response.suggestions ?? []
   const conditions = response.conditions ?? []
   // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
   const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS
@@ -323,7 +339,7 @@ export default function LiveSearchResultView({
   )
   // 그래프 화면은 그래프만 — 아래에 표 · 목록을 붙이지 않음. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
   const showFollowUpForm = !graphView
-  const showFollowUps = showFollowUpForm && !followUpHint && followUps.length > 0
+  const refineDisabled = pending || sessionExpired || Boolean(followUpHint)
 
   const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
     const parsed = questionTextSchema.safeParse(rawQuestion)
@@ -341,14 +357,11 @@ export default function LiveSearchResultView({
     )
   }
 
-  /** 결과가 0명일 때 조건 하나를 빼고 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
-  const removeCondition = (condition: RemovableCondition) => {
+  /** 결과가 준 버튼 하나로 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
+  const refine = (change: RefineChange, asked: string) => {
     setStepped(true)
-    return runNextTurn(`${condition.label} 조건 빼기`, (signal) =>
-      removeSearchCondition(
-        { sessionId: latestTurn.response.sessionId, remove: condition.key },
-        signal,
-      ),
+    void runNextTurn(asked, (signal) =>
+      refineSearch({ sessionId: latestTurn.response.sessionId, ...change }, signal),
     )
   }
 
@@ -633,6 +646,8 @@ export default function LiveSearchResultView({
             onSessionChange={onPeriodSession}
             initialPeriod={periodByTurn[currentTurn.response.sessionId]}
             onPeriodChange={onTurnPeriod}
+            onRefine={refine}
+            refineDisabled={refineDisabled}
             onAsk={askFromGraph}
             asking={pending}
             turnHistory={{
@@ -692,32 +707,25 @@ export default function LiveSearchResultView({
             </div>
           )}
           {conditions.length > 0 && (
-            <RemoveConditionNotice
+            <RelaxConditions
               conditions={conditions}
-              onRemove={(condition) => void removeCondition(condition)}
-              disabled={pending || sessionExpired || Boolean(followUpHint)}
+              near={response.near ?? []}
+              // 세기 답은 0명이어도 count 0인 줄이 하나 있음. 세기와 순위에는 0명일 때만 조건이 옴
+              empty={rows.length === 0 || (response.shape?.type ?? 'find') !== 'find'}
+              onRelax={(condition) => refine({ remove: condition.key }, relaxLabel(condition))}
+              onOpenPerson={PersonDetail && setDetailPerson}
+              disabled={refineDisabled}
+              className="px-6 py-5"
             />
           )}
+          <Suggestions
+            suggestions={suggestions}
+            onPick={({ key, label }) => refine({ add: key }, `${label}만 보기`)}
+            disabled={refineDisabled}
+          />
         </section>
       )}
-
-      {/* 추천 후속 질문 (검색 이어 묻기라 그래프 화면에는 안 보임) */}
-      {showFollowUps && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label-nav text-placeholder">추천 후속 질문</span>
-          {followUps.map((item) => (
-            <button
-              key={item}
-              type="button"
-              disabled={pending}
-              onClick={() => void submitFollowUp(item, sessionExpired)}
-              className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors hover:border-strong hover:text-primary disabled:opacity-50"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      )}
+      {PersonDetail && <PersonDetail person={detailPerson} onClose={() => setDetailPerson(null)} />}
 
       {/* 후속 질문 end / 오류 안내 */}
       {endState && (

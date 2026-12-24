@@ -5,7 +5,7 @@ interface EndGuide {
   examples?: string
 }
 
-/** 어느 데이터에나 있을 만한 역할 · 기술 · 입사일로만 만든 예시 */
+/** 서버 예시를 못 받았을 때 쓰는 예시. 어느 데이터에나 있을 만한 역할 · 기술 · 입사일로만 만듦 */
 export const EXAMPLE_QUESTIONS = [
   'PM 경험이 있는 사람',
   '최근 3년 안에 Java를 쓴 사람',

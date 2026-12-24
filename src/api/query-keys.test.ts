@@ -6,9 +6,17 @@ import { useAuthStore } from '@/common/stores/auth-store'
 import { tokensFor } from '@/test/tokens'
 
 import { getNeighbors } from './graph'
-import { dashboardQueries, getQuerySession, graphQueries, refreshDashboard } from './query-keys'
+import {
+  dashboardQueries,
+  getQuerySession,
+  graphQueries,
+  refreshDashboard,
+  searchQueries,
+} from './query-keys'
+import { getSearchExamples } from './search'
 
 vi.mock('./graph', () => ({ getNeighbors: vi.fn() }))
+vi.mock('./search', () => ({ getSearchExamples: vi.fn() }))
 
 const mockGetNeighbors = vi.mocked(getNeighbors)
 const NEIGHBORS = { nodes: [], edges: [], total: 0, truncated: false }
@@ -47,6 +55,17 @@ describe('graphQueries.neighbors 로그인 세션 경계', () => {
     expect(mockGetNeighbors).not.toHaveBeenCalled()
     expect(shouldRetry(options, 0)).toBe(false)
   })
+})
+
+it('예시 질문이 비어서 왔으면 다음에 다시 받고, 받은 뒤에는 그대로 쓴다', async () => {
+  useAuthStore.getState().signIn({ ...tokensFor('user-a'), remember: false, afterLogoutId: null })
+  vi.mocked(getSearchExamples).mockResolvedValueOnce([]).mockResolvedValue(['PM 해 본 사람'])
+  const client = new QueryClient()
+  const load = () => client.fetchQuery(searchQueries.examples(getQuerySession()))
+  expect(await load()).toEqual([])
+  expect(await load()).toEqual(['PM 해 본 사람'])
+  expect(await load()).toEqual(['PM 해 본 사람'])
+  expect(getSearchExamples).toHaveBeenCalledTimes(2)
 })
 
 describe('refreshDashboard (검토 결정 뒤 홈 요약 · 처리 내역 갱신)', () => {

@@ -135,6 +135,7 @@ describe('graph feature utilities', () => {
         skills: ['Java'],
         projectCount: 5,
         colleagueCount: 3,
+        busy: null,
       },
     ])
   })
