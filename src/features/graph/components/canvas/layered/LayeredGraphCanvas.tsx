@@ -26,7 +26,7 @@ interface LayeredGraphCanvasProps {
   tooltipAnchorId?: string | null
   onHover: (id: string) => void
   onUnhover: (id: string) => void
-  onNodeTap: (id: string) => void
+  onNodeTap: (id: string, shift: boolean) => void
   onBackgroundTap: () => void
   insets: Insets
   /** 바뀌면 (질의 · 노드 누르기) 고른 노드와 이웃이 보이게 맞춤 */
@@ -85,7 +85,10 @@ export default function LayeredGraphCanvas({
   useLayoutEffect(() => {
     callbacksRef.current = { onNodeTap, onHover, onUnhover }
   }, [onNodeTap, onHover, onUnhover])
-  const handleNodeTap = useCallback((id: string) => callbacksRef.current.onNodeTap(id), [])
+  const handleNodeTap = useCallback(
+    (id: string, shift: boolean) => callbacksRef.current.onNodeTap(id, shift),
+    [],
+  )
   const handleHover = useCallback((id: string) => callbacksRef.current.onHover(id), [])
   const handleUnhover = useCallback((id: string) => callbacksRef.current.onUnhover(id), [])
   const [scene, setScene] = useState<LayeredScene | null>(null)

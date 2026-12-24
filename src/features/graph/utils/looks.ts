@@ -33,6 +33,8 @@ export interface Highlight {
   /** focus와 바로 이어진 노드 (focus 포함). focus가 없으면 null */
   near: Set<string> | null
   query: IdSets | null
+  /** 비교에 담은 사람 — 고른 카드와 같은 테두리 */
+  compared: ReadonlySet<string>
   path: IdSets
   /** 결과만 보기 — 검색 결과에 이어진 것만 남김 (선 색은 평소와 같음) */
   showPath: boolean
@@ -40,10 +42,10 @@ export interface Highlight {
 
 export function nodeLook(
   node: Pick<GraphNode, 'id' | 'kind'>,
-  { selected, focus, near, query }: Highlight,
+  { selected, focus, near, query, compared }: Highlight,
 ): NodeLook {
   const { id } = node
-  if (id === selected) return 'sel'
+  if (id === selected || compared.has(id)) return 'sel'
   // 마우스를 올리거나 고른 노드가 있으면 그 노드와 이어진 것만 또렷 (후속 질문 중에도)
   if (near && !near.has(id)) return 'dim'
   if (query?.nodes.has(id)) return 'hit'

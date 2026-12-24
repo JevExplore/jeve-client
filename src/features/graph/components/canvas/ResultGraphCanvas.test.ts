@@ -8,7 +8,7 @@ import type { NodeActionHandlers } from './NodeActions'
 import ResultGraphCanvas from './ResultGraphCanvas'
 
 interface CanvasProps {
-  onNodeTap: (id: string) => void
+  onNodeTap: (id: string, shift?: boolean) => void
   nodeActions: NodeActionHandlers | null
   renderTooltip: (id: string) => ReactNode
 }
@@ -65,6 +65,9 @@ describe('ResultGraphCanvas 상세보기', () => {
   const openDetail = vi.fn()
   const tap = vi.fn()
   const collapse = vi.fn()
+  const onCompare = vi.fn()
+  /** 비교에 담은 사람 */
+  let comparedIds: string[] = []
 
   const render = (selectedId: string | null, canCollapse = false) =>
     act(() =>
@@ -90,6 +93,14 @@ describe('ResultGraphCanvas 상세보기', () => {
           shownCount: 1,
           businessName: '',
           onOpenDetail: openDetail,
+          compared: {
+            people: comparedIds.map((id) => ({ id, name: id })),
+            ids: new Set(comparedIds),
+            full: comparedIds.length >= 5,
+            toggle: vi.fn(),
+            clear: vi.fn(),
+          },
+          onCompare,
         }),
       ),
     )
@@ -112,6 +123,7 @@ describe('ResultGraphCanvas 상세보기', () => {
     host.remove()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
+    comparedIds = []
   })
 
   it('결과에 없는 펼친 사람도 버튼이나 두 번째 누르기로 상세를 연다', async () => {
@@ -126,6 +138,29 @@ describe('ResultGraphCanvas 상세보기', () => {
     await act(() => props().onNodeTap('V0002'))
     expect(tap).toHaveBeenCalledTimes(1)
     expect(openDetail).toHaveBeenCalledWith('V0002')
+  })
+
+  it('Shift를 누르고 사람을 누르면 고르지 않고 비교에 담고, 다른 카드는 평소처럼 고른다', async () => {
+    await render(null)
+    await act(() => props().onNodeTap('V0002', true))
+    expect(onCompare).toHaveBeenCalledWith({ id: 'V0002', name: '이름 V0002' })
+    expect(tap).not.toHaveBeenCalled()
+    for (const id of ['P1', 'C1']) await act(() => props().onNodeTap(id, true))
+    expect(tap.mock.calls.map(([id]) => id)).toEqual(['P1', 'C1'])
+    expect(onCompare).toHaveBeenCalledTimes(1)
+  })
+
+  it('고른 사람 아래 버튼으로도 비교에 담고 빼고, 다섯 명이 차면 더 담는 버튼은 없다', async () => {
+    await render('V0002')
+    expect(props().nodeActions?.compare?.added).toBe(false)
+    act(() => props().nodeActions?.compare?.onToggle())
+    expect(onCompare).toHaveBeenCalledWith({ id: 'V0002', name: '이름 V0002' })
+    comparedIds = ['V0002', 'A', 'B', 'C', 'D']
+    await render('V0002')
+    expect(props().nodeActions?.compare?.added).toBe(true)
+    await render('V0001')
+    expect(props().nodeActions?.compare).toBeUndefined()
+    expect(props().nodeActions?.onOpenDetail).toBeDefined()
   })
 
   it('사람이 아니거나 묶음 카드면 상세보기가 없고, 접기는 펼친 것이 있을 때만 나온다', async () => {

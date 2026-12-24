@@ -51,12 +51,15 @@ import {
  */
 const NO_IDS: ReadonlySet<string> = new Set()
 
+const NOBODY: ReadonlySet<string> = new Set()
+
 export function useGraphExplorer(
   result: SearchResult,
   filter: GraphFilter,
   hoveredId: string | null,
   periodRule?: PeriodRule,
   saved?: ExplorerState,
+  compared: ReadonlySet<string> = NOBODY,
 ) {
   const queryClient = useQueryClient()
   const querySession = useQuerySession()
@@ -234,10 +237,11 @@ export function useGraphExplorer(
       focus,
       near: hovered ? nearOf(hovered) : near,
       query: drawnQuery,
+      compared,
       path: drawnPath,
       showPath: state.pathOnly,
     }
-  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath, state.pathOnly])
+  }, [hovered, selected, near, nearOf, drawnQuery, compared, drawnPath, state.pathOnly])
 
   const nodes = useMemo<CanvasNode[]>(
     () =>

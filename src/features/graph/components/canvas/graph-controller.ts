@@ -34,7 +34,8 @@ interface GraphHandlers {
   onHover: (id: string) => void
   /** 그 노드에서 마우스가 나감 — 그 사이 다른 곳(아래 카드)에 올렸으면 지우지 않게 id를 넘김 */
   onUnhover: (id: string) => void
-  onNodeTap: (id: string) => void
+  /** shift: Shift를 누른 채 누름 (비교에 담기) */
+  onNodeTap: (id: string, shift: boolean) => void
   onBackgroundTap: () => void
   onColumns: (heads: ColumnHead[]) => void
   /** 카드를 끌어 옮겼는지 바뀜 ('처음으로' 버튼을 켜는 조건) */
@@ -600,7 +601,12 @@ export class GraphController {
     })
     cy.on('mouseout', 'node', this.onLeave)
     this.container.addEventListener('mouseleave', this.onLeave)
-    cy.on('tap', 'node', (event) => this.handlers.onNodeTap(event.target.id()))
+    cy.on('tap', 'node', (event) =>
+      this.handlers.onNodeTap(
+        event.target.id(),
+        Boolean((event.originalEvent as MouseEvent | undefined)?.shiftKey),
+      ),
+    )
     cy.on('tap', (event) => {
       if (event.target === cy) this.handlers.onBackgroundTap()
     })

@@ -67,7 +67,7 @@ interface LayerNodeChipProps {
   dense: boolean
   /** false면 점만 (다른 참여자가 많을 때 이름이 겹치지 않게) */
   showName: boolean
-  onTap: (id: string) => void
+  onTap: (id: string, shift: boolean) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void
 }
@@ -119,7 +119,7 @@ function LayerNodeChip({
         'absolute top-0 left-0 will-change-transform [contain:layout_style]',
         muted ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer',
       )}
-      onClick={() => onTap(node.id)}
+      onClick={(event) => onTap(node.id, event.shiftKey)}
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onUnhover(node.id)}
     >

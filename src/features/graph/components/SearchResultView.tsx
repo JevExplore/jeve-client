@@ -4,6 +4,7 @@ import { useLayoutStore } from '@/common/stores/layout-store'
 
 import { CRITERIA_SUMMARY } from '../constants'
 import type { ExplorerState } from '../hooks/explorer-reducer'
+import { useCompareSelection, type CompareSelection } from '../hooks/useCompareSelection'
 import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
@@ -22,6 +23,7 @@ import {
 import { inPeriodOrder } from '../utils/period-people'
 import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
+import ComparePeopleDialog from './compare/ComparePeopleDialog'
 import PersonDetailModal from './detail/PersonDetailModal'
 import FilterContent from './filter/FilterContent'
 import GraphPanel, { type GraphChrome } from './panel/GraphPanel'
@@ -138,6 +140,8 @@ export default function SearchResultView(props: SearchResultViewProps) {
     savedView?.filter,
   )
   const { filter, setFilter } = filters
+  // 기간을 바꿔 결과를 다시 받아도 담은 사람은 그대로
+  const compared = useCompareSelection()
   const period = usePeriodResults(result, filter.period, periodSource)
   const [notice, setNotice] = useState<string>()
 
@@ -203,6 +207,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
       periodRule={period.periodRule}
       preset={period.preset}
       periodStatus={status}
+      compared={compared}
     />
   )
 }
@@ -215,6 +220,7 @@ interface SearchResultBodyProps extends SearchResultViewProps {
   periodStatus: PeriodStatus
   reopened: boolean
   resultKey: string
+  compared: CompareSelection
 }
 
 /**
@@ -241,6 +247,7 @@ function SearchResultBody({
   onViewChange,
   focusTitle = false,
   buttons,
+  compared,
 }: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -272,6 +279,7 @@ function SearchResultBody({
   const hovered = useHoveredNode()
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [comparing, setComparing] = useState(false)
 
   const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = filters
   const explorer = useGraphExplorer(
@@ -280,6 +288,7 @@ function SearchResultBody({
     hovered.hoveredId,
     periodRule,
     savedView?.explorer,
+    compared.ids,
   )
   const { state: explorerState } = explorer
   useEffect(() => {
@@ -331,13 +340,21 @@ function SearchResultBody({
       return { name: node.name, years: node.attrs.careerYears }
     }
     const near = buttons?.near.find((person) => person.personId === detailId)
-    return near?.personName ? { name: near.personName, years: null } : undefined
-  }, [detailId, people, explorer.nodes, buttons?.near])
+    const name = near?.personName ?? compared.people.find((person) => person.id === detailId)?.name
+    return name ? { name, years: null } : undefined
+  }, [detailId, people, explorer.nodes, buttons?.near, compared.people])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
     explorer.select(id)
     setDetailId(id)
+  }
+
+  /** 그래프에서 비교에 담으면 담은 사람이 보이는 결과 인물 탭을 엶 */
+  const compareFromGraph = (person: { id: string; name: string }) => {
+    compared.toggle(person)
+    setPanelOpen(true)
+    setPanelTab('people')
   }
 
   /** 결과 인물 목록 줄 클릭 — 이미 고른 사람이면 선택 취소, 아니면 고르고 상세 모달을 엶 */
@@ -521,6 +538,8 @@ function SearchResultBody({
               shownCount={shownPeople.length}
               businessName={businessName}
               onOpenDetail={openDetail}
+              compared={compared}
+              onCompare={compareFromGraph}
               chrome={chrome}
             />
           }
@@ -602,6 +621,8 @@ function SearchResultBody({
                 inPeriod={periodStatus.server && hasPeriodFilter(filter.period)}
                 // 그래프에 없는 사람이라 고르지 않고 상세만 엶
                 onOpenNear={(person) => setDetailId(person.personId)}
+                compared={compared}
+                onCompare={() => setComparing(true)}
                 people={scopedPeople}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
@@ -621,6 +642,13 @@ function SearchResultBody({
           />
         )}
       </div>
+      <ComparePeopleDialog
+        open={comparing}
+        people={compared.people}
+        onClose={() => setComparing(false)}
+        // 그래프에 없는 사람일 수도 있어 고르지 않고 상세만 엶
+        onOpenDetail={(person) => setDetailId(person.id)}
+      />
       <PersonDetailModal
         personId={detailId}
         businessCode={businessCode}

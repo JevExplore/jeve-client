@@ -10,6 +10,25 @@ vi.mock('./canvas/ResultGraphCanvas', () => ({
   default: () => createElement('div', { 'data-testid': 'graph-canvas' }),
 }))
 
+vi.mock('./compare/ComparePeopleDialog', () => ({
+  default: ({
+    open,
+    people,
+    onOpenDetail,
+  }: {
+    open: boolean
+    people: { id: string; name: string }[]
+    onOpenDetail: (person: { id: string; name: string }) => void
+  }) =>
+    open
+      ? createElement(
+          'button',
+          { 'data-testid': 'compare', type: 'button', onClick: () => onOpenDetail(people[0]) },
+          people.map(({ name }) => name).join(),
+        )
+      : null,
+}))
+
 vi.mock('./detail/PersonDetailModal', () => ({
   default: ({
     personId,
@@ -481,6 +500,48 @@ describe('SearchResultView 결과 인물 순서', () => {
       await act(() => modal.querySelector('button')!.click())
       await press(expected[0][0])
     }
+    await act(() => root.unmount())
+  })
+})
+
+describe('SearchResultView 인물 비교', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+  })
+
+  it('고른 순서대로 비교하고, 비교 창에서 연 상세를 닫으면 비교로 돌아온다', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(SearchResultView, {
+            question: 'Java 개발자',
+            askedAt: '2026-12-08T00:00:00Z',
+            result: sampleResult,
+          }),
+        ),
+      ),
+    )
+    const click = (selector: string) =>
+      act(() => host.querySelector<HTMLElement>(selector)!.click())
+    await click('[aria-label="김민수 비교에 담기"]')
+    await click('[aria-label="홍선희 비교에 담기"]')
+    const button = [...host.querySelectorAll('button')].find((el) => el.textContent === '비교하기')
+    await act(() => button!.click())
+    const dialog = () => host.querySelector('[data-testid="compare"]')
+    expect(dialog()?.textContent).toBe('김민수,홍선희')
+    await click('[data-testid="compare"]')
+    const modal = () => host.querySelector('[data-testid="person-detail-modal"]')
+    expect(modal()?.getAttribute('data-person-id')).toBe('V0002')
+    await act(() => modal()!.querySelector('button')!.click())
+    expect(modal()).toBeNull()
+    expect(dialog()).not.toBeNull()
     await act(() => root.unmount())
   })
 })

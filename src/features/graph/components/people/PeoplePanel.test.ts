@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Person } from '../../types'
+import { useCompareSelection } from '../../hooks/useCompareSelection'
 import PeoplePanel from './PeoplePanel'
 
 type Props = Parameters<typeof PeoplePanel>[0]
@@ -22,6 +23,11 @@ const people = (count: number): Person[] =>
     weak: null,
     busy: null,
   }))
+
+/** 비교에 담은 사람을 실제 훅으로 들고 있는 패널 */
+function Panel(props: Omit<Props, 'compared'>) {
+  return createElement(PeoplePanel, { ...props, compared: useCompareSelection() })
+}
 
 const onRefine = vi.fn<Buttons['onRefine']>()
 const buttons = (extra: Partial<Buttons> = {}): Buttons => ({
@@ -51,7 +57,7 @@ describe('PeoplePanel', () => {
     document.body.append(host)
     await act(() =>
       createRoot(host).render(
-        createElement(PeoplePanel, {
+        createElement(Panel, {
           people: people(6),
           selectedId: null,
           onOpen: vi.fn(),
@@ -59,6 +65,7 @@ describe('PeoplePanel', () => {
           onUnhover: vi.fn(),
           inPeriod: false,
           onOpenNear: vi.fn(),
+          onCompare: vi.fn(),
           ...props,
         }),
       ),
@@ -67,6 +74,35 @@ describe('PeoplePanel', () => {
       [...host.querySelectorAll('button')].find((el) => el.textContent.includes(text))
     return { host, button }
   }
+
+  it('두 명부터 비교할 수 있고, 다섯 명을 담으면 나머지는 못 고른다', async () => {
+    const onCompare = vi.fn()
+    const onOpen = vi.fn()
+    const { host, button } = await show({ people: people(7), onCompare, onOpen })
+    const box = (i: number) =>
+      host.querySelector<HTMLInputElement>(`input[aria-label="가상${i} 비교에 담기"]`)!
+    expect(button('비교하기')).toBeUndefined()
+    await act(() => box(3).click())
+    expect(button('비교하기')!.disabled).toBe(true)
+    await act(() => box(1).click())
+    await act(() => button('비교하기')!.click())
+    expect(onCompare).toHaveBeenCalledTimes(1)
+    // 담은 순서대로 보임
+    const chips = () =>
+      [...host.querySelectorAll('section[aria-label="비교할 인물"] li')].map((el) => el.textContent)
+    expect(chips()).toEqual(['가상3', '가상1'])
+
+    for (const i of [0, 2, 4]) await act(() => box(i).click())
+    expect([5, 6].map((i) => box(i).disabled)).toEqual([true, true])
+    expect(box(3).disabled).toBe(false)
+    await act(() => host.querySelector<HTMLElement>('[aria-label="가상3 비교에서 빼기"]')!.click())
+    expect(box(3).checked).toBe(false)
+    expect(box(5).disabled).toBe(false)
+    await act(() => button('모두 빼기')!.click())
+    expect(button('비교하기')).toBeUndefined()
+    // 담는 것은 상세를 열거나 고르는 것과 따로임
+    expect(onOpen).not.toHaveBeenCalled()
+  })
 
   it('정렬 기준을 누르면 그 순서로 다시 검색하고, 지금 순서는 눌러도 그대로다', async () => {
     const { host, button } = await show({ buttons: buttons() })

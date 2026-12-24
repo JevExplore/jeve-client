@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState
 
 import type { GraphLayout } from '@/common/stores/layout-store'
 
+import type { CompareSelection } from '../../hooks/useCompareSelection'
 import type { Person } from '../../types'
 import type { CanvasEdge, CanvasNode } from '../../utils/looks'
 import { personFromNode } from '../../utils/person'
@@ -61,6 +62,10 @@ interface ResultGraphCanvasProps {
   businessName: string
   /** 고른 사람의 상세보기 버튼, 또는 한 번 더 누름 — 상세 모달 */
   onOpenDetail: (id: string) => void
+  /** 비교에 담은 사람 */
+  compared: CompareSelection
+  /** 그래프에서 사람을 비교에 담거나 뺌 */
+  onCompare: (person: { id: string; name: string }) => void
   /** GraphPanel이 잰 위아래 가리는 자리 px. 있으면 그 사이에서 같은 틈을 두고 맞춤 */
   chrome?: GraphChrome | null
 }
@@ -93,6 +98,8 @@ export default function ResultGraphCanvas({
   shownCount,
   businessName,
   onOpenDetail,
+  compared,
+  onCompare,
   chrome = null,
 }: ResultGraphCanvasProps) {
   // 그래프에서 눌러 고른 노드 — 카드 · 질의 목록으로 고른 사람은 그래프에서 누르면 먼저 펼침
@@ -155,8 +162,12 @@ export default function ResultGraphCanvas({
     onHover: hover.hover,
     onUnhover: hover.unhover,
     // 펼치기 모드가 꺼져 있으면 선택만, 켜져 있으면 연결 펼침 (고른 사람을 다시 누르면 상세 모달)
-    onNodeTap: (id: string) => {
-      if (opensDetail(id)) {
+    // Shift를 누르고 사람을 누르면 고르지 않고 비교에만 담음
+    onNodeTap: (id: string, shift: boolean) => {
+      const person = shift ? personNode(id) : undefined
+      if (person) {
+        onCompare({ id, name: person.name })
+      } else if (opensDetail(id)) {
         onOpenDetail(id)
       } else {
         setTapped({ id, expandMode })
@@ -169,6 +180,13 @@ export default function ResultGraphCanvas({
       selectedPerson || explorer.canCollapse
         ? {
             onOpenDetail: selectedPerson && (() => onOpenDetail(selectedPerson.id)),
+            compare:
+              selectedPerson && (!compared.full || compared.ids.has(selectedPerson.id))
+                ? {
+                    added: compared.ids.has(selectedPerson.id),
+                    onToggle: () => onCompare({ id: selectedPerson.id, name: selectedPerson.name }),
+                  }
+                : undefined,
             onCollapse: explorer.canCollapse
               ? () => {
                   setTapped(null)
@@ -182,7 +200,7 @@ export default function ResultGraphCanvas({
     tidyKey,
     resetKey: explorer.resetKey,
     onNodesMovedChange,
-    'aria-label': `결과 인물 ${shownCount}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요. 사람을 고르면 상세보기 버튼이 나와요.`,
+    'aria-label': `결과 인물 ${shownCount}명과 관련 프로젝트 · 사업 · 기술의 관계 그래프. 노드를 누르면 연결이 강조되고, 펼치기 버튼을 켜고 누르면 연결된 대상을 더 펼칠 수 있어요. 사람을 고르면 상세보기와 비교에 담기 버튼이 나와요.`,
     renderTooltip: (id: string) => {
       const node = personNode(id)
       const person = people.find((p) => p.id === id) ?? (node && personFromNode(node))
