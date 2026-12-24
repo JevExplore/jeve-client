@@ -2,6 +2,7 @@ export {
   default as LiveSearchResultView,
   type GraphTurnProps,
 } from './components/LiveSearchResultView'
+export { default as ExampleQuestions } from './components/ExampleQuestions'
 export { default as QuestionComposer } from './components/QuestionComposer'
 export { default as RecentSearches } from './components/RecentSearches'
 export { default as SearchEndNotice } from './components/SearchEndNotice'

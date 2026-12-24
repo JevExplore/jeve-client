@@ -206,6 +206,14 @@ export async function removeSearchCondition(
   return searchReadyEnvelopeSchema.parse(data).result
 }
 
+const examplesEnvelopeSchema = apiResponseSchema(z.object({ questions: z.array(z.string()) }))
+
+/** jeve-server GET /api/v1/search/examples — 데이터에 있는 이름으로 만든 예시 질문 (0~3개, 날마다 바뀜) */
+export async function getSearchExamples(signal?: AbortSignal): Promise<string[]> {
+  const { data } = await apiClient.get<unknown>('/search/examples', { signal })
+  return examplesEnvelopeSchema.parse(data).result.questions
+}
+
 /** 다시 열 때 고른 기간 (YYYY-MM-DD) */
 export interface ReopenPeriod {
   from: string

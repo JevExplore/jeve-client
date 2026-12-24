@@ -1,6 +1,7 @@
 import { buildNotFoundSegments, type NotFoundItem } from '@/api/search'
 
-import { endGuideOf, EXAMPLE_QUESTIONS } from './end-guides'
+import { endGuideOf } from './end-guides'
+import ExampleQuestions from './ExampleQuestions'
 
 const FIELD_LABELS: Record<string, string> = {
   client: '고객사',
@@ -98,22 +99,12 @@ export default function SearchEndNotice({
       )}
 
       {examples && onExample && (
-        <div className="flex flex-col gap-2">
-          <p className="text-label-nav text-placeholder">{examples}</p>
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLE_QUESTIONS.map((text) => (followUp ? `그중 ${text}` : text)).map((example) => (
-              <button
-                key={example}
-                type="button"
-                disabled={disabled}
-                onClick={() => onExample(example)}
-                className="rounded-full border border-subtle bg-surface px-3 py-1 text-body-medium text-secondary transition-colors focus-visible:outline-2 focus-visible:outline-focus enabled:hover:border-strong enabled:hover:text-primary disabled:opacity-50"
-              >
-                {example}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ExampleQuestions
+          title={examples}
+          onPick={onExample}
+          followUp={followUp}
+          disabled={disabled}
+        />
       )}
     </div>
   )
