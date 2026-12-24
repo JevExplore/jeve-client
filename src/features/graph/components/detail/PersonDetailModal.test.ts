@@ -399,7 +399,7 @@ it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상�
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const client = new QueryClient()
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
   const render = (personId: string) =>
     act(() =>
       root.render(
@@ -436,6 +436,7 @@ it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상�
     expect(row.textContent).toContain('기술Java, Spring Boot')
 
     // 그 사람 상세는 경력부터, 돌아오면 보던 탭부터. 누른 버튼이 사라져도 포커스는 창 안에 있음
+    button('가상이').focus()
     await act(() => button('가상이').click())
     expect([title(), selectedTab()]).toEqual(['가상이', '경력 및 이력'])
     expect(document.activeElement).toBe(host.querySelector('button[aria-label="닫기"]'))
@@ -443,6 +444,27 @@ it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상�
     expect([title(), selectedTab()]).toEqual(['가상일', '비슷한 인재'])
     expect(button('돌아가기')).toBeUndefined()
     expect(getSimilarPeople).toHaveBeenCalledTimes(1)
+
+    // 두 번 이어 열면 한 사람씩 돌아옴. 가상이의 비슷한 인재는 처음에 못 불러와서 다시 불러옴
+    await act(() => button('가상이').click())
+    vi.mocked(getSimilarPeople)
+      .mockRejectedValueOnce(new Error('502'))
+      .mockRejectedValueOnce(new Error('502'))
+      .mockResolvedValueOnce([
+        { personId: 'V0003', name: '가상삼', inResult: false, busy: null, overlap: [] },
+      ])
+    await act(() => button('비슷한 인재').click())
+    await act(() =>
+      vi.waitFor(() => expect(host.textContent).toContain('비슷한 인재를 불러오지 못했어요.')),
+    )
+    await act(() => button('다시 불러오기').click())
+    await settle()
+    await act(() => button('가상삼').click())
+    expect(title()).toBe('가상삼')
+    await act(() => button('가상이 상세로 돌아가기').click())
+    expect([title(), selectedTab()]).toEqual(['가상이', '비슷한 인재'])
+    await act(() => button('가상일 상세로 돌아가기').click())
+    expect([title(), selectedTab()]).toEqual(['가상일', '비슷한 인재'])
 
     // 다른 사람으로 열면 처음부터
     await act(() => button('가상이').click())
