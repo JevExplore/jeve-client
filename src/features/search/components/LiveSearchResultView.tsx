@@ -20,6 +20,7 @@ import {
 import { useFollowUp } from '../hooks/useFollowUp'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
 import type { SearchSessionEntry, SearchTurn } from '../stores/search-session-store'
+import { historyTree, type HistoryNode } from '../utils/history-tree'
 import { relaxLabel } from './relax-label'
 import RelaxConditions from './RelaxConditions'
 import SearchEndNotice from './SearchEndNotice'
@@ -40,20 +41,25 @@ export interface TurnHistoryEntry {
   summary: string
   /** 맞는 결과가 없음 */
   empty: boolean
-  /** 다시 연 기록의 이전 질문은 물은 시각이 저장되지 않아 null */
+  /** 물은 시각이 저장되지 않은 예전 단계는 null */
   askedAt: string | null
-  /** 다시 연 기록의 이전 질문 — 결과가 저장되지 않아 고를 수 없음 */
-  unavailable?: boolean
+  /** 결과가 저장되지 않았거나 다시 만들 수 없어서 고를 수 없음 */
+  unavailable: boolean
+  /** 물은 순서 번호. 기록에 저장되지 않은 결과는 null */
+  number: number | null
+  /** 들여쓸 칸 수. 갈라질 때마다 하나씩 */
+  depth: number
+  /** 다른 질문에서 갈라진 줄이면 그 질문 */
+  branchedFrom: string | null
 }
-
-const NO_EARLIER_QUESTIONS: string[] = []
 
 /** 다시 연 기록의 이전 질문 줄 요약 */
 const EARLIER_TURN_SUMMARY = '이전 단계 결과는 저장되지 않아 다시 볼 수 없어요'
 
-function summarizeSavedStep(step: ReplayStep): TurnHistoryEntry {
+function summarizeSavedStep(
+  step: ReplayStep,
+): Pick<TurnHistoryEntry, 'askedAt' | 'summary' | 'empty' | 'unavailable'> {
   return {
-    question: step.question,
     askedAt: step.askedAt ?? null,
     summary: !step.replayable
       ? EARLIER_TURN_SUMMARY
@@ -63,6 +69,29 @@ function summarizeSavedStep(step: ReplayStep): TurnHistoryEntry {
     empty: step.resultCount === 0,
     unavailable: !step.replayable,
   }
+}
+
+const questionOf = ({ turn, saved }: HistoryNode) =>
+  turn?.question || saved?.question || '이전 질문'
+
+/** 질문 기록 상자 · 단계 탭에 보일 줄들 */
+function toHistoryEntries(tree: HistoryNode[]): TurnHistoryEntry[] {
+  const recorded = tree.some(({ step }) => step !== null)
+  return tree.map((node, index) => {
+    const { turn, saved, step, parent } = node
+    const shown = turn
+      ? { askedAt: turn.askedAt, unavailable: false, ...summarizeTurn(turn.response) }
+      : summarizeSavedStep(saved!)
+    return {
+      ...shown,
+      // 저장에 실패한 질문은 다시 열 수 없으니 번호 대신 표시
+      ...(recorded && step === null && { summary: `${shown.summary} · 기록에 저장되지 않음` }),
+      question: questionOf(node),
+      number: recorded ? step : index + 1,
+      depth: node.depth,
+      branchedFrom: node.branched && parent !== null ? questionOf(tree[parent]) : null,
+    }
+  })
 }
 
 /** 그래프 응답 한 단계를 그리는 화면 (search 기능이 graph 기능을 직접 import하지 않게 페이지에서 넣어 줌) */
@@ -78,9 +107,11 @@ export interface GraphTurnProps extends GraphFollowUp {
   turnHistory: {
     entries: TurnHistoryEntry[]
     current: number
+    /** 이어 물은 앞 질문의 줄 (뒤로 가기). 처음 질문이거나 다시 열 수 없으면 null */
+    previous: number | null
     onPick: (index: number) => void
   }
-  /** 있으면 그래프 검색창을 막고 이 안내를 보임 (이전 단계 탭: 서버는 마지막 단계에서만 이어 물을 수 있음) */
+  /** 있으면 그래프 검색창을 막고 이 안내를 보임 (배포 전 서버의 지난 단계) */
   askDisabledHint?: string
   /** 단계가 바뀌면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
   focusTitle?: boolean
@@ -94,7 +125,7 @@ export interface GraphTurnProps extends GraphFollowUp {
   onPeriodChange: (period: TurnPeriod) => void
   /** 결과가 준 버튼(정렬 · 조건 더하기 · 풀기)으로 다시 검색. asked는 답이 올 때까지 쓸 질문 이름 */
   onRefine: (change: RefineChange, asked: string) => void
-  /** 버튼을 못 누름 — 답을 기다리는 중이거나, 마지막 단계가 아니거나, 끝난 검색 */
+  /** 버튼을 못 누름 — 답을 기다리는 중이거나 끝난 검색 */
   refineDisabled: boolean
 }
 
@@ -106,10 +137,10 @@ export interface PersonDetailProps {
 
 interface LiveSearchResultViewProps {
   session: SearchSessionEntry
-  savedSelection?: { steps: ReplayStep[]; current: number }
-  onPickSavedStep?: (step: number) => void
-  failedReplaySteps?: ReadonlySet<number>
-  followUpBlocked?: string
+  /** 처음 보일 결과. 없으면 가장 최근에 물은 것 */
+  shown?: SearchTurn
+  /** 이 탭에 결과가 없는 단계를 고름 */
+  onOpenStep?: (step: number) => void
   /** 이 기록에서 저장된 단계를 골라 온 화면인지. 단계마다 화면이 새로 만들어져서 밖에서 알려 줌 */
   cameFromStep?: boolean
   /** 그래프로 그릴 수 있는 응답인지 */
@@ -144,9 +175,7 @@ function formatTotalBadge(response: SearchReadyResponse): string {
 const NAMES_SHOWN = 3
 
 /** 질문 기록 한 줄 요약 — 사람 답은 몇 명 · 누구, 아니면 결과 수 · 답 모양 */
-function summarizeTurn(
-  response: SearchReadyResponse,
-): Omit<TurnHistoryEntry, 'question' | 'askedAt'> {
+function summarizeTurn(response: SearchReadyResponse): Pick<TurnHistoryEntry, 'summary' | 'empty'> {
   const shapeType = response.shape?.type ?? 'find'
   const rows = response.rows ?? []
   const isPeople =
@@ -203,21 +232,20 @@ function resolvePersonId(row: Record<string, unknown>): string {
 
 /**
  * 실제 POST /api/v1/search/questions 응답(status: ready)을 표시하는 화면.
- * 서버 appendFollowup 규약(마지막 단계 기준 저장)에 맞춰 이어 묻기는 항상 마지막 턴의 sessionId로 전송한다.
+ * 이어 묻기는 보고 있는 결과의 sessionId로 보냄. 지난 결과에서 물으면 서버가 그 단계에서 갈라진 질문으로 저장한다.
  * 서버가 새 historyId를 발급하거나 세션 만료 후 새 검색을 시작하면 해당 기록 경로로 이동해 1:1 정합성을 유지한다.
  */
 export default function LiveSearchResultView({
   session,
-  savedSelection,
-  onPickSavedStep,
-  failedReplaySteps,
-  followUpBlocked,
+  shown,
+  onOpenStep,
   cameFromStep = false,
   hasGraph,
   GraphTurn,
   PersonDetail,
 }: LiveSearchResultViewProps) {
-  const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
+  /** 고른 결과의 sessionId */
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [followUpText, setFollowUpText] = useState('')
   // 그래프에서 기간을 직접 골라 다시 연 결과의 세션 (#268). base는 그때 보던 단계의 원래 세션
   const [periodSession, setPeriodSession] = useState<{ base: string; id: string } | null>(null)
@@ -228,12 +256,9 @@ export default function LiveSearchResultView({
   const [stepped, setStepped] = useState(cameFromStep)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
-  const lastIdx = session.turns.length - 1
-  const activeIdx =
-    selectedTurnIdx !== null && selectedTurnIdx < session.turns.length ? selectedTurnIdx : lastIdx
-  const currentTurn = session.turns[activeIdx]
-  const latestTurn = session.turns[lastIdx]
-  const viewingEarlierTurn = activeIdx < lastIdx || savedSelection !== undefined
+  const latestTurn = session.turns[session.turns.length - 1]
+  const currentTurn =
+    session.turns.find((turn) => turn.response.sessionId === selectedId) ?? shown ?? latestTurn
   const response = currentTurn.response
   const shapeType = response.shape?.type ?? 'find'
   const shapeLabel = Object.hasOwn(SHAPE_LABELS, shapeType) ? SHAPE_LABELS[shapeType] : shapeType
@@ -241,47 +266,13 @@ export default function LiveSearchResultView({
   const notes = visibleNotes(response.notes)
   const suggestions = response.suggestions ?? []
   const conditions = response.conditions ?? []
-  // 다시 연 기록: 결과 없이 질문만 남은 이전 단계들이 turns 앞에 옴 (단계 번호 · 질문 기록 상자 줄 번호가 이만큼 밀림)
-  const earlierQuestions = session.earlierQuestions ?? NO_EARLIER_QUESTIONS
-  const earlierCount = earlierQuestions.length
-  const turnHistoryEntries = useMemo<TurnHistoryEntry[]>(() => {
-    if (savedSelection) return savedSelection.steps.map(summarizeSavedStep)
-    return [
-      ...earlierQuestions.map((question, index) => {
-        const saved = session.earlierSteps?.[index]
-        return saved
-          ? summarizeSavedStep(
-              failedReplaySteps?.has(saved.step) ? { ...saved, replayable: false } : saved,
-            )
-          : {
-              question,
-              askedAt: null,
-              summary: EARLIER_TURN_SUMMARY,
-              empty: true,
-              unavailable: true,
-            }
-      }),
-      ...session.turns.map((turn, index) => ({
-        question: turn.question || '이전 질문',
-        askedAt: earlierCount > 0 && index === 0 && !session.earlierSteps ? null : turn.askedAt,
-        ...summarizeTurn(turn.response),
-      })),
-    ]
-  }, [
-    earlierQuestions,
-    earlierCount,
-    savedSelection,
-    failedReplaySteps,
-    session.earlierSteps,
-    session.turns,
-  ])
-  const activeHistoryIndex = savedSelection
-    ? savedSelection.steps.findIndex((step) => step.step === savedSelection.current)
-    : earlierCount + activeIdx
-  const historyId = currentTurn.response.historyId ?? session.historyId
-  const periodSource = historyId
-    ? { historyId, step: savedSelection ? savedSelection.current : earlierCount + activeIdx + 1 }
-    : undefined
+  const tree = useMemo(() => historyTree(session), [session])
+  const turnHistoryEntries = useMemo(() => toHistoryEntries(tree), [tree])
+  const activeHistoryIndex = tree.findIndex(({ turn }) => turn === currentTurn)
+  const previous = tree[activeHistoryIndex]?.parent ?? null
+  const historyId = response.historyId ?? session.historyId
+  const periodSource =
+    historyId && currentTurn.step ? { historyId, step: currentTurn.step } : undefined
   const currentSessionId = currentTurn.response.sessionId
   useEffect(() => {
     if (stepped && document.activeElement === document.body) {
@@ -299,28 +290,24 @@ export default function LiveSearchResultView({
       ),
     [currentSessionId],
   )
-  const followUpHint =
-    followUpBlocked ??
-    (viewingEarlierTurn
-      ? `마지막 단계(${turnHistoryEntries.length}단계)에서 이어서 물어보세요`
-      : undefined)
+  // 배포 전 서버는 마지막 단계에서 이어 물은 것만 기록에 남김
+  const canFollowUp = response.canFollowUp ?? (!response.historyId || currentTurn === latestTurn)
+  const followUpHint = canFollowUp ? undefined : '마지막 질문의 결과에서 이어서 물어보세요'
   const graphView = useMemo(
     () => Boolean(hasGraph && GraphTurn && hasGraph(currentTurn)),
     [hasGraph, GraphTurn, currentTurn],
   )
   // 그래프 화면은 그래프만 — 아래에 표 · 목록을 붙이지 않음. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
   const showFollowUpForm = !graphView
-  // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 마지막 결과에서 이어 물음
-  const latestId = latestTurn.response.sessionId
   const followUp = useFollowUp({
     session,
-    from: latestTurn,
-    sessionId: periodSession?.base === latestId ? periodSession.id : undefined,
+    from: currentTurn,
+    sessionId: periodSession?.base === currentSessionId ? periodSession.id : undefined,
     onAnswer: ({ response: { sessionId } }) => {
       // 이어 물은 앞 단계에서 고른 기간을 새 단계 처음 기간으로 (#281)
-      const askedFrom = periodByTurn[latestId]
+      const askedFrom = periodByTurn[currentSessionId]
       if (askedFrom) setPeriodByTurn((prev) => ({ ...prev, [sessionId]: askedFrom }))
-      setSelectedTurnIdx(null)
+      setSelectedId(sessionId)
       setFollowUpText('')
     },
   })
@@ -338,32 +325,24 @@ export default function LiveSearchResultView({
     void followUp.refine(change, asked)
   }
 
-  /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (마지막 단계에 이어서 질문 기록에 저장, 답은 새 단계 탭) */
+  /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (보고 있는 결과에 이어서 질문 기록에 저장) */
   const askFromGraph = (question: string) => {
-    // 이전 단계 탭에서는 보고 있는 그래프와 서버가 이어 붙일 마지막 단계가 달라서 막음
     if (followUpHint || pending || !questionTextSchema.safeParse(question).success) return false
     submitFollowUp(question)
     return true
   }
 
-  /** 단계 탭 · 질문 기록 상자에서 단계 고르기 (답을 기다리는 중에는 안 바뀜) */
-  const pickTurn = (index: number) => {
-    if (pending) return
-    setSelectedTurnIdx(index)
-    followUp.clear()
-  }
-
+  /** 단계 탭 · 질문 기록 상자 · 뒤로 가기에서 단계 고르기 (답을 기다리는 중에는 안 바뀜) */
   const pickHistoryEntry = (index: number) => {
-    if (pending || turnHistoryEntries[index]?.unavailable || index === activeHistoryIndex) return
-    setStepped(true)
-    if (savedSelection) {
-      const step = savedSelection.steps[index]
-      if (step) onPickSavedStep?.(step.step)
-    } else if (index < earlierCount) {
-      const step = session.earlierSteps?.[index]
-      if (step) onPickSavedStep?.(step.step)
-    } else {
-      pickTurn(index - earlierCount)
+    if (pending || index === activeHistoryIndex) return
+    const { turn, saved } = tree[index]
+    if (turn) {
+      setStepped(true)
+      setSelectedId(turn.response.sessionId)
+      followUp.clear()
+    } else if (saved?.replayable) {
+      setStepped(true)
+      onOpenStep?.(saved.step)
     }
   }
 
@@ -416,8 +395,8 @@ export default function LiveSearchResultView({
             </span>
             {turnHistoryEntries.length > 1 && (
               <span className="text-body-medium text-placeholder">
-                총 {turnHistoryEntries.length}단계 질의 중 {activeHistoryIndex + 1}
-                단계 표시
+                질문 {turnHistoryEntries.length}개 중{' '}
+                {turnHistoryEntries[activeHistoryIndex]?.number ?? activeHistoryIndex + 1}번째
               </span>
             )}
           </div>
@@ -433,7 +412,13 @@ export default function LiveSearchResultView({
               type="button"
               aria-current={index === activeHistoryIndex || undefined}
               disabled={pending || entry.unavailable}
-              title={entry.unavailable ? entry.summary : undefined}
+              title={
+                entry.unavailable
+                  ? entry.summary
+                  : entry.branchedFrom
+                    ? `‘${entry.branchedFrom}’에서 갈라진 질문`
+                    : undefined
+              }
               onClick={() => pickHistoryEntry(index)}
               className={
                 index === activeHistoryIndex
@@ -441,7 +426,9 @@ export default function LiveSearchResultView({
                   : 'rounded-full border border-subtle bg-surface px-3 py-1 text-label-nav text-secondary enabled:hover:text-primary disabled:text-placeholder'
               }
             >
-              {index + 1}. {entry.question}
+              {entry.branchedFrom && <span aria-hidden>↳ </span>}
+              {entry.number !== null && `${entry.number}. `}
+              {entry.question}
             </button>
           ))}
         </div>
@@ -492,6 +479,8 @@ export default function LiveSearchResultView({
             turnHistory={{
               entries: turnHistoryEntries,
               current: activeHistoryIndex,
+              previous:
+                previous === null || turnHistoryEntries[previous].unavailable ? null : previous,
               onPick: pickHistoryEntry,
             }}
             askDisabledHint={followUpHint}

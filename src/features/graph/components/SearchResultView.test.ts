@@ -227,7 +227,12 @@ describe('SearchResultView 뒤로 가기', () => {
 
   it('되돌릴 펼치기가 없으면 이전 질문 단계로 간다', async () => {
     const onPick = vi.fn()
-    const turnHistory = { entries: [entry('Java 개발자'), entry('그중 PM')], current: 1, onPick }
+    const turnHistory = {
+      entries: [entry('Java 개발자'), entry('그중 PM')],
+      current: 1,
+      previous: 0,
+      onPick,
+    }
     const view = await mount({ turnHistory })
     expect(view.backButton().getAttribute('aria-label')).toBe('뒤로 (이전 질문 결과로)')
     await act(() => view.backButton().click())
@@ -239,9 +244,9 @@ describe('SearchResultView 뒤로 가기', () => {
     const onPick = vi.fn()
     const entries = [entry('Java 개발자'), entry('그중 PM')]
     for (const props of [
-      { turnHistory: { entries, current: 0, onPick } },
-      { turnHistory: { entries, current: 1, onPick }, asking: true },
-      { turnHistory: { entries: [entry('Java 개발자', true), entries[1]], current: 1, onPick } },
+      { turnHistory: { entries, current: 0, previous: null, onPick } },
+      { turnHistory: { entries, current: 1, previous: 0, onPick }, asking: true },
+      { turnHistory: { entries, current: 1, previous: null, onPick } },
       {},
     ]) {
       const view = await mount(props)
@@ -269,7 +274,12 @@ describe('SearchResultView 뒤로 가기', () => {
     const again = await mount({
       onViewChange,
       savedView: left,
-      turnHistory: { entries: [entry('Java 개발자'), entry('그중 PM')], current: 1, onPick },
+      turnHistory: {
+        entries: [entry('Java 개발자'), entry('그중 PM')],
+        current: 1,
+        previous: 0,
+        onPick,
+      },
     })
     expect(saved!.explorer.selectedId).toBe('V0002')
     expect(saved!.filter.off.role).toEqual(['PM'])

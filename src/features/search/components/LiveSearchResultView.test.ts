@@ -14,7 +14,7 @@ import {
 import type * as SearchApi from '@/api/search'
 import { useAuthStore } from '@/common/stores/auth-store'
 
-import { useSearchSessionStore } from '../stores/search-session-store'
+import { useSearchSessionStore, type SearchTurn } from '../stores/search-session-store'
 import LiveSearchResultView, {
   type GraphTurnProps,
   type PersonDetailProps,
@@ -195,9 +195,110 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
     expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
   })
 
-  it('마지막 단계가 아니면 빼고 볼 수 없다', async () => {
-    const { button } = await show({ followUpBlocked: '마지막 단계에서 이어서 물어보세요' })
-    expect(button('Kafka')!.disabled).toBe(true)
+  /** 1단계에서 이어 물은 결과까지 있는 검색 */
+  function twoTurns(first: Partial<SearchReadyResponse> = {}) {
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    const steps = [
+      { step: 1, parentStep: null, question: '첫 질문', replayable: true },
+      { step: 2, parentStep: 1, question: 'Kafka 조건 빼기', replayable: true },
+    ]
+    return {
+      ...session,
+      steps,
+      turns: [
+        { ...session.turns[0], step: 1, response: { ...nobody, canFollowUp: true, ...first } },
+        { question: 'Kafka 조건 빼기', askedAt: '2026-12-23T00:01:00Z', step: 2, response: people },
+      ],
+    }
+  }
+
+  it('지난 결과에서 버튼을 누르면 그 결과의 세션으로 다시 검색해 갈래로 붙는다', async () => {
+    useSearchSessionStore.setState({ sessions: { [HISTORY]: twoTurns() } })
+    const steps = [
+      ...twoTurns().steps,
+      { step: 3, parentStep: 1, question: 'SKT 조건 빼기', replayable: true },
+    ]
+    vi.mocked(refineSearch).mockResolvedValue({
+      ...people,
+      sessionId: 's-3',
+      question: 'SKT 조건 빼기',
+      steps,
+      selectedStep: 3,
+    })
+    const { host, button } = await show()
+    await act(() => button('1. SKT에서')!.click())
+    await act(() => button('SKT 빼고 보기')!.click())
+    expect(vi.mocked(refineSearch).mock.calls[0][0]).toEqual({
+      sessionId: 's-1',
+      remove: '0.client',
+    })
+    expect(host.querySelector('h1')?.textContent).toBe('SKT 조건 빼기')
+    expect(button('↳ 3. SKT 조건 빼기')!.title).toBe('‘SKT에서 Kafka 쓴 사람’에서 갈라진 질문')
+  })
+
+  it('지난 결과에서 고른 기간은 거기서 이어 물은 질문으로 넘어가고, 뒤로 가면 그 결과다', async () => {
+    useSearchSessionStore.setState({ sessions: { [HISTORY]: twoTurns() } })
+    vi.mocked(sendSearchQuestion).mockResolvedValue({ ...people, sessionId: 's-3', question: null })
+    const period = { from: '2024-01', to: '2024-12' }
+    const seen: unknown[] = []
+    const GraphTurn = (props: GraphTurnProps) => {
+      const { turn, turnHistory, initialPeriod, onPeriodChange, onAsk } = props
+      seen.push([turn.response.sessionId, initialPeriod ?? null])
+      const back = () => turnHistory.previous !== null && turnHistory.onPick(turnHistory.previous)
+      return createElement(
+        'div',
+        null,
+        createElement('p', { id: 'now' }, turn.question),
+        createElement('button', { onClick: () => onPeriodChange(period) }, '기간'),
+        createElement('button', { onClick: () => onAsk('다르게 묻기') }, '묻기'),
+        createElement('button', { onClick: back }, '뒤로'),
+      )
+    }
+    const { host, button } = await show({ hasGraph: () => true, GraphTurn })
+    const now = () => host.querySelector('#now')?.textContent
+    await act(() => button('뒤로')!.click())
+    expect(now()).toBe('SKT에서 Kafka 쓴 사람')
+    await act(() => button('기간')!.click())
+    await act(() => button('묻기')!.click())
+    expect(vi.mocked(sendSearchQuestion).mock.calls[0][0]).toEqual({
+      question: '다르게 묻기',
+      previousSessionId: 's-1',
+    })
+    expect(now()).toBe('다르게 묻기')
+    expect(seen.at(-1)).toEqual(['s-3', period])
+    // 앞줄(2단계)이 아니라 이어 물은 질문으로
+    await act(() => button('뒤로')!.click())
+    expect(now()).toBe('SKT에서 Kafka 쓴 사람')
+  })
+
+  it('기록 저장에 실패한 답은 번호 없이 이어 물은 질문 아래에 보인다', async () => {
+    vi.mocked(refineSearch).mockResolvedValue({ ...people, historyId: undefined })
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    expect(session.turns[0].step).toBe(1)
+    let entries: GraphTurnProps['turnHistory']['entries'] = []
+    const GraphTurn = ({ turnHistory }: GraphTurnProps) => {
+      entries = turnHistory.entries
+      return null
+    }
+    const { button } = await show({
+      hasGraph: (turn: SearchTurn) => turn.response.sessionId === 's-2',
+      GraphTurn,
+    })
+    await act(() => button('Kafka')!.click())
+    expect(entries.map(({ number, question }) => [number, question])).toEqual([
+      [1, 'SKT에서 Kafka 쓴 사람'],
+      [null, 'Kafka 조건 빼기'],
+    ])
+    expect(entries[1].summary).toContain('기록에 저장되지 않음')
+  })
+
+  it('배포 전 서버의 지난 결과에서는 이어 물을 수 없다', async () => {
+    useSearchSessionStore.setState({
+      sessions: { [HISTORY]: twoTurns({ canFollowUp: undefined }) },
+    })
+    const { button } = await show()
+    await act(() => button('1. SKT에서')!.click())
+    expect(button('Kafka 빼고 보기')!.disabled).toBe(true)
   })
 
   it('저장된 단계를 골라 온 화면이면 제목으로, 처음 여는 화면이면 포커스를 옮기지 않는다', async () => {

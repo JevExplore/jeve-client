@@ -2,318 +2,276 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from '@/api/client'
-import { getQuerySession, historyQueries } from '@/api/query-keys'
+import type { ReplayStep } from '@/api/search'
+import { useHistoryStore } from '@/features/history'
 import { useSearchSessionStore } from '@/features/search'
 
 import SearchResultPage from './SearchResultPage'
 
 const id = 'a0000000-0000-4000-8000-000000000001'
-const steps = [
-  { step: 1, question: '예전 질문', replayable: false, resultCount: null, askedAt: null },
-  {
-    step: 2,
-    question: '두 번째 질문',
-    replayable: true,
-    resultCount: 7,
-    askedAt: '2026-12-01T00:00:00Z',
-  },
-  {
-    step: 3,
-    question: '마지막 질문',
-    replayable: true,
-    resultCount: 2,
-    askedAt: '2026-12-02T00:00:00Z',
-  },
-]
 
-function ready(step: number) {
-  return {
-    isSuccess: true,
-    code: 'COMMON200',
-    message: 'ok',
-    result: {
-      status: 'ready' as const,
-      historyId: id,
-      sessionId: `replay-${step}`,
-      shape: { type: 'count' },
-      rows: [{ count: steps[step - 1].resultCount }],
-      selectedStep: step,
-      canFollowUp: step === steps.length,
-      questions: steps.slice(0, step).map(({ question }) => question),
-      steps,
-    },
+/** 질문 기록 하나를 가진 가짜 서버. 단계마다 결과 인원은 단계 번호 × 10 */
+class FakeServer {
+  steps: ReplayStep[] = [
+    { step: 1, parentStep: null, question: '예전 질문', replayable: false },
+    { step: 2, parentStep: 1, question: '두 번째 질문', replayable: true, resultCount: 20 },
+    { step: 3, parentStep: 2, question: '마지막 질문', replayable: true, resultCount: 30 },
+  ]
+  /** 지금 그래프로 다시 만들 수 없는 단계 (목록에는 열 수 있다고 나옴) */
+  broken = new Set<number>()
+  offline = false
+  /** 앞 단계 번호를 모르고 마지막 단계에만 이어 붙이던 서버 */
+  old = false
+  /** 연 순서대로 단계 번호 (마지막 단계 열기는 null) */
+  opened: (number | null)[] = []
+  asked: unknown[] = []
+
+  private ready(step: number, extra: object) {
+    const steps = this.old
+      ? this.steps.map(({ parentStep: _, ...one }) => one)
+      : structuredClone(this.steps)
+    return {
+      data: {
+        isSuccess: true,
+        code: 'COMMON200',
+        message: 'ok',
+        result: {
+          status: 'ready',
+          historyId: id,
+          shape: { type: 'count' },
+          total: 1,
+          rows: [{ count: step * 10 }],
+          selectedStep: step,
+          canFollowUp: !this.old || step === this.steps.length,
+          steps,
+          ...extra,
+        },
+      },
+    }
+  }
+
+  open(step?: number) {
+    this.opened.push(step ?? null)
+    if (this.offline) throw new Error('network offline')
+    const selected = step ?? this.steps.length
+    if (this.broken.has(selected)) {
+      throw Object.assign(new Error('SEARCH4091'), {
+        isAxiosError: true,
+        response: {
+          status: 409,
+          data: {
+            isSuccess: false,
+            code: 'SEARCH4091',
+            message: '다시 열 수 없음',
+            result: {
+              selectedStep: selected,
+              steps: this.steps.map((one) =>
+                one.step === selected ? { ...one, replayable: false } : one,
+              ),
+            },
+          },
+        },
+      })
+    }
+    return this.ready(selected, {
+      sessionId: `opened-${selected}`,
+      questions: this.steps.slice(0, selected).map(({ question }) => question),
+    })
+  }
+
+  /** 이어 묻기. 세션 이름 끝의 번호가 이어 물은 단계 */
+  ask(body: { question: string; previousSessionId: string }) {
+    this.asked.push(body)
+    this.add(body.question, Number(body.previousSessionId.split('-')[1]))
+    return this.ready(this.steps.length, { sessionId: `asked-${this.steps.length}` })
+  }
+
+  add(question: string, parentStep: number) {
+    const step = this.steps.length + 1
+    this.steps.push({ step, parentStep, question, replayable: true, resultCount: step * 10 })
   }
 }
 
-function cannotReplay() {
-  return Object.assign(new Error('SEARCH4091'), {
-    isAxiosError: true,
-    response: {
-      status: 409,
-      data: {
-        isSuccess: false,
-        code: 'SEARCH4091',
-        result: {
-          selectedStep: 3,
-          steps: steps.map((step) => (step.step === 3 ? { ...step, replayable: false } : step)),
-        },
-      },
-    },
-  })
-}
+describe('SearchResultPage 질문 단계', () => {
+  let server: FakeServer
+  let close: (() => void) | undefined
 
-it.each([
-  { latestUnavailable: false, outdatedReplica: false },
-  { latestUnavailable: true, outdatedReplica: false },
-  { latestUnavailable: true, outdatedReplica: false, staleLocal: true },
-  { latestUnavailable: false, outdatedReplica: true },
-  { latestUnavailable: false, outdatedReplica: false, advancedDuringReplay: true },
-  { latestUnavailable: false, outdatedReplica: false, staleLocal: true },
-  { latestUnavailable: false, outdatedReplica: false, staleLocal: true, latestFetchFails: true },
-])(
-  '저장된 앞 단계 선택 (마지막 단계 실패 $latestUnavailable, 이전 서버 응답 $outdatedReplica, 오래된 로컬 $staleLocal, 최신 조회 재시도 $latestFetchFails, 재현 중 새 단계 $advancedDuringReplay)',
-  async ({
-    latestUnavailable,
-    outdatedReplica,
-    staleLocal,
-    latestFetchFails,
-    advancedDuringReplay,
-  }) => {
+  beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    server = new FakeServer()
+    vi.spyOn(apiClient, 'get').mockImplementation((path, config) => {
+      if (!path.endsWith('/result')) return Promise.reject(new Error(`안 쓰는 경로 ${path}`))
+      const params = config?.params as { step?: number } | undefined
+      return Promise.resolve().then(() => server.open(params?.step))
+    })
+    vi.spyOn(apiClient, 'post').mockImplementation((_path, body) =>
+      Promise.resolve().then(() =>
+        server.ask(body as { question: string; previousSessionId: string }),
+      ),
+    )
+  })
+  afterEach(() => {
+    close?.()
+    close = undefined
+    useSearchSessionStore.setState({ sessions: {} })
+    useHistoryStore.setState({ records: [] })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  /** 기록 화면을 엶 (사이드바에서 누른 것과 같음) */
+  async function open() {
     const client = new QueryClient()
-    const container = document.createElement('div')
-    document.body.append(container)
-    const root = createRoot(container)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
     const router = createMemoryRouter(
       [{ path: '/search/:questionId', Component: SearchResultPage }],
-      {
-        initialEntries: [`/search/${id}`],
-      },
+      { initialEntries: [`/search/${id}`] },
     )
-    const last = staleLocal || advancedDuringReplay ? 4 : 3
-    const otherTabStep = {
-      step: 4,
-      question: '다른 탭의 네 번째 질문',
-      resultCount: 5,
-      replayable: !latestUnavailable,
-      askedAt: '2026-12-03T00:00:00Z',
-    }
-    const remoteSteps = last === 4 ? [...steps, otherTabStep] : steps
-    if (staleLocal) {
-      const local = ready(3).result
-      client.setQueryData(historyQueries.result(getQuerySession(), id).queryKey, local)
-      useSearchSessionStore.setState({
-        sessions: {
-          [id]: {
-            key: id,
-            historyId: id,
-            earlierQuestions: local.questions.slice(0, 2),
-            earlierSteps: steps.slice(0, 2),
-            turns: [
-              {
-                askedAt: steps[2].askedAt!,
-                question:
-                  latestFetchFails || latestUnavailable
-                    ? '저장되지 않은 로컬 결과'
-                    : steps[2].question,
-                response: {
-                  ...local,
-                  historyId: latestFetchFails || latestUnavailable ? undefined : id,
-                  shape: { type: 'count' },
-                },
-              },
-            ],
-          },
-        },
-      })
-    }
-    let failNextLatestFetch = latestFetchFails
-    let advanceAfterFirstReplay = advancedDuringReplay
-    let finishFirstRefresh!: () => void
-    const firstRefresh = new Promise<void>((resolve) => {
-      finishFirstRefresh = resolve
-    })
-    const get = vi.spyOn(apiClient, 'get').mockImplementation(async (_path, config) => {
-      const params: unknown = config?.params
-      const step =
-        params && typeof params === 'object' && 'step' in params ? Number(params.step) : undefined
-      if (step === undefined && failNextLatestFetch) {
-        failNextLatestFetch = false
-        await firstRefresh
-        throw new Error('network offline')
-      }
-      if (step === undefined && latestUnavailable) throw cannotReplay()
-      if (step !== undefined && outdatedReplica) return { data: ready(3) }
-      const selected = step ?? (advanceAfterFirstReplay ? 3 : last)
-      advanceAfterFirstReplay = false
-      const base = ready(Math.min(selected, 3))
-      return {
-        data: {
-          ...base,
-          result: {
-            ...base.result,
-            sessionId: `replay-${selected}`,
-            selectedStep: selected,
-            steps: remoteSteps,
-            canFollowUp: selected === last,
-            questions: remoteSteps.slice(0, selected).map(({ question }) => question),
-          },
-        },
-      }
-    })
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: ready(3) })
-    const waitForView = async (assertion: () => void) =>
-      vi.waitFor(async () => {
-        await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 0))
-        })
-        assertion()
-      })
-    const select = (label: string) =>
-      [...container.querySelectorAll('button')].find((button) =>
-        button.textContent?.startsWith(label),
-      )!
-    try {
-      await act(async () =>
-        root.render(
-          createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })),
-        ),
-      )
-      await waitForView(() => expect(select('2. 두 번째 질문')).toBeDefined())
-      if (advancedDuringReplay) {
-        await waitForView(() => {
-          expect(select('4. 다른 탭의 네 번째 질문')).toBeDefined()
-          expect(select('3. 마지막 질문').getAttribute('aria-current')).toBe('true')
-          expect(
-            container.querySelector<HTMLTextAreaElement>(
-              'textarea[aria-label="결과에서 이어서 질문하기"]',
-            )?.disabled,
-          ).toBe(true)
-        })
-        await act(async () => select('4. 다른 탭의 네 번째 질문').click())
-        await waitForView(() => {
-          expect(container.querySelector('h1')?.textContent).toBe('다른 탭의 네 번째 질문')
-          expect(
-            container.querySelector<HTMLTextAreaElement>(
-              'textarea[aria-label="결과에서 이어서 질문하기"]',
-            )?.disabled,
-          ).toBe(false)
-        })
-        expect(get).toHaveBeenCalledTimes(2)
-        return
-      }
-      expect(select('1. 예전 질문').disabled).toBe(true)
-      if (latestUnavailable && !staleLocal) expect(select('3. 마지막 질문').disabled).toBe(true)
-      await act(async () => select('2. 두 번째 질문').click())
-      if (outdatedReplica) {
-        await waitForView(() => expect(select('마지막 단계로 돌아가기')).toBeDefined())
-        expect(container.querySelector('h1')?.textContent).not.toBe('마지막 질문')
-        expect(post).not.toHaveBeenCalled()
-        return
-      }
-      await waitForView(() => {
-        expect(container.querySelector('h1')?.textContent).toBe('두 번째 질문')
-        expect(
-          container.querySelector<HTMLTextAreaElement>(
-            'textarea[aria-label="결과에서 이어서 질문하기"]',
-          )?.disabled,
-        ).toBe(true)
-      })
-      expect(get).toHaveBeenCalledWith(
-        `/search/histories/${id}/result`,
-        expect.objectContaining({ params: { step: 2 } }),
-      )
-      expect(select('2. 두 번째 질문').getAttribute('aria-current')).toBe('true')
-      expect(post).not.toHaveBeenCalled()
-      if (latestUnavailable && !staleLocal) expect(select('3. 마지막 질문').disabled).toBe(true)
-      if (latestUnavailable && staleLocal) {
-        expect(select('4. 다른 탭의 네 번째 질문').disabled).toBe(true)
-        expect(select('이 탭의 이전 결과 보기')).toBeDefined()
-        const reads = get.mock.calls.length
-        await act(async () => select('이 탭의 이전 결과 보기').click())
-        expect(container.querySelector('h1')?.textContent).toBe('저장되지 않은 로컬 결과')
-        expect(
-          container.querySelector<HTMLTextAreaElement>(
-            'textarea[aria-label="결과에서 이어서 질문하기"]',
-          )?.disabled,
-        ).toBe(true)
-        expect(get).toHaveBeenCalledTimes(reads)
-        return
-      }
-      if (!latestUnavailable) {
-        const latestLabel = remoteSteps[last - 1].question
-        await act(async () => select(`${last}. ${latestLabel}`).click())
-        if (latestFetchFails) {
-          await waitForView(() =>
-            expect(container.textContent).toContain('저장된 검색 결과를 불러오고 있어요'),
-          )
-          expect(useSearchSessionStore.getState().sessions[id]?.turns.at(-1)?.question).toBe(
-            '저장되지 않은 로컬 결과',
-          )
-          await act(async () => finishFirstRefresh())
-          await waitForView(() => expect(select('다시 불러오기')).toBeDefined())
-          expect(useSearchSessionStore.getState().sessions[id]?.turns.at(-1)?.question).toBe(
-            '저장되지 않은 로컬 결과',
-          )
-          const reads = get.mock.calls.length
-          await act(async () => select('이 탭의 이전 결과 보기').click())
-          expect(container.querySelector('h1')?.textContent).toBe('저장되지 않은 로컬 결과')
-          expect(
-            container.querySelector<HTMLTextAreaElement>(
-              'textarea[aria-label="결과에서 이어서 질문하기"]',
-            )?.disabled,
-          ).toBe(true)
-          expect(get).toHaveBeenCalledTimes(reads)
-          await act(async () => select('저장된 최신 결과 다시 불러오기').click())
-        }
-        await waitForView(() => {
-          expect(container.querySelector('h1')?.textContent).toBe(latestLabel)
-          expect(
-            container.querySelector<HTMLTextAreaElement>(
-              'textarea[aria-label="결과에서 이어서 질문하기"]',
-            )?.disabled,
-          ).toBe(false)
-        })
-      }
-      if (staleLocal) {
-        const input = container.querySelector<HTMLTextAreaElement>(
-          'textarea[aria-label="결과에서 이어서 질문하기"]',
-        )!
-        act(() => {
-          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
-            input,
-            '새 꼬리 질문',
-          )
-          input.dispatchEvent(new Event('input', { bubbles: true }))
-        })
-        await act(async () => input.form!.requestSubmit())
-        await waitForView(() => {
-          expect(post).toHaveBeenCalledWith(
-            '/search/questions',
-            { question: '새 꼬리 질문', previousSessionId: 'replay-4' },
-            expect.anything(),
-          )
-          const saved = useSearchSessionStore.getState().sessions[id]
-          expect(saved?.earlierQuestions).toEqual(steps.map(({ question }) => question))
-          expect(saved?.turns.map(({ question }) => question)).toEqual([
-            '다른 탭의 네 번째 질문',
-            '새 꼬리 질문',
-          ])
-        })
-      }
-    } finally {
+    await act(() =>
+      root.render(
+        createElement(QueryClientProvider, { client }, createElement(RouterProvider, { router })),
+      ),
+    )
+    close = () => {
       act(() => root.unmount())
-      finishFirstRefresh()
       router.dispose()
-      container.remove()
+      host.remove()
       client.clear()
-      useSearchSessionStore.setState({ sessions: {} })
-      get.mockRestore()
-      post.mockRestore()
-      vi.unstubAllGlobals()
     }
-  },
-)
+    const button = (label: string) =>
+      [...host.querySelectorAll('button')].find((el) => el.textContent.startsWith(label))
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve)))
+    await settle()
+    const input = () => host.querySelector('textarea')
+    return {
+      host,
+      button,
+      input,
+      title: () => host.querySelector('h1')?.textContent,
+      /** 단계 탭에 보이는 순서 */
+      tabs: () =>
+        [...host.querySelectorAll('button')]
+          .map((el) => el.textContent)
+          .filter((text) => /^(↳ )?\d+\. /.test(text)),
+      click: async (label: string) => {
+        await act(() => button(label)!.click())
+        await settle()
+      },
+      ask: async (question: string) => {
+        await act(() => {
+          const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!
+          set!.call(input(), question)
+          input()!.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(() => input()!.form!.requestSubmit())
+        await settle()
+      },
+    }
+  }
+
+  it('지난 단계를 열어 이어 물으면 그 단계에서 갈라진 질문으로 붙는다', async () => {
+    const page = await open()
+    expect(page.title()).toBe('마지막 질문')
+    expect(page.button('1. 예전 질문')!.disabled).toBe(true)
+
+    await page.click('2. 두 번째 질문')
+    expect(page.title()).toBe('두 번째 질문')
+    expect(page.button('2. 두 번째 질문')!.getAttribute('aria-current')).toBe('true')
+    expect(page.input()!.disabled).toBe(false)
+
+    await page.ask('다르게 묻기')
+    expect(server.asked).toEqual([{ question: '다르게 묻기', previousSessionId: 'opened-2' }])
+    expect(page.title()).toBe('다르게 묻기')
+    expect(page.tabs()).toEqual([
+      '1. 예전 질문',
+      '2. 두 번째 질문',
+      '3. 마지막 질문',
+      '↳ 4. 다르게 묻기',
+    ])
+    await page.ask('갈래에서 한 번 더')
+    expect(server.asked.at(-1)).toMatchObject({ previousSessionId: 'asked-4' })
+    expect(page.tabs().at(-1)).toBe('5. 갈래에서 한 번 더')
+
+    // 이 화면에서 본 결과는 다시 받지 않음
+    await page.click('3. 마지막 질문')
+    await page.click('2. 두 번째 질문')
+    expect(page.title()).toBe('두 번째 질문')
+    expect(server.opened).toEqual([null, 2])
+  })
+
+  it('다른 화면에 갔다 오면 마지막에 물은 결과를 그대로 보여 준다', async () => {
+    const first = await open()
+    await first.click('2. 두 번째 질문')
+    await first.ask('다르게 묻기')
+    close!()
+    const again = await open()
+    expect(again.title()).toBe('다르게 묻기')
+    expect(again.tabs()).toHaveLength(4)
+    expect(server.opened).toEqual([null, 2])
+  })
+
+  it('다른 탭에서 그사이 물은 단계도 다음 답과 함께 목록에 나오고 열 수 있다', async () => {
+    const page = await open()
+    server.add('다른 탭 질문', 3)
+    await page.ask('이 탭 질문')
+    expect(page.title()).toBe('이 탭 질문')
+    expect(page.tabs().slice(2)).toEqual(['3. 마지막 질문', '4. 다른 탭 질문', '↳ 5. 이 탭 질문'])
+    await page.click('4. 다른 탭 질문')
+    expect(page.title()).toBe('다른 탭 질문')
+    expect(server.opened).toEqual([null, 4])
+  })
+
+  it('마지막 단계를 다시 만들 수 없으면 다른 단계를 열어 거기서 이어 묻는다', async () => {
+    server.broken.add(3)
+    const page = await open()
+    expect(page.host.textContent).toContain('열 수 있는 다른 단계를 선택할 수 있어요')
+    expect(page.button('보던 결과로 돌아가기')).toBeUndefined()
+    await page.click('2. 두 번째 질문')
+    expect(page.title()).toBe('두 번째 질문')
+    // 목록에는 열 수 있다고 나와도 한 번 실패한 단계는 다시 못 고름
+    expect(page.button('3. 마지막 질문')!.disabled).toBe(true)
+    await page.ask('다르게 묻기')
+    expect(page.title()).toBe('다르게 묻기')
+    expect(page.button('3. 마지막 질문')!.disabled).toBe(true)
+  })
+
+  it('단계를 못 받아 오면 보던 결과로 돌아가거나 다시 불러올 수 있다', async () => {
+    const page = await open()
+    server.offline = true
+    await page.click('2. 두 번째 질문')
+    expect(page.button('다시 불러오기')).toBeDefined()
+    await page.click('보던 결과로 돌아가기')
+    expect(page.title()).toBe('마지막 질문')
+    // 다시 고르면 새로 받아 봄
+    await page.click('2. 두 번째 질문')
+    expect(page.button('다시 불러오기')).toBeDefined()
+    server.offline = false
+    await page.click('다시 불러오기')
+    expect(page.title()).toBe('두 번째 질문')
+    expect(server.opened).toEqual([null, 2, 2, 2])
+  })
+
+  it('고른 단계가 아닌 결과를 주면 보여 주지 않는다', async () => {
+    const page = await open()
+    const { open: reopen } = server
+    server.open = () => reopen.call(server)
+    await page.click('2. 두 번째 질문')
+    expect(page.title()).not.toBe('마지막 질문')
+    expect(page.button('다시 불러오기')).toBeDefined()
+  })
+
+  it('배포 전 서버면 지난 단계에서는 이어 물을 수 없다고 알려 준다', async () => {
+    server.old = true
+    const page = await open()
+    expect(page.input()!.disabled).toBe(false)
+    await page.click('2. 두 번째 질문')
+    expect(page.input()!.disabled).toBe(true)
+    expect(page.host.textContent).toContain('마지막 질문의 결과에서 이어서 물어보세요')
+    expect(page.tabs()).toEqual(['1. 예전 질문', '2. 두 번째 질문', '3. 마지막 질문'])
+  })
+})

@@ -7,15 +7,20 @@ export interface SearchTurn {
   question: string
   askedAt: string
   response: SearchReadyResponse
+  /** 기록의 몇 번째 단계인지. 기록에 저장되지 않은 결과면 없음 */
+  step?: number
+  /** 이어 물은 앞 결과의 sessionId (이 화면에서 물은 것만) */
+  after?: string
 }
 
+/** 질문 기록 하나를 보는 동안 가진 결과들 */
 export interface SearchSessionEntry {
   key: string
   historyId: string | null
+  /** 이 탭에 결과가 있는 단계. 받은 순서라 마지막이 가장 최근에 물은 것 */
   turns: SearchTurn[]
-  /** 다시 연 기록에서 turns 앞에 이어 물었던 질문들 */
-  earlierQuestions?: string[]
-  earlierSteps?: ReplayStep[]
+  /** 서버가 알려 준 기록 전체 단계 (다른 탭에서 물은 것 포함) */
+  steps?: ReplayStep[]
 }
 
 interface SearchSessionState {
@@ -37,14 +42,37 @@ interface SearchSessionState {
   ) => boolean
   /** 임시 키(session-*)로 시작한 세션에 실제 historyId가 생기면 키와 historyId를 함께 승격 */
   moveSessionKey: (fromKey: string, toHistoryId: string, expectedSessionVersion?: number) => boolean
-  replaceReopenedSession: (
-    previous: SearchSessionEntry,
-    reopened: SearchSessionEntry,
-    expectedSessionVersion: number,
-  ) => void
   removeByHistoryId: (historyId: string) => SearchSessionEntry[]
   restoreAfterDeleteFailure: (historyId: string, entries: SearchSessionEntry[]) => void
   isDeleted: (historyId: string) => boolean
+}
+
+/** 결과가 기록의 몇 번째 단계인지. 배포 전 서버는 번호를 안 줘서, 기록에 저장됐으면 아는 단계의 다음 번호 */
+function withStep(turn: SearchTurn, entry?: SearchSessionEntry): SearchTurn {
+  const { historyId, selectedStep } = turn.response
+  if (turn.step || !historyId) return turn
+  const known = [
+    0,
+    ...(entry?.steps ?? []).map(({ step }) => step),
+    ...(entry?.turns ?? []).map(({ step }) => step ?? 0),
+  ]
+  return { ...turn, step: selectedStep ?? Math.max(...known) + 1 }
+}
+
+/** 새 결과를 붙인 세션. 화면이 다시 열어 둔 단계(seed)가 세션에 없으면 같이 넣음 */
+function withTurn(
+  entry: SearchSessionEntry,
+  turn: SearchTurn,
+  seed?: SearchSessionEntry,
+): SearchSessionEntry {
+  const has = ({ step, response }: SearchTurn) =>
+    entry.turns.some((held) =>
+      step ? held.step === step : held.response.sessionId === response.sessionId,
+    )
+  const turns = [...entry.turns, ...(seed?.turns ?? []).filter((opened) => !has(opened))]
+  const steps = turn.response.steps ?? seed?.steps ?? entry.steps
+  const base = { ...entry, historyId: turn.response.historyId ?? entry.historyId, turns, steps }
+  return { ...base, turns: [...turns, withStep(turn, base)] }
 }
 
 function isStaleSession(expectedSessionVersion?: number) {
@@ -74,7 +102,12 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
         deletedHistoryIds: nextDeleted,
         sessions: {
           ...state.sessions,
-          [key]: { key, historyId, turns: [turn] },
+          [key]: {
+            key,
+            historyId,
+            turns: [withStep(turn)],
+            steps: turn.response.steps ?? undefined,
+          },
         },
       }
     })
@@ -90,11 +123,7 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
       set((state) => ({
         sessions: {
           ...state.sessions,
-          [key]: {
-            ...seedEntry,
-            historyId: seedHistoryId,
-            turns: [...seedEntry.turns, turn],
-          },
+          [key]: withTurn(seedEntry, turn),
         },
       }))
       return true
@@ -112,11 +141,7 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
       return {
         sessions: {
           ...state.sessions,
-          [key]: {
-            ...latest,
-            historyId: targetHistoryId,
-            turns: [...latest.turns, turn],
-          },
+          [key]: withTurn(latest, turn, seedEntry),
         },
       }
     })
@@ -140,18 +165,6 @@ export const useSearchSessionStore = create<SearchSessionState>()((set, get) => 
       }
     })
     return true
-  },
-  replaceReopenedSession: (previous, reopened, expectedSessionVersion) => {
-    if (isStaleSession(expectedSessionVersion)) return
-    const { sessions, deletedHistoryIds } = get()
-    if (
-      previous.key !== reopened.key ||
-      previous.historyId !== reopened.historyId ||
-      sessions[previous.key] !== previous ||
-      (reopened.historyId !== null && deletedHistoryIds.has(reopened.historyId))
-    )
-      return
-    set({ sessions: { ...sessions, [reopened.key]: reopened } })
   },
   removeByHistoryId: (historyId) => {
     const removed: SearchSessionEntry[] = []

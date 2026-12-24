@@ -115,6 +115,19 @@ const periodsSchema = z.object({
 })
 export type SearchPeriods = z.infer<typeof periodsSchema>
 
+/** 질문 기록의 한 단계 */
+const replayStepNumberSchema = z.number().int().positive()
+const replayStepSchema = z.object({
+  step: replayStepNumberSchema,
+  /** 이어 물은 앞 단계 번호. 처음 질문은 null, 배포 전 서버는 없음 */
+  parentStep: replayStepNumberSchema.nullish(),
+  question: z.string(),
+  resultCount: z.number().int().nonnegative().nullish(),
+  askedAt: z.string().nullish(),
+  replayable: z.boolean(),
+})
+export type ReplayStep = z.infer<typeof replayStepSchema>
+
 export const searchReadySchema = z.object({
   status: z.literal('ready'),
   sessionId: z.string(),
@@ -144,6 +157,11 @@ export const searchReadySchema = z.object({
   near: z.array(nearPersonSchema).nullish().catch([]),
   /** 버튼으로 다시 검색한 응답에만. 질문 기록에 남은 말 ("Kafka 조건 빼기", "이름순으로 보기") */
   question: z.string().nullish(),
+  /** 기록 전체 단계와 이 결과의 단계 번호. 기록에 저장되지 않은 결과나 배포 전 서버의 질문 보내기 응답에는 없음 */
+  steps: z.array(replayStepSchema).nullish().catch(undefined),
+  selectedStep: replayStepNumberSchema.nullish().catch(undefined),
+  /** 이 결과에서 이어 물으면 같은 기록에 남는지. 배포 전 서버는 마지막 단계만 true */
+  canFollowUp: z.boolean().nullish().catch(undefined),
 })
 export type SearchReadyResponse = z.infer<typeof searchReadySchema>
 
@@ -164,16 +182,6 @@ export type SearchApiResponse = z.infer<typeof searchApiResponseSchema>
 
 const searchEnvelopeSchema = apiResponseSchema(searchApiResponseSchema)
 const searchReadyEnvelopeSchema = apiResponseSchema(searchReadySchema)
-const replayStepNumberSchema = z.number().int().positive()
-const replayStepSchema = z.object({
-  step: replayStepNumberSchema,
-  question: z.string(),
-  resultCount: z.number().int().nonnegative().nullish(),
-  askedAt: z.string().nullish(),
-  replayable: z.boolean(),
-})
-export type ReplayStep = z.infer<typeof replayStepSchema>
-
 const replayStepsSchema = z.object({
   selectedStep: replayStepNumberSchema,
   steps: z.array(replayStepSchema),
@@ -199,11 +207,9 @@ export function getUnavailableReplay(error: unknown) {
   return parsed.success ? parsed.data.result : undefined
 }
 
-/** 다시 열기 응답 — 처음 질문부터 이어 물은 질문들 (마지막이 지금 결과의 질문). 배포 전 서버는 없음 */
+/** 다시 열기 응답 — 처음 질문부터 이 결과까지 이어 물은 질문들 (마지막이 지금 결과의 질문). 배포 전 서버는 없음 */
 export const reopenReadySchema = searchReadySchema.extend({
   questions: z.array(z.string()).nullish(),
-  ...replayStepsSchema.partial().shape,
-  canFollowUp: z.boolean().optional(),
 })
 export type ReopenReadyResponse = z.infer<typeof reopenReadySchema>
 

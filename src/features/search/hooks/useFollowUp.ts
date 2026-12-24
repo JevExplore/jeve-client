@@ -105,7 +105,7 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
       }
 
       const now = new Date().toISOString()
-      const turn: SearchTurn = { question, askedAt: now, response: result }
+      const turn: SearchTurn = { question, askedAt: now, response: result, after: fromId }
       // 다시 열기(reopen)로만 채워진 세션이라면 seedEntry로 첫 턴을 유지하되, 삭제된 기록은 스토어가 무시함
       if (!appendTurn(session.key, turn, sessionVersion, session)) return
       onAnswer(turn)
@@ -133,7 +133,8 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
 
       // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음)
       if (returnedHistoryId) {
-        const firstQuestion = session.earlierQuestions?.[0] || session.turns[0].question || question
+        const first = session.steps?.[0] ?? session.turns[0]
+        const firstQuestion = first.question || question
         upsertServerRecord(
           {
             id: returnedHistoryId,
@@ -141,7 +142,7 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
             question: firstQuestion,
             pinned: false,
             resultCount: result.total ?? undefined,
-            askedAt: session.earlierSteps?.[0]?.askedAt ?? session.turns[0].askedAt,
+            askedAt: first.askedAt ?? session.turns[0].askedAt,
             updatedAt: now,
           },
           sessionVersion,
