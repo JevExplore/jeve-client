@@ -11,11 +11,23 @@ vi.mock('./canvas/ResultGraphCanvas', () => ({
 }))
 
 vi.mock('./detail/PersonDetailModal', () => ({
-  default: ({ personId, onClose }: { personId: string | null; onClose: () => void }) =>
+  default: ({
+    personId,
+    resultPeople = [],
+    onClose,
+  }: {
+    personId: string | null
+    resultPeople?: readonly string[]
+    onClose: () => void
+  }) =>
     personId
       ? createElement(
           'div',
-          { 'data-testid': 'person-detail-modal', 'data-person-id': personId },
+          {
+            'data-testid': 'person-detail-modal',
+            'data-person-id': personId,
+            'data-result-people': resultPeople.join(),
+          },
           createElement('button', { type: 'button', onClick: onClose }, '닫기'),
         )
       : null,
@@ -450,6 +462,14 @@ describe('SearchResultView 결과 인물 순서', () => {
       await press(period)
       await press('결과 인물')
       expect(rows()).toEqual(expected)
+      // '비슷한 인재'에서 먼저 보여 줄 사람도 고른 기간의 결과 인물
+      await press(expected[0][0])
+      const modal = host.querySelector('[data-testid="person-detail-modal"]')!
+      expect(modal.getAttribute('data-result-people')).toBe(
+        period === '전체' ? 'V0001,V0002' : 'V0002,V0001',
+      )
+      await act(() => modal.querySelector('button')!.click())
+      await press(expected[0][0])
     }
     await act(() => root.unmount())
   })

@@ -627,6 +627,7 @@ function SearchResultBody({
         personId={detailId}
         businessCode={businessCode}
         person={detailPerson}
+        resultPeople={preset?.personIds ?? result.resultPersonIds}
         onClose={() => setDetailId(null)}
       />
     </div>

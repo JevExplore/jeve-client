@@ -1,17 +1,25 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, it, vi } from 'vitest'
 
+import { getSimilarPeople } from '@/api/graph'
+import type * as GraphApi from '@/api/graph'
 import { personDetailSchema } from '@/api/graph-schemas'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
 import PersonDetailModal from './PersonDetailModal'
 
 vi.mock('../../hooks/usePersonDetail', () => ({ usePersonDetail: vi.fn() }))
+vi.mock('@/api/graph', async (original) => ({
+  ...(await original<typeof GraphApi>()),
+  getSimilarPeople: vi.fn(),
+}))
 
 let measureProfile: () => void
 
 beforeEach(() => {
+  vi.mocked(getSimilarPeople).mockReset().mockResolvedValue([])
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -76,9 +84,18 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
   document.body.append(host)
   const root = createRoot(host)
 
+  const client = new QueryClient()
   const renderModal = () =>
     root.render(
-      createElement(PersonDetailModal, { personId: 'V0001', businessCode: 'B1', onClose: vi.fn() }),
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(PersonDetailModal, {
+          personId: 'V0001',
+          businessCode: 'B1',
+          onClose: vi.fn(),
+        }),
+      ),
     )
 
   try {
@@ -129,7 +146,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(project.textContent).not.toContain('원천 표기')
     expect(project.textContent).not.toContain('원천 기업명')
     expect(host.textContent).not.toContain('사업 프로젝트')
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(4)
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(5)
 
     scrollRegion.scrollTop = 180
     await act(() => {
@@ -143,10 +160,18 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     const historyPanel = document.getElementById(history.getAttribute('aria-controls')!)!
     expect(historyPanel.hidden).toBe(true)
 
+    const [awards, similar] = [
+      ...profile.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    ].slice(3)
+    expect(getSimilarPeople).not.toHaveBeenCalled()
     await act(() => {
       skills.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     })
-    const awards = profile.querySelectorAll<HTMLButtonElement>('[role="tab"]')[3]
+    expect(document.activeElement).toBe(similar)
+    await act(() => {
+      similar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(awards)
     const awardsPanel = document.getElementById(awards.getAttribute('aria-controls')!)!
     expect(awardsPanel.textContent).toContain('포상 정보를 확인할 수 없어요.')
     expect(awardsPanel.textContent).not.toContain('포상 (0)')
@@ -168,15 +193,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
         summary: '첫 번째 요약\n두 번째 요약\n세 번째 요약',
       },
     })
-    await act(() =>
-      root.render(
-        createElement(PersonDetailModal, {
-          personId: 'V0001',
-          businessCode: 'B1',
-          onClose: vi.fn(),
-        }),
-      ),
-    )
+    await act(renderModal)
     expect([...summary.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       '첫 번째 요약',
       '두 번째 요약',
@@ -330,6 +347,130 @@ it('shows total career alongside the hire date even if the date is missing', asy
       ),
     )
     expect(readDates()).toEqual({ 입사일: '2020.01.02 (총 경력 0년)' })
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    if (showModal) Object.defineProperty(dialogPrototype, 'showModal', showModal)
+    else Reflect.deleteProperty(dialogPrototype, 'showModal')
+    vi.unstubAllGlobals()
+  }
+})
+
+it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상세로 갔다가 돌아온다", async () => {
+  const names: Record<string, string> = { V0001: '가상일', V0002: '가상이', V0003: '가상삼' }
+  vi.mocked(usePersonDetail).mockImplementation((id) =>
+    id
+      ? {
+          status: 'ready',
+          detail: personDetailSchema.parse({
+            id,
+            name: names[id],
+            years: null,
+            startYear: null,
+            clients: [],
+            skills: [],
+            businessProjects: [],
+            history: [],
+          }),
+        }
+      : { status: 'idle' },
+  )
+  vi.mocked(getSimilarPeople).mockResolvedValueOnce([
+    {
+      personId: 'V0002',
+      name: '가상이',
+      inResult: true,
+      busy: '2027-03까지 투입 예정',
+      overlap: [
+        { kind: 'role', names: ['PM'] },
+        { kind: 'tech', names: ['Java', 'Spring Boot'] },
+      ],
+    },
+  ])
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const dialogPrototype = HTMLDialogElement.prototype
+  const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal')
+  Object.defineProperty(dialogPrototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+  const render = (personId: string) =>
+    act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(PersonDetailModal, {
+            personId,
+            businessCode: '',
+            resultPeople: ['V0001', 'V0002'],
+            onClose: vi.fn(),
+          }),
+        ),
+      ),
+    )
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve)))
+  const title = () => host.querySelector('h2')!.textContent
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((el) => el.textContent.includes(text))!
+  const selectedTab = () => host.querySelector('[role=tab][aria-selected=true]')!.textContent
+
+  try {
+    await render('V0001')
+    expect(getSimilarPeople).not.toHaveBeenCalled()
+    await act(() => button('비슷한 인재').click())
+    await settle()
+    expect(vi.mocked(getSimilarPeople).mock.calls[0].slice(0, 2)).toEqual([
+      'V0001',
+      ['V0001', 'V0002'],
+    ])
+    const row = host.querySelector('ul[aria-label="비슷한 인재"] button')!
+    for (const text of ['가상이', '검색 결과', '2027-03까지 투입 예정', '역할PM'])
+      expect(row.textContent).toContain(text)
+    expect(row.textContent).toContain('기술Java, Spring Boot')
+
+    // 그 사람 상세는 경력부터, 돌아오면 보던 탭부터. 누른 버튼이 사라져도 포커스는 창 안에 있음
+    button('가상이').focus()
+    await act(() => button('가상이').click())
+    expect([title(), selectedTab()]).toEqual(['가상이', '경력 및 이력'])
+    expect(document.activeElement).toBe(host.querySelector('button[aria-label="닫기"]'))
+    await act(() => button('가상일 상세로 돌아가기').click())
+    expect([title(), selectedTab()]).toEqual(['가상일', '비슷한 인재'])
+    expect(button('돌아가기')).toBeUndefined()
+    expect(getSimilarPeople).toHaveBeenCalledTimes(1)
+
+    // 두 번 이어 열면 한 사람씩 돌아옴. 가상이의 비슷한 인재는 처음에 못 불러와서 다시 불러옴
+    await act(() => button('가상이').click())
+    vi.mocked(getSimilarPeople)
+      .mockRejectedValueOnce(new Error('502'))
+      .mockRejectedValueOnce(new Error('502'))
+      .mockResolvedValueOnce([
+        { personId: 'V0003', name: '가상삼', inResult: false, busy: null, overlap: [] },
+      ])
+    await act(() => button('비슷한 인재').click())
+    await act(() =>
+      vi.waitFor(() => expect(host.textContent).toContain('비슷한 인재를 불러오지 못했어요.')),
+    )
+    await act(() => button('다시 불러오기').click())
+    await settle()
+    await act(() => button('가상삼').click())
+    expect(title()).toBe('가상삼')
+    await act(() => button('가상이 상세로 돌아가기').click())
+    expect([title(), selectedTab()]).toEqual(['가상이', '비슷한 인재'])
+    await act(() => button('가상일 상세로 돌아가기').click())
+    expect([title(), selectedTab()]).toEqual(['가상일', '비슷한 인재'])
+
+    // 다른 사람으로 열면 처음부터
+    await act(() => button('가상이').click())
+    await render('V0003')
+    expect([title(), selectedTab()]).toEqual(['가상삼', '경력 및 이력'])
+    expect(button('돌아가기')).toBeUndefined()
   } finally {
     await act(() => root.unmount())
     host.remove()
