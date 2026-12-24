@@ -222,12 +222,16 @@ describe('SearchResultPage 질문 단계', () => {
 
   it('다른 화면에 갔다 오면 마지막에 물은 결과를 그대로 보여 준다', async () => {
     const first = await open()
+    await first.ask('넷째')
     await first.click('2. 두 번째 질문')
     await first.ask('다르게 묻기')
     close!()
     const again = await open()
     expect(again.title()).toBe('다르게 묻기')
-    expect(again.tabs()).toHaveLength(4)
+    expect(again.tabs()).toHaveLength(5)
+    // 이어 묻느라 다시 연 지난 단계의 결과도 남아 있음
+    await again.click('2. 두 번째 질문')
+    expect(again.title()).toBe('두 번째 질문')
     expect(server.opened).toEqual([null, 2])
   })
 

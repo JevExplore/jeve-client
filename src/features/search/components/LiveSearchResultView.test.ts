@@ -324,6 +324,39 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
     expect(host.querySelector('textarea')!.disabled).toBe(false)
   })
 
+  it('갈라진 단계의 기간은 줄 번호가 아니라 단계 번호로 묻고, 그 기간 결과에서 이어 묻는다', async () => {
+    const session = twoTurns()
+    const steps = [
+      ...session.steps,
+      { step: 3, parentStep: 1, question: '다르게', replayable: true },
+      { step: 4, parentStep: 2, question: 'Kafka에서 더', replayable: true },
+    ]
+    const third = { question: '다르게', askedAt: '2026-12-23T00:02:00Z', step: 3 }
+    const response = { ...people, sessionId: 's-3' }
+    useSearchSessionStore.setState({
+      sessions: {
+        [HISTORY]: { ...session, steps, turns: [...session.turns, { ...third, response }] },
+      },
+    })
+    vi.mocked(sendSearchQuestion).mockResolvedValue({ ...people, sessionId: 's-5' })
+    let source: GraphTurnProps['periodSource']
+    const GraphTurn = ({ periodSource, onSessionChange, onAsk }: GraphTurnProps) => {
+      source = periodSource
+      return createElement(
+        'div',
+        null,
+        createElement('button', { onClick: () => onSessionChange('s-period') }, '기간 고름'),
+        createElement('button', { onClick: () => onAsk('그중 PM') }, '묻기'),
+      )
+    }
+    const { button } = await show({ hasGraph: () => true, GraphTurn })
+    // 1 → 2 → 4 다음 줄이 3단계
+    expect(source).toEqual({ historyId: HISTORY, step: 3 })
+    await act(() => button('기간 고름')!.click())
+    await act(() => button('묻기')!.click())
+    expect(vi.mocked(sendSearchQuestion).mock.calls[0][0].previousSessionId).toBe('s-period')
+  })
+
   it('저장된 단계를 골라 온 화면이면 제목으로, 처음 여는 화면이면 포커스를 옮기지 않는다', async () => {
     await show()
     expect(document.activeElement).toBe(document.body)

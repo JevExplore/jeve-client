@@ -54,6 +54,16 @@ describe('historyTree', () => {
     ])
   })
 
+  it('한 질문에서 여러 번 갈라져도 모두 한 칸만 들여쓴다', () => {
+    expect(rows([saved(1, null), saved(2, 1), saved(3, 1), saved(4, 1), saved(5, 4)])).toEqual([
+      [1, 0, null, false],
+      [2, 0, 0, false],
+      [3, 1, 0, true],
+      [4, 1, 0, true],
+      [5, 1, 3, false],
+    ])
+  })
+
   it('이 화면의 결과는 같은 단계 줄에 붙고, 서버 목록에 없는 단계도 줄이 된다', () => {
     const second = turn('s-2', 2, 's-1')
     const third = turn('s-3', 3, 's-1')
