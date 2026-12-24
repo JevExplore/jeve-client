@@ -337,7 +337,8 @@ export const searchQueries = {
         return getSearchExamples(signal)
       },
       retry: false,
-      staleTime: 60 * 60_000,
+      // 서버가 막 떠서 아직 못 만들었으면 빈 목록이 옴. 그때는 다음에 다시 받음
+      staleTime: ({ state }) => (state.data?.length ? 60 * 60_000 : 0),
     }),
 }
 
