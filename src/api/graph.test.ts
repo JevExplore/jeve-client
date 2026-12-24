@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from './client'
-import { getNeighbors, getPersonDetail, getSimilarPeople, queryGraph } from './graph'
+import { comparePeople, getNeighbors, getPersonDetail, getSimilarPeople, queryGraph } from './graph'
 
 vi.mock('./client', () => ({
   apiClient: {
@@ -159,6 +159,36 @@ describe('graph api client', () => {
     const [url, body] = mockPost.mock.calls[0]
     expect(url).toBe('/people/V%2F1/similar')
     expect((body as { resultPeople: string[] }).resultPeople).toEqual(shown.slice(0, 500))
+  })
+
+  it('비교는 고른 순서대로 보내고, 안 해 본 칸과 모르는 값은 null로 받는다', async () => {
+    const result = {
+      people: [
+        { personId: 'V2', name: '가상이', busy: null, projects: 3 },
+        { personId: 'V1', name: '가상일', busy: '투입 중', projects: 0 },
+      ],
+      together: [{ people: ['V2', 'V1'], months: null, total: 1, projects: ['가상 구축'] }],
+      kinds: [
+        {
+          kind: 'tech',
+          total: 1,
+          rows: [
+            {
+              name: 'Java',
+              cells: [null, { months: null, ongoing: false, last: null, level: '상' }],
+            },
+          ],
+        },
+      ],
+    }
+    mockPost.mockResolvedValueOnce({
+      data: { isSuccess: true, code: 'COMMON200', message: '', result },
+    })
+    await expect(comparePeople(['V2', 'V1'])).resolves.toEqual(result)
+    expect(mockPost.mock.calls[0].slice(0, 2)).toEqual([
+      '/people/compare',
+      { people: ['V2', 'V1'] },
+    ])
   })
 
   it('uses confirmed career years and distinguishes unavailable supplemental data', async () => {

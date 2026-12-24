@@ -207,6 +207,58 @@ export async function getSimilarPeople(
   return similarPeopleEnvelopeSchema.parse(data).result.people
 }
 
+const compareCellSchema = z.object({
+  /** 겹친 기간을 한 번만 센 개월 수. 이력 없이 보유로만 등록한 기술이면 null */
+  months: z.number().nullable(),
+  ongoing: z.boolean(),
+  /** 마지막 달 ("2026-03"). 지금 하는 중이거나 날짜를 모르면 null */
+  last: z.string().nullable(),
+  /** 기술 숙련도 (상 · 중 · 하) */
+  level: z.string().nullable(),
+})
+export type CompareCell = z.infer<typeof compareCellSchema>
+const comparisonSchema = z.object({
+  people: z.array(
+    z.object({
+      personId: z.string(),
+      name: z.string(),
+      busy: z.string().nullish(),
+      projects: z.number(),
+    }),
+  ),
+  /** 같은 프로젝트에 참여한 적이 있는 두 사람. months는 겹친 개월 수 (다른 때면 0, 모르면 null) */
+  together: z.array(
+    z.object({
+      people: z.array(z.string()),
+      months: z.number().nullable(),
+      total: z.number(),
+      projects: z.array(z.string()),
+    }),
+  ),
+  /** 종류별 표. cells는 people과 같은 순서이고 안 해 본 것은 null */
+  kinds: z.array(
+    z.object({
+      kind: z.string(),
+      total: z.number(),
+      rows: z.array(z.object({ name: z.string(), cells: z.array(compareCellSchema.nullable()) })),
+    }),
+  ),
+})
+export type PeopleComparison = z.infer<typeof comparisonSchema>
+
+/** 고른 사람 2~5명 비교 — POST /api/v1/people/compare */
+export async function comparePeople(
+  people: readonly string[],
+  signal?: AbortSignal,
+): Promise<PeopleComparison> {
+  const { data } = await apiClient.post<unknown>(
+    '/people/compare',
+    { people },
+    { signal, timeout: SEARCH_TIMEOUT_MS },
+  )
+  return apiResponseSchema(comparisonSchema).parse(data).result
+}
+
 export interface GetPersonDetailOptions {
   businessCode?: string
   /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */
