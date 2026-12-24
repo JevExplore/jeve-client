@@ -141,6 +141,29 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
     expect(refineSearch).not.toHaveBeenCalled()
   })
 
+  it('세기가 0명이면 하나만 안 맞는 사람이 아니라 아무도 없다고 적는다', async () => {
+    const count = { ...nobody, shape: { type: 'count' as const }, total: 1, rows: [{ count: 0 }] }
+    const session = useSearchSessionStore.getState().sessions[HISTORY]
+    const { host } = await show({
+      session: { ...session, turns: [{ ...session.turns[0], response: count }] },
+    })
+    const box = host.querySelector('section[aria-label="조건 풀어 보기"]')!
+    expect(box.textContent).toContain('조건을 모두 만족하는 사람이 없어요')
+    expect(box.textContent).not.toContain('하나만 안 맞는 사람')
+  })
+
+  it('답을 기다리는 동안에는 다른 버튼을 누를 수 없다', async () => {
+    let answer!: (response: SearchReadyResponse) => void
+    vi.mocked(refineSearch).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { button } = await show()
+    await act(() => button('Kafka')!.click())
+    expect(button('SKT 빼고 보기')!.disabled).toBe(true)
+    await act(() => button('SKT 빼고 보기')!.click())
+    expect(refineSearch).toHaveBeenCalledTimes(1)
+    await act(async () => answer(people))
+    expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(2)
+  })
+
   it('넓히는 조건은 빼지 않고 상위 분류로 본다고 적는다', async () => {
     const conditions = [{ key: '0.wider', label: 'SKT', broader: '통신', total: 4 }]
     const session = useSearchSessionStore.getState().sessions[HISTORY]

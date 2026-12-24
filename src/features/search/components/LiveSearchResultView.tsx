@@ -710,7 +710,8 @@ export default function LiveSearchResultView({
             <RelaxConditions
               conditions={conditions}
               near={response.near ?? []}
-              empty={rows.length === 0}
+              // 세기 답은 0명이어도 count 0인 줄이 하나 있음. 세기와 순위에는 0명일 때만 조건이 옴
+              empty={rows.length === 0 || (response.shape?.type ?? 'find') !== 'find'}
               onRelax={(condition) => refine({ remove: condition.key }, relaxLabel(condition))}
               onOpenPerson={PersonDetail && setDetailPerson}
               disabled={refineDisabled}
