@@ -16,6 +16,7 @@ import {
   reopenRange,
   shownResultPeople,
 } from './graph-filter'
+import { inPeriodOrder } from './period-people'
 
 /**
  * 기간 필터 서버 결과 연동 (#268)
@@ -249,19 +250,74 @@ describe('응답 기간별 결과 파싱', () => {
       },
       periodUnavailable: null,
     })
+    // 추천순이 아닌 줄에는 이유가 없음
+    const notes = {}
     expect(toPeriodResults(response)).toEqual({
-      all: { from: null, to: null, total: 5, personIds: ['A', 'B', 'C', 'D', 'E'], complete: true },
+      all: {
+        from: null,
+        to: null,
+        total: 5,
+        personIds: ['A', 'B', 'C', 'D', 'E'],
+        notes,
+        complete: true,
+      },
       y1: null,
-      y3: { from: '2023-01-01', to: '2026-12-31', total: 0, personIds: [], complete: true },
+      y3: { from: '2023-01-01', to: '2026-12-31', total: 0, personIds: [], notes, complete: true },
       y5: {
         from: '2021-01-01',
         to: '2026-12-31',
         total: 3,
         personIds: ['B', 'D', 'E'],
+        notes,
         complete: true,
       },
     })
     expect(toGraphSearchResult(response)?.periods?.y5?.personIds).toEqual(['B', 'D', 'E'])
+  })
+
+  it('추천 이유는 사람에 붙고, 기간을 고르면 그 기간의 순서와 이유로 바뀜', () => {
+    const noted = (id: string, reason: string, weak: string | null = null) => ({
+      ...row(id),
+      reasons: [reason],
+      weak,
+    })
+    const people = ['A', 'B', 'C'].map((id) => ({
+      personId: id,
+      name: id,
+      busy: id === 'A' ? '2027-03까지 투입 예정' : null,
+    }))
+    const recent = [noted('C', '기간 안에 PM 3개월'), noted('A', '기간 안에 PM 1개월')]
+    const result = toGraphSearchResult(
+      ready({
+        rows: [noted('A', 'PM 60개월', 'Kafka 마지막이 2018-05'), noted('B', 'PM 9개월'), row('C')],
+        people,
+        periods: {
+          all: { from: null, to: null, total: 3, rows: ['A', 'B', 'C'].map(row) },
+          y1: { from: '2025-01-01', to: '2026-12-31', total: 2, rows: recent },
+          y3: null,
+          y5: null,
+        },
+      }),
+    )!
+    expect(result.people.map(({ id, reasons, weak, busy }) => [id, reasons, weak, busy])).toEqual([
+      ['A', ['PM 60개월'], 'Kafka 마지막이 2018-05', '2027-03까지 투입 예정'],
+      ['B', ['PM 9개월'], null, null],
+      ['C', undefined, undefined, null],
+    ])
+
+    expect(inPeriodOrder(result.people, null)).toBe(result.people)
+    // 그 기간에 없는 B는 이유를 그대로 두고 뒤로
+    expect(
+      inPeriodOrder(result.people, result.periods!.y1!).map(({ id, reasons, weak }) => [
+        id,
+        reasons,
+        weak,
+      ]),
+    ).toEqual([
+      ['C', ['기간 안에 PM 3개월'], null],
+      ['A', ['기간 안에 PM 1개월'], null],
+      ['B', ['PM 9개월'], null],
+    ])
   })
 
   it('100줄 넘는 기간은 서버가 준 전체 id로 거르고, 없으면 사람으로 안 거름 (#271 리뷰)', () => {

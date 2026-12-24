@@ -72,6 +72,13 @@ const removableConditionSchema = z.object({
 })
 export type RemovableCondition = z.infer<typeof removableConditionSchema>
 
+/** 추천순 줄에 붙는 이유 두 개까지와 약한 점 하나 */
+export const rankNoteSchema = z.object({
+  reasons: z.array(z.string()),
+  weak: z.string().nullish(),
+})
+export type RankNote = z.infer<typeof rankNoteSchema>
+
 /** 프리셋별 결과 — 최근 N년은 기준일 연도 - N년 1월 ~ 기준일 연도 12월. 시간 안에 못 만든 기간은 null */
 const periodsSchema = z.object({
   all: periodResultSchema,

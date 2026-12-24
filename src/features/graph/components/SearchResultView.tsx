@@ -8,7 +8,7 @@ import { useGraphExplorer } from '../hooks/useGraphExplorer'
 import { useHoveredNode } from '../hooks/useHoveredNode'
 import { usePeriodResults, type PeriodSource } from '../hooks/usePeriodResults'
 import { useResultFilters } from '../hooks/useResultFilters'
-import type { GraphFilter, PeriodFilter, SearchResult } from '../types'
+import type { GraphFilter, PeriodFilter, PeriodResult, SearchResult } from '../types'
 import {
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
   DEFAULT_PERIOD_YEARS,
@@ -18,6 +18,7 @@ import {
   shownResultPeople,
   type PeriodRule,
 } from '../utils/graph-filter'
+import { inPeriodOrder } from '../utils/period-people'
 import { summarizeAnswer, summarizePeople } from '../utils/query-history'
 import ResultGraphCanvas from './canvas/ResultGraphCanvas'
 import PersonDetailModal from './detail/PersonDetailModal'
@@ -193,6 +194,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
         },
       }}
       periodRule={period.periodRule}
+      preset={period.preset}
       periodStatus={status}
     />
   )
@@ -201,6 +203,8 @@ export default function SearchResultView(props: SearchResultViewProps) {
 interface SearchResultBodyProps extends SearchResultViewProps {
   filters: ReturnType<typeof useResultFilters>
   periodRule?: PeriodRule
+  /** 고른 프리셋 기간의 순서와 추천 이유 */
+  preset: PeriodResult | null
   periodStatus: PeriodStatus
   reopened: boolean
   resultKey: string
@@ -222,6 +226,7 @@ function SearchResultBody({
   askDisabledHint,
   filters,
   periodRule,
+  preset,
   periodStatus,
   reopened,
   resultKey,
@@ -242,7 +247,10 @@ function SearchResultBody({
       ),
     [],
   )
-  const [panelTab, setPanelTab] = useState<SideTab>('filter')
+  // 사람을 찾은 답이면 추천순 목록부터 보임
+  const [panelTab, setPanelTab] = useState<SideTab>(
+    result.personAnswer && result.people.length > 0 ? 'people' : 'filter',
+  )
   // 정렬 버튼을 누를 때마다 늘어남 — 그래프를 처음부터 다시 배치
   const [tidyKey, setTidyKey] = useState(0)
   // 2.5D에서 특정 층만 집중 보기 중인지 ('처음으로' 버튼 활성 기준에 포함)
@@ -273,8 +281,8 @@ function SearchResultBody({
   // 그래프에서 프로젝트 · 기술 · 고객사 · 묶음 카드를 고른 경우에는 해당 인원만 오른쪽 목록에 추려 보여 줌
   const { people } = result
   const shownPeople = useMemo(
-    () => shownResultPeople(people, explorer.filteredOut),
-    [people, explorer.filteredOut],
+    () => inPeriodOrder(shownResultPeople(people, explorer.filteredOut), preset),
+    [people, explorer.filteredOut, preset],
   )
   const { selectedScope } = explorer
   const scopedPeople = useMemo(

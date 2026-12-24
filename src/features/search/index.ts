@@ -4,6 +4,7 @@ export {
 } from './components/LiveSearchResultView'
 export { default as ExampleQuestions } from './components/ExampleQuestions'
 export { default as QuestionComposer } from './components/QuestionComposer'
+export { default as RankNotes } from './components/RankNotes'
 export { default as RecentSearches } from './components/RecentSearches'
 export { default as SearchEndNotice } from './components/SearchEndNotice'
 export { default as SearchGreeting } from './components/SearchGreeting'
