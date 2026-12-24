@@ -119,4 +119,26 @@ describe('useGraphExplorer 결과 인물 명수', () => {
       host.remove()
     }
   })
+
+  it('비교에 담은 사람은 고른 표시와 따로 표시하고, 필터로 빠졌으면 흐린 채로 둔다', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    let explorer: ReturnType<typeof useGraphExplorer> | undefined
+    const compared = new Set(['U1'])
+    function Probe() {
+      explorer = useGraphExplorer(result, filter, null, undefined, undefined, compared)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(() =>
+      root.render(
+        createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Probe)),
+      ),
+    )
+    const people = explorer!.nodes.filter(({ kind }) => kind === 'person')
+    expect(people.map((node) => [node.id, node.compared, node.look])).toEqual([
+      ['U1', true, 'dim'],
+      ['U2', false, 'normal'],
+    ])
+    await act(() => root.unmount())
+  })
 })

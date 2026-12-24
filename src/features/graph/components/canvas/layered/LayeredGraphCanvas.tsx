@@ -250,6 +250,7 @@ export default function LayeredGraphCanvas({
                 node.card !== 'person' ||
                 focusedLayer === 'people' ||
                 node.look === 'sel' ||
+                node.compared ||
                 node.look === 'hit' ||
                 node.look === 'near' ||
                 (focusing && node.look === 'normal')

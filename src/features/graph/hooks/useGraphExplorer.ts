@@ -237,11 +237,10 @@ export function useGraphExplorer(
       focus,
       near: hovered ? nearOf(hovered) : near,
       query: drawnQuery,
-      compared,
       path: drawnPath,
       showPath: state.pathOnly,
     }
-  }, [hovered, selected, near, nearOf, drawnQuery, compared, drawnPath, state.pathOnly])
+  }, [hovered, selected, near, nearOf, drawnQuery, drawnPath, state.pathOnly])
 
   const nodes = useMemo<CanvasNode[]>(
     () =>
@@ -268,10 +267,11 @@ export function useGraphExplorer(
           ...node,
           card,
           look: dimByFilter && look !== 'sel' ? 'dim' : look,
+          compared: compared.has(node.id),
           cluster,
         }
       }),
-    [collapsed, dimmed, highlight, resultIds],
+    [collapsed, dimmed, highlight, resultIds, compared],
   )
 
   const edges = useMemo<CanvasEdge[]>(

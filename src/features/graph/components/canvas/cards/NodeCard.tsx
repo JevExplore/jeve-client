@@ -6,6 +6,7 @@ import { cardSizeOf, type CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
 import { CARD_ID_ATTR } from '../graph-controller'
 import CardBody from './CardBody'
+import ComparedMark from './ComparedMark'
 import SkillCard from './SkillCard'
 
 const LOOK: Record<NodeLook, string> = {
@@ -73,7 +74,7 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
       {/* 흐린 카드도 뒤 선이 비치지 않게 그래프 바탕색을 한 겹 깔고 그 위에서만 흐리게. 호버 배율도 바탕과 같이 */}
       <div
         className={cn(
-          'shrink-0 transition-transform duration-150 ease-out',
+          'relative shrink-0 transition-transform duration-150 ease-out',
           ROUND[node.card],
           node.look === 'dim' && 'bg-surface',
           // 강조로 이미 커진 카드는 호버 배율을 더하지 않음 (보이는 카드가 누르는 자리 · 옆 카드 자리를 넘지 않게)
@@ -102,6 +103,7 @@ function NodeCard({ node, hovered = false }: { node: CanvasNode; hovered?: boole
         >
           <CardBody node={node} />
         </div>
+        {node.compared && <ComparedMark />}
       </div>
     </div>
   )
@@ -118,6 +120,7 @@ function areNodeCardPropsEqual(
     prev.node.kind === next.node.kind &&
     prev.node.card === next.node.card &&
     prev.node.look === next.node.look &&
+    prev.node.compared === next.node.compared &&
     prev.node.cluster?.hubName === next.node.cluster?.hubName &&
     prev.node.cluster?.count === next.node.cluster?.count &&
     prev.node.cluster?.sampleNames[0] === next.node.cluster?.sampleNames[0] &&

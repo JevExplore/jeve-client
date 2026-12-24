@@ -4,6 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import type { CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
+import ComparedMark from '../cards/ComparedMark'
 import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
@@ -128,6 +129,7 @@ function LayerNodeChip({
           한 층 집중 보기의 다른 층 카드(muted)는 바탕 없이 — 앞쪽 층의 흰 상자가 집중한 층을 가리지 않게 */}
       <div
         className={cn(
+          'relative',
           (showName || cluster) &&
             !muted &&
             node.look === 'dim' &&
@@ -197,6 +199,7 @@ function LayerNodeChip({
             </div>
           )}
         </div>
+        {node.compared && !muted && <ComparedMark />}
       </div>
     </div>
   )
@@ -215,6 +218,7 @@ function areChipPropsEqual(prev: LayerNodeChipProps, next: LayerNodeChipProps) {
     prev.node.name === next.node.name &&
     prev.node.card === next.node.card &&
     prev.node.look === next.node.look &&
+    prev.node.compared === next.node.compared &&
     prev.node.cluster?.hubName === next.node.cluster?.hubName &&
     prev.node.cluster?.count === next.node.cluster?.count
   )
