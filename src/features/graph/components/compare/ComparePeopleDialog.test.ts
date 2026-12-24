@@ -7,8 +7,8 @@ import { comparePeople, type CompareCell, type PeopleComparison } from '@/api/gr
 
 import ComparePeopleDialog from './ComparePeopleDialog'
 
-vi.mock('@/api/graph', async (original) => ({
-  ...(await original<typeof import('@/api/graph')>()),
+vi.mock(import('@/api/graph'), async (original) => ({
+  ...(await original()),
   comparePeople: vi.fn(),
 }))
 
