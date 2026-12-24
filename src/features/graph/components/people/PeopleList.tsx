@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 
+import { cn } from '@/common/utils/cn'
+
 import type { Person } from '../../types'
 import PersonRow from './PersonRow'
 
@@ -14,6 +16,8 @@ interface PeopleListProps {
   matchedIds?: Set<string> | null
   /** 그래프에서 프로젝트·기술·묶음 등을 골라 목록을 좁힌 상태 */
   scope?: { label: string; onClear: () => void } | null
+  /** 목록만 스크롤하지 않고 제 높이대로 둠 (아래에 다른 내용이 이어질 때. 스크롤은 바깥 패널이 함) */
+  fit?: boolean
 }
 
 /**
@@ -39,6 +43,7 @@ export default function PeopleList({
   onUnhover,
   matchedIds = null,
   scope = null,
+  fit = false,
 }: PeopleListProps) {
   const listRef = useRef<HTMLUListElement>(null)
   // 말풍선을 띄운 줄. 탭을 바꾸거나 패널을 접어 목록이 내려가면 줄의 '나감'이 오지 않아 직접 지움
@@ -89,7 +94,7 @@ export default function PeopleList({
 
   if (people.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className={cn('flex flex-col', fit ? 'shrink-0' : 'min-h-0 flex-1')}>
         {scopeBanner}
         <p className="rounded-tile border border-dashed border-default px-4 py-10 text-center text-body text-placeholder">
           {scope
@@ -101,7 +106,7 @@ export default function PeopleList({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={cn('flex flex-col', fit ? 'shrink-0' : 'min-h-0 flex-1')}>
       {scopeBanner}
       <ul
         ref={listRef}

@@ -12,6 +12,7 @@ import type { GraphFilter, PeriodFilter, PeriodResult, SearchResult } from '../t
 import {
   DEFAULT_PERIOD_UNAVAILABLE_NOTICE,
   DEFAULT_PERIOD_YEARS,
+  hasPeriodFilter,
   PERIOD_UNAVAILABLE_NOTICE,
   periodModeOf,
   recentPeriod,
@@ -29,7 +30,7 @@ import GraphExpandToggle from './panel/GraphExpandToggle'
 import GraphResetButton from './panel/GraphResetButton'
 import GraphToolbar from './panel/GraphToolbar'
 import ResultHeader from './panel/ResultHeader'
-import PeopleList from './people/PeopleList'
+import PeoplePanel, { type ResultButtons } from './people/PeoplePanel'
 import type { FollowUpHistory } from './query/FollowUpInput'
 import type { HistoryEntry } from './query/QueryHistory'
 import QueryMatchPicker from './query/QueryMatchPicker'
@@ -100,6 +101,8 @@ interface SearchResultViewProps {
   onViewChange?: (view: GraphView) => void
   /** 이전 단계로 옮기면서 누르던 버튼이 사라졌으면 포커스를 제목으로 */
   focusTitle?: boolean
+  /** 정렬 기준 · 조건 더하기 · 풀기 버튼. 없으면(그래프 안에서 다시 묻기만 하는 화면) 안 보임 */
+  buttons?: ResultButtons
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -233,6 +236,7 @@ function SearchResultBody({
   savedView,
   onViewChange,
   focusTitle = false,
+  buttons,
 }: SearchResultBodyProps) {
   const mode = useLayoutStore((state) => state.graphLayout)
   const setMode = useLayoutStore((state) => state.setGraphLayout)
@@ -322,8 +326,9 @@ function SearchResultBody({
     if (node && node.kind === 'person') {
       return { name: node.name, years: node.attrs.careerYears }
     }
-    return undefined
-  }, [detailId, people, explorer.nodes])
+    const near = buttons?.near.find((person) => person.personId === detailId)
+    return near?.personName ? { name: near.personName, years: null } : undefined
+  }, [detailId, people, explorer.nodes, buttons?.near])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
   const openDetail = (id: string) => {
@@ -594,7 +599,11 @@ function SearchResultBody({
               />
             }
             people={
-              <PeopleList
+              <PeoplePanel
+                buttons={buttons}
+                inPeriod={periodStatus.server && hasPeriodFilter(filter.period)}
+                // 그래프에 없는 사람이라 고르지 않고 상세만 엶
+                onOpenNear={(person) => setDetailId(person.personId)}
                 people={scopedPeople}
                 selectedId={explorer.selectedId}
                 matchedIds={explorer.matchedIds}
