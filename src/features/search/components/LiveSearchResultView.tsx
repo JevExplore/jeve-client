@@ -8,31 +8,18 @@ import {
   type KeyboardEvent,
   type ComponentType,
 } from 'react'
-import { isCancel } from 'axios'
-import { useNavigate } from 'react-router'
 
-import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import {
-  refineSearch,
-  sendSearchQuestion,
   type NearPerson,
   type RefineChange,
   type ReplayStep,
-  type SearchApiResponse,
   type SearchReadyResponse,
   visibleNotes,
 } from '@/api/search'
-import { useAuthStore } from '@/common/stores/auth-store'
-import { useHistoryStore } from '@/features/history'
-import { searchResultPath } from '@/router/paths'
 
-import { commitInitialSearchResult, type SearchEndFeedback } from '../hooks/useAskQuestion'
+import { useFollowUp } from '../hooks/useFollowUp'
 import { QUESTION_MAX, questionTextSchema } from '../schemas'
-import {
-  useSearchSessionStore,
-  type SearchSessionEntry,
-  type SearchTurn,
-} from '../stores/search-session-store'
+import type { SearchSessionEntry, SearchTurn } from '../stores/search-session-store'
 import { relaxLabel } from './relax-label'
 import RelaxConditions from './RelaxConditions'
 import SearchEndNotice from './SearchEndNotice'
@@ -232,30 +219,14 @@ export default function LiveSearchResultView({
 }: LiveSearchResultViewProps) {
   const [selectedTurnIdx, setSelectedTurnIdx] = useState<number | null>(null)
   const [followUpText, setFollowUpText] = useState('')
-  const [pending, setPending] = useState(false)
-  const [endState, setEndState] = useState<SearchEndFeedback | null>(null)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [sessionExpired, setSessionExpired] = useState(false)
   // 그래프에서 기간을 직접 골라 다시 연 결과의 세션 (#268). base는 그때 보던 단계의 원래 세션
   const [periodSession, setPeriodSession] = useState<{ base: string; id: string } | null>(null)
   // 단계(응답 sessionId)별로 고른 기간 (#281). 탭을 옮겨도 유지하고, 이어 물으면 앞 단계 기간을 새 단계로 넘김
   const [periodByTurn, setPeriodByTurn] = useState<Record<string, TurnPeriod>>({})
-  const controllerRef = useRef<AbortController | null>(null)
   const [detailPerson, setDetailPerson] = useState<NearPerson | null>(null)
   /** 화면 안 버튼(조건 풀기 · 정렬 바꾸기 · 단계 고르기)으로 단계를 옮긴 적이 있는지. 옮기면 그 버튼이 사라져 포커스를 제목으로 보냄 */
   const [stepped, setStepped] = useState(cameFromStep)
   const titleRef = useRef<HTMLHeadingElement>(null)
-
-  const navigate = useNavigate()
-  const appendTurn = useSearchSessionStore((state) => state.appendTurn)
-  const moveSessionKey = useSearchSessionStore((state) => state.moveSessionKey)
-  const upsertServerRecord = useHistoryStore((state) => state.upsertServerRecord)
-
-  useEffect(() => {
-    return () => {
-      controllerRef.current?.abort()
-    }
-  }, [])
 
   const lastIdx = session.turns.length - 1
   const activeIdx =
@@ -339,170 +310,39 @@ export default function LiveSearchResultView({
   )
   // 그래프 화면은 그래프만 — 아래에 표 · 목록을 붙이지 않음. 이어 묻기는 그래프 안 검색창 하나로 (검색 이어 묻기로 기록에 저장)
   const showFollowUpForm = !graphView
+  // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 마지막 결과에서 이어 물음
+  const latestId = latestTurn.response.sessionId
+  const followUp = useFollowUp({
+    session,
+    from: latestTurn,
+    sessionId: periodSession?.base === latestId ? periodSession.id : undefined,
+    onAnswer: ({ response: { sessionId } }) => {
+      // 이어 물은 앞 단계에서 고른 기간을 새 단계 처음 기간으로 (#281)
+      const askedFrom = periodByTurn[latestId]
+      if (askedFrom) setPeriodByTurn((prev) => ({ ...prev, [sessionId]: askedFrom }))
+      setSelectedTurnIdx(null)
+      setFollowUpText('')
+    },
+  })
+  const { pending, endState, errorMessage, expired: sessionExpired } = followUp
   const refineDisabled = pending || sessionExpired || Boolean(followUpHint)
 
-  const submitFollowUp = async (rawQuestion: string, resetSession = false) => {
-    const parsed = questionTextSchema.safeParse(rawQuestion)
-    if (!parsed.success) return
-    // 서버는 기록의 마지막 단계에서 이어 물을 때만 저장하므로 항상 latestTurn의 sessionId를 보냄
-    const previousSessionId = resetSession
-      ? null
-      : periodSession?.base === latestTurn.response.sessionId
-        ? periodSession.id
-        : latestTurn.response.sessionId
-    await runNextTurn(
-      parsed.data,
-      (signal) => sendSearchQuestion({ question: parsed.data, previousSessionId }, signal),
-      resetSession,
-    )
+  const submitFollowUp = (question: string) => {
+    if (!followUpHint) void followUp.ask(question)
   }
 
   /** 결과가 준 버튼 하나로 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
   const refine = (change: RefineChange, asked: string) => {
+    if (followUpHint) return
     setStepped(true)
-    void runNextTurn(asked, (signal) =>
-      refineSearch({ sessionId: latestTurn.response.sessionId, ...change }, signal),
-    )
-  }
-
-  /** 마지막 단계에 이어 검색하고 결과를 다음 단계로 붙임. asked는 서버가 질문 이름을 안 줬을 때 화면에 쓸 질문 */
-  const runNextTurn = async (
-    asked: string,
-    search: (signal: AbortSignal) => Promise<SearchApiResponse>,
-    resetSession = false,
-  ) => {
-    if (pending || followUpHint) return
-
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    const { sessionVersion } = useAuthStore.getState()
-
-    setPending(true)
-    setEndState(null)
-    setErrorMessage(null)
-
-    try {
-      const result = await search(controller.signal)
-
-      if (controller.signal.aborted || useAuthStore.getState().sessionVersion !== sessionVersion) {
-        return
-      }
-
-      if (result.status === 'end') {
-        setEndState({
-          question: asked,
-          reason: result.reason,
-          guide: result.guide,
-          notFound: result.notFound,
-        })
-        return
-      }
-
-      const question = result.question ?? asked
-      const returnedHistoryId = result.historyId ?? null
-
-      // 1) 세션 만료 후 새 검색이거나, 서버가 Redis 연결 만료 등으로 새 기록 ID를 발급한 경우 새 주소로 이동
-      if (
-        resetSession ||
-        (session.historyId && returnedHistoryId && returnedHistoryId !== session.historyId)
-      ) {
-        const nextPath = commitInitialSearchResult(question, result, sessionVersion)
-        if (!nextPath) return
-        setFollowUpText('')
-        setSessionExpired(false)
-        void navigate(nextPath)
-        return
-      }
-
-      const now = new Date().toISOString()
-      const nextTurn = {
-        question,
-        askedAt: now,
-        response: result,
-      }
-      // 다시 열기(reopen)로만 채워진 세션이라면 seedEntry로 첫 턴을 유지하되, 삭제된 기록은 스토어가 무시함
-      const applied = appendTurn(session.key, nextTurn, sessionVersion, session)
-      if (!applied) return
-      // 이어 물은 앞 단계에서 고른 기간을 새 단계 처음 기간으로 (#281)
-      const askedFrom = periodByTurn[latestTurn.response.sessionId]
-      if (askedFrom) setPeriodByTurn((prev) => ({ ...prev, [result.sessionId]: askedFrom }))
-
-      setSelectedTurnIdx(null)
-      setFollowUpText('')
-      setSessionExpired(false)
-
-      // 2) 임시 세션(historyId 없음)에서 이어 물었는데 실제 historyId가 발급된 경우 키와 URL을 승격
-      //    (서버는 첫 턴 기록이 없었으므로 이번 질문으로 새 기록을 생성함)
-      if (!session.historyId && returnedHistoryId) {
-        upsertServerRecord(
-          {
-            id: returnedHistoryId,
-            title: question,
-            question,
-            pinned: false,
-            resultCount: result.total ?? undefined,
-            askedAt: now,
-            updatedAt: now,
-          },
-          sessionVersion,
-        )
-        if (moveSessionKey(session.key, returnedHistoryId, sessionVersion)) {
-          void navigate(searchResultPath(returnedHistoryId), { replace: true })
-        }
-        return
-      }
-
-      // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음)
-      if (returnedHistoryId) {
-        const firstQuestion = session.earlierQuestions?.[0] || session.turns[0].question || question
-        upsertServerRecord(
-          {
-            id: returnedHistoryId,
-            title: firstQuestion,
-            question: firstQuestion,
-            pinned: false,
-            resultCount: result.total ?? undefined,
-            askedAt: session.earlierSteps?.[0]?.askedAt ?? session.turns[0].askedAt,
-            updatedAt: now,
-          },
-          sessionVersion,
-        )
-      }
-    } catch (error) {
-      if (
-        isCancel(error) ||
-        controller.signal.aborted ||
-        useAuthStore.getState().sessionVersion !== sessionVersion
-      ) {
-        return
-      }
-      const code = getApiErrorCode(error)
-      if (code === 'SEARCH4001' || code === 'SEARCH4041') {
-        setSessionExpired(true)
-        setErrorMessage(
-          '이전 검색 세션이 만료되어 이어 물을 수 없어요. 새 검색으로 다시 물어보세요.',
-        )
-      } else {
-        setErrorMessage(
-          getApiErrorMessage(error) ?? '검색 중 오류가 발생했어요. 잠시 뒤 다시 시도해 주세요.',
-        )
-      }
-    } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null
-      }
-      if (useAuthStore.getState().sessionVersion === sessionVersion) {
-        setPending(false)
-      }
-    }
+    void followUp.refine(change, asked)
   }
 
   /** 그래프 안 검색창: 아래 입력창과 같은 검색 이어 묻기 (마지막 단계에 이어서 질문 기록에 저장, 답은 새 단계 탭) */
   const askFromGraph = (question: string) => {
     // 이전 단계 탭에서는 보고 있는 그래프와 서버가 이어 붙일 마지막 단계가 달라서 막음
     if (followUpHint || pending || !questionTextSchema.safeParse(question).success) return false
-    void submitFollowUp(question, sessionExpired)
+    submitFollowUp(question)
     return true
   }
 
@@ -510,8 +350,7 @@ export default function LiveSearchResultView({
   const pickTurn = (index: number) => {
     if (pending) return
     setSelectedTurnIdx(index)
-    setEndState(null)
-    setErrorMessage(null)
+    followUp.clear()
   }
 
   const pickHistoryEntry = (index: number) => {
@@ -530,13 +369,13 @@ export default function LiveSearchResultView({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
-    void submitFollowUp(followUpText, sessionExpired)
+    submitFollowUp(followUpText)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
-    void submitFollowUp(followUpText, sessionExpired)
+    submitFollowUp(followUpText)
   }
 
   const columns =
@@ -732,9 +571,7 @@ export default function LiveSearchResultView({
         <SearchEndNotice
           {...endState}
           followUp={!sessionExpired}
-          onExample={
-            followUpHint ? undefined : (example) => void submitFollowUp(example, sessionExpired)
-          }
+          onExample={followUpHint ? undefined : submitFollowUp}
           disabled={pending}
         />
       )}
@@ -770,7 +607,7 @@ export default function LiveSearchResultView({
               onChange={(event) => {
                 setFollowUpText(event.target.value)
                 // 검색 안내는 다음 질문을 보낼 때까지 둠 (안내를 보면서 표현을 고쳐 쓰게)
-                if (errorMessage) setErrorMessage(null)
+                if (errorMessage) followUp.clearError()
               }}
               onKeyDown={onKeyDown}
               className="w-full resize-none bg-transparent py-1.5 text-body-input text-primary outline-none placeholder:text-placeholder disabled:opacity-60"
