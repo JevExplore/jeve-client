@@ -109,6 +109,8 @@ interface SearchResultViewProps {
   focusTitle?: boolean
   /** 정렬 기준 · 조건 더하기 · 풀기 버튼. 없으면(그래프 안에서 다시 묻기만 하는 화면) 안 보임 */
   buttons?: ResultButtons
+  /** 비교에 담은 사람. 질문 단계를 옮겨도 남게 바깥에서 줌. 안 주면 이 화면에서만 담음 */
+  compared?: CompareSelection
 }
 
 /** 기간 필터 섹션에 보일 상태 */
@@ -140,8 +142,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
     savedView?.filter,
   )
   const { filter, setFilter } = filters
-  // 기간을 바꿔 결과를 다시 받아도 담은 사람은 그대로
-  const compared = useCompareSelection()
+  const ownCompared = useCompareSelection()
   const period = usePeriodResults(result, filter.period, periodSource)
   const [notice, setNotice] = useState<string>()
 
@@ -207,7 +208,7 @@ export default function SearchResultView(props: SearchResultViewProps) {
       periodRule={period.periodRule}
       preset={period.preset}
       periodStatus={status}
-      compared={compared}
+      compared={props.compared ?? ownCompared}
     />
   )
 }

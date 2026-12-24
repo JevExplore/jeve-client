@@ -6,8 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type SearchResult } from '../types'
 import SearchResultView, { type GraphView } from './SearchResultView'
 
+const canvas = vi.hoisted(() => ({
+  onCompare: (() => {}) as (person: { id: string; name: string }) => void,
+}))
 vi.mock('./canvas/ResultGraphCanvas', () => ({
-  default: () => createElement('div', { 'data-testid': 'graph-canvas' }),
+  default: ({ onCompare }: typeof canvas) => {
+    canvas.onCompare = onCompare
+    return createElement('div', { 'data-testid': 'graph-canvas' })
+  },
 }))
 
 vi.mock('./compare/ComparePeopleDialog', () => ({
@@ -32,10 +38,12 @@ vi.mock('./compare/ComparePeopleDialog', () => ({
 vi.mock('./detail/PersonDetailModal', () => ({
   default: ({
     personId,
+    person,
     resultPeople = [],
     onClose,
   }: {
     personId: string | null
+    person?: { name: string }
     resultPeople?: readonly string[]
     onClose: () => void
   }) =>
@@ -45,6 +53,7 @@ vi.mock('./detail/PersonDetailModal', () => ({
           {
             'data-testid': 'person-detail-modal',
             'data-person-id': personId,
+            'data-person-name': person?.name,
             'data-result-people': resultPeople.join(),
           },
           createElement('button', { type: 'button', onClick: onClose }, '닫기'),
@@ -508,6 +517,41 @@ describe('SearchResultView 인물 비교', () => {
   afterEach(() => {
     document.body.innerHTML = ''
     vi.unstubAllGlobals()
+  })
+
+  it('그래프에서 담으면 결과 인물 탭이 열리고, 목록에 없는 사람도 이름으로 상세를 연다', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(SearchResultView, {
+            question: 'Java 개발자',
+            askedAt: '2026-12-08T00:00:00Z',
+            result: sampleResult,
+          }),
+        ),
+      ),
+    )
+    const press = (text: string) =>
+      act(() =>
+        [...host.querySelectorAll('button')].find((el) => el.textContent.startsWith(text))!.click(),
+      )
+    const chips = () => host.querySelector('section[aria-label="비교할 인물"]')?.textContent ?? ''
+    await press('필터')
+    expect(host.querySelector('ul[aria-label="결과 인물"]')).toBeNull()
+    await act(() => canvas.onCompare({ id: 'V0099', name: '펼친 사람' }))
+    expect(chips()).toContain('펼친 사람')
+    await act(() => canvas.onCompare({ id: 'V0001', name: '홍선희' }))
+    await press('비교하기')
+    await act(() => host.querySelector<HTMLElement>('[data-testid="compare"]')!.click())
+    const modal = host.querySelector('[data-testid="person-detail-modal"]')
+    expect(modal?.getAttribute('data-person-name')).toBe('펼친 사람')
+    await act(() => root.unmount())
   })
 
   it('고른 순서대로 비교하고, 비교 창에서 연 상세를 닫으면 비교로 돌아온다', async () => {
