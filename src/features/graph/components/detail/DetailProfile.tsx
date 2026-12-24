@@ -88,24 +88,28 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
             <h3 id={summaryTitleId} className="text-label-strong text-primary">
               프로필 요약
             </h3>
-            <span className="inline-flex items-center gap-1 text-body text-secondary">
-              <svg
-                aria-hidden="true"
-                className="size-4 shrink-0 text-icon-default"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
-                <circle cx="12" cy="8" r="1" fill="currentColor" />
-                <path
-                  d="M12 11.5v4.5"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                />
-              </svg>
-              AI가 자동으로 생성한 요약입니다
-            </span>
+            {summaryLines.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-body text-secondary">
+                <svg
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-icon-default"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                >
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
+                  <circle cx="12" cy="8" r="1" fill="currentColor" />
+                  <path
+                    d="M12 11.5v4.5"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {detail.summarySource === 'rule'
+                  ? '이력 기반 자동 요약입니다'
+                  : 'AI가 자동으로 생성한 요약입니다'}
+              </span>
+            )}
           </div>
           {summaryLines.length > 0 ? (
             <ul className="flex flex-col gap-1 text-body-large wrap-anywhere break-keep text-primary">
@@ -120,7 +124,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
               ))}
             </ul>
           ) : (
-            <p className="text-body-large text-secondary">아직 표시할 AI 요약이 없어요.</p>
+            <p className="text-body-large text-secondary">아직 표시할 요약이 없어요.</p>
           )}
         </section>
       </div>
