@@ -101,8 +101,14 @@ class FakeServer {
         },
       })
     }
-    this.add(body.question, parseInt(body.previousSessionId.split('-')[1]))
-    return this.ready(this.steps.length, { sessionId: `asked-${this.steps.length}` })
+    const parentStep = parseInt(body.previousSessionId.split('-')[1])
+    // 그 자리에서 했던 질문이면 원래 단계
+    const same = (one: (typeof this.steps)[number]) =>
+      one.question === body.question && one.parentStep === parentStep
+    if (!this.steps.some(same)) this.add(body.question, parentStep)
+    const { step } = this.steps.find(same)!
+    if (this.offline) throw new Error('network offline')
+    return this.ready(step, { sessionId: `asked-${step}-${this.asked.length}` })
   }
 
   add(question: string, parentStep: number) {
@@ -210,7 +216,7 @@ describe('SearchResultPage 질문 단계', () => {
       '↳ 4. 다르게 묻기',
     ])
     await page.ask('갈래에서 한 번 더')
-    expect(server.asked.at(-1)).toMatchObject({ previousSessionId: 'asked-4' })
+    expect(server.asked.at(-1)).toMatchObject({ previousSessionId: 'asked-4-1' })
     expect(page.tabs().at(-1)).toBe('5. 갈래에서 한 번 더')
 
     // 이 화면에서 본 결과는 다시 받지 않음
@@ -218,6 +224,38 @@ describe('SearchResultPage 질문 단계', () => {
     await page.click('2. 두 번째 질문')
     expect(page.title()).toBe('두 번째 질문')
     expect(server.opened).toEqual([null, 2])
+  })
+
+  it('답을 못 받아 다시 보내도 질문 기록에는 한 번만 나온다', async () => {
+    const page = await open()
+    server.offline = true
+    await page.ask('넷째')
+    expect(page.host.querySelector('[role=alert]')).not.toBeNull()
+    server.offline = false
+    await page.ask('넷째')
+    expect(server.asked).toHaveLength(2)
+    expect(page.title()).toBe('넷째')
+    expect(page.tabs()).toEqual(['1. 예전 질문', '2. 두 번째 질문', '3. 마지막 질문', '4. 넷째'])
+  })
+
+  it('지난 단계에서 했던 질문을 다시 하면 그 단계로 가고 목록은 그대로다', async () => {
+    const page = await open()
+    await page.ask('넷째')
+    await page.ask('다섯째')
+    const tabs = page.tabs()
+    useHistoryStore.setState({ records: [] })
+    await page.click('3. 마지막 질문')
+    await page.ask('넷째')
+    expect(page.title()).toBe('넷째')
+    expect(page.tabs()).toEqual(tabs)
+    // 사이드바 인원과 순서는 마지막 단계(다섯째) 것이라 안 바꿈
+    expect(useHistoryStore.getState().records).toEqual([])
+    const { turns } = useSearchSessionStore.getState().sessions[id]
+    expect(turns.map(({ step }) => step)).toEqual([3, 5, 4])
+    // 새 결과의 세션으로 이어 물음
+    await page.ask('갈래')
+    expect(server.asked.at(-1)).toMatchObject({ previousSessionId: 'asked-4-3' })
+    expect(server.steps.at(-1)).toMatchObject({ step: 6, parentStep: 4 })
   })
 
   it('다른 화면에 갔다 오면 마지막에 물은 결과를 그대로 보여 준다', async () => {

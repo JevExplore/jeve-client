@@ -161,8 +161,10 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
         return
       }
 
-      // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음)
-      if (returnedHistoryId) {
+      // 3) 기존 기록에 정상 이어붙은 경우에만 사이드바 기록 갱신 (detached로 historyId가 없으면 기존 기록을 덮지 않음).
+      //    목록의 인원과 순서는 마지막 단계 것이라, 했던 질문을 다시 해서 지난 단계가 바뀐 거면 그대로 둠
+      const lastStep = result.steps?.at(-1)?.step
+      if (returnedHistoryId && (!lastStep || lastStep === result.selectedStep)) {
         const first = session.steps?.[0] ?? session.turns[0]
         const firstQuestion = first.question || question
         upsertServerRecord(

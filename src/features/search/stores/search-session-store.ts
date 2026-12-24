@@ -59,7 +59,10 @@ function withStep(turn: SearchTurn, entry?: SearchSessionEntry): SearchTurn {
   return { ...turn, step: selectedStep ?? Math.max(...known) + 1 }
 }
 
-/** 새 결과를 붙인 세션. 화면이 다시 열어 둔 단계(seed)가 세션에 없으면 같이 넣음 */
+/**
+ * 새 결과를 붙인 세션. 화면이 다시 열어 둔 단계(seed)가 세션에 없으면 같이 넣음.
+ * 같은 자리에서 했던 질문이면 서버가 원래 단계 번호를 주므로 그 단계의 앞 결과와 바꿈
+ */
 function withTurn(
   entry: SearchSessionEntry,
   turn: SearchTurn,
@@ -72,7 +75,8 @@ function withTurn(
   const turns = [...entry.turns, ...(seed?.turns ?? []).filter((opened) => !has(opened))]
   const steps = turn.response.steps ?? seed?.steps ?? entry.steps
   const base = { ...entry, historyId: turn.response.historyId ?? entry.historyId, turns, steps }
-  return { ...base, turns: [...turns, withStep(turn, base)] }
+  const added = withStep(turn, base)
+  return { ...base, turns: [...turns.filter(({ step }) => !step || step !== added.step), added] }
 }
 
 function isStaleSession(expectedSessionVersion?: number) {
