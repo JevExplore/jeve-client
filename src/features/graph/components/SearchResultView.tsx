@@ -81,8 +81,12 @@ interface SearchResultViewProps {
       empty: boolean
       askedAt: string | null
       unavailable?: boolean
+      depth?: number
+      branchedFrom?: string | null
     }[]
     current: number
+    /** 이어 물은 앞 질문의 줄. 없으면 null */
+    previous: number | null
     onPick: (index: number) => void
   }
   /** 있으면 그래프 검색창을 막고 이 안내를 보임 */
@@ -425,14 +429,8 @@ function SearchResultBody({
           },
         }
 
-  // 펼치기를 다 되돌린 뒤의 '뒤로'는 바로 앞 질문 단계로 (답을 기다리는 중이거나 다시 열 수 없는 단계면 안 됨)
-  const previousTurn =
-    turnHistory &&
-    !asking &&
-    turnHistory.current > 0 &&
-    !turnHistory.entries[turnHistory.current - 1]?.unavailable
-      ? turnHistory.current - 1
-      : null
+  // 펼치기를 다 되돌린 뒤의 '뒤로'는 이어 물은 앞 질문으로 (답을 기다리는 중이면 안 됨)
+  const previousTurn = asking ? null : (turnHistory?.previous ?? null)
   const goBack = () => {
     if (explorer.canGoBack) {
       const previousFilter = explorer.back()

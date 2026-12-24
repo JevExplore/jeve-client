@@ -21,7 +21,7 @@ export interface ResultButtons {
   near: readonly NearPerson[]
   /** asked는 답이 올 때까지 쓸 질문 이름 */
   onRefine: (change: RefineChange, asked: string) => void
-  /** 답을 기다리는 중이거나, 마지막 단계가 아니거나, 끝난 검색 */
+  /** 답을 기다리는 중이거나 이어 물을 수 없는 결과 */
   disabled: boolean
 }
 
