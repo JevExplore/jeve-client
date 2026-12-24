@@ -180,13 +180,10 @@ export default function ResultGraphCanvas({
       selectedPerson || explorer.canCollapse
         ? {
             onOpenDetail: selectedPerson && (() => onOpenDetail(selectedPerson.id)),
-            compare:
-              selectedPerson && (!compared.full || compared.ids.has(selectedPerson.id))
-                ? {
-                    added: compared.ids.has(selectedPerson.id),
-                    onToggle: () => onCompare({ id: selectedPerson.id, name: selectedPerson.name }),
-                  }
-                : undefined,
+            compare: selectedPerson && {
+              added: compared.ids.has(selectedPerson.id),
+              onToggle: () => onCompare({ id: selectedPerson.id, name: selectedPerson.name }),
+            },
             onCollapse: explorer.canCollapse
               ? () => {
                   setTapped(null)

@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react'
+import { useId, useRef, type ComponentProps } from 'react'
 
 import type {
   NearPerson,
@@ -46,11 +46,16 @@ export default function PeoplePanel({
   ...list
 }: PeoplePanelProps) {
   const sortId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
   // 그래프에서 고른 대상으로 목록을 좁혀 보는 동안은 결과 전체에 대한 버튼을 숨김
   const shown = list.scope ? undefined : buttons
   const relax = shown !== undefined && shown.conditions.length > 0
   return (
-    <div className={cn('flex flex-col gap-3', !relax && 'min-h-0 flex-1')}>
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      className={cn('flex flex-col gap-3 outline-none', !relax && 'min-h-0 flex-1')}
+    >
       {shown && shown.orders.length > 0 && (
         <div role="group" aria-labelledby={sortId} className="flex shrink-0 flex-wrap gap-1.5">
           <span id={sortId} className="sr-only">
@@ -76,7 +81,11 @@ export default function PeoplePanel({
         </div>
       )}
       <PeopleList {...list} fit={relax} />
-      <CompareBar selection={list.compared} onCompare={onCompare} />
+      <CompareBar
+        selection={list.compared}
+        onCompare={onCompare}
+        onEmptied={() => panelRef.current?.focus({ preventScroll: true })}
+      />
       {shown &&
         (relax ? (
           <RelaxConditions

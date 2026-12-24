@@ -12,19 +12,27 @@ export const COMPARE_MAX = 5
 
 /** 비교할 사람 고르기. 담은 순서가 비교표의 칸 순서 */
 export function useCompareSelection() {
-  const [people, setPeople] = useState<ComparedPerson[]>([])
+  const [{ people, blocked }, setSelection] = useState<{
+    people: ComparedPerson[]
+    /** 꽉 찬 뒤에 더 담으려고 함. 빼거나 담으면 지움 */
+    blocked: boolean
+  }>({ people: [], blocked: false })
   const toggle = useCallback(
     (person: ComparedPerson) =>
-      setPeople((prev) => {
-        if (prev.some(({ id }) => id === person.id))
-          return prev.filter(({ id }) => id !== person.id)
-        return prev.length < COMPARE_MAX ? [...prev, person] : prev
+      setSelection(({ people: prev }) => {
+        const rest = prev.filter(({ id }) => id !== person.id)
+        if (rest.length < prev.length) return { people: rest, blocked: false }
+        if (prev.length >= COMPARE_MAX) return { people: prev, blocked: true }
+        return { people: [...prev, person], blocked: false }
       }),
     [],
   )
-  const clear = useCallback(() => setPeople([]), [])
+  const clear = useCallback(() => setSelection({ people: [], blocked: false }), [])
   const ids = useMemo(() => new Set(people.map(({ id }) => id)), [people])
-  return { people, ids, full: people.length >= COMPARE_MAX, toggle, clear }
+  return useMemo(
+    () => ({ people, ids, full: people.length >= COMPARE_MAX, blocked, toggle, clear }),
+    [people, ids, blocked, toggle, clear],
+  )
 }
 
 export type CompareSelection = ReturnType<typeof useCompareSelection>

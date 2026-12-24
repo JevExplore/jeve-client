@@ -97,9 +97,12 @@ describe('PeoplePanel', () => {
     expect(box(3).disabled).toBe(false)
     await act(() => host.querySelector<HTMLElement>('[aria-label="가상3 비교에서 빼기"]')!.click())
     expect(box(3).checked).toBe(false)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('가상1 비교에서 빼기')
     expect(box(5).disabled).toBe(false)
     await act(() => button('모두 빼기')!.click())
     expect(button('비교하기')).toBeUndefined()
+    // 다 빼서 막대가 사라져도 키보드 위치는 패널에 남음
+    expect(document.activeElement).toBe(host.firstElementChild)
     // 담는 것은 상세를 열거나 고르는 것과 따로임
     expect(onOpen).not.toHaveBeenCalled()
   })

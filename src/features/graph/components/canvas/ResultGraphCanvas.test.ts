@@ -97,6 +97,7 @@ describe('ResultGraphCanvas 상세보기', () => {
             people: comparedIds.map((id) => ({ id, name: id })),
             ids: new Set(comparedIds),
             full: comparedIds.length >= 5,
+            blocked: false,
             toggle: vi.fn(),
             clear: vi.fn(),
           },
@@ -150,17 +151,14 @@ describe('ResultGraphCanvas 상세보기', () => {
     expect(onCompare).toHaveBeenCalledTimes(1)
   })
 
-  it('고른 사람 아래 버튼으로도 비교에 담고 빼고, 다섯 명이 차면 더 담는 버튼은 없다', async () => {
+  it('고른 사람 아래 버튼으로도 비교에 담고 뺀다', async () => {
     await render('V0002')
     expect(props().nodeActions?.compare?.added).toBe(false)
     act(() => props().nodeActions?.compare?.onToggle())
     expect(onCompare).toHaveBeenCalledWith({ id: 'V0002', name: '이름 V0002' })
-    comparedIds = ['V0002', 'A', 'B', 'C', 'D']
+    comparedIds = ['V0002']
     await render('V0002')
     expect(props().nodeActions?.compare?.added).toBe(true)
-    await render('V0001')
-    expect(props().nodeActions?.compare).toBeUndefined()
-    expect(props().nodeActions?.onOpenDetail).toBeDefined()
   })
 
   it('사람이 아니거나 묶음 카드면 상세보기가 없고, 접기는 펼친 것이 있을 때만 나온다', async () => {
