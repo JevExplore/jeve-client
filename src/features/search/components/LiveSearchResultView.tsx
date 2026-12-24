@@ -290,9 +290,13 @@ export default function LiveSearchResultView({
       ),
     [currentSessionId],
   )
-  // 배포 전 서버는 마지막 단계에서 이어 물은 것만 기록에 남김
-  const canFollowUp = response.canFollowUp ?? (!response.historyId || currentTurn === latestTurn)
-  const followUpHint = canFollowUp ? undefined : '마지막 질문의 결과에서 이어서 물어보세요'
+  // 배포 전 서버는 마지막 단계에서 이어 물은 것만 기록에 남김 (앞 단계 번호도 안 줌)
+  const savesBranch = tree.some(({ saved }) => saved?.parentStep)
+  const lastStep = Math.max(...tree.map(({ step }) => step ?? 0))
+  const followUpHint =
+    savesBranch || !response.historyId || currentTurn.step === lastStep
+      ? undefined
+      : '마지막 질문의 결과에서 이어서 물어보세요'
   const graphView = useMemo(
     () => Boolean(hasGraph && GraphTurn && hasGraph(currentTurn)),
     [hasGraph, GraphTurn, currentTurn],

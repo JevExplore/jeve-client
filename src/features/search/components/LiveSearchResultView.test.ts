@@ -196,7 +196,7 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
   })
 
   /** 1단계에서 이어 물은 결과까지 있는 검색 */
-  function twoTurns(first: Partial<SearchReadyResponse> = {}) {
+  function twoTurns() {
     const session = useSearchSessionStore.getState().sessions[HISTORY]
     const steps = [
       { step: 1, parentStep: null, question: '첫 질문', replayable: true },
@@ -206,7 +206,7 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
       ...session,
       steps,
       turns: [
-        { ...session.turns[0], step: 1, response: { ...nobody, canFollowUp: true, ...first } },
+        { ...session.turns[0], step: 1, response: nobody },
         { question: 'Kafka 조건 빼기', askedAt: '2026-12-23T00:01:00Z', step: 2, response: people },
       ],
     }
@@ -293,12 +293,17 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
   })
 
   it('배포 전 서버의 지난 결과에서는 이어 물을 수 없다', async () => {
+    const session = twoTurns()
+    const [first, second] = session.turns
+    const steps = session.steps.map((step) => ({ ...step, parentStep: undefined }))
+    // 1단계를 나중에 열어서 배열 끝에 있어도 마지막 단계는 2단계
     useSearchSessionStore.setState({
-      sessions: { [HISTORY]: twoTurns({ canFollowUp: undefined }) },
+      sessions: { [HISTORY]: { ...session, steps, turns: [second, first] } },
     })
-    const { button } = await show()
-    await act(() => button('1. SKT에서')!.click())
+    const { host, button } = await show()
     expect(button('Kafka 빼고 보기')!.disabled).toBe(true)
+    await act(() => button('2. Kafka 조건 빼기')!.click())
+    expect(host.querySelector('textarea')!.disabled).toBe(false)
   })
 
   it('저장된 단계를 골라 온 화면이면 제목으로, 처음 여는 화면이면 포커스를 옮기지 않는다', async () => {

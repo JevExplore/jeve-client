@@ -16,7 +16,7 @@ interface RelaxConditionsProps {
   onRelax: (condition: RelaxableCondition) => void
   /** 사람을 누르면 상세를 엶. 없으면 이름만 보임 */
   onOpenPerson?: (person: NearPerson) => void
-  /** 답을 기다리는 중이거나, 마지막 단계가 아니라 이어서 검색할 수 없을 때 */
+  /** 답을 기다리는 중이거나 이어 물을 수 없는 결과일 때 */
   disabled?: boolean
   className?: string
 }
