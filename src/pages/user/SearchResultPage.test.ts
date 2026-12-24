@@ -28,6 +28,10 @@ class FakeServer {
   /** 연 순서대로 단계 번호 (마지막 단계 열기는 null) */
   opened: (number | null)[] = []
   asked: unknown[] = []
+  /** 30분이 지나 끝난 세션 */
+  expired = new Set<string>()
+  /** 단계마다 연 횟수 */
+  private times = new Map<number, number>()
 
   private ready(step: number, extra: object) {
     const steps = this.old
@@ -57,6 +61,8 @@ class FakeServer {
     this.opened.push(step ?? null)
     if (this.offline) throw new Error('network offline')
     const selected = step ?? this.steps.length
+    const times = this.times.get(selected) ?? 0
+    this.times.set(selected, times + 1)
     if (this.broken.has(selected)) {
       throw Object.assign(new Error('SEARCH4091'), {
         isAxiosError: true,
@@ -77,7 +83,8 @@ class FakeServer {
       })
     }
     return this.ready(selected, {
-      sessionId: `opened-${selected}`,
+      // 열 때마다 새 세션. 두 번째부터는 뒤에 +가 붙음
+      sessionId: `opened-${selected}${'+'.repeat(times)}`,
       questions: this.steps.slice(0, selected).map(({ question }) => question),
     })
   }
@@ -85,7 +92,16 @@ class FakeServer {
   /** 이어 묻기. 세션 이름 끝의 번호가 이어 물은 단계 */
   ask(body: { question: string; previousSessionId: string }) {
     this.asked.push(body)
-    this.add(body.question, Number(body.previousSessionId.split('-')[1]))
+    if (this.expired.has(body.previousSessionId)) {
+      throw Object.assign(new Error('SEARCH4041'), {
+        isAxiosError: true,
+        response: {
+          status: 404,
+          data: { isSuccess: false, code: 'SEARCH4041', message: '끝난 검색', result: null },
+        },
+      })
+    }
+    this.add(body.question, parseInt(body.previousSessionId.split('-')[1]))
     return this.ready(this.steps.length, { sessionId: `asked-${this.steps.length}` })
   }
 
@@ -238,6 +254,19 @@ describe('SearchResultPage 질문 단계', () => {
     await page.ask('다르게 묻기')
     expect(page.title()).toBe('다르게 묻기')
     expect(page.button('3. 마지막 질문')!.disabled).toBe(true)
+  })
+
+  it('한참 뒤 지난 단계로 돌아가 물어도 그 단계에서 갈라진 질문으로 붙는다', async () => {
+    const page = await open()
+    await page.ask('넷째')
+    await page.ask('다섯째')
+    server.expired.add('opened-3')
+    await page.click('3. 마지막 질문')
+    await page.ask('다르게 묻기')
+    expect(page.title()).toBe('다르게 묻기')
+    expect(page.host.querySelector('[role=alert]')).toBeNull()
+    expect(server.steps.at(-1)).toMatchObject({ step: 6, parentStep: 3 })
+    expect(server.opened).toEqual([null, 3])
   })
 
   it('단계를 못 받아 오면 보던 결과로 돌아가거나 다시 불러올 수 있다', async () => {

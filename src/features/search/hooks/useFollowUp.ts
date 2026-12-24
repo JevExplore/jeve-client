@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router'
 
 import { getApiErrorCode, getApiErrorMessage } from '@/api/response'
 import {
+  getUnavailableReplay,
   refineSearch,
+  reopenSearchHistory,
   sendSearchQuestion,
   type RefineChange,
   type SearchApiResponse,
@@ -31,15 +33,22 @@ interface UseFollowUpOptions {
   onAnswer: (turn: SearchTurn) => void
 }
 
+/** 에이전트에 세션이 남아 있지 않음 (30분 뒤 끝남) */
+function isExpiredSession(error: unknown) {
+  const code = getApiErrorCode(error)
+  return code === 'SEARCH4001' || code === 'SEARCH4041'
+}
+
 /**
  * 결과에서 이어 묻기 · 버튼으로 다시 검색.
+ * 세션이 끝났어도 기록에 저장된 단계면 다시 열어 새 세션으로 이어 물음.
  * 답은 세션 스토어와 사이드바 기록에 반영하고, 서버가 다른 기록에 저장했으면(세션이 끝난 뒤 새 검색, 연결 만료) 그 기록 주소로 이동한다.
  */
 export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpOptions) {
   const [pending, setPending] = useState(false)
   const [endState, setEndState] = useState<SearchEndFeedback | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  /** 이어 물을 수 없게 된 결과의 세션 (서버에서 만료) */
+  /** 세션이 끝났고 다시 열 수도 없는 결과. 여기서 물으면 새 검색 */
   const [expiredId, setExpiredId] = useState<string | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
 
@@ -57,11 +66,32 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
   const fromId = from.response.sessionId
   const expired = expiredId === fromId
 
+  /** 세션이 끝났으면 저장된 단계를 다시 열어 새 세션으로 한 번만 다시 보냄 */
+  const searchFrom = async (
+    search: (signal: AbortSignal, previousSessionId: string) => Promise<SearchApiResponse>,
+    signal: AbortSignal,
+  ) => {
+    try {
+      return await search(signal, sessionId ?? fromId)
+    } catch (error) {
+      if (!isExpiredSession(error) || !session.historyId || !from.step) throw error
+      let reopenedId: string
+      try {
+        const reopened = await reopenSearchHistory(session.historyId, signal, from.step)
+        reopenedId = reopened.sessionId
+      } catch (reopenError) {
+        // 다시 만들 수 없는 단계면 만료로 안내
+        throw getUnavailableReplay(reopenError) ? error : reopenError
+      }
+      return search(signal, reopenedId)
+    }
+  }
+
   /** asked는 서버가 질문 이름을 안 줬을 때 화면에 쓸 질문. fresh면 이어 묻지 않고 새 검색 */
   const run = async (
     asked: string,
-    search: (signal: AbortSignal) => Promise<SearchApiResponse>,
-    fresh: boolean,
+    search: (signal: AbortSignal, previousSessionId: string) => Promise<SearchApiResponse>,
+    fresh = false,
   ) => {
     if (pending) return
 
@@ -75,7 +105,7 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
     setErrorMessage(null)
 
     try {
-      const result = await search(controller.signal)
+      const result = await searchFrom(search, controller.signal)
 
       if (controller.signal.aborted || useAuthStore.getState().sessionVersion !== sessionVersion) {
         return
@@ -156,8 +186,7 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
       ) {
         return
       }
-      const code = getApiErrorCode(error)
-      if (code === 'SEARCH4001' || code === 'SEARCH4041') {
+      if (isExpiredSession(error)) {
         setExpiredId(fromId)
         setErrorMessage(
           '이전 검색 세션이 만료되어 이어 물을 수 없어요. 새 검색으로 다시 물어보세요.',
@@ -182,17 +211,17 @@ export function useFollowUp({ session, from, sessionId, onAnswer }: UseFollowUpO
     const parsed = questionTextSchema.safeParse(text)
     if (!parsed.success) return
     const question = parsed.data
-    const previousSessionId = expired ? null : (sessionId ?? fromId)
     await run(
       question,
-      (signal) => sendSearchQuestion({ question, previousSessionId }, signal),
+      (signal, previousId) =>
+        sendSearchQuestion({ question, previousSessionId: expired ? null : previousId }, signal),
       expired,
     )
   }
 
   /** 결과가 준 버튼 하나로 다시 검색. 이어 물은 것과 같게 다음 단계로 붙음 */
   const refine = (change: RefineChange, asked: string) =>
-    run(asked, (signal) => refineSearch({ sessionId: fromId, ...change }, signal), false)
+    run(asked, (signal, previousId) => refineSearch({ sessionId: previousId, ...change }, signal))
 
   /** 다른 단계를 고르면 앞 단계의 안내는 지움 */
   const clear = () => {

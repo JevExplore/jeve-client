@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AxiosError, type AxiosResponse } from 'axios'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   getSearchExamples,
   refineSearch,
+  reopenSearchHistory,
   sendSearchQuestion,
   type SearchReadyResponse,
 } from '@/api/search'
@@ -24,6 +25,7 @@ vi.mock('@/api/search', async (original) => ({
   ...(await original<typeof SearchApi>()),
   sendSearchQuestion: vi.fn(),
   refineSearch: vi.fn(),
+  reopenSearchHistory: vi.fn(),
   getSearchExamples: vi.fn(),
 }))
 
@@ -49,6 +51,22 @@ const people: SearchReadyResponse = {
   historyId: HISTORY,
   conditions: [],
   question: 'Kafka 조건 빼기',
+}
+
+/** 지금 주소 */
+function Path() {
+  return createElement('p', { id: 'path' }, useLocation().pathname)
+}
+
+/** 입력창에 적고 보냄 */
+async function typeAndSend(host: HTMLElement, text: string) {
+  const input = host.querySelector('textarea')!
+  const type = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+  await act(() => {
+    type.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(() => input.form!.requestSubmit())
 }
 
 /** 저장소의 세션을 그대로 보여 주는 화면 (SearchResultPage가 하는 일) */
@@ -84,7 +102,7 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
         createElement(
           QueryClientProvider,
           { client: new QueryClient() },
-          createElement(MemoryRouter, null, createElement(Page, props)),
+          createElement(MemoryRouter, null, createElement(Page, props), createElement(Path)),
         ),
       ),
     )
@@ -313,18 +331,70 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
     expect(document.activeElement).toBe(host.querySelector('h1'))
   })
 
-  it('세션이 끝났으면 더 빼 볼 수 없다', async () => {
-    vi.mocked(refineSearch).mockRejectedValue(
-      new AxiosError('', '404', undefined, undefined, {
-        status: 404,
-        data: { isSuccess: false, code: 'SEARCH4041', message: '끝난 검색', result: null },
-      } as AxiosResponse),
+  const failure = (status: number, code: string, result: unknown = null) =>
+    new AxiosError('', String(status), undefined, undefined, {
+      status,
+      data: { isSuccess: false, code, message: '실패 안내', result },
+    } as AxiosResponse)
+
+  it('세션이 끝난 단계는 다시 열어 새 세션으로 한 번 더 보낸다', async () => {
+    vi.mocked(refineSearch)
+      .mockRejectedValueOnce(failure(404, 'SEARCH4041'))
+      .mockResolvedValueOnce(people)
+    vi.mocked(reopenSearchHistory).mockResolvedValue({ ...nobody, sessionId: 's-again' })
+    const { host, button } = await show()
+    await act(() => button('Kafka')!.click())
+    expect(vi.mocked(reopenSearchHistory).mock.calls[0].slice(0, 1)).toEqual([HISTORY])
+    expect(vi.mocked(reopenSearchHistory).mock.calls[0][2]).toBe(1)
+    expect(vi.mocked(refineSearch).mock.calls.map(([body]) => body)).toEqual([
+      { sessionId: 's-1', remove: '0.tech' },
+      { sessionId: 's-again', remove: '0.tech' },
+    ])
+    expect(host.querySelector('h1')?.textContent).toBe('Kafka 조건 빼기')
+    expect(host.querySelector('[role=alert]')).toBeNull()
+  })
+
+  it('다시 여는 중에 연결이 끊기면 만료라고 하지 않고 그 오류를 알린다', async () => {
+    vi.mocked(refineSearch).mockRejectedValue(failure(404, 'SEARCH4041'))
+    vi.mocked(reopenSearchHistory).mockRejectedValue(failure(502, 'SEARCH5021'))
+    const { host, button } = await show()
+    await act(() => button('Kafka')!.click())
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('실패 안내')
+    expect(button('Kafka')!.disabled).toBe(false)
+  })
+
+  it('다시 열 수도 없으면 버튼을 막고, 물으면 새 검색으로 옮겨 간다', async () => {
+    vi.mocked(refineSearch).mockRejectedValue(failure(404, 'SEARCH4041'))
+    const steps = [{ step: 1, question: '첫 질문', replayable: false }]
+    vi.mocked(reopenSearchHistory).mockRejectedValue(
+      failure(409, 'SEARCH4091', { selectedStep: 1, steps }),
     )
     const { host, button } = await show()
     expect(document.activeElement).toBe(document.body)
     await act(() => button('Kafka')!.click())
     expect(host.querySelector('[role=alert]')?.textContent).toContain('만료')
     expect(button('Kafka')!.disabled).toBe(true)
+
+    vi.mocked(sendSearchQuestion).mockResolvedValue({ ...people, historyId: 'history-2' })
+    await typeAndSend(host, '그중 PM')
+    expect(vi.mocked(sendSearchQuestion).mock.calls[0][0]).toEqual({
+      question: '그중 PM',
+      previousSessionId: null,
+    })
+    expect(host.querySelector('#path')?.textContent).toBe('/search/history-2')
+    expect(useSearchSessionStore.getState().sessions[HISTORY].turns).toHaveLength(1)
+  })
+
+  it('서버가 다른 기록에 저장했으면 그 기록으로 옮겨 간다', async () => {
+    vi.mocked(sendSearchQuestion).mockResolvedValue({ ...people, historyId: 'history-3' })
+    const { host } = await show()
+    await typeAndSend(host, '그중 PM')
+    expect(host.querySelector('#path')?.textContent).toBe('/search/history-3')
+    const { sessions } = useSearchSessionStore.getState()
+    expect(sessions[HISTORY].turns).toHaveLength(1)
+    expect(sessions['history-3'].turns.map(({ question, step }) => [question, step])).toEqual([
+      ['Kafka 조건 빼기', 1],
+    ])
   })
 
   it('뺄 조건이 없는 0명과 예전 서버 응답은 지금처럼 보인다', async () => {
@@ -344,13 +414,7 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
     })
     vi.mocked(getSearchExamples).mockResolvedValue(['PM 해 본 사람'])
     const { host, button } = await show()
-    const input = host.querySelector('textarea')!
-    const type = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-    await act(() => {
-      type.call(input, '서울 사는 사람')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    await act(() => input.form!.requestSubmit())
+    await typeAndSend(host, '서울 사는 사람')
     // 예시 질문을 받을 때까지
     await act(() => new Promise((resolve) => setTimeout(resolve)))
     expect(host.textContent).toContain('거주지 정보는 데이터에 없어요.')
