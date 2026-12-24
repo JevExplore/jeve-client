@@ -341,3 +341,116 @@ describe('SearchResultView 뒤로 가기', () => {
     await view.unmount()
   })
 })
+
+describe('SearchResultView 결과 인물 순서', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+  })
+
+  it('기간을 바꾸면 목록이 그 기간의 추천순과 이유로 바뀐다', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const span = (personIds: string[], reason: string) => ({
+      from: null,
+      to: null,
+      total: personIds.length,
+      personIds,
+      notes: Object.fromEntries(personIds.map((id) => [id, { reasons: [reason], weak: null }])),
+      complete: true,
+    })
+    const recent = span(['V0002', 'V0001'], '기간 안에 PM 3개월')
+    // 날짜가 있는 프로젝트가 있어야 기간을 고를 수 있음
+    const start = `${new Date().getFullYear()}-01`
+    const result: SearchResult = {
+      ...sampleResult,
+      graph: {
+        nodes: [
+          ...sampleResult.graph.nodes,
+          {
+            id: 'P0001',
+            kind: 'project',
+            name: '가상 사업',
+            attrs: {
+              start,
+              end: null,
+              client: null,
+              domain: null,
+              program: null,
+              phase: null,
+              headcount: 2,
+            },
+          },
+        ],
+        edges: ['V0001', 'V0002'].map((source) => ({
+          id: `${source}-P0001`,
+          type: 'PARTICIPATED_IN' as const,
+          source,
+          target: 'P0001',
+          attrs: {
+            roles: [{ id: 'R0001', name: 'PM' }],
+            techs: [],
+            start,
+            end: null,
+            periods: [],
+            days: null,
+            durationMonths: null,
+            planned: false,
+          },
+        })),
+      },
+      periods: { all: span(['V0001', 'V0002'], 'PM 60개월'), y1: recent, y3: recent, y5: recent },
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(SearchResultView, {
+            question: 'PM 해 본 사람',
+            askedAt: '2026-12-08T00:00:00Z',
+            result,
+          }),
+        ),
+      ),
+    )
+    const press = (text: string) =>
+      act(() =>
+        [...host.querySelectorAll<HTMLButtonElement>('#result-side-panel button')]
+          .find((el) => el.textContent.startsWith(text))!
+          .click(),
+      )
+    const rows = () =>
+      [...host.querySelectorAll('ul[aria-label="결과 인물"] button')].map((el) => [
+        el.textContent.includes('김민수') ? '김민수' : '홍선희',
+        el.textContent.includes('기간 안에') ? '기간' : '전체',
+      ])
+
+    // 사람을 찾은 답이라 목록부터 열려 있음
+    for (const [period, expected] of [
+      [
+        '최근 1년',
+        [
+          ['김민수', '기간'],
+          ['홍선희', '기간'],
+        ],
+      ],
+      [
+        '전체',
+        [
+          ['홍선희', '전체'],
+          ['김민수', '전체'],
+        ],
+      ],
+    ] as const) {
+      expect(rows()).toHaveLength(2)
+      await press('필터')
+      await press(period)
+      await press('결과 인물')
+      expect(rows()).toEqual(expected)
+    }
+    await act(() => root.unmount())
+  })
+})
