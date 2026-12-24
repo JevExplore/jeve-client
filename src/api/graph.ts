@@ -175,6 +175,38 @@ export async function queryGraph(
   })
 }
 
+const similarPersonSchema = z.object({
+  personId: z.string(),
+  name: z.string(),
+  /** 지금 검색 결과에도 있는 사람 */
+  inResult: z.boolean(),
+  /** 지금 하는 일 ("2027-03까지 투입 예정") */
+  busy: z.string().nullish(),
+  /** 겹치는 경험. kind는 role · tech · client · domain */
+  overlap: z.array(z.object({ kind: z.string(), names: z.array(z.string()) })),
+})
+export type SimilarPerson = z.infer<typeof similarPersonSchema>
+const similarPeopleEnvelopeSchema = apiResponseSchema(
+  z.object({ people: z.array(similarPersonSchema) }),
+)
+
+/** 서버가 한 번에 받는 결과 인물 수 */
+const RESULT_PEOPLE_MAX = 500
+
+/** 경력이 비슷한 사람 다섯 명까지, 지금 검색 결과에 있는 사람부터 — POST /api/v1/people/{personId}/similar */
+export async function getSimilarPeople(
+  id: string,
+  resultPeople: readonly string[],
+  signal?: AbortSignal,
+): Promise<SimilarPerson[]> {
+  const { data } = await apiClient.post<unknown>(
+    `/people/${encodeURIComponent(id)}/similar`,
+    { resultPeople: resultPeople.slice(0, RESULT_PEOPLE_MAX) },
+    { signal, timeout: SEARCH_TIMEOUT_MS },
+  )
+  return similarPeopleEnvelopeSchema.parse(data).result.people
+}
+
 export interface GetPersonDetailOptions {
   businessCode?: string
   /** 결과 카드에서 이미 알고 있는 이름·경력 연수(인사 RDB 연동 전 기본 표기용) */

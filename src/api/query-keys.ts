@@ -17,7 +17,7 @@ import {
   type DashboardSummary,
 } from './dashboard'
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
-import { getNeighbors, type NeighborsResult } from './graph'
+import { getNeighbors, getSimilarPeople, type NeighborsResult, type SimilarPerson } from './graph'
 import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
@@ -356,5 +356,18 @@ export const graphQueries = {
       // 오프라인이어도 기다리지 않고 바로 실패를 돌려줌 (화면을 떠난 뒤 연결이 돌아와 늦게 보내지지 않게, 다른 조회와 같음)
       networkMode: 'always',
       staleTime: 30_000,
+    }),
+  /** 비슷한 인재. 이력은 하루에 한 번 바뀌어서 같은 사람을 다시 열면 받은 것을 씀 */
+  similar: (session: QuerySession, id: string, resultPeople: readonly string[]) =>
+    queryOptions({
+      queryKey: [...graphQueries.all(session), 'similar', id, resultPeople] as const,
+      queryFn: ({ signal }): Promise<SimilarPerson[]> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return getSimilarPeople(id, resultPeople, signal)
+      },
+      retry: (failureCount, error) =>
+        failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),
+      networkMode: 'always',
+      staleTime: 5 * 60_000,
     }),
 }

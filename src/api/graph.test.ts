@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from './client'
-import { getNeighbors, getPersonDetail, queryGraph } from './graph'
+import { getNeighbors, getPersonDetail, getSimilarPeople, queryGraph } from './graph'
 
 vi.mock('./client', () => ({
   apiClient: {
@@ -139,6 +139,26 @@ describe('graph api client', () => {
     expect(res.notes).toEqual(['결과 인원 안에서 찾았어요.'])
     expect(res.items).toEqual([{ id: 'V0067', label: '김민수 — Java 보유', inResult: true }])
     expect(res.graph.nodes).toHaveLength(1)
+  })
+
+  it('비슷한 인재는 결과 인물을 500명까지 실어 보내고, 겹치는 종류를 그대로 받는다', async () => {
+    const people = [
+      {
+        personId: 'V0002',
+        name: '가상이',
+        inResult: true,
+        busy: null,
+        overlap: [{ kind: 'tech', names: ['Java'] }],
+      },
+    ]
+    mockPost.mockResolvedValueOnce({
+      data: { isSuccess: true, code: 'COMMON200', message: '', result: { people } },
+    })
+    const shown = Array.from({ length: 600 }, (_, i) => `V${i}`)
+    await expect(getSimilarPeople('V/1', shown)).resolves.toEqual(people)
+    const [url, body] = mockPost.mock.calls[0]
+    expect(url).toBe('/people/V%2F1/similar')
+    expect((body as { resultPeople: string[] }).resultPeople).toEqual(shown.slice(0, 500))
   })
 
   it('uses confirmed career years and distinguishes unavailable supplemental data', async () => {
