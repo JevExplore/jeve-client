@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react'
 
+import type { SimilarPerson } from '@/api/graph'
 import { Dialog, Icon } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
@@ -15,6 +16,7 @@ import { usePersonDetail } from '../../hooks/usePersonDetail'
 import type { Person, PersonDetail } from '../../types'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
+import SimilarPeople from './SimilarPeople'
 
 interface PersonDetailModalProps {
   /** 상세를 볼 사람 (null이면 닫힘) */
@@ -23,16 +25,21 @@ interface PersonDetailModalProps {
   businessCode: string
   /** 결과 목록이나 그래프 노드에서 이미 알고 있는 이름·경력 연수 */
   person?: Pick<Person, 'name' | 'years'>
+  /** 지금 화면의 결과 인물. '비슷한 인재'에서 이 사람들을 먼저 보여 줌 */
+  resultPeople?: readonly string[]
   onClose: () => void
 }
 
-type DetailTab = 'history' | 'skills' | 'certs' | 'awards'
+const NO_PEOPLE: readonly string[] = []
+
+type DetailTab = 'history' | 'skills' | 'certs' | 'awards' | 'similar'
 
 const TABS: { id: DetailTab; label: string }[] = [
   { id: 'history', label: '경력 및 이력' },
   { id: 'skills', label: '보유 기술 및 주요 고객사' },
   { id: 'certs', label: '자격 및 전문활동' },
   { id: 'awards', label: '포상' },
+  { id: 'similar', label: '비슷한 인재' },
 ]
 
 function ProfileTabPanel({
@@ -59,20 +66,30 @@ function ProfileTabPanel({
   )
 }
 
+/** 상세 창에서 이어 연 '비슷한 인재' */
+interface SimilarLink {
+  resultPeople: readonly string[]
+  onOpen: (person: SimilarPerson) => void
+  /** 이어 연 사람에서 돌아와 '비슷한 인재' 탭부터 보임 */
+  returned: boolean
+}
+
 function PersonDetailTabs({
   detail,
+  similar,
   tabListRef,
   scrollRegionRef,
   scrollWholeContent,
   onTabChange,
 }: {
   detail: PersonDetail
+  similar: SimilarLink
   tabListRef: Ref<HTMLDivElement>
   scrollRegionRef: Ref<HTMLElement>
   scrollWholeContent: boolean
   onTabChange: () => void
 }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>('history')
+  const [activeTab, setActiveTab] = useState<DetailTab>(similar.returned ? 'similar' : 'history')
   const tabsId = useId()
   const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
 
@@ -285,6 +302,17 @@ function PersonDetailTabs({
             )}
           </div>
         </ProfileTabPanel>
+
+        <ProfileTabPanel tabsId={tabsId} tab="similar" activeTab={activeTab}>
+          {/* 탭을 열 때만 불러옴 */}
+          {activeTab === 'similar' && (
+            <SimilarPeople
+              personId={detail.id}
+              resultPeople={similar.resultPeople}
+              onOpen={similar.onOpen}
+            />
+          )}
+        </ProfileTabPanel>
       </section>
     </div>
   )
@@ -292,7 +320,15 @@ function PersonDetailTabs({
 
 const MIN_TAB_PANEL_HEIGHT = 96
 
-function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: string }) {
+function ProfileContent({
+  detail,
+  nameId,
+  similar,
+}: {
+  detail: PersonDetail
+  nameId: string
+  similar: SimilarLink
+}) {
   const contentRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
   const tabsRegionRef = useRef<HTMLElement>(null)
@@ -355,6 +391,7 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
       </div>
       <PersonDetailTabs
         detail={detail}
+        similar={similar}
         tabListRef={tabListRef}
         scrollRegionRef={tabsRegionRef}
         scrollWholeContent={scrollWholeContent}
@@ -364,6 +401,15 @@ function ProfileContent({ detail, nameId }: { detail: PersonDetail; nameId: stri
   )
 }
 
+interface Trail {
+  /** 처음 연 사람 */
+  from: string | null
+  /** 이어 연 사람들. from은 그때 보던 사람 이름 */
+  people: { id: string; name: string; from: string }[]
+  /** 방금 돌아왔는지 */
+  returned: boolean
+}
+
 /**
  * 역량 프로필 모달 — 상단 프로필 카드와 스크롤 가능한 하단 탭으로 구성합니다.
  */
@@ -371,11 +417,32 @@ export default function PersonDetailModal({
   personId,
   businessCode,
   person,
+  resultPeople = NO_PEOPLE,
   onClose,
 }: PersonDetailModalProps) {
   const headId = useId()
   const nameId = useId()
-  const state = usePersonDetail(personId, businessCode, person)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  // '비슷한 인재'에서 이어 연 사람들. 창을 닫거나 다른 사람으로 열면 비움
+  const [trail, setTrail] = useState<Trail>({ from: personId, people: [], returned: false })
+  if (trail.from !== personId) setTrail({ from: personId, people: [], returned: false })
+  const opened = trail.from === personId ? trail.people : []
+  const current = opened.at(-1)
+  const state = usePersonDetail(
+    personId && (current?.id ?? personId),
+    businessCode,
+    current ? { name: current.name, years: null } : person,
+  )
+
+  // 누르던 줄이나 버튼이 사라지므로 포커스를 창 안에 남김
+  const show = (people: Trail['people'], returned: boolean) => {
+    setTrail({ from: personId, people, returned })
+    closeRef.current?.focus()
+  }
+  const openSimilar = ({ personId: id, name }: SimilarPerson) => {
+    const from = state.status === 'ready' ? state.detail.name : ''
+    show([...opened, { id, name, from }], false)
+  }
 
   return (
     <Dialog
@@ -389,7 +456,19 @@ export default function PersonDetailModal({
         프로필 상세정보
       </p>
 
+      {current && (
+        <button
+          type="button"
+          onClick={() => show(opened.slice(0, -1), true)}
+          className="flex max-w-[calc(100%-3rem)] shrink-0 items-center gap-1 self-start rounded-full py-1 pr-3 pl-2 text-left text-body-medium text-secondary transition-colors hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:ms-2"
+        >
+          <Icon name="chevron-left" size={14} />
+          {current.from} 상세로 돌아가기
+        </button>
+      )}
+
       <button
+        ref={closeRef}
         type="button"
         aria-label="닫기"
         onClick={onClose}
@@ -400,7 +479,12 @@ export default function PersonDetailModal({
       </button>
 
       {state.status === 'ready' ? (
-        <ProfileContent key={state.detail.id} detail={state.detail} nameId={nameId} />
+        <ProfileContent
+          key={state.detail.id}
+          detail={state.detail}
+          nameId={nameId}
+          similar={{ resultPeople, onOpen: openSimilar, returned: trail.returned }}
+        />
       ) : state.status === 'idle' ? null : (
         <p role="status" className="py-16 text-center text-body text-placeholder">
           {state.status === 'error'
