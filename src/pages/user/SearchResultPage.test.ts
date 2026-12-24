@@ -270,10 +270,13 @@ describe('SearchResultPage 질문 단계', () => {
   })
 
   it('단계를 못 받아 오면 보던 결과로 돌아가거나 다시 불러올 수 있다', async () => {
+    server.add('넷째', 3)
     const page = await open()
+    await page.click('3. 마지막 질문')
     server.offline = true
     await page.click('2. 두 번째 질문')
     expect(page.button('다시 불러오기')).toBeDefined()
+    // 마지막 단계(넷째)가 아니라 보던 3단계로
     await page.click('보던 결과로 돌아가기')
     expect(page.title()).toBe('마지막 질문')
     // 다시 고르면 새로 받아 봄
@@ -282,7 +285,7 @@ describe('SearchResultPage 질문 단계', () => {
     server.offline = false
     await page.click('다시 불러오기')
     expect(page.title()).toBe('두 번째 질문')
-    expect(server.opened).toEqual([null, 2, 2, 2])
+    expect(server.opened).toEqual([null, 3, 2, 2, 2])
   })
 
   it('고른 단계가 아닌 결과를 주면 보여 주지 않는다', async () => {

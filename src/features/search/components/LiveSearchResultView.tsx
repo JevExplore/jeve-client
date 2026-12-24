@@ -140,7 +140,7 @@ interface LiveSearchResultViewProps {
   /** 처음 보일 결과. 없으면 가장 최근에 물은 것 */
   shown?: SearchTurn
   /** 이 탭에 결과가 없는 단계를 고름 */
-  onOpenStep?: (step: number) => void
+  onOpenStep?: (step: number, from: SearchTurn) => void
   /** 이 기록에서 저장된 단계를 골라 온 화면인지. 단계마다 화면이 새로 만들어져서 밖에서 알려 줌 */
   cameFromStep?: boolean
   /** 그래프로 그릴 수 있는 응답인지 */
@@ -346,7 +346,7 @@ export default function LiveSearchResultView({
       followUp.clear()
     } else if (saved?.replayable) {
       setStepped(true)
-      onOpenStep?.(saved.step)
+      onOpenStep?.(saved.step, currentTurn)
     }
   }
 

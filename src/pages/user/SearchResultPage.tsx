@@ -175,6 +175,8 @@ function SearchResultContent() {
   const [openedSteps, setOpenedSteps] = useState<number[]>([])
   /** 그중 지금 고른 단계. 없으면 이 탭에서 마지막에 물은 결과나 기록의 마지막 단계 */
   const [wantedStep, setWantedStep] = useState<number>()
+  /** 단계를 고르기 전에 보던 결과의 sessionId. 못 불러오면 여기로 돌아감 */
+  const [leftId, setLeftId] = useState<string>()
   const querySession = useQuerySession()
   const record = useHistoryStore((state) => state.records.find((r) => r.id === questionId))
   const isDeleted = useSearchSessionStore(
@@ -236,10 +238,22 @@ function SearchResultContent() {
       session: entry,
       shown:
         wantedStep === undefined
-          ? (shownByDefault ?? turns.at(-1))
+          ? (turns.find(({ response }) => response.sessionId === leftId) ??
+            shownByDefault ??
+            turns.at(-1))
           : turns.find(({ step }) => step === wantedStep),
     }
-  }, [cachedSession, lastData, lastError, lastUpdatedAt, opened, questionId, record, wantedStep])
+  }, [
+    cachedSession,
+    lastData,
+    lastError,
+    lastUpdatedAt,
+    leftId,
+    opened,
+    questionId,
+    record,
+    wantedStep,
+  ])
 
   /** 단계를 다시 불러옴. step이 없으면 기록의 마지막 단계 */
   const reload = (step?: number) =>
@@ -248,7 +262,8 @@ function SearchResultContent() {
       exact: true,
     })
 
-  const openStep = (step: number) => {
+  const openStep = (step: number, from?: SearchTurn) => {
+    if (from) setLeftId(from.response.sessionId)
     if (openedSteps.includes(step)) {
       // 연결이 끊겨 못 받았던 단계를 다시 고름
       if (opened.errors[openedSteps.indexOf(step)]) reload(step)
