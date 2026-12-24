@@ -15,7 +15,14 @@ export interface HistoryEntry {
   at: Date | null
   /** 고를 수 없는 줄 (다시 연 기록의 이전 질문 — 결과가 저장되지 않음) */
   unavailable?: boolean
+  /** 들여쓸 칸 수 (지난 질문에서 갈라질 때마다 하나씩) */
+  depth?: number
+  /** 다른 질문에서 갈라진 줄이면 그 질문 */
+  branchedFrom?: string | null
 }
+
+/** 여러 번 갈라져도 질문이 보이게 들여쓰기는 여기까지 */
+const DEPTH_MAX = 4
 
 /** 지금 보는 결과가 아닌 줄은 오래될수록 옅게 (Figma 터미널 로그 Turn 85 · 65 · 45%) */
 const FADE = ['', 'opacity-85', 'opacity-65', 'opacity-45']
@@ -45,6 +52,8 @@ export default function QueryHistory({
   className,
 }: QueryHistoryProps) {
   const listRef = useRef<HTMLOListElement>(null)
+  // 갈래가 있으면 줄 순서가 물은 순서가 아니라서 옅게 하지 않음
+  const fades = entries.every(({ branchedFrom }) => !branchedFrom)
 
   // 열 때 지금 보는 결과(없으면 마지막 질문)가 보이게 목록만 옮김 (scrollIntoView는 그래프 패널까지 밀어 올림)
   useLayoutEffect(() => {
@@ -98,6 +107,7 @@ export default function QueryHistory({
             <li
               key={`${index}:${entry.at?.getTime() ?? ''}:${entry.question}`}
               aria-current={isCurrent || undefined}
+              style={{ paddingLeft: `${Math.min(entry.depth ?? 0, DEPTH_MAX) * 1.25}rem` }}
             >
               <button
                 type="button"
@@ -111,10 +121,15 @@ export default function QueryHistory({
                       ? 'cursor-default opacity-65'
                       : cn(
                           'hover:bg-subtle hover:opacity-100',
-                          FADE[Math.min(entries.length - 1 - index, 3)],
+                          fades && FADE[Math.min(entries.length - 1 - index, 3)],
                         ),
                 )}
               >
+                {entry.branchedFrom && (
+                  <span className="w-full truncate pl-4 text-caption text-placeholder">
+                    ‘{entry.branchedFrom}’에서 갈라짐
+                  </span>
+                )}
                 <span className="flex w-full items-center gap-2">
                   <span aria-hidden className="text-body-strong text-brand">
                     ›
