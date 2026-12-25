@@ -84,6 +84,8 @@ const personProjectsApiSchema = z.object({
   startYear: z.string().nullable().optional().catch(null),
   axStartYear: z.string().nullable().optional().catch(null),
   summary: z.string().nullable().optional().catch(null),
+  /** 요약을 만든 방법. 배포 전 서버는 안 줌 (그때는 AI 요약뿐) */
+  summarySource: z.enum(['ai', 'rule']).nullable().optional().catch(null),
   summaryGeneratedAt: z.string().nullable().optional().catch(null),
   certifications: optionalProfileItems(certificationApiSchema),
   expertActivities: optionalProfileItems(z.string()),
@@ -298,6 +300,7 @@ export async function getPersonDetail(
     startYear: parsed.startYear ?? null,
     axStartYear: parsed.axStartYear ?? null,
     summary: parsed.summary ?? null,
+    summarySource: parsed.summarySource ?? null,
     summaryGeneratedAt: parsed.summaryGeneratedAt ?? null,
     clients,
     certificates: parsed.certifications.map((c) => c.name),

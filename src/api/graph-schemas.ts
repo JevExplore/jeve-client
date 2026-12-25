@@ -242,8 +242,10 @@ export const personDetailSchema = z.object({
   startYear: z.string().nullable().optional(),
   /** 입사일 (YYYY-MM-DD) */
   axStartYear: z.string().nullable().optional(),
-  /** AI가 자동으로 생성한 프로필 요약 */
+  /** 자동으로 만든 프로필 요약 */
   summary: z.string().nullable().optional(),
+  /** rule이면 AI 없이 이력을 세서 만든 요약 */
+  summarySource: z.enum(['ai', 'rule']).nullable().optional(),
   summaryGeneratedAt: z.string().nullable().optional(),
   clients: z.array(z.string()),
   certificates: z.array(z.string()).default([]),

@@ -212,6 +212,26 @@ describe('graph api client', () => {
     expect(confirmed.profileAvailable).toBe(true)
   })
 
+  it('요약을 만든 방법을 그대로 받고, 안 오거나 모르는 값이면 null로 둔다', async () => {
+    for (const [sent, expected] of [
+      ['rule', 'rule'],
+      ['ai', 'ai'],
+      ['other', null],
+      [undefined, null],
+    ]) {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          isSuccess: true,
+          code: 'COMMON200',
+          message: '',
+          result: { personId: 'V0001', summary: '요약', summarySource: sent },
+        },
+      })
+      const detail = await getPersonDetail('V0001')
+      expect([detail.summary, detail.summarySource]).toEqual(['요약', expected])
+    }
+  })
+
   it('fetches person projects via GET /people/{id} without sending sessionId', async () => {
     mockGet.mockResolvedValueOnce({
       data: {

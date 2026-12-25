@@ -8,6 +8,7 @@ import type * as GraphApi from '@/api/graph'
 import { personDetailSchema } from '@/api/graph-schemas'
 
 import { usePersonDetail } from '../../hooks/usePersonDetail'
+import type { PersonDetail } from '../../types'
 import PersonDetailModal from './PersonDetailModal'
 
 vi.mock('../../hooks/usePersonDetail', () => ({ usePersonDetail: vi.fn() }))
@@ -111,10 +112,7 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
       (heading) => heading.textContent === '프로필 요약',
     )!
     const summary = summaryTitle.closest('section')!
-    expect(summary.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-    expect(summary.textContent).toContain('AI가 자동으로 생성한 요약입니다')
-    expect(summary.textContent).not.toContain('(AI가 자동으로 생성한 요약입니다)')
-    expect(summary.textContent).toContain('아직 표시할 AI 요약이 없어요.')
+    expect(summary.textContent).toBe('프로필 요약아직 표시할 요약이 없어요.')
     const callout = summary.parentElement!
     const identity = callout.previousElementSibling!
     expect(identity.textContent).toContain('테스트 인물')
@@ -184,16 +182,26 @@ it('shows the full history and a fixed profile card while keeping profile tabs k
     expect(historyPanel.textContent).toContain('전체 이력 프로젝트')
 
     const expertActivities = '  **전문활동 제목**\n\n- 현업 사례 공유  '
-    vi.mocked(usePersonDetail).mockReturnValue({
-      status: 'ready',
-      detail: {
-        ...detail,
-        expertActivities,
-        profileAvailable: true,
-        summary: '첫 번째 요약\n두 번째 요약\n세 번째 요약',
-      },
-    })
-    await act(renderModal)
+    const summarized: PersonDetail = {
+      ...detail,
+      expertActivities,
+      profileAvailable: true,
+      summary: '첫 번째 요약\n두 번째 요약\n세 번째 요약',
+    }
+    // 키 없이 규칙으로 만든 요약은 AI라고 적지 않음. 만든 방법을 안 주던 서버의 요약은 모두 AI
+    const madeBy = summary.querySelector('h3')!.parentElement!
+    for (const [summarySource, label] of [
+      ['rule', '이력 기반 자동 요약입니다'],
+      ['ai', 'AI가 자동으로 생성한 요약입니다'],
+      [null, 'AI가 자동으로 생성한 요약입니다'],
+    ] as const) {
+      vi.mocked(usePersonDetail).mockReturnValue({
+        status: 'ready',
+        detail: { ...summarized, summarySource },
+      })
+      await act(renderModal)
+      expect(madeBy.textContent).toBe(`프로필 요약${label}`)
+    }
     expect([...summary.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       '첫 번째 요약',
       '두 번째 요약',
