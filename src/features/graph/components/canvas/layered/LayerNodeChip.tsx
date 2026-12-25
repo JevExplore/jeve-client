@@ -4,6 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import type { CardKind } from '../../../constants'
 import type { CanvasNode, NodeLook } from '../../../utils/looks'
+import ComparedMark from '../cards/ComparedMark'
 import { LAYER_HOVER_ATTR, LAYER_NODE_ATTR } from './layered-scene'
 
 /** 2D 카드(NodeCard)와 같은 색 · 모양을 작게 — 층 위에 많이 올라가서 이름 한 줄만 */
@@ -67,7 +68,7 @@ interface LayerNodeChipProps {
   dense: boolean
   /** false면 점만 (다른 참여자가 많을 때 이름이 겹치지 않게) */
   showName: boolean
-  onTap: (id: string) => void
+  onTap: (id: string, shift: boolean) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void
 }
@@ -119,7 +120,7 @@ function LayerNodeChip({
         'absolute top-0 left-0 will-change-transform [contain:layout_style]',
         muted ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer',
       )}
-      onClick={() => onTap(node.id)}
+      onClick={(event) => onTap(node.id, event.shiftKey)}
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onUnhover(node.id)}
     >
@@ -128,6 +129,7 @@ function LayerNodeChip({
           한 층 집중 보기의 다른 층 카드(muted)는 바탕 없이 — 앞쪽 층의 흰 상자가 집중한 층을 가리지 않게 */}
       <div
         className={cn(
+          'relative',
           (showName || cluster) &&
             !muted &&
             node.look === 'dim' &&
@@ -197,6 +199,7 @@ function LayerNodeChip({
             </div>
           )}
         </div>
+        {node.compared && !muted && <ComparedMark />}
       </div>
     </div>
   )
@@ -215,6 +218,7 @@ function areChipPropsEqual(prev: LayerNodeChipProps, next: LayerNodeChipProps) {
     prev.node.name === next.node.name &&
     prev.node.card === next.node.card &&
     prev.node.look === next.node.look &&
+    prev.node.compared === next.node.compared &&
     prev.node.cluster?.hubName === next.node.cluster?.hubName &&
     prev.node.cluster?.count === next.node.cluster?.count
   )

@@ -122,3 +122,13 @@ export const LAYOUT_OPTIONS: SegmentedOption<GraphLayout>[] = [
   { value: 'elk', label: '줄' },
   { value: 'layers', label: '2.5D' },
 ]
+
+/** 비슷한 인재 · 인물 비교에서 경험 종류의 이름 */
+const EXPERIENCE_LABELS: Record<string, string> = {
+  role: '역할',
+  tech: '기술',
+  client: '고객사',
+  domain: '도메인',
+}
+export const kindLabel = (kind: string) =>
+  Object.hasOwn(EXPERIENCE_LABELS, kind) ? EXPERIENCE_LABELS[kind] : kind

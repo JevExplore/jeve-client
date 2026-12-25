@@ -5,18 +5,13 @@ import { graphQueries } from '@/api/query-keys'
 import { Badge, Button } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 
+import { kindLabel } from '../../constants'
+
 interface SimilarPeopleProps {
   personId: string
   /** 지금 화면의 결과 인물. 이 사람들을 먼저 보여 줌 */
   resultPeople: readonly string[]
   onOpen: (person: SimilarPerson) => void
-}
-
-const KIND_LABELS: Record<string, string> = {
-  role: '역할',
-  tech: '기술',
-  client: '고객사',
-  domain: '도메인',
 }
 
 /** 비슷한 인재 — 이 사람이 안 될 때 대신할 사람. 무엇이 겹치는지 종류별로 보여 주고 고르게 함 */
@@ -71,9 +66,7 @@ export default function SimilarPeople({ personId, resultPeople, onOpen }: Simila
               <span className="flex flex-col gap-0.5 text-body-medium text-secondary">
                 {person.overlap.map(({ kind, names }) => (
                   <span key={kind} className="flex gap-2">
-                    <span className="w-12 shrink-0 text-placeholder">
-                      {Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind] : kind}
-                    </span>
+                    <span className="w-12 shrink-0 text-placeholder">{kindLabel(kind)}</span>
                     <span className="min-w-0 break-words">{names.join(', ')}</span>
                   </span>
                 ))}

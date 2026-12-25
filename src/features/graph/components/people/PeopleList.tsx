@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { cn } from '@/common/utils/cn'
 
+import type { CompareSelection } from '../../hooks/useCompareSelection'
 import type { Person } from '../../types'
 import PersonRow from './PersonRow'
 
@@ -18,6 +19,7 @@ interface PeopleListProps {
   scope?: { label: string; onClear: () => void } | null
   /** 목록만 스크롤하지 않고 제 높이대로 둠 (아래에 다른 내용이 이어질 때. 스크롤은 바깥 패널이 함) */
   fit?: boolean
+  compared: CompareSelection
 }
 
 /**
@@ -44,6 +46,7 @@ export default function PeopleList({
   matchedIds = null,
   scope = null,
   fit = false,
+  compared,
 }: PeopleListProps) {
   const listRef = useRef<HTMLUListElement>(null)
   // 말풍선을 띄운 줄. 탭을 바꾸거나 패널을 접어 목록이 내려가면 줄의 '나감'이 오지 않아 직접 지움
@@ -120,6 +123,11 @@ export default function PeopleList({
               selected={person.id === selectedId}
               dimmed={matchedIds !== null && !matchedIds.has(person.id)}
               onOpen={() => onOpen(person.id)}
+              compare={{
+                checked: compared.ids.has(person.id),
+                disabled: compared.full && !compared.ids.has(person.id),
+                onToggle: () => compared.toggle({ id: person.id, name: person.name }),
+              }}
               onHoverChange={(hovered) => {
                 hoveredRef.current = hovered ? person.id : null
                 if (hovered) onHover(person.id)

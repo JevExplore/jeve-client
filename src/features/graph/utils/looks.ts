@@ -12,6 +12,8 @@ type EdgeLook = 'normal' | 'path' | 'near' | 'near-path' | 'dim'
 export type CanvasNode = GraphNode & {
   card: CardKind
   look: NodeLook
+  /** 비교에 담은 사람 — 고른 카드와 헷갈리지 않게 테두리 대신 체크 표시 */
+  compared: boolean
   /** 사람 묶음 카드 메타 정보 */
   cluster?: PersonClusterMeta
 }

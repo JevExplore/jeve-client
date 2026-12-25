@@ -15,7 +15,9 @@ import {
   PersonDetailModal,
   SearchResultView,
   toGraphSearchResult,
+  type CompareSelection,
   type GraphView,
+  useCompareSelection,
 } from '@/features/graph'
 import { useHistoryStore, type QuestionRecord } from '@/features/history'
 import {
@@ -53,6 +55,8 @@ interface GraphViews {
 }
 const newGraphViews = (): GraphViews => ({ byTurn: new Map(), moved: new Set() })
 const GraphViewsContext = createContext<GraphViews>(newGraphViews())
+/** 비교에 담은 사람. 정렬을 바꾸거나 이어 물어도 이 기록을 보는 동안은 그대로 */
+const ComparedContext = createContext<CompareSelection | undefined>(undefined)
 
 /** 그래프 응답 한 단계 — 그래프 안 검색창 질문은 LiveSearchResultView의 검색 이어 묻기로 보내 기록에 꼬리 질문으로 남김 */
 function GraphTurn({
@@ -70,6 +74,7 @@ function GraphTurn({
   refineDisabled,
 }: GraphTurnProps) {
   const views = use(GraphViewsContext)
+  const compared = use(ComparedContext)
   // 서버는 기록을 다시 열 때마다 새 sessionId를 줘서, 기록이 있으면 기록 · 단계로 구분
   const turnKey = periodSource
     ? `${periodSource.historyId}:${periodSource.step}`
@@ -115,6 +120,7 @@ function GraphTurn({
       initialPeriod={initialPeriod}
       onPeriodChange={onPeriodChange}
       buttons={buttons}
+      compared={compared}
       embedded
     />
   )
@@ -171,6 +177,7 @@ function stepsOf(replay: ReopenReadyResponse): ReplayStep[] {
 function SearchResultContent() {
   const { questionId } = useParams()
   const [graphViews] = useState(newGraphViews)
+  const compared = useCompareSelection()
   /** 이 화면에서 다시 연 지난 단계들 */
   const [openedSteps, setOpenedSteps] = useState<number[]>([])
   /** 그중 지금 고른 단계. 없으면 이 탭에서 마지막에 물은 결과나 기록의 마지막 단계 */
@@ -284,16 +291,18 @@ function SearchResultContent() {
   if (session && shown) {
     return (
       <GraphViewsContext value={graphViews}>
-        <LiveSearchResultView
-          key={`${session.key}:${wantedStep ?? 'last'}`}
-          session={session}
-          shown={shown}
-          onOpenStep={openStep}
-          cameFromStep={wantedStep !== undefined}
-          hasGraph={hasGraphTurn}
-          GraphTurn={GraphTurn}
-          PersonDetail={NearPersonDetail}
-        />
+        <ComparedContext value={compared}>
+          <LiveSearchResultView
+            key={`${session.key}:${wantedStep ?? 'last'}`}
+            session={session}
+            shown={shown}
+            onOpenStep={openStep}
+            cameFromStep={wantedStep !== undefined}
+            hasGraph={hasGraphTurn}
+            GraphTurn={GraphTurn}
+            PersonDetail={NearPersonDetail}
+          />
+        </ComparedContext>
       </GraphViewsContext>
     )
   }

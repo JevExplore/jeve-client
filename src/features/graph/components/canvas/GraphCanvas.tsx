@@ -28,7 +28,7 @@ interface GraphCanvasProps {
   tooltipAnchorId?: string | null
   onHover: (id: string) => void
   onUnhover: (id: string) => void
-  onNodeTap: (id: string) => void
+  onNodeTap: (id: string, shift: boolean) => void
   onBackgroundTap: () => void
   insets: Insets
   /** 바뀌면 (질의할 때마다) 화면을 다시 맞춤 */

@@ -17,7 +17,14 @@ import {
   type DashboardSummary,
 } from './dashboard'
 import { getDictionary, type DictionaryList, type DictionaryListParams } from './dictionary'
-import { getNeighbors, getSimilarPeople, type NeighborsResult, type SimilarPerson } from './graph'
+import {
+  comparePeople,
+  getNeighbors,
+  getSimilarPeople,
+  type NeighborsResult,
+  type PeopleComparison,
+  type SimilarPerson,
+} from './graph'
 import { getQuestionHistories } from './histories'
 import { getMasters, type MasterList, type MasterListParams, type MasterType } from './masters'
 import { getMe, type MeProfile } from './me'
@@ -365,6 +372,19 @@ export const graphQueries = {
       queryFn: ({ signal }): Promise<SimilarPerson[]> => {
         if (!isSameSession(session)) return Promise.reject(new CanceledError())
         return getSimilarPeople(id, resultPeople, signal)
+      },
+      retry: (failureCount, error) =>
+        failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),
+      networkMode: 'always',
+      staleTime: 5 * 60_000,
+    }),
+  /** 여러 인물 비교. 담은 순서가 칸 순서라 키에 그대로 넣음 */
+  compare: (session: QuerySession, people: readonly string[]) =>
+    queryOptions({
+      queryKey: [...graphQueries.all(session), 'compare', people] as const,
+      queryFn: ({ signal }): Promise<PeopleComparison> => {
+        if (!isSameSession(session)) return Promise.reject(new CanceledError())
+        return comparePeople(people, signal)
       },
       retry: (failureCount, error) =>
         failureCount < 1 && isSameSession(session) && !isDenied(error) && !isCancel(error),

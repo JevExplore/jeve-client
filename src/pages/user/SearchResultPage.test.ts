@@ -11,6 +11,9 @@ import { useSearchSessionStore } from '@/features/search'
 
 import SearchResultPage from './SearchResultPage'
 
+// 배치 엔진이 jsdom에서 안 돌아서 그래프 그림만 뺌
+vi.mock('@/features/graph/components/canvas/ResultGraphCanvas', () => ({ default: () => null }))
+
 const id = 'a0000000-0000-4000-8000-000000000001'
 
 /** 질문 기록 하나를 가진 가짜 서버. 단계마다 결과 인원은 단계 번호 × 10 */
@@ -33,6 +36,35 @@ class FakeServer {
   /** 단계마다 연 횟수 */
   private times = new Map<number, number>()
 
+  /** 두 사람을 찾은 그래프 결과로 답함 */
+  graph = false
+  private people() {
+    const people = ['V1', 'V2'].map((personId) => ({ personId, name: `이름 ${personId}` }))
+    const attrs = {
+      startYm: null,
+      hireYm: null,
+      careerYears: 5,
+      projectCount: 1,
+      colleagueCount: 0,
+      topSkills: [],
+    }
+    return {
+      shape: { type: 'find' },
+      total: 2,
+      rows: people.map(({ personId, name }) => ({ personId, personName: name })),
+      people,
+      evidence: {
+        nodes: people.map(({ personId, name }) => ({ id: personId, kind: 'person', name, attrs })),
+        edges: [],
+        paths: {},
+      },
+      orders: [
+        { key: 'default', label: '추천순', selected: true },
+        { key: 'name', label: '이름순', selected: false },
+      ],
+    }
+  }
+
   private ready(step: number, extra: object) {
     const steps = this.old
       ? this.steps.map(({ parentStep: _, ...one }) => one)
@@ -51,6 +83,7 @@ class FakeServer {
           selectedStep: step,
           canFollowUp: !this.old || step === this.steps.length,
           steps,
+          ...(this.graph && this.people()),
           ...extra,
         },
       },
@@ -129,9 +162,16 @@ describe('SearchResultPage 질문 단계', () => {
       const params = config?.params as { step?: number } | undefined
       return Promise.resolve().then(() => server.open(params?.step))
     })
-    vi.spyOn(apiClient, 'post').mockImplementation((_path, body) =>
+    vi.spyOn(apiClient, 'post').mockImplementation((path, body) =>
       Promise.resolve().then(() =>
-        server.ask(body as { question: string; previousSessionId: string }),
+        server.ask(
+          path.endsWith('/refine')
+            ? {
+                question: '이름순으로 보기',
+                previousSessionId: (body as { sessionId: string }).sessionId,
+              }
+            : (body as { question: string; previousSessionId: string }),
+        ),
       ),
     )
   })
@@ -224,6 +264,27 @@ describe('SearchResultPage 질문 단계', () => {
     await page.click('2. 두 번째 질문')
     expect(page.title()).toBe('두 번째 질문')
     expect(server.opened).toEqual([null, 2])
+  })
+
+  it('비교에 담은 사람은 정렬을 바꾸거나 앞 질문으로 가도 그대로 있다', async () => {
+    server.graph = true
+    const page = await open()
+    const check = (personId: string) =>
+      page.host.querySelector<HTMLInputElement>(`[aria-label="이름 ${personId} 비교에 담기"]`)!
+    await act(() => check('V2').click())
+    await act(() => check('V1').click())
+    const added = () =>
+      [...page.host.querySelectorAll('section[aria-label="비교할 인물"] li')].map(
+        (el) => el.textContent,
+      )
+    expect(added()).toEqual(['이름 V2', '이름 V1'])
+    await page.click('이름순')
+    expect(page.title()).toBe('이름순으로 보기')
+    expect(added()).toEqual(['이름 V2', '이름 V1'])
+    await page.click('뒤로')
+    expect(page.title()).toBe('마지막 질문')
+    expect(added()).toEqual(['이름 V2', '이름 V1'])
+    expect(check('V1').checked).toBe(true)
   })
 
   it('답을 못 받아 다시 보내도 질문 기록에는 한 번만 나온다', async () => {

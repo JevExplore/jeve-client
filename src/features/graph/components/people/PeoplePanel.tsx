@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react'
+import { useId, useRef, type ComponentProps } from 'react'
 
 import type {
   NearPerson,
@@ -10,6 +10,7 @@ import type {
 import { cn } from '@/common/utils/cn'
 import { RelaxConditions, relaxLabel, Suggestions } from '@/features/search'
 
+import CompareBar from '../compare/CompareBar'
 import ToggleChip from '../shared/ToggleChip'
 import PeopleList from './PeopleList'
 
@@ -30,19 +31,31 @@ interface PeoplePanelProps extends ComponentProps<typeof PeopleList> {
   /** 화면이 기간을 좁혀 보는 중인지. 버튼의 인원은 전체 기간 기준이라 그렇다고 적거나 숨김 */
   inPeriod: boolean
   onOpenNear: (person: NearPerson) => void
+  onCompare: () => void
 }
 
 /** 이보다 적게 보이면 더 좁히는 버튼을 안 보임 (서버 facets.FEW와 같은 값) */
 const FEW = 5
 
 /** 오른쪽 패널 · 결과 인물 — 정렬 기준, 목록, 그 아래에 결과를 좁히거나 넓히는 버튼 */
-export default function PeoplePanel({ buttons, inPeriod, onOpenNear, ...list }: PeoplePanelProps) {
+export default function PeoplePanel({
+  buttons,
+  inPeriod,
+  onOpenNear,
+  onCompare,
+  ...list
+}: PeoplePanelProps) {
   const sortId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
   // 그래프에서 고른 대상으로 목록을 좁혀 보는 동안은 결과 전체에 대한 버튼을 숨김
   const shown = list.scope ? undefined : buttons
   const relax = shown !== undefined && shown.conditions.length > 0
   return (
-    <div className={cn('flex flex-col gap-3', !relax && 'min-h-0 flex-1')}>
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      className={cn('flex flex-col gap-3 outline-none', !relax && 'min-h-0 flex-1')}
+    >
       {shown && shown.orders.length > 0 && (
         <div role="group" aria-labelledby={sortId} className="flex shrink-0 flex-wrap gap-1.5">
           <span id={sortId} className="sr-only">
@@ -68,6 +81,11 @@ export default function PeoplePanel({ buttons, inPeriod, onOpenNear, ...list }: 
         </div>
       )}
       <PeopleList {...list} fit={relax} />
+      <CompareBar
+        selection={list.compared}
+        onCompare={onCompare}
+        onEmptied={() => panelRef.current?.focus({ preventScroll: true })}
+      />
       {shown &&
         (relax ? (
           <RelaxConditions
