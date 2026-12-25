@@ -12,7 +12,7 @@ JevE 프론트 레포. User1 검색 화면과 User2 관리자 화면.
 - 커밋 전 검사: `pnpm format:check && pnpm lint && pnpm test && pnpm build` (CI와 같음. `build`에 `tsc -b`가 들어 있음)
 - 단위 테스트는 vitest(jsdom). `src/**/*.test.ts`로 옆에 둠. API 모듈, 스토어, 훅, 유틸과 화면 컴포넌트에 있음
   - 화면 테스트도 `.ts`라 JSX 대신 `createElement`로 그림. 테스트 라이브러리 없이 `react-dom/client`와 `act`만 씀
-  - 그래프 배치 엔진은 jsdom에서 안 돌아서 `SearchResultPage` 테스트는 그림을 빼고 봄. 그래프 모양은 브라우저로 직접 확인
+  - 그래프 자리 계산은 `features/graph/components/canvas`의 테스트에서 봄. `SearchResultPage` 테스트는 그림을 빼고 보니 실제 모양은 브라우저로 확인
 - 자동 배포는 꺼 뒀다(AWS를 쓸 수 없음). `main`에 머지해도 배포가 돌지 않고, 배포할 때는 Actions에서 `deploy`를 `main`으로 수동 실행한다
 
 ## 코드 규칙
