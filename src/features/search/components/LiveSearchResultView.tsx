@@ -26,7 +26,6 @@ import RelaxConditions from './RelaxConditions'
 import SearchEndNotice from './SearchEndNotice'
 import SendButton from './SendButton'
 import Suggestions from './Suggestions'
-import { nearPeopleOf } from './work-status'
 
 /** 그래프 안 검색창 질문 — 검색 이어 묻기(/search/questions)로 보내 질문 기록에 꼬리 질문 단계로 저장 */
 export interface GraphFollowUp {
@@ -542,7 +541,7 @@ export default function LiveSearchResultView({
           {conditions.length > 0 && (
             <RelaxConditions
               conditions={conditions}
-              near={nearPeopleOf(response)}
+              near={response.near ?? []}
               // 세기 답은 0명이어도 count 0인 줄이 하나 있음. 세기와 순위에는 0명일 때만 조건이 옴
               empty={rows.length === 0 || (response.shape?.type ?? 'find') !== 'find'}
               onRelax={(condition) => refine({ remove: condition.key }, relaxLabel(condition))}

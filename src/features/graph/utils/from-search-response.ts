@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 import { rankNoteSchema, visibleNotes, type RankNote, type SearchReadyResponse } from '@/api/search'
-import { isHistoryRead } from '@/features/search'
 
 import {
   periodKeySchema,
@@ -107,7 +106,6 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   if (!parsedGraph.success) return null
 
   const notes = rankNotes(response.rows)
-  const historyRead = isHistoryRead(response)
   const people = (response.people ?? []).flatMap((item) => {
     const parsed = rawPersonSchema.safeParse(item)
     if (!parsed.success) return []
@@ -122,7 +120,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: p.skills,
         projectCount: p.projectCount,
         colleagueCount: p.colleagueCount,
-        busy: historyRead ? p.busy : (p.busy ?? undefined),
+        busy: p.busy,
         ...notes[p.personId],
       },
     ]

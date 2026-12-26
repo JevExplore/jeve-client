@@ -22,7 +22,6 @@ import {
 import { useHistoryStore, type QuestionRecord } from '@/features/history'
 import {
   LiveSearchResultView,
-  nearPeopleOf,
   SearchEndNotice,
   useAskQuestion,
   useSearchSessionStore,
@@ -84,14 +83,13 @@ function GraphTurn({
     (view: GraphView) => void views.byTurn.set(turnKey, view),
     [views, turnKey],
   )
-  const { orders, suggestions, conditions } = turn.response
-  const near = useMemo(() => nearPeopleOf(turn.response), [turn.response])
+  const { orders, suggestions, conditions, near } = turn.response
   const buttons = useMemo(
     () => ({
       orders: orders ?? [],
       suggestions: suggestions ?? [],
       conditions: conditions ?? [],
-      near,
+      near: near ?? [],
       onRefine,
       disabled: refineDisabled,
     }),
