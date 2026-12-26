@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import ReviewDetailDrawer from '../components/detail/ReviewDetailDrawer'
+import { SUBMIT_KEY_DELAY_MS } from '../components/detail/ReviewDetailPanel'
 import type { ReviewItem } from '../types'
 import { ROW_EXIT_MS, useReviewQueue } from './useReviewQueue'
 
@@ -67,11 +68,18 @@ it('A 키만으로 카드를 이어서 승인한다. 한글 입력 상태의 ㅁ
   const panel = () => host.querySelector<HTMLElement>('[data-review-panel]')!
   panel().focus()
 
-  for (const key of ['a', 'A', 'ㅁ']) {
-    const before = panel()
+  const press = (key: string) =>
     act(() => {
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
     })
+
+  for (const key of ['a', 'A', 'ㅁ']) {
+    const before = panel()
+    // 카드가 열리자마자 누른 키는 앞 카드에 연달아 누른 것일 수 있어 안 받음
+    press(key)
+    await act(() => vi.advanceTimersByTime(SUBMIT_KEY_DELAY_MS))
+    expect(panel()).toBe(before)
+    press(key)
     await act(() => vi.advanceTimersByTime(ROW_EXIT_MS + 50))
     expect(panel()).not.toBe(before)
     expect(document.activeElement).toBe(panel())
