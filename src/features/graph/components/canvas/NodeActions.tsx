@@ -38,6 +38,7 @@ export default function NodeActions({
           icon={compare.added ? 'check' : 'plus'}
           label={compare.added ? '비교에서 빼기' : '비교에 담기'}
           title={compare.added ? '비교에서 빼기' : '비교에 담기 (Shift를 누르고 눌러도 담겨요)'}
+          selected={compare.added}
           onClick={compare.onToggle}
         />
       )}
@@ -57,11 +58,14 @@ function ActionChip({
   icon,
   label,
   title,
+  selected = false,
   onClick,
 }: {
   icon: IconName
   label: string
   title: string
+  /** 이미 담은 것처럼 켜진 상태 */
+  selected?: boolean
   onClick: () => void
 }) {
   return (
@@ -74,7 +78,12 @@ function ActionChip({
         onClick()
       }}
       title={title}
-      className="pointer-events-auto flex h-6 cursor-pointer items-center gap-0.5 rounded-full border border-subtle bg-surface pr-2 pl-1.5 text-caption-strong whitespace-nowrap text-secondary shadow-float transition-colors select-none hover:border-strong hover:text-primary"
+      className={cn(
+        'pointer-events-auto flex h-6 cursor-pointer items-center gap-0.5 rounded-full border pr-2 pl-1.5 text-caption-strong whitespace-nowrap shadow-float transition-colors select-none',
+        selected
+          ? 'border-transparent bg-chip-selected text-primary'
+          : 'border-subtle bg-surface text-secondary hover:border-strong hover:text-primary',
+      )}
     >
       <Icon name={icon} size={12} />
       {label}

@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 
-import { Icon } from '@/common/components'
+import { Icon, IconButton } from '@/common/components'
 import { cn } from '@/common/utils/cn'
 
 import { COMPARE_MAX, type CompareSelection } from '../../hooks/useCompareSelection'
@@ -21,9 +21,6 @@ interface DetailActionsProps {
   closeRef: Ref<HTMLButtonElement>
   onClose: () => void
 }
-
-const ROUND =
-  'flex size-8 items-center justify-center rounded-full text-icon-primary transition-colors focus-visible:outline-2 focus-visible:outline-focus'
 
 /**
  * 인물 상세 오른쪽 위 — 비교에 담기, 이전 · 다음 인물, 닫기
@@ -47,12 +44,13 @@ export default function DetailActions({
           title={full ? `${COMPARE_MAX}명까지 비교할 수 있어요` : undefined}
           onClick={() => person && compared.toggle(person)}
           className={cn(
-            'h-8 rounded-full border px-3 text-small-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-40',
+            'flex h-9 items-center gap-1 rounded-full border pr-3 pl-2.5 text-small-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-40',
             added
               ? 'border-transparent bg-chip-selected text-primary'
-              : 'border-divider bg-surface text-secondary enabled:hover:bg-subtle enabled:hover:text-primary',
+              : 'border-subtle bg-surface text-secondary enabled:hover:bg-subtle enabled:hover:text-primary',
           )}
         >
+          <Icon name={added ? 'check' : 'plus'} size={14} />
           {added ? '비교에서 빼기' : '비교에 담기'}
         </button>
       )}
@@ -60,7 +58,7 @@ export default function DetailActions({
         <div
           role="group"
           aria-label="결과 인물 이동"
-          className="flex items-center rounded-full border border-divider bg-surface"
+          className="flex h-9 items-center rounded-full border border-subtle bg-surface"
         >
           <MoveButton step={-1} position={position} />
           <span
@@ -72,16 +70,7 @@ export default function DetailActions({
           <MoveButton step={1} position={position} />
         </div>
       )}
-      <button
-        ref={closeRef}
-        type="button"
-        aria-label="닫기"
-        onClick={onClose}
-        data-autofocus
-        className={cn(ROUND, 'shadow-sm border border-divider bg-surface hover:bg-subtle')}
-      >
-        <Icon name="x" />
-      </button>
+      <IconButton ref={closeRef} icon="x" aria-label="닫기" onClick={onClose} data-autofocus />
     </div>
   )
 }
@@ -105,7 +94,10 @@ function MoveButton({
       onClick={() => {
         if (!end) onMove(step)
       }}
-      className={cn(ROUND, end ? 'cursor-default opacity-30' : 'hover:bg-subtle')}
+      className={cn(
+        'flex size-8 items-center justify-center rounded-full text-icon-primary transition-colors focus-visible:outline-2 focus-visible:outline-focus',
+        end ? 'cursor-default opacity-30' : 'hover:bg-subtle',
+      )}
     >
       <Icon name={step === 1 ? 'chevron-right' : 'chevron-left'} size={16} />
     </button>

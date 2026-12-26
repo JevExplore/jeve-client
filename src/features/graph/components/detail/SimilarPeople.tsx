@@ -54,7 +54,7 @@ export default function SimilarPeople({ personId, resultPeople, onOpen }: Simila
             <button
               type="button"
               onClick={() => onOpen(person)}
-              className="flex w-full flex-col gap-1.5 rounded-lg border border-divider px-4 py-2.5 text-left transition-colors hover:border-brand-subtle hover:bg-brand-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+              className="flex w-full flex-col gap-1.5 rounded-tile border border-subtle bg-surface px-4 py-2.5 text-left transition-colors hover:border-brand-subtle hover:bg-brand-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-label-strong text-primary">{person.name}</span>

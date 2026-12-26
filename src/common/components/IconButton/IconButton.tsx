@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 
 import Icon from '@/common/components/Icon/Icon'
 import type { IconName } from '@/common/components/Icon/icons'
@@ -8,6 +8,7 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   icon: IconName
   /** 화면에 글자가 없으니 스크린 리더용 이름은 필수 */
   'aria-label': string
+  ref?: Ref<HTMLButtonElement>
 }
 
 /** Figma Icon Button (81:43) — 36px 원형, 흰 배경 + 옅은 테두리 */

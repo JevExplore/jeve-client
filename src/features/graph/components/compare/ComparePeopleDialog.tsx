@@ -193,7 +193,7 @@ function Cell({ cell }: { cell: CompareCell | null }) {
     )
   }
   const { months, ongoing, last, level } = cell
-  const when = ongoing ? '진행 중' : last && `${last}까지`
+  const when = ongoing ? '진행 중' : last && `마지막 ${last}`
   return (
     <span className="flex flex-col">
       <span
