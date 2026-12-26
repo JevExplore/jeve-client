@@ -6,6 +6,7 @@ import { graphQueries } from '@/api/query-keys'
 import { Button, Dialog, IconButton } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { cn } from '@/common/utils/cn'
+import { WorkBadge, workUntil } from '@/features/search'
 
 import { kindLabel } from '../../constants'
 import type { ComparedPerson } from '../../hooks/useCompareSelection'
@@ -101,9 +102,10 @@ function Comparison({
                 <span className="block text-caption text-secondary tabular-nums">
                   사내 프로젝트 {person.projects}개
                 </span>
-                {person.busy && (
-                  <span className="block text-caption text-placeholder">{person.busy}</span>
-                )}
+                <span className="mt-1 flex items-center gap-1.5 text-caption text-secondary">
+                  <WorkBadge busy={person.busy} />
+                  {workUntil(person.busy)}
+                </span>
               </th>
             ))}
           </tr>

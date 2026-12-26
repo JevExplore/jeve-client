@@ -70,7 +70,7 @@ export const personSchema = z.object({
   reasons: z.array(z.string()).optional(),
   /** 약한 점 */
   weak: z.string().nullish(),
-  /** 지금 하는 일 ("2027-03까지 투입 예정") */
+  /** 지금 하는 일 ("2027-03까지 투입 예정"). null이면 투입 중이 아니고, 없으면 아직 모름 */
   busy: z.string().nullish(),
 })
 export type Person = z.infer<typeof personSchema>

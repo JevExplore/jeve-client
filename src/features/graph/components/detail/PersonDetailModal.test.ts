@@ -440,7 +440,7 @@ it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상�
       ['V0001', 'V0002'],
     ])
     const row = host.querySelector('ul[aria-label="비슷한 인재"] button')!
-    for (const text of ['가상이', '검색 결과', '2027-03까지 투입 예정', '역할PM'])
+    for (const text of ['가상이', '검색 결과', '투입 중2027-03까지', '역할PM'])
       expect(row.textContent).toContain(text)
     expect(row.textContent).toContain('기술Java, Spring Boot')
 

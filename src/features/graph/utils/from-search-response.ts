@@ -24,7 +24,7 @@ const rawPersonSchema = z.object({
   skills: z.array(z.string()).optional().default([]),
   projectCount: z.number().int().nonnegative().optional().default(0),
   colleagueCount: z.number().int().nonnegative().optional().default(0),
-  busy: z.string().nullish().catch(null),
+  busy: z.string().nullish().catch(undefined),
 })
 
 /** 줄에 붙은 추천 이유를 사람 id별로. 이유가 없는 줄(이름순 등)은 뺌 */
@@ -163,7 +163,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: topSkills.map(({ name }) => name),
         projectCount,
         colleagueCount,
-        busy: null,
+        busy: undefined,
         ...notes[node.id],
       })
     }

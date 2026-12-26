@@ -99,6 +99,22 @@ describe('graph feature utilities', () => {
     expect(result?.graph.edges).toHaveLength(1)
   })
 
+  it('하는 일이 없다는 답(null)과 모르는 것(칸 없음)을 구분한다', () => {
+    const result = toGraphSearchResult({
+      status: 'ready',
+      sessionId: 'sess-busy',
+      shape: { type: 'find' },
+      total: 2,
+      rows: [{ personId: 'V1' }, { personId: 'V2' }],
+      people: [
+        { personId: 'V1', name: '가상일', busy: null },
+        { personId: 'V2', name: '가상이' },
+      ],
+      evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+    })
+    expect(result?.people.map(({ busy }) => busy)).toEqual([null, undefined])
+  })
+
   it('does not throw when context.period has non-YYYY-MM strings and falls back safely', () => {
     const ready: SearchReadyResponse = {
       status: 'ready',
@@ -135,7 +151,7 @@ describe('graph feature utilities', () => {
         skills: ['Java'],
         projectCount: 5,
         colleagueCount: 3,
-        busy: null,
+        busy: undefined,
       },
     ])
   })
