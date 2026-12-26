@@ -1,6 +1,14 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
 
 import { Icon } from '@/common/components'
+import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { cn } from '@/common/utils/cn'
 import { QUESTION_MAX, questionTextSchema, SendButton } from '@/features/search'
 
@@ -32,6 +40,7 @@ interface FollowUpInputProps {
 /**
  * Figma Follow-up Input (82:350) — 그래프 위에 떠 있는 한 줄 후속 질문
  * 후속 질문을 한 번이라도 했으면 Follow-up Input · 기록 (498:6748): 돋보기 대신 › 프롬프트, 보내기 앞에 기록 칩.
+ * 결과 화면 어디서나 / 키로 입력창에 포커스 (마우스를 화면 아래까지 옮기지 않게).
  * 입력창 포커스 · 칩으로 질문 기록을 열고, Esc · 바깥 누르기 · 기록 고르기 · 보내기로 닫음
  */
 export default function FollowUpInput({
@@ -72,6 +81,23 @@ export default function FollowUpInput({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open, onHistoryOpenChange])
 
+  const disabled = Boolean(disabledHint)
+  // 글자를 쓰는 중이거나 상세 · 비교 창이 떠 있으면 / 를 받지 않음
+  useEffect(() => {
+    if (disabled) return
+    const onSlash = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      // 체크박스는 글자를 쓰는 칸이 아님 (비교에 담은 뒤 바로 / 를 누를 수 있게)
+      const onCheckbox = event.target instanceof Element && event.target.matches('[type=checkbox]')
+      if (event.isComposing || (isFromTextInput(event) && !onCheckbox)) return
+      if (document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onSlash)
+    return () => window.removeEventListener('keydown', onSlash)
+  }, [disabled])
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     if (!onAsk(value)) return
@@ -80,7 +106,7 @@ export default function FollowUpInput({
     onHistoryOpenChange(false)
   }
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key !== 'Escape' || !open) return
     event.preventDefault()
     closeAndRefocus()
@@ -122,7 +148,8 @@ export default function FollowUpInput({
           onFocus={openHistory}
           onClick={openHistory}
           maxLength={QUESTION_MAX}
-          disabled={Boolean(disabledHint)}
+          disabled={disabled}
+          aria-keyshortcuts="/"
           aria-label="이 결과에서 더 찾기"
           placeholder={
             disabledHint ??
@@ -130,8 +157,17 @@ export default function FollowUpInput({
               ? '이어서 물어보세요'
               : '이 결과에서 더 찾기 · 예: 이 중 React를 써 본 사람은?')
           }
-          className="min-w-0 flex-1 bg-transparent text-body-large text-primary outline-none placeholder:text-placeholder"
+          className="peer min-w-0 flex-1 bg-transparent text-body-large text-primary outline-none placeholder:text-placeholder"
         />
+        {!disabled && value === '' && (
+          <kbd
+            aria-hidden
+            title="/ 키로 바로 입력"
+            className="flex size-5 shrink-0 items-center justify-center rounded-xs border border-subtle font-sans text-caption text-placeholder peer-focus:hidden"
+          >
+            /
+          </kbd>
+        )}
         {shownHistory && (
           <button
             type="button"
