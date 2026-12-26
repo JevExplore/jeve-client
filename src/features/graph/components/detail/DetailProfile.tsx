@@ -88,7 +88,11 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
                 )}
               </dl>
             )}
-            <WorkStatus busy={detail.busy} projects={detail.currentProjects} />
+            <WorkStatus
+              busy={detail.busy}
+              nextStart={detail.nextStart}
+              projects={detail.currentProjects}
+            />
           </div>
         )}
 

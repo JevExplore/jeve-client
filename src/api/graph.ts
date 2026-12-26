@@ -80,7 +80,9 @@ const personProjectsApiSchema = z.object({
   careerYears: z.number().int().nonnegative().nullable().optional().catch(null),
   currentTeam: z.string().trim().min(1).nullish().catch(null),
   /** 지금 하는 일 ("2027-03까지 투입 예정"). null이면 투입 중이 아니고, 칸이 없으면 아직 모름 */
-  busy: z.string().nullish().catch(undefined),
+  busy: z.string().min(1).nullish().catch(undefined),
+  /** 다음 일이 시작하는 달 ("2027-01") */
+  nextStart: z.string().nullish().catch(null),
   currentProjects: optionalProfileItems(z.string().trim().min(1)),
   topUsedSkills: optionalProfileItems(z.string().trim().min(1)),
   primaryDomain: primaryDomainSchema.nullish().catch(null),
@@ -297,6 +299,7 @@ export async function getPersonDetail(
     name: parsed.personName ?? options.person?.name ?? parsed.personId,
     team: parsed.currentTeam ?? undefined,
     busy: parsed.busy,
+    nextStart: parsed.nextStart,
     currentProjects: parsed.currentProjects,
     topUsedSkills: parsed.topUsedSkills.slice(0, 5),
     primaryDomain: parsed.primaryDomain ?? null,
