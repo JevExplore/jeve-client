@@ -75,6 +75,16 @@ export default function ReviewDetailPanel({
   const [savedFirstAliases, setSavedFirstAliases] = useState<Record<string, string>>({})
   const shownItem = withPicked(item, picked)
 
+  // 숫자 키로 고르는 후보. 화면에 보이는 순서대로, 조각이 여럿이면 이어서 1번부터
+  const numbered = shownItem.pieces.flatMap((piece, index) =>
+    piece.confirmed
+      ? []
+      : (piece.candidates ?? []).map((c) => ({ index, value: c.code ?? c.label })),
+  )
+  const firstNumbers = item.pieces.map(
+    (_, index) => numbered.filter((option) => option.index < index).length + 1,
+  )
+
   // 비동기 마스터 생성이 끝났을 때 원래 카드와 조각의 고르기 창이 여전히 열려 있는지 확인
   const liveRef = useRef({ active, pickerIndex, mounted: true })
   useLayoutEffect(() => {
@@ -216,6 +226,14 @@ export default function ReviewDetailPanel({
     (id) => namesById.get(id) ?? id,
   )
 
+  /**
+   * 제출 · 후보 고르기는 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
+   * 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
+   */
+  const isOnShownCard = (target: Element | null) =>
+    target?.closest('[data-review-panel]') != null ||
+    target?.closest('[data-row]')?.getAttribute('data-row') === versionKey(item)
+
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
@@ -238,12 +256,13 @@ export default function ReviewDetailPanel({
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         onMove(event.key === 'ArrowDown' ? 1 : -1)
+      } else if (/^[1-9]$/.test(event.key)) {
+        const option = numbered[Number(event.key) - 1]
+        if (!option || submitting || !isOnShownCard(target)) return
+        event.preventDefault()
+        choose(option.index, option.value)
       } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
-        // 제출은 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
-        // 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
-        const inPanel = target?.closest('[data-review-panel]') != null
-        const focusedRow = target?.closest('[data-row]')?.getAttribute('data-row')
-        if (!inPanel && focusedRow !== versionKey(item)) return
+        if (!isOnShownCard(target)) return
         event.preventDefault()
         // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
         if (!event.repeat) submit()
@@ -290,6 +309,7 @@ export default function ReviewDetailPanel({
               pieces={item.pieces}
               choices={choices}
               onChoose={choose}
+              firstNumbers={firstNumbers}
               pickFromMaster={item.pickFromMaster}
               picked={picked}
               onRepick={setPickerIndex}
@@ -362,6 +382,7 @@ export default function ReviewDetailPanel({
           </Button>
         </div>
         <p className="text-caption text-placeholder">
+          {numbered.length > 1 && `1–${Math.min(numbered.length, 9)} 후보 · `}
           {`${batch ? 'Enter' : 'A'} ${submitLabel}`} · Esc 취소 · ↑↓ 다음 항목
         </p>
       </footer>

@@ -8,6 +8,8 @@ interface PieceResolverProps {
   pieces: ReviewPiece[]
   choices: Record<number, PieceChoice>
   onChoose: (index: number, value: PieceChoice) => void
+  /** 조각 번호 → 첫 후보를 고르는 숫자 키 */
+  firstNumbers: number[]
   /** 조각마다 '목록에 없음'이 마스터 고르기를 엶 */
   pickFromMaster?: boolean
   /** 조각 번호 → 마스터에서 고른 항목 */
@@ -22,6 +24,7 @@ export default function PieceResolver({
   pieces,
   choices,
   onChoose,
+  firstNumbers,
   pickFromMaster,
   picked,
   onRepick,
@@ -80,6 +83,7 @@ export default function PieceResolver({
                 marker={marker}
                 name={`${name}-${index}`}
                 piece={piece}
+                firstNumber={firstNumbers[index]}
                 value={choices[index]}
                 onChange={(value) => onChoose(index, value)}
                 pickFromMaster={pickFromMaster}

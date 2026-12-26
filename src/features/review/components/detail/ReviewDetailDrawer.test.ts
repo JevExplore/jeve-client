@@ -502,3 +502,82 @@ it(
     }
   }),
 )
+
+it(
+  '숫자 키로 후보를 고른다. 조각이 여럿이면 번호가 이어지고, 확정된 조각은 건너뛴다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const options = (...codes: string[]) =>
+      codes.map((code) => ({ code, label: `이름 ${code}`, score: 50 }))
+    const card = techCard({
+      pieces: [
+        { text: '카프카', candidates: options('S1', 'S2') },
+        { text: '자바', confirmed: 'Java', itemId: 'S9' },
+        { text: '배치', candidates: options('S3', 'S4') },
+      ],
+    })
+    const render = (submitting: boolean) =>
+      act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+              'div',
+              { 'data-review-shortcuts': true },
+              createElement('input', { type: 'search' }),
+              createElement(ReviewDetailDrawer, {
+                item: card,
+                onClose: vi.fn(),
+                onMove: vi.fn(),
+                onResolve,
+                submitting,
+              }),
+            ),
+          ),
+        ),
+      )
+    const press = (key: string, target: Element) =>
+      act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+    const checked = () =>
+      [...container.querySelectorAll<HTMLInputElement>('input:checked')].map((el) => el.value)
+    try {
+      await render(false)
+      const panel = container.querySelector('[data-review-panel]')!
+      expect([...panel.querySelectorAll('kbd')].map((el) => el.textContent)).toEqual([
+        '1',
+        '2',
+        '3',
+        '4',
+      ])
+      expect(checked()).toEqual(['S1', 'S3'])
+      await press('2', panel)
+      expect(checked()).toEqual(['S2', 'S3'])
+      // 라디오에 포커스가 있어도 됨
+      await press('4', panel.querySelector('input[value="S1"]')!)
+      expect(checked()).toEqual(['S2', 'S4'])
+      // 없는 번호, 검색칸, 보내는 중에는 그대로
+      await press('5', panel)
+      await press('1', container.querySelector('input[type="search"]')!)
+      await render(true)
+      await press('1', panel)
+      expect(checked()).toEqual(['S2', 'S4'])
+      await render(false)
+      await press('Enter', panel)
+      expect(onResolve).toHaveBeenCalledWith(
+        card,
+        expect.objectContaining({ itemIds: ['S2', 'S9', 'S4'] }),
+      )
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+    }
+  }),
+)
