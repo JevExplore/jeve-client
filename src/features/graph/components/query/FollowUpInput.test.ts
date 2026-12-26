@@ -44,6 +44,13 @@ it('/ 키로 이어 묻기 입력창에 포커스하고, 글을 쓰는 중이거
   // 입력창 안에서는 / 를 그대로 쓸 수 있음
   expect(await press(input)).toBe(false)
 
+  // 비교 체크박스를 누른 뒤에도 됨
+  const box = Object.assign(document.createElement('input'), { type: 'checkbox' })
+  document.body.append(box)
+  box.focus()
+  expect(await press(box)).toBe(true)
+  expect(document.activeElement).toBe(input)
+
   other.focus()
   expect(await press(other)).toBe(false)
   other.blur()

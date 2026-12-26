@@ -87,8 +87,10 @@ export default function FollowUpInput({
     if (disabled) return
     const onSlash = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.isComposing || isFromTextInput(event) || document.querySelector('dialog[open]'))
-        return
+      // 체크박스는 글자를 쓰는 칸이 아님 (비교에 담은 뒤 바로 / 를 누를 수 있게)
+      const onCheckbox = event.target instanceof Element && event.target.matches('[type=checkbox]')
+      if (event.isComposing || (isFromTextInput(event) && !onCheckbox)) return
+      if (document.querySelector('dialog[open]')) return
       event.preventDefault()
       inputRef.current?.focus()
     }
