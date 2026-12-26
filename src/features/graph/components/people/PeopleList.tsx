@@ -9,7 +9,7 @@ import PersonRow from './PersonRow'
 interface PeopleListProps {
   people: Person[]
   selectedId: string | null
-  /** 줄을 누름 — 고르고 상세 모달을 열거나, 이미 고른 사람이면 선택 취소 */
+  /** 줄을 누름 — 고르고 상세 모달을 엶. 선택은 그래프 빈 곳을 눌러서 풂 */
   onOpen: (id: string) => void
   onHover: (id: string) => void
   onUnhover: (id: string) => void

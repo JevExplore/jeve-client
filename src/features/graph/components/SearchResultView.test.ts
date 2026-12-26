@@ -40,11 +40,13 @@ vi.mock('./detail/PersonDetailModal', () => ({
     personId,
     person,
     resultPeople = [],
+    position,
     onClose,
   }: {
     personId: string | null
     person?: { name: string }
     resultPeople?: readonly string[]
+    position?: { index: number; total: number; onMove: (step: 1 | -1) => void }
     onClose: () => void
   }) =>
     personId
@@ -55,8 +57,14 @@ vi.mock('./detail/PersonDetailModal', () => ({
             'data-person-id': personId,
             'data-person-name': person?.name,
             'data-result-people': resultPeople.join(),
+            'data-position': position && `${position.index + 1}/${position.total}`,
           },
           createElement('button', { type: 'button', onClick: onClose }, '닫기'),
+          createElement('button', {
+            type: 'button',
+            'data-testid': 'previous',
+            onClick: () => position?.onMove(-1),
+          }),
         )
       : null,
 }))
@@ -123,13 +131,13 @@ const sampleResult: SearchResult = {
   },
 }
 
-describe('SearchResultView 결과 인물 선택 토글', () => {
+describe('SearchResultView 결과 인물 선택', () => {
   afterEach(() => {
     document.body.innerHTML = ''
     vi.unstubAllGlobals()
   })
 
-  it('처음 선택·다른 인물 선택 시 상세 모달을 열고, 이미 선택한 인물을 다시 클릭하면 선택을 취소한다', async () => {
+  it('처음 선택·다른 인물 선택 시 상세 모달을 열고, 이미 선택한 인물을 다시 클릭해도 상세를 연다', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const client = new QueryClient()
     const host = document.createElement('div')
@@ -172,7 +180,6 @@ describe('SearchResultView 결과 인물 선택 토글', () => {
         findPersonRow('홍선희').click()
       })
       expect(findPersonRow('홍선희').getAttribute('aria-current')).toBe('true')
-      expect(findPersonRow('홍선희').getAttribute('aria-haspopup')).toBeNull()
       expect(modal()?.getAttribute('data-person-id')).toBe('V0001')
 
       // 모달 닫아도 선택 상태는 유지됨
@@ -196,13 +203,22 @@ describe('SearchResultView 결과 인물 선택 토글', () => {
       })
       expect(modal()).toBeNull()
 
-      // 3. 이미 선택한 인물 다시 클릭 → 선택 취소 및 상세 모달 미오픈
+      // 3. 이미 선택한 인물 다시 클릭 → 선택은 그대로, 상세 모달 다시 오픈
       await act(() => {
         findPersonRow('김민수').click()
       })
-      expect(findPersonRow('김민수').getAttribute('aria-current')).toBeNull()
-      expect(findPersonRow('김민수').getAttribute('aria-haspopup')).toBe('dialog')
-      expect(modal()).toBeNull()
+      expect(findPersonRow('김민수').getAttribute('aria-current')).toBe('true')
+      expect(modal()?.getAttribute('data-person-id')).toBe('V0002')
+
+      // 4. 목록 순서대로 옆 사람 상세로 옮기면 목록 선택도 따라감
+      const names = [
+        ...host.querySelectorAll<HTMLButtonElement>('ul[aria-label="결과 인물"] li button'),
+      ].map((el) => el.textContent)
+      const at = names.findIndex((name) => name.includes('김민수'))
+      expect(modal()?.getAttribute('data-position')).toBe(`${at + 1}/${names.length}`)
+      await act(() => modal()!.querySelector<HTMLElement>('[data-testid="previous"]')!.click())
+      expect(modal()?.getAttribute('data-person-id')).toBe('V0001')
+      expect(findPersonRow('홍선희').getAttribute('aria-current')).toBe('true')
     } finally {
       await act(() => root.unmount())
       host.remove()
@@ -551,6 +567,8 @@ describe('SearchResultView 인물 비교', () => {
     await act(() => host.querySelector<HTMLElement>('[data-testid="compare"]')!.click())
     const modal = host.querySelector('[data-testid="person-detail-modal"]')
     expect(modal?.getAttribute('data-person-name')).toBe('펼친 사람')
+    // 목록에서 연 게 아니면 옆 사람으로 옮기는 버튼이 없음
+    expect(modal?.getAttribute('data-position')).toBeNull()
     await act(() => root.unmount())
   })
 

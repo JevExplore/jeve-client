@@ -2,6 +2,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -10,10 +11,13 @@ import {
 
 import type { SimilarPerson } from '@/api/graph'
 import { Dialog, Icon } from '@/common/components'
+import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { cn } from '@/common/utils/cn'
 
+import type { CompareSelection } from '../../hooks/useCompareSelection'
 import { usePersonDetail } from '../../hooks/usePersonDetail'
 import type { Person, PersonDetail } from '../../types'
+import DetailActions, { type DetailPosition } from './DetailActions'
 import DetailProfile from './DetailProfile'
 import ProjectHistorySection from './ProjectHistorySection'
 import SimilarPeople from './SimilarPeople'
@@ -27,6 +31,10 @@ interface PersonDetailModalProps {
   person?: Pick<Person, 'name' | 'years'>
   /** 지금 화면의 결과 인물. '비슷한 인재'에서 이 사람들을 먼저 보여 줌 */
   resultPeople?: readonly string[]
+  /** 결과 인물 목록에서의 자리. 있으면 이전 · 다음 인물 버튼과 ← → 키로 옮김 */
+  position?: DetailPosition
+  /** 비교에 담은 사람. 있으면 창에서 바로 담거나 뺌 */
+  compared?: CompareSelection
   onClose: () => void
 }
 
@@ -70,12 +78,11 @@ function ProfileTabPanel({
 interface SimilarLink {
   resultPeople: readonly string[]
   onOpen: (person: SimilarPerson) => void
-  /** 이어 연 사람에서 돌아와 '비슷한 인재' 탭부터 보임 */
-  returned: boolean
 }
 
 function PersonDetailTabs({
   detail,
+  activeTab,
   similar,
   tabListRef,
   scrollRegionRef,
@@ -83,20 +90,19 @@ function PersonDetailTabs({
   onTabChange,
 }: {
   detail: PersonDetail
+  activeTab: DetailTab
   similar: SimilarLink
   tabListRef: Ref<HTMLDivElement>
   scrollRegionRef: Ref<HTMLElement>
   scrollWholeContent: boolean
-  onTabChange: () => void
+  onTabChange: (tab: DetailTab) => void
 }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>(similar.returned ? 'similar' : 'history')
   const tabsId = useId()
   const tabButtonsRef = useRef<Partial<Record<DetailTab, HTMLButtonElement>>>({})
 
   function selectTab(tab: DetailTab) {
     if (tab === activeTab) return
-    onTabChange()
-    setActiveTab(tab)
+    onTabChange(tab)
   }
 
   function handleTabKey(event: KeyboardEvent, index: number) {
@@ -323,11 +329,18 @@ const MIN_TAB_PANEL_HEIGHT = 96
 function ProfileContent({
   detail,
   nameId,
+  withActions,
   similar,
+  activeTab,
+  onTabChange,
 }: {
   detail: PersonDetail
   nameId: string
+  /** 오른쪽 위에 닫기 말고 다른 버튼도 있음 */
+  withActions: boolean
   similar: SimilarLink
+  activeTab: DetailTab
+  onTabChange: (tab: DetailTab) => void
 }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -387,15 +400,19 @@ function ProfileContent({
       )}
     >
       <div ref={profileRef} className="shrink-0 pb-5">
-        <DetailProfile detail={detail} nameId={nameId} />
+        <DetailProfile detail={detail} nameId={nameId} withActions={withActions} />
       </div>
       <PersonDetailTabs
         detail={detail}
+        activeTab={activeTab}
         similar={similar}
         tabListRef={tabListRef}
         scrollRegionRef={tabsRegionRef}
         scrollWholeContent={scrollWholeContent}
-        onTabChange={showTabStart}
+        onTabChange={(tab) => {
+          showTabStart()
+          onTabChange(tab)
+        }}
       />
     </div>
   )
@@ -406,8 +423,8 @@ interface Trail {
   from: string | null
   /** 이어 연 사람들. from은 그때 보던 사람 이름 */
   people: { id: string; name: string; from: string }[]
-  /** 방금 돌아왔는지 */
-  returned: boolean
+  /** 보던 탭. 이전 · 다음 인물로 옮겨도 그대로 두고, 이어 연 사람에서 돌아오면 '비슷한 인재' */
+  tab: DetailTab
 }
 
 /**
@@ -418,14 +435,19 @@ export default function PersonDetailModal({
   businessCode,
   person,
   resultPeople = NO_PEOPLE,
+  position,
+  compared,
   onClose,
 }: PersonDetailModalProps) {
   const headId = useId()
   const nameId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
   // '비슷한 인재'에서 이어 연 사람들. 창을 닫거나 다른 사람으로 열면 비움
-  const [trail, setTrail] = useState<Trail>({ from: personId, people: [], returned: false })
-  if (trail.from !== personId) setTrail({ from: personId, people: [], returned: false })
+  const [trail, setTrail] = useState<Trail>({ from: personId, people: [], tab: 'history' })
+  if (trail.from !== personId) {
+    const moved = personId !== null && trail.from !== null
+    setTrail({ from: personId, people: [], tab: moved ? trail.tab : 'history' })
+  }
   const opened = trail.from === personId ? trail.people : []
   const current = opened.at(-1)
   const state = usePersonDetail(
@@ -434,14 +456,35 @@ export default function PersonDetailModal({
     current ? { name: current.name, years: null } : person,
   )
 
+  // '비슷한 인재'에서 이어 연 사람은 목록에 있는 사람이 아니라 돌아가기만
+  const shownPosition = current ? undefined : position
+  useEffect(() => {
+    if (personId === null || !shownPosition) return
+    const { index, total, onMove } = shownPosition
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : null
+      // 탭 위에서 누른 화살표는 탭을 옮기고 끝냄 (defaultPrevented)
+      if (step === null || event.defaultPrevented || event.repeat || isFromTextInput(event)) return
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      if (index + step < 0 || index + step >= total) return
+      event.preventDefault()
+      onMove(step)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [personId, shownPosition])
+
+  const shownId = current?.id ?? personId
+  const shownName = state.status === 'ready' ? state.detail.name : (current ?? person)?.name
+
   // 누르던 줄이나 버튼이 사라지므로 포커스를 창 안에 남김
-  const show = (people: Trail['people'], returned: boolean) => {
-    setTrail({ from: personId, people, returned })
+  const show = (people: Trail['people'], tab: DetailTab) => {
+    setTrail({ from: personId, people, tab })
     closeRef.current?.focus()
   }
   const openSimilar = ({ personId: id, name }: SimilarPerson) => {
     const from = state.status === 'ready' ? state.detail.name : ''
-    show([...opened, { id, name, from }], false)
+    show([...opened, { id, name, from }], 'history')
   }
 
   return (
@@ -459,31 +502,31 @@ export default function PersonDetailModal({
       {current && (
         <button
           type="button"
-          onClick={() => show(opened.slice(0, -1), true)}
-          className="flex max-w-[calc(100%-3rem)] shrink-0 items-center gap-1 self-start rounded-full py-1 pr-3 pl-2 text-left text-body-medium text-secondary transition-colors hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:ms-2"
+          onClick={() => show(opened.slice(0, -1), 'similar')}
+          className="flex max-w-[calc(100%-10rem)] shrink-0 items-center gap-1 self-start rounded-full py-1 pr-3 pl-2 text-left text-body-medium text-secondary transition-colors hover:bg-subtle hover:text-primary focus-visible:outline-2 focus-visible:outline-focus sm:ms-2"
         >
           <Icon name="chevron-left" size={14} />
           {current.from} 상세로 돌아가기
         </button>
       )}
 
-      <button
-        ref={closeRef}
-        type="button"
-        aria-label="닫기"
-        onClick={onClose}
-        data-autofocus
-        className="shadow-sm absolute top-4.5 right-4.5 z-20 flex size-8 items-center justify-center rounded-full border border-divider bg-surface text-icon-primary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus sm:top-5.5 sm:right-5.5"
-      >
-        <Icon name="x" />
-      </button>
+      <DetailActions
+        person={shownId && shownName ? { id: shownId, name: shownName } : null}
+        compared={compared}
+        position={shownPosition}
+        closeRef={closeRef}
+        onClose={onClose}
+      />
 
       {state.status === 'ready' ? (
         <ProfileContent
           key={state.detail.id}
           detail={state.detail}
           nameId={nameId}
-          similar={{ resultPeople, onOpen: openSimilar, returned: trail.returned }}
+          withActions={compared !== undefined || shownPosition !== undefined}
+          similar={{ resultPeople, onOpen: openSimilar }}
+          activeTab={trail.tab}
+          onTabChange={(tab) => setTrail((prev) => ({ ...prev, tab }))}
         />
       ) : state.status === 'idle' ? null : (
         <p role="status" className="py-16 text-center text-body text-placeholder">
