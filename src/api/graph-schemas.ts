@@ -230,6 +230,10 @@ export const personDetailSchema = z.object({
   name: z.string(),
   employeeNo: z.string().optional(),
   team: z.string().optional(),
+  /** 지금 하는 일 ("2027-03까지 투입 예정"). null이면 투입 중이 아니고, 없으면 아직 모름 */
+  busy: z.string().nullish(),
+  /** 지금 하는 프로젝트 이름 (최근 순) */
+  currentProjects: z.array(z.string()).default([]),
   /** 직무 (예: PM) */
   job: z.string().optional(),
   /** 직무등급 (예: Master). 없으면 비움 */
