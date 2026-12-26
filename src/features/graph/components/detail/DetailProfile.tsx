@@ -1,3 +1,5 @@
+import { cn } from '@/common/utils/cn'
+
 import type { PersonDetail } from '../../types'
 import { positionLabel } from '../../utils/person-detail'
 import WorkStatus from './WorkStatus'
@@ -6,6 +8,8 @@ interface DetailProfileProps {
   detail: PersonDetail
   /** 이름 요소 id (모달 이름으로 읽힘) */
   nameId: string
+  /** 오른쪽 위에 닫기 말고 다른 버튼도 있음 (이름 줄이 그 밑으로 안 들어가게) */
+  withActions?: boolean
 }
 
 function formatDateDots(iso: string | null | undefined): string | null {
@@ -14,7 +18,7 @@ function formatDateDots(iso: string | null | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed.replaceAll('-', '.') : null
 }
 
-export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
+export default function DetailProfile({ detail, nameId, withActions = false }: DetailProfileProps) {
   const position = positionLabel(detail)
   const joinDate = formatDateDots(detail.axStartYear)
   const { team, topUsedSkills, primaryDomain } = detail
@@ -27,7 +31,12 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 ps-5 pe-12 pt-3 sm:ps-6">
+      <div
+        className={cn(
+          'flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 ps-5 sm:ps-6',
+          withActions ? 'pe-5 pt-12 sm:pe-64 sm:pt-3' : 'pe-12 pt-3',
+        )}
+      >
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">
           {detail.name}
         </h2>

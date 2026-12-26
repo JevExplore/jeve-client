@@ -10,7 +10,7 @@ interface PersonRowProps {
   selected: boolean
   /** 질의 답에 들지 않음 — 흐리게 */
   dimmed?: boolean
-  /** 누르면 그 사람을 고르고 상세 모달을 열거나, 이미 고른 상태면 선택 취소 */
+  /** 누르면 그 사람을 고르고 상세 모달을 엶 (이미 고른 사람도) */
   onOpen: () => void
   /** 마우스를 올리거나 포커스하면 그래프에 말풍선 */
   onHoverChange: (hovered: boolean) => void
@@ -41,7 +41,7 @@ export default function PersonRow({
       <button
         type="button"
         aria-current={selected || undefined}
-        aria-haspopup={selected ? undefined : 'dialog'}
+        aria-haspopup="dialog"
         onClick={onOpen}
         onMouseEnter={() => onHoverChange(true)}
         onMouseLeave={() => onHoverChange(false)}
