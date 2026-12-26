@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 
-import { AliasChip, Badge, Button, Icon, TextField } from '@/common/components'
+import { AliasChip, Badge, Button, Icon, IconButton, TextField } from '@/common/components'
 import { topicParticle } from '@/common/utils/korean'
 
 import { aliasKey, uniqueAliases } from '../hooks/useAliasDictionary'
@@ -98,15 +98,13 @@ export default function AliasEditPanel({
             {entry.code} {entry.name}
           </h2>
           <Badge tone="danger">{DICTIONARY_TYPE_LABEL[entry.type]}</Badge>
-          <button
-            type="button"
+          <IconButton
+            icon="x"
             aria-label="닫기"
             disabled={saving}
             onClick={onClose}
-            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40"
-          >
-            <Icon name="x" />
-          </button>
+            className="-my-1.5 ml-auto"
+          />
         </div>
         <p className="truncate text-body text-secondary">
           별칭 편집{changeCount > 0 && ` · 변경 ${changeCount}건 (저장 전)`}

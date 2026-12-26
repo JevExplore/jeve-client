@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 
-import { Button, Dialog, Icon, SearchField } from '@/common/components'
+import { Button, Dialog, Icon, IconButton, SearchField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { cn } from '@/common/utils/cn'
 import {
@@ -142,14 +142,7 @@ function PickerBody({
             원천 표기 &apos;{source}&apos; · {context}
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="닫기"
-          onClick={onClose}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-icon-default transition-colors hover:bg-subtle hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <Icon name="x" />
-        </button>
+        <IconButton icon="x" aria-label="닫기" onClick={onClose} />
       </header>
 
       <SearchField

@@ -1,4 +1,4 @@
-import { Badge, Icon, InfoRow } from '@/common/components'
+import { Badge, IconButton, InfoRow } from '@/common/components'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { REVIEW_TYPE_LABEL } from '@/common/types/review'
 import { cn } from '@/common/utils/cn'
@@ -57,14 +57,7 @@ export default function ChangeLogDetail({ entry, active, onClose }: ChangeLogDet
         <div className="flex items-center gap-2">
           <h2 className="max-w-58 truncate text-title-panel text-primary">{title}</h2>
           <Badge tone="danger">{REVIEW_TYPE_LABEL[entry.type]}</Badge>
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={onClose}
-            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Icon name="x" />
-          </button>
+          <IconButton icon="x" aria-label="닫기" onClick={onClose} className="-my-1.5 ml-auto" />
         </div>
         <p className="truncate text-body text-secondary">
           {SOURCE_LABEL[entry.source]} · {entry.date} {entry.time} · {entry.actor}{' '}
