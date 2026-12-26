@@ -4,12 +4,15 @@ import { cn } from '@/common/utils/cn'
 
 import type { PieceChoice, ReviewPiece } from '../../types'
 import type { PickedMaster } from './MasterPickerDialog'
+import NumberKey from './NumberKey'
 
 interface PieceIssueProps {
   /** ① ② … */
   marker: string
   name: string
   piece: ReviewPiece
+  /** 첫 후보를 고르는 숫자 키 (앞 조각의 후보에 이어서 매김) */
+  firstNumber: number
   value: PieceChoice
   onChange: (value: PieceChoice) => void
   /** '마스터에서 고르기' 버튼을 보여 줌 (라디오가 아니라 창을 여는 버튼) */
@@ -25,6 +28,7 @@ export default function PieceIssue({
   marker,
   name,
   piece,
+  firstNumber,
   value,
   onChange,
   pickFromMaster = false,
@@ -63,7 +67,7 @@ export default function PieceIssue({
         </Badge>
       </legend>
 
-      {candidates.map((c) => {
+      {candidates.map((c, index) => {
         const optionValue = c.code ?? c.label
         const checked = optionValue === value
         return (
@@ -96,6 +100,7 @@ export default function PieceIssue({
             >
               {(c.score / 100).toFixed(2)}
             </span>
+            <NumberKey number={firstNumber + index} />
           </Radio>
         )
       })}
@@ -140,6 +145,7 @@ export default function PieceIssue({
           >
             다시 고르기
           </button>
+          <NumberKey number={firstNumber + candidates.length} />
         </Radio>
       )}
 

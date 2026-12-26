@@ -11,6 +11,7 @@ import type { CreateMasterResult } from '@/features/master'
 
 import type { ReviewItem } from '../../types'
 import ReviewDetailDrawer from './ReviewDetailDrawer'
+import { SUBMIT_KEY_DELAY_MS } from './ReviewDetailPanel'
 
 vi.mock('@/api/masters', async (original) => ({
   ...(await original<typeof MastersApi>()),
@@ -40,6 +41,7 @@ function withDialogPolyfill(fn: () => Promise<void>) {
         Reflect.deleteProperty(dialogPrototype, 'close')
       }
       vi.unstubAllGlobals()
+      vi.restoreAllMocks()
     }
   }
 }
@@ -55,6 +57,12 @@ const pickMasterButton = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
     b.textContent?.includes('마스터에서 고르기'),
   )!
+
+/** 카드가 열린 직후 승인 키를 무시하는 시간을 넘김 */
+const passSubmitDelay = () => {
+  const now = performance.now()
+  vi.spyOn(performance, 'now').mockReturnValue(now + SUBMIT_KEY_DELAY_MS)
+}
 
 const techCard = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
   rowCode: 'V0001-001',
@@ -499,6 +507,184 @@ it(
       act(() => root.unmount())
       container.remove()
       client.clear()
+    }
+  }),
+)
+
+it(
+  '숫자 키로 후보를 고른다. 조각이 여럿이면 번호가 이어지고, 확정된 조각은 건너뛴다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const options = (...codes: string[]) =>
+      codes.map((code) => ({ code, label: `이름 ${code}`, score: 50 }))
+    const card = techCard({
+      pieces: [
+        { text: '카프카', candidates: options('S1', 'S2') },
+        { text: '자바', confirmed: 'Java', itemId: 'S9' },
+        { text: '배치', candidates: options('S3', 'S4') },
+      ],
+    })
+    const render = (submitting: boolean) =>
+      act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+              'div',
+              { 'data-review-shortcuts': true },
+              createElement('input', { type: 'search' }),
+              createElement(ReviewDetailDrawer, {
+                item: card,
+                onClose: vi.fn(),
+                onMove: vi.fn(),
+                onResolve,
+                submitting,
+              }),
+            ),
+          ),
+        ),
+      )
+    const press = (key: string, target: Element) =>
+      act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+    const checked = () =>
+      [...container.querySelectorAll<HTMLInputElement>('input:checked')].map((el) => el.value)
+    try {
+      await render(false)
+      const panel = container.querySelector('[data-review-panel]')!
+      expect([...panel.querySelectorAll('kbd')].map((el) => el.textContent)).toEqual([
+        '1',
+        '2',
+        '3',
+        '4',
+      ])
+      expect(checked()).toEqual(['S1', 'S3'])
+      await press('2', panel)
+      expect(checked()).toEqual(['S2', 'S3'])
+      // 라디오에 포커스가 있어도 됨
+      await press('4', panel.querySelector('input[value="S1"]')!)
+      expect(checked()).toEqual(['S2', 'S4'])
+      // 고른 칸이 보이게 옮기고, 화살표가 거기서 이어지게 포커스도 옮김
+      const picked = panel.querySelector('input[value="S4"]')!
+      expect(document.activeElement).toBe(picked)
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(picked.closest('label'))
+      // 없는 번호, 검색칸, 보내는 중에는 그대로
+      await press('5', panel)
+      await press('1', container.querySelector('input[type="search"]')!)
+      await render(true)
+      await press('1', panel)
+      expect(checked()).toEqual(['S2', 'S4'])
+      await render(false)
+      passSubmitDelay()
+      await press('Enter', panel)
+      expect(onResolve).toHaveBeenCalledWith(
+        card,
+        expect.objectContaining({ itemIds: ['S2', 'S9', 'S4'] }),
+      )
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  }),
+)
+
+it(
+  '저장하는 동안 누른 숫자 뒤의 승인 키는, 다음 카드에서 후보를 고를 때까지 받지 않는다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    Element.prototype.scrollIntoView = vi.fn()
+    const card = (taskId: number) =>
+      techCard({
+        taskId,
+        rowCode: `V000${taskId}-001`,
+        pieces: [
+          {
+            text: '카프카',
+            candidates: ['S1', 'S2'].map((code) => ({ code, label: code, score: 50 })),
+          },
+        ],
+      })
+    const render = (item: ReviewItem, submitting = false) =>
+      act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+              'div',
+              { 'data-review-shortcuts': true },
+              createElement(ReviewDetailDrawer, {
+                item,
+                onClose: vi.fn(),
+                onMove: vi.fn(),
+                onResolve,
+                submitting,
+              }),
+            ),
+          ),
+        ),
+      )
+    const press = (key: string) =>
+      act(async () => {
+        passSubmitDelay()
+        container
+          .querySelector('[data-review-panel]')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+    const sent = () =>
+      onResolve.mock.calls.map(([item, decision]) => [
+        (item as ReviewItem).taskId,
+        (decision as { itemIds?: string[] }).itemIds,
+      ])
+    try {
+      await render(card(1))
+      await press('2')
+      await press('a')
+      await render(card(1), true)
+      await press('2')
+      await render(card(2))
+      await press('a')
+      expect(sent()).toEqual([[1, ['S2']]])
+      expect(container.textContent).toContain('후보를 다시 골라 주세요')
+      await press('2')
+      expect(container.textContent).not.toContain('후보를 다시 골라 주세요')
+      await press('a')
+      expect(sent()[1]).toEqual([2, ['S2']])
+      // 저장에 실패해 같은 카드에서 다시 고르면 그대로 보냄. 다음 카드에도 남지 않음
+      await press('1')
+      await press('a')
+      await render(card(3))
+      await press('a')
+      expect(sent().slice(2)).toEqual([
+        [2, ['S1']],
+        [3, ['S1']],
+      ])
+      // 처리한 행이 사라져 포커스가 body에 있을 때 누른 숫자도 셈
+      await act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))
+      })
+      await render(card(4))
+      await press('a')
+      expect(sent()).toHaveLength(4)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     }
   }),
 )

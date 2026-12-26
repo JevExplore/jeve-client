@@ -4,6 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import type { PieceChoice, ReviewCandidate } from '../../types'
 import type { PickedMaster } from './MasterPickerDialog'
+import NumberKey from './NumberKey'
 
 interface CandidateCardsProps {
   name: string
@@ -60,7 +61,7 @@ export default function CandidateCards({
     score: '–',
   }
 
-  const renderOption = (option: (typeof options)[number]) => {
+  const renderOption = (option: (typeof options)[number], number?: number) => {
     const checked = option.value === value
     return (
       <Radio
@@ -105,6 +106,7 @@ export default function CandidateCards({
             {option.score}
           </span>
         )}
+        {number !== undefined && <NumberKey number={number} />}
       </Radio>
     )
   }
@@ -112,7 +114,7 @@ export default function CandidateCards({
   return (
     <section className="flex flex-col gap-2.5">
       <h3 className="text-body-strong text-primary">Jev 후보 · 하나를 골라 주세요</h3>
-      {options.map(renderOption)}
+      {options.map((option, index) => renderOption(option, index + 1))}
       {/*
         고른 값이 남지 않고 창만 여는 동작이라 라디오가 아니라 버튼 (화살표로 후보를 옮길 때 창이 뜨지 않게).
         다른 칸과 모양을 맞추려고 빈 라디오 동그라미를 장식으로 그림

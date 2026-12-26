@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { ReviewDecision } from '@/api/reviews'
 import { Badge, Button, Checkbox, Icon } from '@/common/components'
@@ -18,6 +18,8 @@ interface ReviewDetailPanelProps {
   item: ReviewItem
   /** 닫히는 중에는 단축키를 받지 않음 */
   active: boolean
+  /** 앞 카드를 보낸 뒤에 누른 숫자 키가 버려졌는지. 그러면 이 카드에서 후보를 고를 때까지 승인 키를 안 받음 */
+  missedPickRef: RefObject<boolean>
   onClose: () => void
   /** 승인 · 제출 · 수정 요청 */
   onResolve: (decision: ReviewDecision) => void
@@ -59,6 +61,7 @@ const PICKER_TYPE = { project: 'project', role: 'role', tech: 'tech' } as const
 export default function ReviewDetailPanel({
   item,
   active,
+  missedPickRef,
   onClose,
   onResolve,
   onMasterSaved,
@@ -80,6 +83,16 @@ export default function ReviewDetailPanel({
   /** 고르기 창에서 마스터와 함께 등록 성공이 확인된 첫 별칭 (코드별, 승인 시 중복 등록 방지) */
   const [savedFirstAliases, setSavedFirstAliases] = useState<Record<string, string>>({})
   const shownItem = withPicked(item, picked)
+
+  // 숫자 키로 고르는 후보. 화면에 보이는 순서대로, 조각이 여럿이면 이어서 1번부터
+  const numbered = shownItem.pieces.flatMap((piece, index) =>
+    piece.confirmed
+      ? []
+      : (piece.candidates ?? []).map((c) => ({ index, value: c.code ?? c.label })),
+  )
+  const firstNumbers = item.pieces.map(
+    (_, index) => numbered.filter((option) => option.index < index).length + 1,
+  )
 
   // 비동기 마스터 생성이 끝났을 때 원래 카드와 조각의 고르기 창이 여전히 열려 있는지 확인
   const liveRef = useRef({ active, pickerIndex, mounted: true })
@@ -115,8 +128,21 @@ export default function ReviewDetailPanel({
     Boolean(aliasTarget) &&
     (!savedFirstAlias || aliasKey(savedFirstAlias) !== aliasKey(onlyPieceText))
 
+  /** 이 카드를 한 번이라도 보냈는지 (실패해서 다시 고르는 중일 수도 있음) */
+  const sentRef = useRef(false)
+  const [askPick, setAskPick] = useState(false)
+  /** 이 카드에서 후보를 고름 */
+  const markPicked = () => {
+    if (sentRef.current) return
+    missedPickRef.current = false
+    setAskPick(false)
+  }
+
   const submit = () => {
-    if (!submitting) onResolve(toDecision(shownItem, choices, addAlias && canRegisterAlias))
+    if (submitting) return
+    sentRef.current = true
+    missedPickRef.current = false
+    onResolve(toDecision(shownItem, choices, addAlias && canRegisterAlias))
   }
 
   const panelRef = useRef<HTMLDivElement>(null)
@@ -139,6 +165,16 @@ export default function ReviewDetailPanel({
         ?.focus()
     })
 
+  /** 숫자 키로 고른 칸이 스크롤 밖이면 보이게. 라디오에 있던 포커스는 고른 칸으로 옮김 (화살표가 거기서 이어지게) */
+  const revealChoice = (index: number, value: string, moveFocus: boolean) => {
+    const name = pieceMode ? `${groupId}-${index}` : groupId
+    const input = panelRef.current?.querySelector<HTMLInputElement>(
+      `input[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`,
+    )
+    input?.closest('label')?.scrollIntoView({ block: 'nearest' })
+    if (moveFocus) input?.focus({ preventScroll: true })
+  }
+
   /** 그 조각에서 마스터에서 고른 항목을 지움 */
   const dropPicked = (index: number) =>
     setPicked((prev) =>
@@ -160,6 +196,7 @@ export default function ReviewDetailPanel({
     if (isCandidate) dropPicked(index)
     else setPicked((prev) => ({ ...prev, [index]: master }))
     setChoices((prev) => ({ ...prev, [index]: master.code }))
+    markPicked()
     focusChoice(index, master.code)
   }
 
@@ -211,8 +248,10 @@ export default function ReviewDetailPanel({
    * 후보 · 해당 없음 · 목록에 없음을 고름. '마스터에서 고르기'는 라디오가 아니라 버튼이라 onRepick으로 창을 엶.
    * '목록에 없음 · 수정 요청'이 하나라도 있으면 제출 버튼이 수정 요청으로 바뀜 (카드 전체)
    */
-  const choose = (index: number, value: PieceChoice) =>
+  const choose = (index: number, value: PieceChoice) => {
     setChoices((prev) => ({ ...prev, [index]: value }))
+    markPicked()
+  }
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()
@@ -227,6 +266,14 @@ export default function ReviewDetailPanel({
     (id) => namesById.get(id) ?? id,
   )
 
+  /**
+   * 제출 · 후보 고르기는 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
+   * 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
+   */
+  const isOnShownCard = (target: Element | null) =>
+    target?.closest('[data-review-panel]') != null ||
+    target?.closest('[data-row]')?.getAttribute('data-row') === versionKey(item)
+
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
@@ -240,6 +287,11 @@ export default function ReviewDetailPanel({
         return
       // 마스터 고르기 모달 안에서는 모달이 Esc · 화살표를 받음 (패널이 닫히거나 다음 항목으로 넘어가지 않게)
       if (target?.closest('dialog')) return
+      const numberKey = /^[1-9]$/.test(event.key)
+      // 보낸 뒤에 누른 숫자는 다음 카드를 고르려던 것일 수 있음. 이어서 누른 A가 다음 카드를 첫 후보로 승인하지 않게 표시
+      // 처리한 행이 먼저 사라지면 다음 카드가 열릴 때까지 포커스가 잠깐 body에 있어서 그때 누른 것도 셈
+      if (numberKey && sentRef.current && (target === document.body || isOnShownCard(target)))
+        missedPickRef.current = true
       // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없거나(body) 사이드바에 있을 때
       // A 한 번으로 승인(+별칭 등록)이 나가지 않게. 처리한 행이 사라지면 다음 행으로 포커스를 옮겨서 연속 검토는 됨
       if (!target?.closest('[data-review-shortcuts]')) return
@@ -249,15 +301,22 @@ export default function ReviewDetailPanel({
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         onMove(event.key === 'ArrowDown' ? 1 : -1)
+      } else if (numberKey) {
+        if (!isOnShownCard(target)) return
+        const option = numbered[Number(event.key) - 1]
+        if (!option || submitting) return
+        event.preventDefault()
+        choose(option.index, option.value)
+        revealChoice(option.index, option.value, target?.matches('input[type="radio"]') ?? false)
       } else if (batch ? event.key === 'Enter' : isApproveKey(event)) {
-        // 제출은 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
-        // 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
-        const inPanel = target?.closest('[data-review-panel]') != null
-        const focusedRow = target?.closest('[data-row]')?.getAttribute('data-row')
-        if (!inPanel && focusedRow !== versionKey(item)) return
+        if (!isOnShownCard(target)) return
         event.preventDefault()
         // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
         if (event.repeat || performance.now() - openedAtRef.current < SUBMIT_KEY_DELAY_MS) return
+        if (missedPickRef.current && !sentRef.current && numbered.length > 0) {
+          setAskPick(true)
+          return
+        }
         submit()
       }
     }
@@ -302,6 +361,7 @@ export default function ReviewDetailPanel({
               pieces={item.pieces}
               choices={choices}
               onChoose={choose}
+              firstNumbers={firstNumbers}
               pickFromMaster={item.pickFromMaster}
               picked={picked}
               onRepick={setPickerIndex}
@@ -360,6 +420,11 @@ export default function ReviewDetailPanel({
             {notice}
           </p>
         ))}
+        {askPick && (
+          <p role="status" className="w-full text-small text-secondary">
+            저장하는 동안 누른 숫자는 반영되지 않았어요. 후보를 다시 골라 주세요.
+          </p>
+        )}
         {errorMessage && (
           <p role="alert" className="w-full text-small text-error">
             {errorMessage}
@@ -374,6 +439,7 @@ export default function ReviewDetailPanel({
           </Button>
         </div>
         <p className="text-caption text-placeholder">
+          {numbered.length > 1 && `1–${Math.min(numbered.length, 9)} 후보 · `}
           {`${batch ? 'Enter' : 'A'} ${submitLabel}`} · Esc 취소 · ↑↓ 다음 항목
         </p>
       </footer>
