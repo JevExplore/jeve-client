@@ -27,7 +27,8 @@ export default function PersonRow({
   onHoverChange,
   compare,
 }: PersonRowProps) {
-  const detail = [person.roles.join(', '), careerLabel(person)].filter(Boolean).join(' · ')
+  const roles = person.roles.join(', ')
+  const career = careerLabel(person)
 
   return (
     <div className="flex items-center gap-2">
@@ -57,16 +58,21 @@ export default function PersonRow({
         )}
       >
         <span className="flex w-full items-center gap-1.5">
-          <span className="min-w-0 truncate text-small-strong text-primary">{person.name}</span>
+          <span className="max-w-1/2 shrink-0 truncate text-small-strong text-primary">
+            {person.name}
+          </span>
           <WorkBadge busy={person.busy} />
-          {detail && (
-            <span
-              className="ml-auto min-w-0 truncate pl-1.5 text-caption text-secondary"
-              title={detail}
-            >
-              {detail}
+          {/* 자리가 모자라면 역할부터 줄이고 연차는 남김 */}
+          <span
+            className="ml-auto flex min-w-0 overflow-hidden pl-1.5 text-caption text-secondary"
+            title={[roles, career].filter(Boolean).join(' · ')}
+          >
+            {roles && <span className="min-w-0 truncate">{roles}</span>}
+            <span className="shrink-0 whitespace-pre">
+              {roles && ' · '}
+              {career}
             </span>
-          )}
+          </span>
         </span>
         <RankNotes reasons={person.reasons ?? []} weak={person.weak} busy={person.busy} />
       </button>
