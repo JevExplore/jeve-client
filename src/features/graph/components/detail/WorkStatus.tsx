@@ -1,4 +1,4 @@
-import { Badge } from '@/common/components'
+import { WorkBadge, workUntil } from '@/features/search'
 
 interface WorkStatusProps {
   /** 지금 하는 일 ("2027-03까지 투입 예정"). null이면 투입 중이 아님, 없으면 아직 모름 */
@@ -12,8 +12,6 @@ interface WorkStatusProps {
 /** 상세 창 요약 상자 오른쪽 위 — 지금 투입 중인지, 언제까지 무엇을 하는지. 서버가 모르면 아무것도 안 보여 줌 */
 export default function WorkStatus({ busy, nextStart, projects }: WorkStatusProps) {
   if (busy === undefined) return null
-  // 끝나는 날을 모르면 서버가 "투입 중"만 줌
-  const until = busy === '투입 중' ? '종료일 미정' : busy?.replace(/ 투입 예정$/, '')
   const free = nextStart ? `${nextStart}부터 투입 예정` : '지금 하는 프로젝트 없음'
   const more = projects.length > 1 ? ` 외 ${projects.length - 1}건` : ''
 
@@ -24,8 +22,8 @@ export default function WorkStatus({ busy, nextStart, projects }: WorkStatusProp
       className="flex shrink-0 flex-col gap-0.5 rounded-tile border border-divider bg-surface px-3 py-1.5 sm:ms-auto sm:max-w-64"
     >
       <p className="flex items-center gap-1.5 text-body-medium text-primary">
-        <Badge tone={busy ? 'warning' : 'success'}>{busy ? '투입 중' : '투입 가능'}</Badge>
-        {until ?? free}
+        <WorkBadge busy={busy} />
+        {busy ? (workUntil(busy) ?? '종료일 미정') : free}
       </p>
       {projects.length > 0 && (
         <p className="flex text-body text-secondary" title={projects.join(', ')}>

@@ -4,6 +4,7 @@ import { cn } from '@/common/utils/cn'
 
 import RankNotes from './RankNotes'
 import { relaxLabel } from './relax-label'
+import WorkBadge from './WorkBadge'
 
 interface RelaxConditionsProps {
   conditions: readonly RelaxableCondition[]
@@ -101,8 +102,12 @@ function NearRow({
 }) {
   const content = (
     <>
-      <span className="truncate text-small-strong text-primary">
-        {person.personName ?? person.personId}
+      <span className="flex w-full items-center gap-1.5">
+        <span className="truncate text-small-strong text-primary">
+          {person.personName ?? person.personId}
+        </span>
+        {/* 서버가 이력을 못 읽었을 때도 busy가 null이라, 이유가 있을 때만 투입 가능으로 봄 */}
+        <WorkBadge busy={person.busy ?? (person.reasons ? person.busy : undefined)} />
       </span>
       <RankNotes reasons={person.reasons ?? []} weak={person.weak} busy={person.busy} />
     </>

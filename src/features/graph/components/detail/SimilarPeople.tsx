@@ -4,6 +4,7 @@ import type { SimilarPerson } from '@/api/graph'
 import { graphQueries } from '@/api/query-keys'
 import { Badge, Button } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
+import { WorkBadge, workUntil } from '@/features/search'
 
 import { kindLabel } from '../../constants'
 
@@ -59,9 +60,10 @@ export default function SimilarPeople({ personId, resultPeople, onOpen }: Simila
               <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-label-strong text-primary">{person.name}</span>
                 {person.inResult && <Badge tone="info">검색 결과</Badge>}
-                {person.busy && (
-                  <span className="ml-auto text-body-medium text-placeholder">{person.busy}</span>
-                )}
+                <span className="ml-auto flex items-center gap-1.5 text-body-medium text-secondary">
+                  <WorkBadge busy={person.busy} />
+                  {workUntil(person.busy)}
+                </span>
               </span>
               <span className="flex flex-col gap-0.5 text-body-medium text-secondary">
                 {person.overlap.map(({ kind, names }) => (

@@ -153,7 +153,8 @@ describe('LiveSearchResultView 버튼으로 다시 검색', () => {
       'Kafka 빼고 보기3명',
     ])
     expect(items[0].textContent).toContain('Kafka 12개월, 마지막 2020-02')
-    expect(items[0].textContent).toContain('2027-01까지 투입 예정')
+    expect(items[0].textContent).toContain('나상일투입 중')
+    expect(items[0].textContent).toContain('2027-01까지 투입 중')
     await act(() => button('나상일')!.click())
     expect(host.querySelector('[role=dialog]')?.textContent).toBe('나상일')
     expect(refineSearch).not.toHaveBeenCalled()

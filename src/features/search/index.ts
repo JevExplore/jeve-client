@@ -13,6 +13,8 @@ export { default as SearchEndNotice } from './components/SearchEndNotice'
 export { default as SearchGreeting } from './components/SearchGreeting'
 export { default as SendButton } from './components/SendButton'
 export { default as Suggestions } from './components/Suggestions'
+export { default as WorkBadge } from './components/WorkBadge'
+export { workUntil } from './components/work-status'
 export {
   commitInitialSearchResult,
   useAskQuestion,

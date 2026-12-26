@@ -94,6 +94,12 @@ describe('ComparePeopleDialog', () => {
     vi.mocked(comparePeople).mockResolvedValue(comparison)
     const { host, rows, onOpenDetail } = await show()
     expect(vi.mocked(comparePeople).mock.calls[0][0]).toEqual(['V1', 'V2', 'V3'])
+    const heads = [...host.querySelectorAll('thead th')].map((el) => el.textContent)
+    expect(heads).toEqual([
+      '가상일사내 프로젝트 12개투입 중2027-03까지',
+      '가상이사내 프로젝트 3개투입 가능',
+      '가상삼사내 프로젝트 1개투입 가능',
+    ])
     expect(rows()).toEqual([
       ['기술20개 중 2개'],
       ['Java', '12개월숙련도 상2026-03까지', '보유숙련도 중', '3개월진행 중'],

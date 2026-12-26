@@ -99,6 +99,28 @@ describe('graph feature utilities', () => {
     expect(result?.graph.edges).toHaveLength(1)
   })
 
+  it('이력을 읽은 흔적이 없으면 하는 일이 없다는 답을 모르는 것으로 둔다', () => {
+    const person = (personId: string, busy: string | null) => ({ personId, name: personId, busy })
+    const busyOf = (extra: Partial<SearchReadyResponse>) =>
+      toGraphSearchResult({
+        status: 'ready',
+        sessionId: 'sess-busy',
+        shape: { type: 'find' },
+        total: 1,
+        rows: [{ personId: 'V1' }],
+        people: [person('V1', null)],
+        evidence: { nodes: [SAMPLE_PERSON_NODE], edges: [] },
+        ...extra,
+      })?.people.map(({ busy }) => busy)
+    expect(busyOf({})).toEqual([undefined])
+    expect(busyOf({ orders: [{ key: 'name', label: '이름순', selected: true }] })).toEqual([null])
+    expect(busyOf({ rows: [{ personId: 'V1', reasons: ['Java 12개월'] }] })).toEqual([null])
+    expect(busyOf({ people: [person('V1', null), person('V2', '투입 중')] })).toEqual([
+      null,
+      '투입 중',
+    ])
+  })
+
   it('does not throw when context.period has non-YYYY-MM strings and falls back safely', () => {
     const ready: SearchReadyResponse = {
       status: 'ready',
@@ -135,7 +157,7 @@ describe('graph feature utilities', () => {
         skills: ['Java'],
         projectCount: 5,
         colleagueCount: 3,
-        busy: null,
+        busy: undefined,
       },
     ])
   })

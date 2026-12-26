@@ -24,7 +24,7 @@ const rawPersonSchema = z.object({
   skills: z.array(z.string()).optional().default([]),
   projectCount: z.number().int().nonnegative().optional().default(0),
   colleagueCount: z.number().int().nonnegative().optional().default(0),
-  busy: z.string().nullish().catch(null),
+  busy: z.string().nullish().catch(undefined),
 })
 
 /** 줄에 붙은 추천 이유를 사람 id별로. 이유가 없는 줄(이름순 등)은 뺌 */
@@ -106,6 +106,11 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
   if (!parsedGraph.success) return null
 
   const notes = rankNotes(response.rows)
+  // 서버가 이력을 못 읽었을 때도 busy는 null로 옴. 이력으로 만드는 정렬 기준 · 추천 이유나 하는 일이 있는 사람이 있을 때만 null을 '투입 가능'으로 봄
+  const historyRead =
+    (response.orders ?? []).length > 0 ||
+    Object.keys(notes).length > 0 ||
+    (response.people ?? []).some((item) => rawPersonSchema.safeParse(item).data?.busy)
   const people = (response.people ?? []).flatMap((item) => {
     const parsed = rawPersonSchema.safeParse(item)
     if (!parsed.success) return []
@@ -120,7 +125,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: p.skills,
         projectCount: p.projectCount,
         colleagueCount: p.colleagueCount,
-        busy: p.busy,
+        busy: historyRead ? p.busy : (p.busy ?? undefined),
         ...notes[p.personId],
       },
     ]
@@ -163,7 +168,7 @@ export function toGraphSearchResult(response: SearchReadyResponse): SearchResult
         skills: topSkills.map(({ name }) => name),
         projectCount,
         colleagueCount,
-        busy: null,
+        busy: undefined,
         ...notes[node.id],
       })
     }

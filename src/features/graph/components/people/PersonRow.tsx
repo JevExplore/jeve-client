@@ -1,6 +1,6 @@
 import { Checkbox } from '@/common/components'
 import { cn } from '@/common/utils/cn'
-import { RankNotes } from '@/features/search'
+import { RankNotes, WorkBadge } from '@/features/search'
 
 import type { Person } from '../../types'
 import { careerLabel } from '../../utils/person'
@@ -18,7 +18,7 @@ interface PersonRowProps {
   compare: { checked: boolean; disabled: boolean; onToggle: () => void }
 }
 
-/** 오른쪽 패널 · 결과 인물 줄 — 이름, 오른쪽에 역할 · 연차. 추천순이면 아래에 이유 · 약한 점 · 지금 하는 일 */
+/** 오른쪽 패널 · 결과 인물 줄 — 이름과 투입 상태, 오른쪽에 역할 · 연차. 추천순이면 아래에 이유 · 약한 점 */
 export default function PersonRow({
   person,
   selected,
@@ -56,12 +56,14 @@ export default function PersonRow({
             : 'border-subtle bg-surface hover:border-brand-subtle hover:bg-brand-faint',
         )}
       >
-        <span className="flex w-full items-center justify-between gap-3">
-          <span className="min-w-0 flex-1 truncate text-small-strong text-primary">
-            {person.name}
-          </span>
+        <span className="flex w-full items-center gap-1.5">
+          <span className="min-w-0 truncate text-small-strong text-primary">{person.name}</span>
+          <WorkBadge busy={person.busy} />
           {detail && (
-            <span className="max-w-[65%] truncate text-caption text-secondary" title={detail}>
+            <span
+              className="ml-auto min-w-0 truncate pl-1.5 text-caption text-secondary"
+              title={detail}
+            >
               {detail}
             </span>
           )}
