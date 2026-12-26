@@ -6,7 +6,7 @@ import { masterQueries } from '@/api/query-keys'
 import type { CreatableMasterType, MasterConflict } from '@/api/masters'
 import { getMasterConflict } from '@/api/masters'
 import { getApiErrorMessage, isWriteOutcomeUnknown } from '@/api/response'
-import { Button, Icon, SelectField, TextField } from '@/common/components'
+import { Button, Icon, IconButton, SelectField, TextField } from '@/common/components'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 import { useEscapeKey } from '@/common/hooks/useEscapeKey'
 import { useAuthStore } from '@/common/stores/auth-store'
@@ -193,15 +193,13 @@ export default function MasterAddPanel({
           <h2 id={titleId} className="truncate text-title-panel text-primary">
             새 {label} 추가
           </h2>
-          <button
-            type="button"
+          <IconButton
+            icon="x"
             aria-label="닫기"
             onClick={close}
             disabled={create.isPending}
-            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Icon name="x" />
-          </button>
+            className="-my-1.5 ml-auto"
+          />
         </div>
         <p className="truncate text-body text-secondary">
           저장하면 {label} 목록 다음 번호로 등록돼요.

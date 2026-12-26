@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { masterQueries } from '@/api/query-keys'
-import { Button, Icon, TextField } from '@/common/components'
+import { Button, IconButton, TextField } from '@/common/components'
 import { useDebouncedValue } from '@/common/hooks/useDebouncedValue'
 import { useQuerySession } from '@/common/hooks/useQuerySession'
 
@@ -56,14 +56,7 @@ export default function AliasCodePicker({
       <header className="flex flex-col gap-1 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <h2 className="text-title-panel text-primary">별칭 추가</h2>
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={onClose}
-            className="ml-auto flex rounded-xs text-icon-default transition-colors hover:text-icon-primary focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Icon name="x" />
-          </button>
+          <IconButton icon="x" aria-label="닫기" onClick={onClose} className="-my-1.5 ml-auto" />
         </div>
         <p className="text-body text-secondary">
           별칭을 넣을 {DICTIONARY_TYPE_LABEL[type]} 표준 코드를 골라 주세요.
