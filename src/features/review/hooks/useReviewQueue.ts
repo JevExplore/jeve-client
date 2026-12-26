@@ -124,9 +124,10 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
 
   /**
    * 처리한 항목은 접히며 사라진 뒤 목록에서 빠지고, 그다음에 다음 항목을 연다.
+   * 다른 관리자가 먼저 처리한 카드(gone)는 목록에서 이미 빠져서 기다리지 않고 바로 넘어감.
    * 다음 항목을 먼저 고르면 선택 표시가 한 칸 내려갔다가 행과 함께 다시 올라와서 흔들려 보임
    */
-  const resolve = (item: ReviewItem) => {
+  const resolve = (item: ReviewItem, { gone = false } = {}) => {
     if (leavingKey) return
     const key = reviewKey(item)
     const removed = versionKey(item)
@@ -156,7 +157,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
         }
         setLeavingKey(null)
       },
-      reduceMotion ? 0 : ROW_EXIT_MS,
+      gone || reduceMotion ? 0 : ROW_EXIT_MS,
     )
   }
 

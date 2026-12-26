@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, createElement } from 'react'
+import { act, createElement, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -92,6 +92,50 @@ it('A 키만으로 카드를 이어서 승인한다. 한글 입력 상태의 ㅁ
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
   })
   expect(onApprove).toHaveBeenCalledTimes(3)
+  await act(() => root.unmount())
+  host.remove()
+})
+
+it('다른 관리자가 먼저 처리해 목록에서 빠진 카드면, 바로 다음 카드를 열고 포커스를 옮긴다', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  let queue!: ReturnType<typeof useReviewQueue>
+  function Queue({ items }: { items: ReviewItem[] }) {
+    const current = useReviewQueue(items)
+    useEffect(() => {
+      queue = current
+    })
+    return createElement(ReviewDetailDrawer, {
+      item: current.selected,
+      onClose: vi.fn(),
+      onMove: vi.fn(),
+      onResolve: vi.fn(),
+    })
+  }
+  const render = (items: ReviewItem[]) =>
+    act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(Queue, { items }),
+        ),
+      ),
+    )
+  await render(cards)
+  const sentFrom = queue
+  await render(cards.slice(1))
+  expect(queue.selected).toBeNull()
+  await act(() => {
+    sentFrom.resolve(cards[0], { gone: true })
+    vi.advanceTimersByTime(0)
+  })
+  expect(queue.selected?.taskId).toBe(2)
+  expect(document.activeElement).toBe(host.querySelector('[data-review-panel]'))
   await act(() => root.unmount())
   host.remove()
 })
