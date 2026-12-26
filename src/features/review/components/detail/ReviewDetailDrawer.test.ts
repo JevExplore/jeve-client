@@ -61,7 +61,8 @@ const pickMasterButton = (container: HTMLElement) =>
 /** 카드가 열린 직후 승인 키를 무시하는 시간을 넘김 */
 const passSubmitDelay = () => {
   const now = performance.now()
-  vi.spyOn(performance, 'now').mockReturnValue(now + SUBMIT_KEY_DELAY_MS)
+  // 딱 맞추면 소수 계산 때문에 조금 모자랄 수 있어 1ms 더
+  vi.spyOn(performance, 'now').mockReturnValue(now + SUBMIT_KEY_DELAY_MS + 1)
 }
 
 const techCard = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
