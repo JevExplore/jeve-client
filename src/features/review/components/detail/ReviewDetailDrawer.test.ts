@@ -511,6 +511,8 @@ it(
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
     const options = (...codes: string[]) =>
       codes.map((code) => ({ code, label: `이름 ${code}`, score: 50 }))
     const card = techCard({
@@ -562,6 +564,10 @@ it(
       // 라디오에 포커스가 있어도 됨
       await press('4', panel.querySelector('input[value="S1"]')!)
       expect(checked()).toEqual(['S2', 'S4'])
+      // 고른 칸이 보이게 옮기고, 화살표가 거기서 이어지게 포커스도 옮김
+      const picked = panel.querySelector('input[value="S4"]')!
+      expect(document.activeElement).toBe(picked)
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(picked.closest('label'))
       // 없는 번호, 검색칸, 보내는 중에는 그대로
       await press('5', panel)
       await press('1', container.querySelector('input[type="search"]')!)
@@ -578,6 +584,7 @@ it(
       act(() => root.unmount())
       container.remove()
       client.clear()
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     }
   }),
 )

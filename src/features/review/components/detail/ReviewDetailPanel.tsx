@@ -138,6 +138,16 @@ export default function ReviewDetailPanel({
         ?.focus()
     })
 
+  /** 숫자 키로 고른 칸이 스크롤 밖이면 보이게. 라디오에 있던 포커스는 고른 칸으로 옮김 (화살표가 거기서 이어지게) */
+  const revealChoice = (index: number, value: string, moveFocus: boolean) => {
+    const name = pieceMode ? `${groupId}-${index}` : groupId
+    const input = panelRef.current?.querySelector<HTMLInputElement>(
+      `input[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`,
+    )
+    input?.closest('label')?.scrollIntoView({ block: 'nearest' })
+    if (moveFocus) input?.focus({ preventScroll: true })
+  }
+
   /** 그 조각에서 마스터에서 고른 항목을 지움 */
   const dropPicked = (index: number) =>
     setPicked((prev) =>
@@ -261,6 +271,7 @@ export default function ReviewDetailPanel({
         if (!option || submitting || !isOnShownCard(target)) return
         event.preventDefault()
         choose(option.index, option.value)
+        revealChoice(option.index, option.value, target?.matches('input[type="radio"]') ?? false)
       } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
         if (!isOnShownCard(target)) return
         event.preventDefault()
