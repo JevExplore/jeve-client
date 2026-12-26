@@ -1,5 +1,6 @@
 import type { PersonDetail } from '../../types'
 import { positionLabel } from '../../utils/person-detail'
+import WorkStatus from './WorkStatus'
 
 interface DetailProfileProps {
   detail: PersonDetail
@@ -17,6 +18,7 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
   const position = positionLabel(detail)
   const joinDate = formatDateDots(detail.axStartYear)
   const { team, topUsedSkills, primaryDomain } = detail
+  const hasFacts = topUsedSkills.length > 0 || primaryDomain !== null
   const summaryTitleId = `${nameId}-summary`
   const summaryLines = (detail.summary ?? '')
     .split(/\r?\n/)
@@ -52,35 +54,46 @@ export default function DetailProfile({ detail, nameId }: DetailProfileProps) {
       </div>
 
       <div className="flex flex-col gap-2 rounded-xl bg-subtle/60 p-3 ps-5 sm:ps-6">
-        {(topUsedSkills.length > 0 || primaryDomain) && (
-          <dl className="flex flex-col gap-2 border-b border-divider pb-2 text-body text-primary">
-            {topUsedSkills.length > 0 && (
-              <div className="flex items-start gap-3">
-                <dt className="w-16 shrink-0 pt-0.5 font-semibold">주요 기술</dt>
-                <dd className="min-w-0">
-                  <ul aria-label="주요 기술" className="flex flex-wrap gap-[0.28125rem]">
-                    {topUsedSkills.map((skill) => (
-                      <li
-                        key={skill}
-                        className="rounded-full border border-divider bg-surface px-2.5 py-0.5 text-body-medium wrap-anywhere"
-                      >
-                        {skill}
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
+        {(hasFacts || detail.busy !== undefined) && (
+          <div className="flex flex-col gap-x-4 gap-y-2 border-b border-divider pb-2 sm:flex-row sm:items-start">
+            {hasFacts && (
+              <dl className="flex min-w-0 flex-1 flex-col gap-2 text-body text-primary">
+                {topUsedSkills.length > 0 && (
+                  <div className="flex items-start gap-3">
+                    <dt className="w-16 shrink-0 pt-0.5 font-semibold">주요 기술</dt>
+                    <dd className="min-w-0">
+                      <ul aria-label="주요 기술" className="flex flex-wrap gap-[0.28125rem]">
+                        {topUsedSkills.map((skill) => (
+                          <li
+                            key={skill}
+                            className="rounded-full border border-divider bg-surface px-2.5 py-0.5 text-body-medium wrap-anywhere"
+                          >
+                            {skill}
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
+                {primaryDomain && (
+                  <div className="flex items-baseline gap-3">
+                    <dt className="w-16 shrink-0 font-semibold">주 도메인</dt>
+                    <dd className="wrap-anywhere">
+                      {primaryDomain.name}{' '}
+                      <span className="font-semibold tabular-nums">
+                        {primaryDomain.projectCount}건
+                      </span>
+                    </dd>
+                  </div>
+                )}
+              </dl>
             )}
-            {primaryDomain && (
-              <div className="flex items-baseline gap-3">
-                <dt className="w-16 shrink-0 font-semibold">주 도메인</dt>
-                <dd className="wrap-anywhere">
-                  {primaryDomain.name}{' '}
-                  <span className="font-semibold tabular-nums">{primaryDomain.projectCount}건</span>
-                </dd>
-              </div>
-            )}
-          </dl>
+            <WorkStatus
+              busy={detail.busy}
+              nextStart={detail.nextStart}
+              projects={detail.currentProjects}
+            />
+          </div>
         )}
 
         <section aria-labelledby={summaryTitleId} className="flex flex-col gap-1.5">
