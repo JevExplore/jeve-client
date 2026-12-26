@@ -276,6 +276,11 @@ export default function ReviewDetailPanel({
         return
       // 마스터 고르기 모달 안에서는 모달이 Esc · 화살표를 받음 (패널이 닫히거나 다음 항목으로 넘어가지 않게)
       if (target?.closest('dialog')) return
+      const numberKey = /^[1-9]$/.test(event.key)
+      // 보낸 뒤에 누른 숫자는 다음 카드를 고르려던 것일 수 있음. 이어서 누른 A가 다음 카드를 첫 후보로 승인하지 않게 표시
+      // 처리한 행이 먼저 사라지면 다음 카드가 열릴 때까지 포커스가 잠깐 body에 있어서 그때 누른 것도 셈
+      if (numberKey && sentRef.current && (target === document.body || isOnShownCard(target)))
+        missedPickRef.current = true
       // 검토 화면(표·상세 패널) 안에 포커스가 있을 때만. 포커스가 없거나(body) 사이드바에 있을 때
       // A 한 번으로 승인(+별칭 등록)이 나가지 않게. 처리한 행이 사라지면 다음 행으로 포커스를 옮겨서 연속 검토는 됨
       if (!target?.closest('[data-review-shortcuts]')) return
@@ -285,10 +290,8 @@ export default function ReviewDetailPanel({
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         onMove(event.key === 'ArrowDown' ? 1 : -1)
-      } else if (/^[1-9]$/.test(event.key)) {
+      } else if (numberKey) {
         if (!isOnShownCard(target)) return
-        // 보낸 뒤에 누른 숫자는 다음 카드를 고르려던 것일 수 있음. 이어서 누른 A가 다음 카드를 첫 후보로 승인하지 않게 표시
-        if (sentRef.current) missedPickRef.current = true
         const option = numbered[Number(event.key) - 1]
         if (!option || submitting) return
         event.preventDefault()

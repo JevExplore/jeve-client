@@ -663,6 +663,13 @@ it(
         [2, ['S1']],
         [3, ['S1']],
       ])
+      // 처리한 행이 사라져 포커스가 body에 있을 때 누른 숫자도 셈
+      await act(async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))
+      })
+      await render(card(4))
+      await press('a')
+      expect(sent()).toHaveLength(4)
     } finally {
       act(() => root.unmount())
       container.remove()
