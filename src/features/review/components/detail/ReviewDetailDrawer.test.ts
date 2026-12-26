@@ -11,6 +11,7 @@ import type { CreateMasterResult } from '@/features/master'
 
 import type { ReviewItem } from '../../types'
 import ReviewDetailDrawer from './ReviewDetailDrawer'
+import { SUBMIT_KEY_DELAY_MS } from './ReviewDetailPanel'
 
 vi.mock('@/api/masters', async (original) => ({
   ...(await original<typeof MastersApi>()),
@@ -40,6 +41,7 @@ function withDialogPolyfill(fn: () => Promise<void>) {
         Reflect.deleteProperty(dialogPrototype, 'close')
       }
       vi.unstubAllGlobals()
+      vi.restoreAllMocks()
     }
   }
 }
@@ -55,6 +57,12 @@ const pickMasterButton = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
     b.textContent?.includes('마스터에서 고르기'),
   )!
+
+/** 카드가 열린 직후 승인 키를 무시하는 시간을 넘김 */
+const passSubmitDelay = () => {
+  const now = performance.now()
+  vi.spyOn(performance, 'now').mockReturnValue(now + SUBMIT_KEY_DELAY_MS)
+}
 
 const techCard = (overrides: Partial<ReviewItem> = {}): ReviewItem => ({
   rowCode: 'V0001-001',
@@ -575,6 +583,7 @@ it(
       await press('1', panel)
       expect(checked()).toEqual(['S2', 'S4'])
       await render(false)
+      passSubmitDelay()
       await press('Enter', panel)
       expect(onResolve).toHaveBeenCalledWith(
         card,
@@ -631,6 +640,7 @@ it(
       )
     const press = (key: string) =>
       act(async () => {
+        passSubmitDelay()
         container
           .querySelector('[data-review-panel]')!
           .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))

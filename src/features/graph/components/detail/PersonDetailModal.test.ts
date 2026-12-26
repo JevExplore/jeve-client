@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -7,6 +7,7 @@ import { getSimilarPeople } from '@/api/graph'
 import type * as GraphApi from '@/api/graph'
 import { personDetailSchema } from '@/api/graph-schemas'
 
+import { useCompareSelection } from '../../hooks/useCompareSelection'
 import { usePersonDetail } from '../../hooks/usePersonDetail'
 import type { PersonDetail } from '../../types'
 import PersonDetailModal from './PersonDetailModal'
@@ -479,6 +480,109 @@ it("'비슷한 인재' 탭을 열 때만 불러오고, 누르면 그 사람 상�
     await render('V0003')
     expect([title(), selectedTab()]).toEqual(['가상삼', '경력 및 이력'])
     expect(button('돌아가기')).toBeUndefined()
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    if (showModal) Object.defineProperty(dialogPrototype, 'showModal', showModal)
+    else Reflect.deleteProperty(dialogPrototype, 'showModal')
+    vi.unstubAllGlobals()
+  }
+})
+
+const person = (id: string) =>
+  personDetailSchema.parse({
+    id,
+    name: `가상${id}`,
+    years: null,
+    startYear: null,
+    clients: [],
+    skills: [],
+    businessProjects: [],
+    history: [],
+  })
+
+it('창을 닫지 않고 옆 사람으로 옮기고 비교에 담는다', async () => {
+  vi.mocked(usePersonDetail).mockImplementation((id) =>
+    id ? { status: 'ready', detail: person(id) } : { status: 'idle' },
+  )
+  vi.mocked(getSimilarPeople).mockResolvedValue([
+    { personId: 'V9', name: '가상V9', inResult: false, busy: null, overlap: [] },
+  ])
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const dialogPrototype = HTMLDialogElement.prototype
+  const showModal = Object.getOwnPropertyDescriptor(dialogPrototype, 'showModal')
+  Object.defineProperty(dialogPrototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true
+    },
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const order = ['V1', 'V2', 'V3']
+  function Opened() {
+    const [index, setIndex] = useState(0)
+    const compared = useCompareSelection()
+    return createElement(PersonDetailModal, {
+      personId: order[index],
+      businessCode: '',
+      position: { index, total: order.length, onMove: (step) => setIndex(index + step) },
+      compared,
+      onClose: vi.fn(),
+    })
+  }
+  const title = () => host.querySelector('h2')!.textContent
+  const selectedTab = () => host.querySelector('[role=tab][aria-selected=true]')!.textContent
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((el) => el.textContent.includes(text))!
+  const next = () => host.querySelector<HTMLElement>('button[aria-label="다음 인물"]')
+  const press = (key: string, target: Element = document.body, init: KeyboardEventInit = {}) =>
+    act(
+      () =>
+        void target.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+        ),
+    )
+
+  try {
+    await act(() =>
+      root.render(
+        createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Opened)),
+      ),
+    )
+    // 보던 탭은 옮겨도 그대로
+    await act(() => button('보유 기술').click())
+    await act(() => next()!.click())
+    expect([title(), selectedTab()]).toEqual(['가상V2', '보유 기술 및 주요 고객사'])
+    await press('ArrowRight')
+    expect(title()).toBe('가상V3')
+    // 끝에서는 그대로고, 누르던 버튼에 포커스가 남음
+    next()!.focus()
+    await act(() => next()!.click())
+    await press('ArrowRight')
+    expect(title()).toBe('가상V3')
+    expect(document.activeElement).toBe(next())
+    // 브라우저 뒤로 가기(Alt+←)와 탭 위 화살표는 사람을 옮기지 않음
+    await press('ArrowLeft', document.body, { altKey: true })
+    await press('ArrowLeft', host.querySelector('[role=tab][aria-selected=true]')!)
+    expect([title(), selectedTab()]).toEqual(['가상V3', '경력 및 이력'])
+
+    await act(() => button('비교에 담기').click())
+    expect(button('비교에서 빼기')).toBeDefined()
+    await press('ArrowLeft')
+    expect(title()).toBe('가상V2')
+    expect(button('비교에 담기')).toBeDefined()
+
+    // 비슷한 인재로 이어 연 사람은 목록 자리가 없음. 비교에는 담을 수 있음
+    await act(() => button('비슷한 인재').click())
+    await act(() => vi.waitFor(() => expect(button('가상V9')).toBeDefined()))
+    await act(() => button('가상V9').click())
+    expect(next()).toBeNull()
+    await press('ArrowRight')
+    expect(title()).toBe('가상V9')
+    await act(() => button('비교에 담기').click())
+    expect(button('비교에서 빼기')).toBeDefined()
   } finally {
     await act(() => root.unmount())
     host.remove()

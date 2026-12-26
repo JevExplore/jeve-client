@@ -54,6 +54,15 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
     [now],
   )
 
+  /** 처리한 뒤 다음 카드로 넘어간 횟수 */
+  const [advanced, setAdvanced] = useState(0)
+  // 처리한 행이 사라지며 포커스가 body로 빠졌으면 다음 카드 상세 패널로 (키보드로 이어서 검토, 단축키 범위 안에 머묾)
+  // 패널은 카드마다 새로 만들어져서 다음 카드가 그려진 뒤에 옮김. 먼저 옮기면 옛 패널과 같이 포커스가 사라짐
+  useLayoutEffect(() => {
+    if (advanced === 0 || document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>('[data-review-panel]')?.focus({ preventScroll: true })
+  }, [advanced])
+
   // 화면을 떠나면 사라지는 중이던 행의 타이머도 정리
   useEffect(() => () => clearTimeout(exitTimerRef.current), [])
 
@@ -143,15 +152,7 @@ export function useReviewQueue(sourceItems: ReviewItem[], pageSize = DEFAULT_PAG
         // 응답을 기다리는 사이 다른 카드를 열었거나 닫았으면 그 선택을 그대로 둠
         if (!replaced) {
           setSelectedKey((current) => (current === key ? (next ? reviewKey(next) : null) : current))
-          // 처리한 행이 사라지며 포커스가 body로 빠졌으면 다음 카드 상세 패널로 (키보드로 이어서 검토, 단축키 범위 안에 머묾)
-          if (next) {
-            requestAnimationFrame(() => {
-              if (document.activeElement !== document.body) return
-              document
-                .querySelector<HTMLElement>('[data-review-panel]')
-                ?.focus({ preventScroll: true })
-            })
-          }
+          if (next) setAdvanced((count) => count + 1)
         }
         setLeavingKey(null)
       },

@@ -37,6 +37,12 @@ interface ReviewDetailPanelProps {
 
 const SOURCE_WORD = { project: '표기', role: '역할', tech: '기술' } as const
 
+/** 카드가 열린 뒤 이 시간 안에 누른 승인 · 제출 키는 무시. 앞 카드에 연달아 누른 키가 아직 안 본 카드를 처리하지 않게 */
+export const SUBMIT_KEY_DELAY_MS = 500
+
+/** A 승인. macOS에서 한글 입력 상태면 key가 'ㅁ'으로 옴 */
+const isApproveKey = ({ key }: KeyboardEvent) => key.toLowerCase() === 'a' || key === 'ㅁ'
+
 const aliasKey = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** 조각마다 처음엔 가장 확신도 높은 후보를 골라 둠 */
@@ -140,6 +146,11 @@ export default function ReviewDetailPanel({
   }
 
   const panelRef = useRef<HTMLDivElement>(null)
+  // 패널은 카드마다 새로 만들어짐 (ReviewDetailDrawer의 key)
+  const openedAtRef = useRef(0)
+  useLayoutEffect(() => {
+    openedAtRef.current = performance.now()
+  }, [])
   /**
    * 마스터 고르기를 닫은 뒤 고른 칸으로 포커스. 모달을 열었던 '목록에 없음' · '다시 고르기'가 고른 칸으로 바뀌어 사라지면
    * 포커스가 body로 빠져 A 승인 등 단축키가 안 먹음 (다시 그린 뒤에 찾도록 다음 프레임에)
@@ -297,11 +308,11 @@ export default function ReviewDetailPanel({
         event.preventDefault()
         choose(option.index, option.value)
         revealChoice(option.index, option.value, target?.matches('input[type="radio"]') ?? false)
-      } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
+      } else if (batch ? event.key === 'Enter' : isApproveKey(event)) {
         if (!isOnShownCard(target)) return
         event.preventDefault()
         // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
-        if (event.repeat) return
+        if (event.repeat || performance.now() - openedAtRef.current < SUBMIT_KEY_DELAY_MS) return
         if (missedPickRef.current && !sentRef.current && numbered.length > 0) {
           setAskPick(true)
           return

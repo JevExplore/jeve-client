@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useLayoutStore } from '@/common/stores/layout-store'
 
@@ -280,6 +280,8 @@ function SearchResultBody({
   const hovered = useHoveredNode()
   // 상세 모달을 연 사람
   const [detailId, setDetailId] = useState<string | null>(null)
+  /** 상세에서 이전 · 다음으로 옮길 사람들. 연 순간의 목록 순서 (사람을 고르면 좁혀 보던 목록이 풀려서 따로 둠) */
+  const [detailOrder, setDetailOrder] = useState<readonly string[]>([])
   const [comparing, setComparing] = useState(false)
 
   const { filter, setFilter, reset: resetFilter, clearAll: clearFilter } = filters
@@ -346,26 +348,33 @@ function SearchResultBody({
   }, [detailId, people, explorer.nodes, buttons?.near, compared.people])
 
   /** 그 사람을 고르고 (그래프 · 카드에 표시) 상세 모달을 엶 */
-  const openDetail = (id: string) => {
+  const openDetail = (id: string, order: readonly string[]) => {
     explorer.select(id)
     setDetailId(id)
+    setDetailOrder(order)
   }
+  /** 고르지 않고 상세만 엶 (그래프에 없을 수 있는 사람) */
+  const openDetailOnly = (id: string) => {
+    setDetailId(id)
+    setDetailOrder([])
+  }
+  /** 상세에서 옆 사람으로 옮겼는지 */
+  const detailMovedRef = useRef(false)
+  // 창은 닫히면서 처음 연 줄로 포커스를 돌려주므로, 옮겼으면 마지막에 본 사람의 줄로 다시 옮김
+  useEffect(() => {
+    if (detailId !== null || !detailMovedRef.current) return
+    detailMovedRef.current = false
+    document
+      .querySelector<HTMLElement>(`#${RESULT_SIDE_PANEL_ID} [aria-current]`)
+      ?.focus({ preventScroll: true })
+  }, [detailId])
+  const detailIndex = detailId === null ? -1 : detailOrder.indexOf(detailId)
 
   /** 그래프에서 비교에 담으면 담은 사람이 보이는 결과 인물 탭을 엶 */
   const compareFromGraph = (person: { id: string; name: string }) => {
     compared.toggle(person)
     setPanelOpen(true)
     setPanelTab('people')
-  }
-
-  /** 결과 인물 목록 줄 클릭 — 이미 고른 사람이면 선택 취소, 아니면 고르고 상세 모달을 엶 */
-  const togglePeopleSelection = (id: string) => {
-    if (explorer.selectedId === id) {
-      explorer.select(null)
-      setDetailId(null)
-      return
-    }
-    openDetail(id)
   }
 
   /** 접힌 버튼으로 그 탭을 바로 열거나, 접기 버튼으로 접음 */
@@ -538,7 +547,12 @@ function SearchResultBody({
               people={people}
               shownCount={shownPeople.length}
               businessName={businessName}
-              onOpenDetail={openDetail}
+              onOpenDetail={(id) =>
+                openDetail(
+                  id,
+                  shownPeople.map((person) => person.id),
+                )
+              }
               compared={compared}
               onCompare={compareFromGraph}
               chrome={chrome}
@@ -621,7 +635,7 @@ function SearchResultBody({
                 buttons={buttons}
                 inPeriod={periodStatus.server && hasPeriodFilter(filter.period)}
                 // 그래프에 없는 사람이라 고르지 않고 상세만 엶
-                onOpenNear={(person) => setDetailId(person.personId)}
+                onOpenNear={(person) => openDetailOnly(person.personId)}
                 compared={compared}
                 onCompare={() => setComparing(true)}
                 people={scopedPeople}
@@ -635,7 +649,12 @@ function SearchResultBody({
                       }
                     : null
                 }
-                onOpen={togglePeopleSelection}
+                onOpen={(id) =>
+                  openDetail(
+                    id,
+                    scopedPeople.map((person) => person.id),
+                  )
+                }
                 onHover={hovered.hover}
                 onUnhover={hovered.unhover}
               />
@@ -648,13 +667,26 @@ function SearchResultBody({
         people={compared.people}
         onClose={() => setComparing(false)}
         // 그래프에 없는 사람일 수도 있어 고르지 않고 상세만 엶
-        onOpenDetail={(person) => setDetailId(person.id)}
+        onOpenDetail={(person) => openDetailOnly(person.id)}
       />
       <PersonDetailModal
         personId={detailId}
         businessCode={businessCode}
         person={detailPerson}
         resultPeople={preset?.personIds ?? result.resultPersonIds}
+        position={
+          detailIndex < 0
+            ? undefined
+            : {
+                index: detailIndex,
+                total: detailOrder.length,
+                onMove: (step) => {
+                  detailMovedRef.current = true
+                  openDetail(detailOrder[detailIndex + step], detailOrder)
+                },
+              }
+        }
+        compared={compared}
         onClose={() => setDetailId(null)}
       />
     </div>
