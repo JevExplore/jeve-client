@@ -96,6 +96,19 @@ it('A 키만으로 카드를 이어서 승인한다. 한글 입력 상태의 ㅁ
   host.remove()
 })
 
+type Queue = ReturnType<typeof useReviewQueue>
+
+function QueueProbe({ items, onQueue }: { items: ReviewItem[]; onQueue: (queue: Queue) => void }) {
+  const queue = useReviewQueue(items)
+  useEffect(() => onQueue(queue))
+  return createElement(ReviewDetailDrawer, {
+    item: queue.selected,
+    onClose: vi.fn(),
+    onMove: vi.fn(),
+    onResolve: vi.fn(),
+  })
+}
+
 it('다른 관리자가 먼저 처리해 목록에서 빠진 카드면, 바로 다음 카드를 열고 포커스를 옮긴다', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -103,18 +116,9 @@ it('다른 관리자가 먼저 처리해 목록에서 빠진 카드면, 바로 �
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  let queue!: ReturnType<typeof useReviewQueue>
-  function Queue({ items }: { items: ReviewItem[] }) {
-    const current = useReviewQueue(items)
-    useEffect(() => {
-      queue = current
-    })
-    return createElement(ReviewDetailDrawer, {
-      item: current.selected,
-      onClose: vi.fn(),
-      onMove: vi.fn(),
-      onResolve: vi.fn(),
-    })
+  let queue!: Queue
+  const onQueue = (current: Queue) => {
+    queue = current
   }
   const render = (items: ReviewItem[]) =>
     act(() =>
@@ -122,7 +126,7 @@ it('다른 관리자가 먼저 처리해 목록에서 빠진 카드면, 바로 �
         createElement(
           QueryClientProvider,
           { client: new QueryClient() },
-          createElement(Queue, { items }),
+          createElement(QueueProbe, { items, onQueue }),
         ),
       ),
     )
