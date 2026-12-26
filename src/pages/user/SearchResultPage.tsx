@@ -358,7 +358,7 @@ function SearchResultContent() {
 
     return (
       <div className="flex flex-1 items-center justify-center px-8 py-10">
-        <div className="rounded-2xl flex w-150 max-w-full flex-col gap-4 border border-subtle bg-surface p-6">
+        <div className="flex w-150 max-w-full flex-col gap-4 rounded-xl border border-subtle bg-surface p-6">
           <div className="flex flex-col gap-1.5">
             <span className="text-label-nav text-placeholder">저장된 질문 기록</span>
             <h1 className="text-title-page text-primary">{record?.question ?? '이전 검색 기록'}</h1>

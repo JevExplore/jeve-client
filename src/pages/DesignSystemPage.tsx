@@ -9,6 +9,7 @@ import {
   Icon,
   ICON_NAMES,
   IconButton,
+  Kbd,
   JevELogo,
   LegendItem,
   Pagination,
@@ -124,6 +125,7 @@ export default function DesignSystemPage() {
             취소
           </Button>
           <IconButton icon="chevron-right" aria-label="다음" />
+          <Kbd>/</Kbd>
           <Button variant="tonal" className="w-40">
             사전에 추가
           </Button>

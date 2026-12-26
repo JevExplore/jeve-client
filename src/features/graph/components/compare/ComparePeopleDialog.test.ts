@@ -102,7 +102,7 @@ describe('ComparePeopleDialog', () => {
     ])
     expect(rows()).toEqual([
       ['기술20개 중 2개'],
-      ['Java', '12개월숙련도 상2026-03까지', '보유숙련도 중', '3개월진행 중'],
+      ['Java', '12개월숙련도 상마지막 2026-03', '보유숙련도 중', '3개월진행 중'],
       ['Kafka', '–없음', '12개월', '–없음'],
     ])
     const together = [...host.querySelectorAll('section li')].map((el) => el.textContent)

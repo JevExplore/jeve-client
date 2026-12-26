@@ -73,7 +73,7 @@ export default function PeoplePanel({
                     label.endsWith('순') ? `${label}으로 보기` : `${label} 보기`,
                   )
               }}
-              className="px-2.5 py-1 text-small-medium disabled:opacity-50"
+              className="py-1 text-small-medium disabled:opacity-50"
             >
               {label}
             </ToggleChip>

@@ -34,7 +34,7 @@ export default function DetailProfile({ detail, nameId, withActions = false }: D
       <div
         className={cn(
           'flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 ps-5 sm:ps-6',
-          withActions ? 'pe-5 pt-12 sm:pe-64 sm:pt-3' : 'pe-12 pt-3',
+          withActions ? 'pe-5 pt-12 sm:pe-72 sm:pt-3' : 'pe-12 pt-3',
         )}
       >
         <h2 id={nameId} className="min-w-0 text-title-profile wrap-anywhere text-primary">

@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 
-import { Icon } from '@/common/components'
+import { Icon, Kbd } from '@/common/components'
 import { isFromTextInput } from '@/common/hooks/useEscapeKey'
 import { cn } from '@/common/utils/cn'
 import { QUESTION_MAX, questionTextSchema, SendButton } from '@/features/search'
@@ -160,13 +160,9 @@ export default function FollowUpInput({
           className="peer min-w-0 flex-1 bg-transparent text-body-large text-primary outline-none placeholder:text-placeholder"
         />
         {!disabled && value === '' && (
-          <kbd
-            aria-hidden
-            title="/ 키로 바로 입력"
-            className="flex size-5 shrink-0 items-center justify-center rounded-xs border border-subtle font-sans text-caption text-placeholder peer-focus:hidden"
-          >
+          <Kbd title="/ 키로 바로 입력" className="peer-focus:hidden">
             /
-          </kbd>
+          </Kbd>
         )}
         {shownHistory && (
           <button
