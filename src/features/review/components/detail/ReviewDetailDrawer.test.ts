@@ -588,3 +588,86 @@ it(
     }
   }),
 )
+
+it(
+  '저장하는 동안 누른 숫자 뒤의 승인 키는, 다음 카드에서 후보를 고를 때까지 받지 않는다',
+  withDialogPolyfill(async () => {
+    const client = new QueryClient()
+    const onResolve = vi.fn()
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    Element.prototype.scrollIntoView = vi.fn()
+    const card = (taskId: number) =>
+      techCard({
+        taskId,
+        rowCode: `V000${taskId}-001`,
+        pieces: [
+          {
+            text: '카프카',
+            candidates: ['S1', 'S2'].map((code) => ({ code, label: code, score: 50 })),
+          },
+        ],
+      })
+    const render = (item: ReviewItem, submitting = false) =>
+      act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+              'div',
+              { 'data-review-shortcuts': true },
+              createElement(ReviewDetailDrawer, {
+                item,
+                onClose: vi.fn(),
+                onMove: vi.fn(),
+                onResolve,
+                submitting,
+              }),
+            ),
+          ),
+        ),
+      )
+    const press = (key: string) =>
+      act(async () => {
+        container
+          .querySelector('[data-review-panel]')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      })
+    const sent = () =>
+      onResolve.mock.calls.map(([item, decision]) => [
+        (item as ReviewItem).taskId,
+        (decision as { itemIds?: string[] }).itemIds,
+      ])
+    try {
+      await render(card(1))
+      await press('2')
+      await press('a')
+      await render(card(1), true)
+      await press('2')
+      await render(card(2))
+      await press('a')
+      expect(sent()).toEqual([[1, ['S2']]])
+      expect(container.textContent).toContain('후보를 다시 골라 주세요')
+      await press('2')
+      expect(container.textContent).not.toContain('후보를 다시 골라 주세요')
+      await press('a')
+      expect(sent()[1]).toEqual([2, ['S2']])
+      // 저장에 실패해 같은 카드에서 다시 고르면 그대로 보냄. 다음 카드에도 남지 않음
+      await press('1')
+      await press('a')
+      await render(card(3))
+      await press('a')
+      expect(sent().slice(2)).toEqual([
+        [2, ['S1']],
+        [3, ['S1']],
+      ])
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+      client.clear()
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  }),
+)

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { ReviewDecision } from '@/api/reviews'
 import { Badge, Button, Checkbox, Icon } from '@/common/components'
@@ -18,6 +18,8 @@ interface ReviewDetailPanelProps {
   item: ReviewItem
   /** 닫히는 중에는 단축키를 받지 않음 */
   active: boolean
+  /** 앞 카드를 보낸 뒤에 누른 숫자 키가 버려졌는지. 그러면 이 카드에서 후보를 고를 때까지 승인 키를 안 받음 */
+  missedPickRef: RefObject<boolean>
   onClose: () => void
   /** 승인 · 제출 · 수정 요청 */
   onResolve: (decision: ReviewDecision) => void
@@ -53,6 +55,7 @@ const PICKER_TYPE = { project: 'project', role: 'role', tech: 'tech' } as const
 export default function ReviewDetailPanel({
   item,
   active,
+  missedPickRef,
   onClose,
   onResolve,
   onMasterSaved,
@@ -119,8 +122,21 @@ export default function ReviewDetailPanel({
     Boolean(aliasTarget) &&
     (!savedFirstAlias || aliasKey(savedFirstAlias) !== aliasKey(onlyPieceText))
 
+  /** 이 카드를 한 번이라도 보냈는지 (실패해서 다시 고르는 중일 수도 있음) */
+  const sentRef = useRef(false)
+  const [askPick, setAskPick] = useState(false)
+  /** 이 카드에서 후보를 고름 */
+  const markPicked = () => {
+    if (sentRef.current) return
+    missedPickRef.current = false
+    setAskPick(false)
+  }
+
   const submit = () => {
-    if (!submitting) onResolve(toDecision(shownItem, choices, addAlias && canRegisterAlias))
+    if (submitting) return
+    sentRef.current = true
+    missedPickRef.current = false
+    onResolve(toDecision(shownItem, choices, addAlias && canRegisterAlias))
   }
 
   const panelRef = useRef<HTMLDivElement>(null)
@@ -169,6 +185,7 @@ export default function ReviewDetailPanel({
     if (isCandidate) dropPicked(index)
     else setPicked((prev) => ({ ...prev, [index]: master }))
     setChoices((prev) => ({ ...prev, [index]: master.code }))
+    markPicked()
     focusChoice(index, master.code)
   }
 
@@ -220,8 +237,10 @@ export default function ReviewDetailPanel({
    * 후보 · 해당 없음 · 목록에 없음을 고름. '마스터에서 고르기'는 라디오가 아니라 버튼이라 onRepick으로 창을 엶.
    * '목록에 없음 · 수정 요청'이 하나라도 있으면 제출 버튼이 수정 요청으로 바뀜 (카드 전체)
    */
-  const choose = (index: number, value: PieceChoice) =>
+  const choose = (index: number, value: PieceChoice) => {
     setChoices((prev) => ({ ...prev, [index]: value }))
+    markPicked()
+  }
 
   // 제출하면 저장될 이름들 (역할 · 기술). 실제로 보낼 itemIds 기준 (같은 코드를 두 조각에서 고르면 한 번)
   const namesById = new Map<string, string>()
@@ -267,8 +286,11 @@ export default function ReviewDetailPanel({
         event.preventDefault()
         onMove(event.key === 'ArrowDown' ? 1 : -1)
       } else if (/^[1-9]$/.test(event.key)) {
+        if (!isOnShownCard(target)) return
+        // 보낸 뒤에 누른 숫자는 다음 카드를 고르려던 것일 수 있음. 이어서 누른 A가 다음 카드를 첫 후보로 승인하지 않게 표시
+        if (sentRef.current) missedPickRef.current = true
         const option = numbered[Number(event.key) - 1]
-        if (!option || submitting || !isOnShownCard(target)) return
+        if (!option || submitting) return
         event.preventDefault()
         choose(option.index, option.value)
         revealChoice(option.index, option.value, target?.matches('input[type="radio"]') ?? false)
@@ -276,7 +298,12 @@ export default function ReviewDetailPanel({
         if (!isOnShownCard(target)) return
         event.preventDefault()
         // 길게 눌러서 반복되는 입력은 무시. 승인 뒤 열린 다음 카드까지 처리되지 않게
-        if (!event.repeat) submit()
+        if (event.repeat) return
+        if (missedPickRef.current && !sentRef.current && numbered.length > 0) {
+          setAskPick(true)
+          return
+        }
+        submit()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -379,6 +406,11 @@ export default function ReviewDetailPanel({
             {notice}
           </p>
         ))}
+        {askPick && (
+          <p role="status" className="w-full text-small text-secondary">
+            저장하는 동안 누른 숫자는 반영되지 않았어요. 후보를 다시 골라 주세요.
+          </p>
+        )}
         {errorMessage && (
           <p role="alert" className="w-full text-small text-error">
             {errorMessage}

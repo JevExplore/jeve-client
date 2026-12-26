@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { SidePanel } from '@/common/components'
 
@@ -39,6 +39,8 @@ export default function ReviewDetailDrawer({
   if (item && item !== shown) setShown(item)
 
   const open = item !== null
+  // 패널은 카드마다 새로 만들어져서 앞 카드에서 넘어온 표시는 여기 둠
+  const missedPickRef = useRef(false)
 
   return (
     <SidePanel open={open} aria-label={shown ? `${shown.rowCode} 검토` : undefined}>
@@ -48,6 +50,7 @@ export default function ReviewDetailDrawer({
           key={`${reviewKey(shown)}:${shown.decisionRevision}`}
           item={shown}
           active={open}
+          missedPickRef={missedPickRef}
           onClose={onClose}
           onResolve={(decision) => onResolve(shown, decision)}
           onMove={onMove}
