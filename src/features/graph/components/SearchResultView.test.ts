@@ -219,6 +219,9 @@ describe('SearchResultView 결과 인물 선택', () => {
       await act(() => modal()!.querySelector<HTMLElement>('[data-testid="previous"]')!.click())
       expect(modal()?.getAttribute('data-person-id')).toBe('V0001')
       expect(findPersonRow('홍선희').getAttribute('aria-current')).toBe('true')
+      // 닫으면 처음 연 줄이 아니라 마지막에 본 사람의 줄로 포커스
+      await act(() => modal()!.querySelector('button')!.click())
+      expect(document.activeElement).toBe(findPersonRow('홍선희'))
     } finally {
       await act(() => root.unmount())
       host.remove()

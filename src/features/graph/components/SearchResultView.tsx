@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useLayoutStore } from '@/common/stores/layout-store'
 
@@ -358,6 +358,16 @@ function SearchResultBody({
     setDetailId(id)
     setDetailOrder([])
   }
+  /** 상세에서 옆 사람으로 옮겼는지 */
+  const detailMovedRef = useRef(false)
+  // 창은 닫히면서 처음 연 줄로 포커스를 돌려주므로, 옮겼으면 마지막에 본 사람의 줄로 다시 옮김
+  useEffect(() => {
+    if (detailId !== null || !detailMovedRef.current) return
+    detailMovedRef.current = false
+    document
+      .querySelector<HTMLElement>(`#${RESULT_SIDE_PANEL_ID} [aria-current]`)
+      ?.focus({ preventScroll: true })
+  }, [detailId])
   const detailIndex = detailId === null ? -1 : detailOrder.indexOf(detailId)
 
   /** 그래프에서 비교에 담으면 담은 사람이 보이는 결과 인물 탭을 엶 */
@@ -670,7 +680,10 @@ function SearchResultBody({
             : {
                 index: detailIndex,
                 total: detailOrder.length,
-                onMove: (step) => openDetail(detailOrder[detailIndex + step], detailOrder),
+                onMove: (step) => {
+                  detailMovedRef.current = true
+                  openDetail(detailOrder[detailIndex + step], detailOrder)
+                },
               }
         }
         compared={compared}
