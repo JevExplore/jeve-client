@@ -35,6 +35,9 @@ interface ReviewDetailPanelProps {
 
 const SOURCE_WORD = { project: '표기', role: '역할', tech: '기술' } as const
 
+/** A 승인. macOS에서 한글 입력 상태면 key가 'ㅁ'으로 옴 */
+const isApproveKey = ({ key }: KeyboardEvent) => key.toLowerCase() === 'a' || key === 'ㅁ'
+
 const aliasKey = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** 조각마다 처음엔 가장 확신도 높은 후보를 골라 둠 */
@@ -238,7 +241,7 @@ export default function ReviewDetailPanel({
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         onMove(event.key === 'ArrowDown' ? 1 : -1)
-      } else if (batch ? event.key === 'Enter' : event.key.toLowerCase() === 'a') {
+      } else if (batch ? event.key === 'Enter' : isApproveKey(event)) {
         // 제출은 카드를 보고 있다는 게 분명할 때만: 상세 패널이나 표 행에 포커스. 탭·필터·검색·페이지 버튼에서는 안 받음
         // 행 포커스는 그 행이 지금 열린 카드일 때만 (Tab으로 다른 행에 가서 A를 누르면 열린 카드가 나가지 않게)
         const inPanel = target?.closest('[data-review-panel]') != null
