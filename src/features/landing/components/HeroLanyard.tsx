@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type Ref } from 'react'
+import { useCallback, useEffect, useState, type Ref } from 'react'
 
 import { BADGE_PEOPLE } from '../constants'
-import { BADGE, loadBadgeFonts, loadBadgePhoto } from '../utils/paint-badge'
+import { BADGE, loadBadgeFonts } from '../utils/paint-badge'
 import Lanyard, { type CardMaterial, type LanyardApi } from './lanyard/Lanyard'
 
 /**
@@ -74,7 +74,7 @@ export interface HeroLanyardProps {
 /**
  * 첫 장면 사원증 — React Bits Lanyard에 JevE 사원증 앞뒤를 그려 붙임
  * 위에서 끈째 떨어져 흔들리고, 끌면 끈이 늘었다 돌아오고, 짧게 누르면 뒤집힘
- * 이름은 열 때마다 팀원(BADGE_PEOPLE) 중 한 명, 뒷면은 그 사람 증명사진 · 역할
+ * 이름은 열 때마다 팀원(BADGE_PEOPLE) 중 한 명, 뒷면은 그 사람 이니셜 · 역할
  */
 export default function HeroLanyard({
   apiRef,
@@ -85,22 +85,8 @@ export default function HeroLanyard({
   intro = true,
 }: HeroLanyardProps) {
   const [colors] = useState(readColors)
-  // 열 때마다 팀원 한 명을 골라 사원증에 적음 (뒷면 증명사진은 불러온 뒤 다시 그림)
+  // 열 때마다 팀원 한 명을 골라 사원증에 적음
   const [member] = useState(() => BADGE_PEOPLE[Math.floor(Math.random() * BADGE_PEOPLE.length)])
-  const [photo, setPhoto] = useState<HTMLImageElement | null>(null)
-  useEffect(() => {
-    let alive = true
-    loadBadgePhoto(member.photo).then(
-      (image) => {
-        if (alive) setPhoto(image)
-      },
-      () => {},
-    )
-    return () => {
-      alive = false
-    }
-  }, [member.photo])
-  const person = useMemo(() => ({ ...member, photo }), [member, photo])
   const [fontsReady, setFontsReady] = useState(false)
   useEffect(() => {
     let alive = true
@@ -116,14 +102,14 @@ export default function HeroLanyard({
   const logoStep = Math.round(logoAlpha * 8) / 8
   const paintFront = useCallback(
     (ctx: CanvasRenderingContext2D, width: number, height: number) =>
-      BADGE.front(ctx, width, height, logoStep, person),
-    [logoStep, person],
+      BADGE.front(ctx, width, height, logoStep, member),
+    [logoStep, member],
   )
 
   const paintBack = useCallback(
     (ctx: CanvasRenderingContext2D, width: number, height: number) =>
-      BADGE.back(ctx, width, height, 1, person),
-    [person],
+      BADGE.back(ctx, width, height, 1, member),
+    [member],
   )
 
   return (
@@ -136,7 +122,7 @@ export default function HeroLanyard({
       strapImage={STRAP_IMAGE}
       paintFront={FRONT_IMAGE ? undefined : paintFront}
       paintBack={BACK_IMAGE ? undefined : paintBack}
-      paintKey={`${logoStep}|${fontsReady}|${photo ? 'photo' : ''}`}
+      paintKey={`${logoStep}|${fontsReady}`}
       material={CARD_MATERIAL}
       clipColor={colors.clip}
       strapColor={colors.strap}

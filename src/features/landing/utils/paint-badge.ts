@@ -17,26 +17,21 @@ import type { Orientation } from '../components/lanyard/Lanyard'
 /** 카드 너비 기준 단위 */
 const UNIT_W = 400
 
-/** 사원증에 적는 사람 (이름 · 영문 이름 · 역할 · 증명사진) */
+/** 사원증에 적는 사람 (이름 · 영문 이름 · 역할) */
 export interface BadgePerson {
   name: string
   en: string
   roles: readonly string[]
-  /** 미리 불러 둔 증명사진 (4:5) — 없으면 빈 칸 */
-  photo?: CanvasImageSource | null
 }
 const DEFAULT_PERSON: BadgePerson = { name: '홍길동', en: 'HONG Gildong', roles: ['BACKEND'] }
 
-/** 증명사진을 미리 불러 둠 (카드 그림은 바로 그려야 해서) */
-export function loadBadgePhoto(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image()
-    image.decoding = 'async'
-    image.onload = () => resolve(image)
-    image.onerror = reject
-    image.src = src
-  })
-}
+/** 영문 이름의 앞 글자 (HONG Gildong → HG) */
+export const badgeInitials = (en: string) =>
+  en
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('')
 
 /** 사진 · 미니멀 카드의 SK 나비 자리 (카드 앞면 비율 0~1, 오른쪽 위) */
 const CORNER_LOGO = { u: 0.875, v: 0.13, w: 0.11, h: 0.062 }
@@ -790,7 +785,7 @@ export function paintBadgeFrontSk(
   skInsertEdge(ctx, t)
 }
 
-/** 뒷면 (실제 SK 사원증 모양) — 같은 케이스, 흰 종이에 증명사진 · 이름 · 역할 */
+/** 뒷면 (실제 SK 사원증 모양) — 같은 케이스, 흰 종이에 이니셜 · 이름 · 역할 */
 export function paintBadgeBackSk(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -810,15 +805,25 @@ export function paintBadgeBackSk(
   ctx.save()
   skHolder(ctx, t, w, h, false)
 
-  // 증명사진 4:5 — 가운데, 둥근 모서리 · 옅은 테두리
+  // 사진 자리 4:5 — 가운데, 둥근 모서리 · 옅은 테두리. 사진 대신 영문 이니셜
   const photo = { w: 232, h: 290, y: iy + 48, r: 12 }
   const px = cx - photo.w / 2
   ctx.save()
   roundRect(ctx, px, photo.y, photo.w, photo.h, photo.r)
   ctx.clip()
-  ctx.fillStyle = t.plastic
+  const tone = ctx.createLinearGradient(px, photo.y, px + photo.w, photo.y + photo.h)
+  tone.addColorStop(0, t.peach50)
+  tone.addColorStop(1, t.peach150)
+  ctx.fillStyle = tone
   ctx.fillRect(px, photo.y, photo.w, photo.h)
-  if (person.photo) ctx.drawImage(person.photo, px, photo.y, photo.w, photo.h)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = t.navy
+  ctx.font = `800 104px ${t.font}`
+  // 대문자는 글자 상자 가운데보다 위에 보여서 실제 글자 높이로 세로 가운데를 맞춤
+  const initials = badgeInitials(person.en)
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText(initials)
+  ctx.fillText(initials, cx, photo.y + (photo.h + up - down) / 2)
   ctx.restore()
   roundRect(ctx, px, photo.y, photo.w, photo.h, photo.r)
   ctx.strokeStyle = t.border
